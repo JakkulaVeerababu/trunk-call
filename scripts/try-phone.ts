@@ -13,4 +13,4 @@ for (;;) {
   if (reply.status !== "working" || Date.now() - began > 90_000) break;
   reply = await post("wait", {});
 }
-await post("ended", { duration: Math.round((Date.now() - began) / 1000), interaction_transcript: [{ role: "user" }] });
+await post("ended", { duration: 0, interaction_transcript: [{ role: "user" }] });

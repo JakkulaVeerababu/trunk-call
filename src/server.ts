@@ -72,7 +72,10 @@ async function takeLetter(request: IncomingMessage, response: ServerResponse): P
 
 /** Voice Agents calls these. Everything needs the shared secret. */
 async function fromPhone(path: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
-  if (request.method !== "POST" || !allowed(request.headers["x-phone-secret"])) return json(response, 404, {});
+  if (request.method !== "POST" || !allowed(request.headers["x-phone-secret"])) {
+    if (request.method === "POST") console.log(`${new Date().toISOString()} ${path.slice(0, 40)} refused: the secret is ${request.headers["x-phone-secret"] ? "wrong" : "missing"}`);
+    return json(response, 404, {});
+  }
   const raw = await bodyOf(request, 512 * 1024);
   let body: Record<string, unknown>;
   try {
@@ -80,9 +83,15 @@ async function fromPhone(path: string, request: IncomingMessage, response: Serve
   } catch {
     return json(response, 400, { problem: "Not JSON" });
   }
-  if (path === "/phone/turn") return json(response, 200, await phones.turn(body));
-  if (path === "/phone/wait") return json(response, 200, await phones.wait(body));
+  if (path === "/phone/turn" || path === "/phone/wait") {
+    const began = Date.now();
+    const reply = await (path === "/phone/turn" ? phones.turn(body) : phones.wait(body));
+    // Enough to see where a call went wrong, without what was said or who called.
+    console.log(`${new Date().toISOString()} ${path} call ${String(body.interaction_id ?? "none").slice(-6)} language "${String(body.language ?? "").slice(0, 20)}" heard ${String(body.words ?? "").length} letters, caller ${body.caller ? "known" : "missing"} -> ${reply.status}, ${reply.say.length} letters, ${Date.now() - began} ms`);
+    return json(response, 200, reply);
+  }
   if (path === "/phone/ended") {
+    console.log(`${new Date().toISOString()} /phone/ended call ${String(body.interaction_id ?? "none").slice(-6)} after ${Number(body.duration) || 0} s`);
     json(response, 200, { ok: true });
     return phones.ended(body).catch((error: Error) => console.error("Phone:", error.message));
   }

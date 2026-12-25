@@ -41,7 +41,7 @@ export function mobile(raw: unknown): string | null {
 
 export function languageNamed(raw: unknown): Language {
   const wanted = String(raw ?? "").toLowerCase();
-  return LANGUAGES.find((language) => wanted === language.id || wanted.startsWith(language.english.toLowerCase()) || wanted === language.tts.toLowerCase() || wanted === language.stt.toLowerCase()) ?? languageById(null);
+  return LANGUAGES.find((language) => wanted === language.id || wanted.startsWith(language.english.toLowerCase()) || wanted === language.tts.toLowerCase() || wanted === language.stt.toLowerCase()) ?? languageById(process.env.PHONE_LANGUAGE);
 }
 
 export function allowed(given: unknown, secret = process.env.PHONE_SECRET): boolean {

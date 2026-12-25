@@ -70,10 +70,18 @@ async function takeLetter(request: IncomingMessage, response: ServerResponse): P
   }
 }
 
+/** Helps with the setup, and never shows the value itself. */
+function wrongness(given: unknown): string {
+  if (typeof given !== "string" || !given) return "missing";
+  if (/phone[_-]?secret|[{}<>]/i.test(given)) return "a name or placeholder, not the value";
+  if (given.includes(",")) return "sent twice";
+  return `another value, ${given.length} letters long instead of ${process.env.PHONE_SECRET?.length ?? 0}`;
+}
+
 /** Voice Agents calls these. Everything needs the shared secret. */
 async function fromPhone(path: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
   if (request.method !== "POST" || !allowed(request.headers["x-phone-secret"])) {
-    if (request.method === "POST") console.log(`${new Date().toISOString()} ${path.slice(0, 40)} refused: the secret is ${request.headers["x-phone-secret"] ? "wrong" : "missing"}`);
+    if (request.method === "POST") console.log(`${new Date().toISOString()} ${path.slice(0, 40)} refused: the secret is ${wrongness(request.headers["x-phone-secret"])}`);
     return json(response, 404, {});
   }
   const raw = await bodyOf(request, 512 * 1024);

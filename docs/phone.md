@@ -48,6 +48,16 @@ Calls that we place name this webhook too, but without the header, so add a save
 
 Fill in the `VOICE_…` lines in `.env` from the dashboard.
 
+## If something is wrong
+
+The server prints one line for each request from the phone, without what was said or who called.
+
+| What happens | Likely reason |
+| --- | --- |
+| The call connects, but there is silence | Check the agent's text to speech model. Voice Agents stopped supporting Bulbul v3 on 30 November 2026, so choose v4. |
+| The agent speaks, but knows nothing | The secret is wrong. The server prints `refused:` and what kind of wrong value came. |
+| "The number does not exist" | Dial a landline number with its 0 or +91 in front. |
+
 ## Limits
 
 - Only Indian mobile numbers are rung, and only the number that made the request.

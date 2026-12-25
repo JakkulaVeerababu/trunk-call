@@ -23,7 +23,7 @@ It also does the jobs people put off:
 - **"Read my letter."** Show it a photo or PDF of a bill or notice. It tells you what it says, what to do and the last date, and offers to ring you the day before. ([`src/letter.ts`](src/letter.ts))
 - **Forms.** It fills in a public form from what you say, asks for what is missing, reads it all back, and sends it only after a clear yes. Ask for the "practice complaint form" to try it safely.
 - **Replays.** Save a call and share exactly what the operator saw and did. `npm run video -- <replay id> hi-IN,te-IN` turns it into a narrated video in several languages: [Hindi](docs/media/proof-hi.mp4), [Telugu](docs/media/proof-te.mp4), [English](docs/media/proof-en.mp4).
-- **Any phone.** The same operator can answer a real number through Sarvam Voice Agents, and rings back missed calls. [How to connect one](docs/phone.md). This is built and tested over HTTP, but no number is connected yet.
+- **Any phone.** The same operator answers a real phone number through Sarvam Voice Agents. On 25 December 2026 it answered its first questions on a real call, in Telugu, about 15 to 21 seconds after each question reached the app. Ringing back missed calls is built but not yet tried on a real phone. [How to connect a number](docs/phone.md).
 
 ## Proof or silence
 
@@ -78,7 +78,7 @@ Every action passes a gate before it happens ([`src/operator/gate.ts`](src/opera
 | Document AI | [`src/sarvam/document.ts`](src/sarvam/document.ts) | Reads the photo or PDF of a letter |
 | Managed Agents | [`src/sarvam/scout.ts`](src/sarvam/scout.ts) | Searches the web for pages the operator then opens itself |
 | Content Studio | [`src/sarvam/dubbing.ts`](src/sarvam/dubbing.ts) | Dubs a proof video into other languages |
-| Voice Agents | [`src/phone.ts`](src/phone.ts) | Answers a phone number and places calls, once one is connected |
+| Voice Agents | [`src/phone.ts`](src/phone.ts) | Answers a real phone number; placing calls is built but not yet tried |
 
 **Languages:** Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Gujarati, Bengali, Punjabi, Odia and English.
 
@@ -129,8 +129,8 @@ Every call, right or wrong, is in the [report card](docs/report-card.md) and at 
 ## Known gaps
 
 - The test callers are computer voices on a quiet line. Real voices, bad lines and strong accents will be harder.
-- No phone number is connected yet, so real calls come from the web page.
-- Callbacks ring an open page. Without a phone number, a closed page is rung when it opens again.
+- The phone line runs from a laptop for now, so it answers only while that is on. The number is not published here, because every call uses credits.
+- Callbacks ring an open page. Ringing a phone is not set up yet, so a closed page is rung when it opens again.
 - The greetings and wording have not been checked by native speakers.
 - State prices come from a private website, not from the government, and the caller is told so.
 - Government websites go down often. When one does, the operator tries another, and says so if it cannot get an answer.

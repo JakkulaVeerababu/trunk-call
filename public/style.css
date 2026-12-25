@@ -64,7 +64,7 @@ main { display: grid; grid-template-columns: 316px minmax(0, 1fr) 330px; gap: 22
 
 .window { background: var(--ink); border-radius: 14px; padding: 10px; }
 .bar { display: flex; gap: 14px; align-items: baseline; padding: 3px 8px 11px; color: #fff; }
-#site { font-weight: 700; white-space: nowrap; }
+#site { flex: none; font-weight: 700; white-space: nowrap; }
 #url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12px/1.4 var(--print); color: #cfc9ba; }
 .screen { position: relative; aspect-ratio: 16 / 10; background: var(--paper); border-radius: 7px; overflow: hidden; }
 .screen img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }

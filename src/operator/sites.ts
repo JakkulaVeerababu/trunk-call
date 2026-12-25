@@ -91,7 +91,7 @@ export const SITES: Site[] = [
     goodFor: "weather now, rain and forecast for the next days in any village, town or city, however small",
     reading: "Each day in the forecast shows 'Precipitation' with an amount only if rain is expected. A day with no 'Precipitation' line has no rain expected.",
     search: (words) => `https://www.yr.no/en/search?q=${encodeURIComponent(placeName(words))}`,
-    tips: "To search, open https://www.yr.no/en/search?q=NAME with open_url, using only the place's name. Click the result in the right district and state. If the village is not listed, use the nearest town. Each day in the forecast shows 'Precipitation' with an amount only if rain is expected. A day with no 'Precipitation' line has no rain expected. For a dry day quote that day, its temperature line, and the place.",
+    tips: "To search, open https://www.yr.no/en/search?q=NAME with open_url, using only the place's name. Click the result in the right district and state. If the village is not listed under that name, do not try other spellings: search once for the main town of its district, open that, and say in the answer that the forecast is for that town. Each day in the forecast shows 'Precipitation' with an amount only if rain is expected. A day with no 'Precipitation' line has no rain expected. For a dry day quote that day, its temperature line, and the place.",
   },
   {
     id: "places",

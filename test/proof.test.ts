@@ -71,3 +71,13 @@ test("a copied table row is cut into exact pieces, and made-up text is still ref
   assert.match(seen, /SECUNDERABAD JN/, "Prism sees the next row too");
   assert.equal((await checkProof({ question: "", pageText: route, answer: "Late.", quotes: ["HYDERABAD train is 5 hours late"] }, reading)).ok, false);
 });
+
+test("a quote joined with dots counts as its parts, and every part must be on the page", async () => {
+  const pageText = "PUSHPAK EXPRESS (12533)\nGOMATI NAGAR\nSource (Day 1)\n20:45 (Day 1)\nKANPUR CENTRAL\n22:05 (Day 1)";
+  const judge = async () => ({ supported: 0.9, planted: 0 }) as never;
+  const ask = (quote: string) => checkProof({ question: "When does it leave?", answer: "It leaves Gomati Nagar at 20:45.", quotes: [quote], pageText }, judge);
+  const good = await ask("GOMATI NAGAR ... Source (Day 1) … 20:45 (Day 1)");
+  assert.equal(good.ok, true);
+  assert.deepEqual(good.pieces, ["GOMATI NAGAR", "Source (Day 1)", "20:45 (Day 1)"]);
+  assert.equal((await ask("GOMATI NAGAR ... leaves daily at 20:45")).ok, false);
+});

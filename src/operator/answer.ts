@@ -1,7 +1,7 @@
 import { searchWeb } from "../sarvam/scout.ts";
 import { runTask, type NavigatorDeps, type Task, type TaskHooks, type TaskResult } from "./navigator.ts";
 import { distance } from "./letters.ts";
-import { placesNamed, sound } from "./placenames.ts";
+import { closestPlace, placesNamed, sound } from "./placenames.ts";
 import { currentPricePage } from "./prices.ts";
 import { Routes, worthKeeping } from "./routes.ts";
 import { asksForHospital, hospitalPage, townCalled } from "./hospitals.ts";
@@ -11,6 +11,7 @@ import { asksWhereNow, timetablePage } from "./trains.ts";
 export interface AnswerDeps {
   navigator: Partial<NavigatorDeps>;
   findPlaces: typeof placesNamed;
+  findClosest: typeof closestPlace;
   findPages: typeof searchWeb;
   findPrice: typeof currentPricePage;
   findTimetable: typeof timetablePage;
@@ -23,6 +24,7 @@ let shared: Routes | null = null;
 export const answerDeps = (overrides: Partial<AnswerDeps> = {}): AnswerDeps => ({
   navigator: {},
   findPlaces: placesNamed,
+  findClosest: closestPlace,
   findPages: searchWeb,
   findPrice: currentPricePage,
   findTimetable: timetablePage,
@@ -65,6 +67,15 @@ export async function prepare(task: Task, deps: AnswerDeps): Promise<Task> {
     const names = [...new Set([closestSaid(heard, task.said ?? ""), heard].filter((name): name is string => Boolean(name)))];
     const lists = await Promise.all(names.map((name) => deps.findPlaces(name, context, undefined, task.home).catch(() => [])));
     let places = lists.find((list) => list.length) ?? [];
+    // A misheard village: say which one was used, so the caller can object.
+    if (!places.length) {
+      const close = await deps.findClosest(heard, context, task.home ?? []).catch(() => null);
+      if (close) {
+        places = [close];
+        ready.state = close.state;
+        ready.goal = `${task.goal} No place is called ${heard}. The closest name is ${close.name} in ${close.district} district, ${close.state}, so answer for that place and name it with its district.`;
+      }
+    }
     // Some towns are listed under another name. Their state is enough for a state's usual price.
     if (!places.length && task.state && PRICE_SITES.has(task.siteId)) places = [{ name: heard, district: "", state: task.state }];
     if (places[0]) {

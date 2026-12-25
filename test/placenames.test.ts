@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { placesNamed, sound, spellings, type Place } from "../src/operator/placenames.ts";
+import { closestPlace, placesNamed, sound, spellings, type Place } from "../src/operator/placenames.ts";
 
 const LIST: Place[] = [
   { name: "Angallu", district: "Chittoor", state: "Andhra Pradesh" },
@@ -35,4 +35,19 @@ test("a shared name goes to the state where the caller's language is spoken, unl
   const two = async () => [{ name: "Maddur", district: "Chittoor", state: "Andhra Pradesh" }, { name: "Maddur", district: "Mandya", state: "Karnataka" }];
   assert.equal((await placesNamed("Maddur", "price in Maddur", two, ["Karnataka"]))[0]!.district, "Mandya");
   assert.equal((await placesNamed("Maddur", "Maddur, Chittoor district", two, ["Karnataka"]))[0]!.district, "Chittoor");
+});
+
+test("a misheard village finds the one place that sounds closest, in the caller's own states", async () => {
+  const at = (name: string, district: string, state: string): Place => ({ name, district, state });
+  const offices = [at("Akkalkot", "Solapur", "Maharashtra"), at("Akkalkuwa", "Nandurbar", "Maharashtra"), at("Akkalkavi", "Gadag", "Karnataka")];
+  const asked: string[][] = [];
+  const list = async (names: string[]) => (asked.push(names), offices);
+  assert.equal((await closestPlace("Akkalkavu", "Will it rain?", ["Maharashtra"], list))?.name, "Akkalkuwa");
+  assert.deepEqual(asked, [["akkalk"]]);
+  // A state the caller named counts too.
+  assert.equal((await closestPlace("Akkalkavu", "Will it rain in Karnataka?", [], list))?.name, "Akkalkavi");
+  // Too different, too short, or two that are equally close: then nothing is guessed.
+  assert.equal(await closestPlace("Akkalpadu", "", ["Maharashtra"], list), null);
+  assert.equal(await closestPlace("Akkal", "", ["Maharashtra"], list), null);
+  assert.equal(await closestPlace("Ramapurxm", "", ["Telangana"], async () => [at("Ramapuram", "Suryapet", "Telangana"), at("Ramapuram", "Khammam", "Telangana")]), null);
 });

@@ -46,6 +46,8 @@ export class Routes {
     const key = routeKey(task);
     // An address with a session or a form's result in it would not work for the next caller.
     if (!key || !url.startsWith("https://") || /session|token|captcha/i.test(url)) return;
+    // A forecast for a point on the map does not name the place, so it proves nothing to the next caller.
+    if (/\/-?\d+\.\d+,(%20)?-?\d+\.\d+/.test(url)) return;
     const known = await this.known;
     known.delete(key);
     known.set(key, { url, at: Date.now() });

@@ -3,6 +3,7 @@ import { currentMeter, Meter, recordSpeechSeconds } from "./meter.ts";
 import { callerAgreed } from "./operator/gate.ts";
 import { answerTask, type AnswerDeps } from "./operator/answer.ts";
 import { type NavigatorDeps, type Task, type TaskEvent, type TaskResult } from "./operator/navigator.ts";
+import { clearly } from "./clearly.ts";
 import { placesNamed } from "./operator/placenames.ts";
 import { misspoken } from "./operator/spoken.ts";
 import { englishLetters } from "./operator/letters.ts";
@@ -145,7 +146,7 @@ const TOOLS: Tool[] = [
         required: ["say", "goal", "search", "state", "local", "site_id", "item", "train", "from", "to"],
         properties: {
           say: { type: "string", description: "One short sentence to say now, in the caller's language, repeating what you will check" },
-          goal: { type: "string", description: "The full request, always translated into plain English. Write names of places, crops, trains and medicines in English letters" },
+          goal: { type: "string", description: "The full request, always translated into plain English. Write names of places, crops, trains and medicines in English letters. Keep what they ask for: when something leaves, opens or arrives is a question about the time, never about the fare" },
           search: { type: "string", description: "Only the name of the place, or the kind of place near it, in English letters: Kazhugumalai, or hospital near Mulbagal. No district and no other words. Empty if there is none" },
           state: { type: "string", description: "The Indian state of that place in English, only if you are sure or the caller said it. Otherwise empty" },
           local: { type: "string", description: "The name of that place in the caller's own script, without case endings: కొవ్వూరు, not కొవ్వూరులో. Empty if there is none" },
@@ -391,7 +392,8 @@ export class Call {
     return text;
   }
 
-  private async turn(words: string): Promise<void> {
+  private async turn(heard: string): Promise<void> {
+    const words = clearly(heard, this.language.id);
     // Small village names get changed when a model rewrites them, so it also sees how they sound.
     const letters = englishLetters(words);
     this.letters = [...this.letters, letters].slice(-4);

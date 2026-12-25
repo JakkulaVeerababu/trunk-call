@@ -99,7 +99,7 @@ flowchart TD
 
 ### Finding the right village
 
-Trunk Call [writes Indian scripts in Latin letters](src/operator/letters.ts) first, so దొమ్మేరు becomes `dommeru`. It then [matches spellings against post offices](src/operator/placenames.ts), using the district and state to narrow the search. It can [remember a useful URL](src/operator/routes.ts) and read the page afresh on the next call.
+Trunk Call [writes Indian scripts in Latin letters](src/operator/letters.ts) first, so దొమ్మేరు becomes `dommeru`. It then [matches spellings against post offices](src/operator/placenames.ts), using the district and state to narrow the search. If no place has the name it heard, it looks for [the one that sounds closest](src/operator/placenames.ts) in the caller’s own states, and says which place it used. It can [remember a useful URL](src/operator/routes.ts) and read the page afresh on the next call.
 
 ### Checking the answer twice
 

@@ -1,5 +1,6 @@
 import { JsonFile } from "../store.ts";
 import { OperatorBrowser } from "./browser.ts";
+import { distance } from "./letters.ts";
 import { sound } from "./sound.ts";
 
 export { sound };
@@ -58,6 +59,30 @@ const remembered: Fetcher = async (names) => {
   }
   return found;
 };
+
+const consonants = (name: string) => name.replace(/[aeiou]/g, "");
+
+/**
+ * The one place that a misheard name most likely means, when no place has that name.
+ * It starts with the same letters and lies in a state the caller named or whose language
+ * they speak. Null if two are equally close, because then only the caller can say.
+ */
+export async function closestPlace(name: string, words: string, home: string[], fetcher: Fetcher = remembered): Promise<Place | null> {
+  const letters = name.toLowerCase().replace(/[^a-z]/g, "");
+  if (letters.length < 6) return null;
+  const wanted = sound(letters);
+  const found = await fetcher([letters.slice(0, Math.ceil(letters.length * 0.6))]).catch(() => []);
+  const said = sound(words);
+  const near = found
+    .filter((place) => home.includes(place.state) || said.includes(sound(place.state)))
+    // Vowels are misheard far more often than consonants, so a wrong consonant counts twice.
+    .map((place) => ({ place, off: distance(sound(place.name), wanted) + distance(consonants(sound(place.name)), consonants(wanted)) }))
+    .sort((a, b) => a.off - b.off);
+  const [first] = near;
+  if (!first || first.off > Math.max(2, Math.floor(wanted.length * 0.25))) return null;
+  const same = (place: Place) => sound(place.name) === sound(first.place.name) && place.district === first.place.district;
+  return near.some((item) => item.off === first.off && !same(item.place)) ? null : first.place;
+}
 
 /** Every place whose name sounds the same. Places in a district or state the caller mentioned come first, then those where the caller's language is spoken. */
 export async function placesNamed(name: string, words: string, fetcher: Fetcher = remembered, home: string[] = []): Promise<Place[]> {

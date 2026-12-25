@@ -1,6 +1,10 @@
 # [![Trunk Call — The whole internet, one phone call away. Watch the Charminar Express demo.](docs/media/trunk-call.svg)](docs/media/proof-en.mp4)
 
 <p align="center">
+  <a href="https://13-234-200-110.sslip.io"><strong>Try it live</strong></a> (no sign-up, small daily limit)
+</p>
+
+<p align="center">
   <strong>Watch the demo</strong><br>
   <a href="docs/media/proof-te.mp4">తెలుగు&nbsp;·&nbsp;Telugu</a> &nbsp;·&nbsp;
   <a href="docs/media/proof-hi.mp4">हिन्दी&nbsp;·&nbsp;Hindi</a> &nbsp;·&nbsp;

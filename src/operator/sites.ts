@@ -97,6 +97,7 @@ export const SITES: Site[] = [
     id: "places",
     name: "OpenStreetMap",
     url: "https://www.openstreetmap.org/",
+    reading: "A page about one place shows its name, then its type, such as amenity:hospital, then its address: road, village or town, sub-district, district and state, and extra tags such as a phone number. A hospital named Government, Civil, District, Taluk, Community or Primary Health Centre is run by the government.",
     goodFor: "finding a village and its district, and hospitals, banks, police stations, petrol pumps, schools or bus stands near any place",
     search: (words) => `https://www.openstreetmap.org/search?query=${encodeURIComponent(words)}`,
     tips: "To search, open https://www.openstreetmap.org/search?query=TEXT with open_url, where TEXT is like 'hospital near Madanapalle' or a village name.",

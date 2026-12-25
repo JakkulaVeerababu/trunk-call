@@ -9,6 +9,7 @@ import { checkProof } from "./proof.ts";
 import { ageInDays } from "./spoken.ts";
 import { ANY_SITE, findSite, SITES, sourceOf } from "./sites.ts";
 import type { Place } from "./placenames.ts";
+import type { TrainWanted } from "./trains.ts";
 import { cleanAddress, turnsRobotsAway } from "./web.ts";
 
 export type TaskResult =
@@ -43,6 +44,10 @@ export interface Task {
   start?: string;
   /** The crop or food whose price is wanted, as Indian markets write it. */
   item?: string;
+  /** The place in the caller's own script. */
+  local?: string;
+  /** The train they ask about, and where they get on and off. */
+  train?: TrainWanted;
   /** That page, when it is open already. */
   page?: OperatorBrowser;
   /** Why we start on that page, for the operator. */

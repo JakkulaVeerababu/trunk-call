@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { answerDeps, prepare } from "../src/operator/answer.ts";
+import { hospitalPage, isPublic, townCalled } from "../src/operator/hospitals.ts";
+import { Routes } from "../src/operator/routes.ts";
+import { asksWhereNow, isStation, timetablePage } from "../src/operator/trains.ts";
+
+/** A small stand-in for the train website: suggestions, and stops in order. */
+const TRAINS: Record<string, [string, string[]]> = {
+  "12123": ["DECCAN QUEEN", ["C SHIVAJI TERM MUMBAI", "DADAR", "LONAVALA", "PUNE JN"]],
+  "12124": ["DECCAN QUEEN", ["PUNE JN", "LONAVALA", "DADAR", "C SHIVAJI TERM MUMBAI"]],
+  "12901": ["GUJARAT MAIL", ["DADAR", "SURAT", "AHMEDABAD JN"]],
+  "12902": ["GUJARAT MAIL", ["AHMEDABAD JN", "SURAT", "DADAR"]],
+  "22953": ["GUJARAT EXPRESS", ["MUMBAI CENTRAL", "SURAT", "AHMEDABAD JN"]],
+  "22954": ["GUJARAT EXPRESS", ["AHMEDABAD JN", "SURAT", "MUMBAI CENTRAL"]],
+  "11019": ["KONARK EXPRESS", ["C SHIVAJI TERM MUMBAI", "BHUBANESWAR", "BHUBANESHWAR NEW"]],
+  "11020": ["KONARK EXPRESS", ["BHUBANESHWAR NEW", "BHUBANESWAR", "C SHIVAJI TERM MUMBAI"]],
+  "12533": ["PUSHPAK EXPRESS", ["GOMATI NAGAR", "KANPUR CENTRAL", "C SHIVAJI TERM MUMBAI"]],
+  "12534": ["PUSHPAK EXPRESS", ["C SHIVAJI TERM MUMBAI", "KANPUR CENTRAL", "GOMATI NAGAR"]],
+  "16591": ["HAMPI EXPRESS", ["HUBBALLI JN", "MYSORE JN"]],
+  "16592": ["HAMPI EXP", ["MYSORE JN", "HUBBALLI JN"]],
+  "12343": ["DARJEELING MAIL", ["SEALDAH", "HALDIBARI"]],
+  "12344": ["DARJEELING MAIL", ["HALDIBARI", "SEALDAH"]],
+};
+const get = async (url: string) => {
+  const term = new URL(url).searchParams.get("term");
+  if (term) return JSON.stringify(Object.entries(TRAINS).filter(([number, [name]]) => name.includes(term) || number === term).map(([number, [name]]) => ({ number, name })));
+  const stops = TRAINS[/-(\d{5})\//.exec(url)![1]!]![1];
+  return `<select size="1" name="src">${stops.map((stop) => `<option value="X" >${stop}</option>`).join("")}</select>`;
+};
+const number = async (train: string, from: string, to = "") => /\((\d{5})\)/.exec((await timetablePage({ train, from, to }, get))?.note ?? "")?.[1] ?? null;
+
+test("a train is opened in the direction the caller travels", async () => {
+  assert.equal(await number("Deccan Queen", "Pune"), "12124");
+  assert.equal(await number("Deccan Queen", "Mumbai"), "12123");
+  assert.equal(await number("Deccan Queen", "", "Pune"), "12123");
+  assert.equal(await number("Konark Express", "Bhubaneswar"), "11020", "not the one that ends there");
+});
+test("names that sound alike do not mix trains up", async () => {
+  assert.equal(await number("Gujarat Mail", "Ahmedabad"), "12902");
+  assert.equal(await number("Gujarat Express", "Ahmedabad"), "22954");
+  assert.equal(await number("Darjeeling Main", "Sealdah"), "12343");
+  assert.equal(await number("Rajdhani Express", "Delhi"), null);
+  assert.equal(await number("Deccan Queen", "Chennai"), null, "it does not go there");
+});
+test("cities are found under old names and by their other stations", async () => {
+  assert.equal(await number("Hampi Express", "Mysuru"), "16592");
+  const page = await timetablePage({ train: "Pushpak Express", from: "Lucknow", to: "" }, get);
+  assert.match(page!.note, /\(12533\).*It uses GOMATI NAGAR there/);
+  assert.ok(isStation("TRIVANDRUM CNTL", "Thiruvananthapuram") && !isStation("PUNE JN", "Nagpur"));
+});
+test("when it stops there both ways, the caller is asked", async () => {
+  const page = await timetablePage({ train: "Gujarat Mail", from: "Surat", to: "" }, get);
+  assert.match(page!.note, /ask_caller to ask which way/);
+});
+test("a usual time never starts from the live page, and a live question does", async () => {
+  assert.ok(asksWhereNow("Where is the Pushpak Express right now?") && !asksWhereNow("What time does the Pushpak Express leave Lucknow?"));
+  const deps = answerDeps({ findTimetable: (wanted) => timetablePage(wanted, get), findPages: async () => [], routes: new Routes(null) });
+  const train = { train: "Pushpak Express", from: "Lucknow", to: "" };
+  assert.match((await prepare({ goal: "What time does the Pushpak Express leave Lucknow?", siteId: "trains", train }, deps)).start!, /12533/);
+  assert.equal((await prepare({ goal: "Where is the Pushpak Express right now?", siteId: "trains", train }, deps)).siteId, "trains");
+});
+
+const spot = (name: string, lat: number, extratags: Record<string, string> = {}, id = 1) => ({ osm_type: "node", osm_id: id, lat: String(lat), lon: "76.2", name, display_name: name, type: "hospital", extratags });
+const samana = { name: "Samana", district: "Patiala", state: "Punjab" };
+
+test("only hospitals that are clearly public count as government hospitals", () => {
+  const yes = ["Civil Hospital Samana", "Govt. Hospital, Gunupur", "DH Rayagada", "Goverment Hospital", "Community Health Centre Diglipur"];
+  const no = ["Prime Multispeciality Hospital", "Govt Ayurvedic Medical Hospital", "Government Homeo Dispensary", "District Veterinary Hospital", "Saveetha Rural Health Centre"];
+  for (const name of yes) assert.ok(isPublic({ name }), name);
+  for (const name of no) assert.ok(!isPublic({ name }), name);
+  assert.ok(isPublic({ name: "Mother and Child Hospital", extratags: { "operator:type": "government" } }));
+});
+test("the town's own government hospital is opened, not the closest private one", async () => {
+  const map = async () => [spot("Tiwari Hospital", 30.15), spot("PHC", 30.16, {}, 2), spot("Civil Hospital Samana", 30.17, {}, 3), spot("Government Hospital", 31.2, {}, 4)];
+  assert.match((await hospitalPage(samana, "government hospital near Samana", map))!.url, /osmid=3$/);
+});
+test("without a clear government hospital it says so, or finds nothing", async () => {
+  const goal = "government hospital near Samana";
+  assert.match((await hospitalPage({ ...samana, district: "A" }, goal, async () => [spot("Samana Hospital", 30.15)]))!.note, /does not say whether the government runs it/);
+  assert.equal(await hospitalPage({ ...samana, district: "B" }, goal, async () => [spot("Tiwari Hospital", 30.15)]), null);
+});
+test("a town is found by its local name, and the bigger place wins", async () => {
+  const map = async () => [
+    { ...spot("Senji", 13), importance: 0.15, address: { state_district: "Thiruvallur", state: "Tamil Nadu" } },
+    { ...spot("Gingee", 12), importance: 0.37, address: { state_district: "Viluppuram", state: "Tamil Nadu" } },
+  ];
+  assert.deepEqual(await townCalled("செஞ்சி", "Tamil Nadu", map), { name: "Gingee", district: "Viluppuram", state: "Tamil Nadu" });
+  assert.equal(await townCalled("Senji", "Tamil Nadu", map), null, "English letters go to the post office list");
+  assert.equal(await townCalled("செஞ்சி", "Kerala", map), null, "another state");
+});

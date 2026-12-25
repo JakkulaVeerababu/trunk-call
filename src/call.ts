@@ -119,14 +119,18 @@ const TOOLS: Tool[] = [
       parameters: {
         type: "object",
         additionalProperties: false,
-        required: ["say", "goal", "search", "state", "site_id", "item"],
+        required: ["say", "goal", "search", "state", "local", "site_id", "item", "train", "from", "to"],
         properties: {
           say: { type: "string", description: "One short sentence to say now, in the caller's language, repeating what you will check" },
           goal: { type: "string", description: "The full request, always translated into plain English. Write names of places, crops, trains and medicines in English letters" },
           search: { type: "string", description: "Only the name of the place, or the kind of place near it, in English letters: Kazhugumalai, or hospital near Mulbagal. No district and no other words. Empty if there is none" },
           state: { type: "string", description: "The Indian state of that place in English, only if you are sure or the caller said it. Otherwise empty" },
+          local: { type: "string", description: "The name of that place in the caller's own script, without case endings: కొవ్వూరు, not కొవ్వూరులో. Empty if there is none" },
           site_id: { type: "string", enum: [...SITES.map((site) => site.id), ANY_SITE], description: "Where to start. Use web when none of the others fits" },
           item: { type: "string", description: "For a price: the crop or food as Indian markets write it in English, such as Brinjal, Bhindi, Tomato, Bitter Gourd. Otherwise empty" },
+          train: { type: "string", description: "For one train: its name or number in English letters, such as Pushpak Express or 12533. Otherwise empty" },
+          from: { type: "string", description: "For a train: the city or station where they get on, in English. Empty if they did not say" },
+          to: { type: "string", description: "For a train: the city or station where they get off, in English. Empty if they did not say" },
         },
       },
     },
@@ -480,7 +484,9 @@ export class Call {
     const said = this.letters.join(" ").slice(-600);
     this.said = [];
     this.letters = [];
-    return { goal, siteId: findSite(String(args.site_id))?.id ?? ANY_SITE, search: String(args.search ?? "").slice(0, 100), item: String(args.item ?? "").trim().slice(0, 40), state: String(args.state ?? "").trim().slice(0, 30), home: this.language.home, words, said };
+    const short = (value: unknown) => String(value ?? "").trim().slice(0, 60);
+    const train = { train: short(args.train), from: short(args.from), to: short(args.to) };
+    return { goal, siteId: findSite(String(args.site_id))?.id ?? ANY_SITE, ...(train.train ? { train } : {}), local: short(args.local), search: String(args.search ?? "").slice(0, 100), item: String(args.item ?? "").trim().slice(0, 40), state: String(args.state ?? "").trim().slice(0, 30), home: this.language.home, words, said };
   }
 
   private canRing(): boolean {

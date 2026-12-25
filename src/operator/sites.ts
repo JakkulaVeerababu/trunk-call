@@ -21,6 +21,9 @@ export interface Site {
   tips?: string;
 }
 
+/** Our own practice form, so form filling can be shown without troubling a real office. */
+export const PRACTICE_URL = `${(process.env.PUBLIC_URL || `http://localhost:${process.env.PORT || 8787}`).replace(/\/$/, "")}/practice.html`;
+
 const NOT_A_NAME = /\b(villages?|towns?|city|district|dist|state|mandal|tehsil|taluka?|panchayat|weather|forecast|rain|temperature|today|tomorrow|now|pin ?codes?|postal|post office|near|in|at|of|the)\b/gi;
 
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -119,6 +122,13 @@ export const SITES: Site[] = [
     name: "Jan Aushadhi",
     url: "https://janaushadhi.gov.in/",
     goodFor: "low-cost generic medicine prices and Jan Aushadhi stores",
+  },
+  {
+    id: "practice",
+    name: "Practice complaint desk",
+    url: PRACTICE_URL,
+    goodFor: "practising a complaint about a street light, water, road or garbage, only when the caller asks to practise or to use the practice form. No real office gets it",
+    tips: "Ask for every field the caller has not told you. After sending, give the reference number and say that it was only practice.",
   },
   {
     id: "wikipedia",

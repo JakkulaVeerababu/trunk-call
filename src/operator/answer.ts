@@ -24,7 +24,7 @@ export const answerDeps = (overrides: Partial<AnswerDeps> = {}): AnswerDeps => (
   routes: overrides.routes ?? (shared ??= new Routes()),
 });
 
-const PRICE_SITES = new Set(["mandis", "stateprices"]);
+const PRICE_SITES = new Set(["mandis", "stateprices", "prices"]);
 const NAMED_PLACES = new Set(["villageweather", "pincodes", "places", "villages", ...PRICE_SITES]);
 
 /** The caller's own word that sounds most like the name we were given: "dommeru" for "Dodameru". */

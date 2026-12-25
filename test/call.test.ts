@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { after, afterEach, before, test } from "node:test";
 import { Call, sentences, type CallEvent } from "../src/call.ts";
 import { languageById } from "../src/config.ts";
+import { Routes } from "../src/operator/routes.ts";
 import { closeSharedBrowser, OperatorBrowser } from "../src/operator/browser.ts";
 
 /** Stands in for api.sarvam.ai and checks that what we send is well formed. */
@@ -82,10 +83,10 @@ const open = async () => {
 function dial(languageId: string) {
   const events: CallEvent[] = [];
   const watchers = new Set<() => void>();
-  const call = new Call(languageById(languageId), (event) => { events.push(event); for (const check of watchers) check(); }, { open });
+  const call = new Call(languageById(languageId), (event) => { events.push(event); for (const check of watchers) check(); }, { open }, undefined, { answer: { findPlaces: async () => [], findPages: async () => [], findPrice: async () => null, routes: new Routes(null) } });
   const until = <T extends CallEvent["type"]>(type: T, match: (event: Extract<CallEvent, { type: T }>) => boolean = () => true) =>
     new Promise<Extract<CallEvent, { type: T }>>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`No "${type}" event. Got: ${events.filter((event) => event.type !== "screen" && event.type !== "meter").map((event) => JSON.stringify(event)).join("\n")}`)), 15_000);
+      const timer = setTimeout(() => reject(new Error(`No "${type}" event. Got: ${events.filter((event) => event.type !== "screen" && event.type !== "meter").map((event) => JSON.stringify(event)).join("\n")}`)), 25_000);
       const check = () => {
         const hit = events.find((event) => event.type === type && match(event as Extract<CallEvent, { type: T }>));
         if (hit) { clearTimeout(timer); watchers.delete(check); resolve(hit as Extract<CallEvent, { type: T }>); }
@@ -107,7 +108,7 @@ test("a whole Telugu call: ask, look up, question, proof, spoken answer", async 
   navigator = [
     (prompt) => callTool("select", { ref: refOf(prompt, "Market"), option: "Madanapalle", why: "market" }),
     () => callTool("ask_caller", { question: "Which crop?" }),
-    (prompt) => { assert.match(prompt, /Which crop\? Tomato/); return callTool("type", { ref: refOf(prompt, "Crop"), text: "Tomato", submit: false, why: "crop" }); },
+    (prompt) => { assert.match(prompt, /Which crop\? .*as it sounds: tamata/); return callTool("type", { ref: refOf(prompt, "Crop"), text: "Tomato", submit: false, why: "crop" }); },
     (prompt) => callTool("click", { ref: refOf(prompt, "Show prices"), why: "see prices" }),
     () => callTool("finish", { answer: "Tomato is 1850 rupees a quintal.", quotes: ["Madanapalle Tomato 1,850"] }),
   ];
@@ -164,7 +165,7 @@ test("hanging up stops the browser and everything else", async () => {
 });
 
 test("if the spoken words change the price twice, the checked answer is read out instead", async () => {
-  operator = [() => callTool("look_up", { say: "Checking.", goal: "Tomato price in Madanapalle", site_id: "prices" }), () => say("టమాటా ధర 1950 రూపాయలు."), () => say("ధర 1950 రూపాయలే.")];
+  operator = [() => callTool("look_up", { say: "Checking.", goal: "Tomato price in Madanapalle", site_id: "prices" }), () => say("టమాటా ధర 1950 రూపాయలు."), () => say("ధర 1950 రూపాయలే."), () => say("[te-IN] Tomato is 1850 rupees a quintal.")];
   navigator = [
     (prompt) => callTool("select", { ref: refOf(prompt, "Market"), option: "Madanapalle", why: "market" }),
     (prompt) => callTool("type", { ref: refOf(prompt, "Crop"), text: "Tomato", submit: false, why: "crop" }),

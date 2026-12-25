@@ -42,6 +42,20 @@ main { display: grid; grid-template-columns: 316px minmax(0, 1fr) 330px; gap: 22
 .pad button:hover:not(:disabled) { background: #fff; }
 .pad button[aria-checked=true], .pad button[aria-pressed=true] { background: var(--yellow); }
 .pad button:disabled { opacity: .55; cursor: default; }
+.letter { display: grid; place-items: center; min-height: 48px; margin-top: 12px; border: 2px dashed #9db4dc; border-radius: 13px; font-weight: 700; cursor: pointer; }
+.letter:hover { background: rgb(255 255 255 / .1); }
+.letter:has(:focus-visible) { outline: 3px solid var(--yellow); outline-offset: 3px; }
+.letter input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.letter:has(input:disabled) { opacity: .55; cursor: default; }
+.ringing .lcd { background: var(--yellow); }
+.ringing .call { animation: ring .5s ease-in-out infinite alternate; }
+@keyframes ring { to { background: #1fa65a; } }
+@media (prefers-reduced-motion: reduce) { .ringing .call { animation: none; } }
+.promises { padding: 10px 0; border-top: 2px dashed #b9b09a; }
+.promises ul { margin: 4px 0 0; padding: 0; list-style: none; }
+.slip .promises li { display: flex; gap: 10px; justify-content: space-between; align-items: start; }
+.promises button { min-height: 28px; padding: 2px 9px; border: 1px solid var(--ink); border-radius: 7px; background: none; }
+#keep { min-height: 34px; margin-left: 8px; padding: 2px 12px; border: 2px solid #fff; border-radius: 8px; background: none; color: #fff; font-weight: 700; }
 .typing { margin-top: 14px; }
 .typing label { display: block; margin-bottom: 5px; font-size: 15px; }
 .typing div { display: flex; gap: 8px; }
@@ -92,3 +106,11 @@ main { display: grid; grid-template-columns: 316px minmax(0, 1fr) 330px; gap: 22
   .screen { aspect-ratio: auto; }
   .screen:has(img:not([hidden])) { aspect-ratio: 16 / 10; }
 }
+
+/* Replay page */
+.replay { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 20px; }
+.replay .screen img { display: block; width: 100%; height: auto; }
+.replay-keys { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+.replay-keys button { min-height: 44px; padding: 6px 18px; border: 2px solid var(--ink); border-radius: 10px; background: var(--yellow); font-weight: 700; }
+#step { min-height: 3em; font-size: 1.1rem; }
+@media (max-width: 800px) { .replay { grid-template-columns: 1fr; } }

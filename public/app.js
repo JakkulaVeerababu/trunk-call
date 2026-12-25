@@ -175,10 +175,156 @@ async function openMic(onChunk) {
   };
 }
 
+/* ---------- Being rung ---------- */
+
+/** A long random name for this browser, so a promised call reaches only the person who asked. */
+const device = (() => {
+  try {
+    const saved = localStorage.getItem("trunk-call-device");
+    if (saved) return saved;
+    const made = crypto.randomUUID();
+    localStorage.setItem("trunk-call-device", made);
+    return made;
+  } catch {
+    return crypto.randomUUID();
+  }
+})();
+
+const TITLE = document.title;
+let bell = null; // the call that is coming in
+let standby = null;
+
+function chime() {
+  try {
+    const context = new AudioContext();
+    for (let i = 0; i < 6; i += 1) {
+      const tone = context.createOscillator();
+      const volume = context.createGain();
+      tone.frequency.value = i % 2 ? 480 : 420;
+      const at = context.currentTime + Math.floor(i / 2) * 1.6 + (i % 2) * 0.45;
+      volume.gain.setValueAtTime(0, at);
+      volume.gain.linearRampToValueAtTime(0.16, at + 0.03);
+      volume.gain.linearRampToValueAtTime(0, at + 0.4);
+      tone.connect(volume).connect(context.destination);
+      tone.start(at);
+      tone.stop(at + 0.42);
+    }
+    setTimeout(() => context.close(), 6000);
+  } catch {
+    // No sound before the first click on the page. The screen still rings.
+  }
+}
+
+function ringing(event) {
+  if (line) return;
+  bell = { id: event.id, language: event.language, timer: setTimeout(stopRinging, 25_000) };
+  document.querySelector(".phone").classList.add("ringing");
+  document.title = "Trunk Call is ringing";
+  $("call").textContent = "Answer";
+  $("end").textContent = "Not now";
+  $("end").disabled = false;
+  lcd("Incoming call", `Trunk Call, about: ${event.about}`);
+  chime();
+}
+
+function stopRinging() {
+  if (!bell) return null;
+  const rung = bell;
+  clearTimeout(bell.timer);
+  bell = null;
+  document.querySelector(".phone").classList.remove("ringing");
+  document.title = TITLE;
+  $("call").textContent = "Call";
+  $("end").textContent = "End";
+  $("end").disabled = !line;
+  if (!line) lcd("Ready", "I will ring again in a little while.");
+  return rung;
+}
+
+function showWatches(watches) {
+  $("promises").hidden = watches.length === 0;
+  $("watches").replaceChildren(
+    ...watches.map((watch) => {
+      const item = document.createElement("li");
+      const text = document.createElement("span");
+      text.textContent = watch.about;
+      const small = document.createElement("small");
+      const last = watch.checks.at(-1);
+      const time = (at) => new Date(at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+      small.textContent = watch.kind === "reminder" ? `At ${time(watch.nextAt)}` : last ? `Checked ${time(last.at)}: ${last.note}` : "Checking now";
+      text.append(small);
+      const stop = document.createElement("button");
+      stop.type = "button";
+      stop.textContent = "Cancel";
+      stop.setAttribute("aria-label", `Cancel: ${watch.about}`);
+      stop.onclick = () => standby?.send(JSON.stringify({ type: "cancel", id: watch.id }));
+      item.append(text, stop);
+      return item;
+    }),
+  );
+}
+
+function standBy() {
+  const socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/line`);
+  socket.onopen = () => {
+    standby = socket;
+    socket.send(JSON.stringify({ type: "hello", device }));
+  };
+  socket.onmessage = ({ data }) => {
+    const event = JSON.parse(data);
+    if (event.type === "ring") ringing(event);
+    else if (event.type === "watches") showWatches(event.watches);
+  };
+  socket.onclose = () => {
+    standby = null;
+    setTimeout(standBy, 5000);
+  };
+}
+
+/* ---------- Letters ---------- */
+
+/** Phone photos are huge. A smaller copy reads just as well and uploads much faster. */
+async function smaller(file) {
+  if (file.type === "application/pdf" || file.size < 1_500_000) return file;
+  const picture = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const scale = Math.min(1, 2400 / Math.max(picture.width, picture.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(picture.width * scale);
+  canvas.height = Math.round(picture.height * scale);
+  canvas.getContext("2d").drawImage(picture, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob ?? file), "image/jpeg", 0.88));
+}
+
+async function readLetter(file) {
+  if (line) return;
+  $("letter").disabled = true;
+  $("call").disabled = true;
+  lcd("Reading", "I am reading your letter. This takes about half a minute.");
+  try {
+    const body = await smaller(file);
+    const response = await fetch("/api/letter", { method: "POST", headers: { "content-type": body.type || file.type, "x-device": device, "x-language": language }, body });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.problem);
+    $("call").disabled = false;
+    await startCall(undefined, { letter: result.id });
+  } catch (error) {
+    $("call").disabled = false;
+    lcd("Not read", error.message || "I could not read that. Please try a clearer photo.");
+  } finally {
+    $("letter").disabled = false;
+    $("letter").value = "";
+  }
+}
+
 /* ---------- Call ---------- */
 
-async function startCall(firstQuestion) {
+async function startCall(firstQuestion, hello = {}) {
   if (line) return;
+  const rung = stopRinging();
+  if (rung) {
+    hello = { pickup: rung.id };
+    pickLanguage(rung.language);
+  }
   const call = { closeMic: null, clock: 0, open: false, lastProblem: "" };
   line = call;
   $("call").disabled = true;
@@ -189,10 +335,13 @@ async function startCall(firstQuestion) {
   $("cost").textContent = "₹0.00";
   $("split").textContent = "";
   $("slip-lang").textContent = info.languages.find((entry) => entry.id === language)?.english ?? "";
+  $("keep").hidden = true;
+  $("letter").disabled = true;
   lcd("Calling", "Connecting you to the operator…");
 
-  const socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/call?lang=${language}`);
+  const socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/call?lang=${language}&hello=1`);
   socket.binaryType = "arraybuffer";
+  socket.onopen = () => socket.send(JSON.stringify({ ...hello, device }));
   const send = (message) => socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(message));
   const voice = new Voice((playing) => {
     send({ type: "playback", playing });
@@ -202,6 +351,7 @@ async function startCall(firstQuestion) {
     if (call.open) send({ type: "text", text });
     else firstQuestion = text;
   };
+  call.keep = () => send({ type: "save_replay" });
   call.hangUp = () => {
     send({ type: "hangup" });
     voice.stop();
@@ -216,6 +366,7 @@ async function startCall(firstQuestion) {
     if (!call.open) voice.stop();
     $("call").disabled = false;
     $("end").disabled = true;
+    $("letter").disabled = false;
     for (const key of $("pad").querySelectorAll("[role=radio]")) key.disabled = false;
     lcd("Ended", reason);
   };
@@ -272,6 +423,8 @@ async function startCall(firstQuestion) {
         $("proof-quote").textContent = event.quotes.join(" · ");
         $("proof-link").href = event.url;
         $("proof").hidden = false;
+        $("keep").hidden = event.steps === 0;
+        $("keep").textContent = "Save a replay";
         break;
       case "meter":
         $("cost").textContent = `₹${event.rupees.toFixed(2)}`;
@@ -280,6 +433,16 @@ async function startCall(firstQuestion) {
           .map(([product, rupees]) => `${product} ₹${rupees.toFixed(3)}`)
           .join(", ");
         break;
+      case "watches": showWatches(event.watches); break;
+      case "replay": {
+        const link = document.createElement("a");
+        link.href = `/replay.html?id=${event.id}`;
+        link.target = "_blank";
+        link.textContent = "Watch the replay";
+        $("keep").hidden = true;
+        $("keep").after(link);
+        break;
+      }
       case "problem": call.lastProblem = event.message; print("bad", event.message); break;
       case "ended": finish(event.reason); break;
     }
@@ -288,7 +451,9 @@ async function startCall(firstQuestion) {
 }
 
 $("call").onclick = () => startCall();
-$("end").onclick = () => line?.hangUp();
+$("end").onclick = () => (line ? line.hangUp() : stopRinging());
+$("keep").onclick = () => line?.keep();
+$("letter").onchange = () => $("letter").files[0] && readLetter($("letter").files[0]);
 $("typing").onsubmit = (event) => {
   event.preventDefault();
   const text = $("say").value.trim();
@@ -301,4 +466,5 @@ $("typing").onsubmit = (event) => {
 info = await (await fetch("/api/info")).json();
 buildPad();
 $("sites").textContent = `Ask about any village, town or city. The operator can open any public website, and knows these best: ${info.sites.map((site) => site.name).join(", ")}.`;
+standBy();
 if (!info.ready) lcd("No line", "The operator is not connected yet. Add your Sarvam key to the .env file and restart.");

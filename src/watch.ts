@@ -50,6 +50,7 @@ const MOST_IN_ALL = 300;
 const RING_AGAIN_MS = 45_000;
 const REST_MS = 20 * MINUTE;
 const MOST_RINGS = 9;
+const MOST_CHECKS = 2;
 
 const KILOS: Record<Per, number> = { kg: 1, quintal: 100, tonne: 1000, other: 0 };
 
@@ -132,6 +133,8 @@ export class Keeper {
   private file: JsonFile<Watch[]>;
   private watches = new Map<string, Watch>();
   private working = false;
+  /** Checks run beside the bells, so a slow website never delays a reminder. */
+  private checking = new Set<string>();
   private timer: NodeJS.Timeout | null = null;
   readonly loaded: Promise<void>;
 
@@ -144,7 +147,15 @@ export class Keeper {
   }
 
   start(): void {
-    this.timer ??= setInterval(() => void this.tick(), 5000);
+    this.timer ??= setInterval(() => {
+      this.settledQuietly();
+      void this.tick();
+    }, 5000);
+  }
+
+  /** Finished checks need not be remembered. */
+  private settledQuietly(): void {
+    if (!this.checking.size) this.started.length = 0;
   }
 
   stop(): void {
@@ -207,14 +218,35 @@ export class Keeper {
       const due = [...this.watches.values()].filter((watch) => (watch.state === "waiting" || watch.state === "ringing") && watch.nextAt <= now).sort((a, b) => a.nextAt - b.nextAt);
       // Bells first: they are quick, and a check can take a minute.
       for (const watch of due.filter((item) => item.state === "ringing")) await this.ring(watch);
-      const [next] = due.filter((item) => item.state === "waiting");
-      if (next) await this.check(next);
+      const waiting = due.filter((item) => item.state === "waiting" && !this.checking.has(item.id));
+      for (const watch of waiting.filter((item) => item.kind === "reminder")) await this.check(watch);
+      for (const watch of waiting.filter((item) => item.kind !== "reminder").slice(0, Math.max(0, MOST_CHECKS - this.checking.size))) this.started.push(this.checkAside(watch));
       for (const watch of this.watches.values()) if ((watch.state === "delivered" || watch.state === "ended") && watch.endsAt < now) this.watches.delete(watch.id);
       if (due.length) await this.save();
     } catch (error) {
       console.error("Callbacks:", (error as Error).message);
     } finally {
       this.working = false;
+    }
+  }
+
+  /** Resolves when every check that is running now has finished. */
+  async settled(): Promise<void> {
+    await Promise.all(this.started.splice(0));
+  }
+
+  private started: Promise<void>[] = [];
+
+  private async checkAside(watch: Watch): Promise<void> {
+    this.checking.add(watch.id);
+    try {
+      await this.check(watch);
+      await this.save();
+    } catch (error) {
+      watch.nextAt = this.deps.now() + 5 * MINUTE;
+      console.error("Callbacks:", (error as Error).message);
+    } finally {
+      this.checking.delete(watch.id);
     }
   }
 
@@ -233,7 +265,7 @@ export class Keeper {
 
     if (result.status === "failed") {
       note(`Could not check: ${result.reason}`);
-      watch.nextAt = after + (watch.kind === "answer" ? MINUTE : Math.min(watch.everyMs, 30 * MINUTE));
+      watch.nextAt = after + (watch.kind === "answer" ? MINUTE : Math.min(watch.everyMs, watch.checks.length < 3 ? 2 * MINUTE : 30 * MINUTE));
       if (watch.kind === "answer" && watch.checks.length >= 2) await this.tell(watch, `You asked: ${watch.about}. I looked twice but could not find an answer I can prove, so I will not guess.`);
       return;
     }

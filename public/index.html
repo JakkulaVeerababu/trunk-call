@@ -29,6 +29,7 @@
       <button id="end" class="key end" type="button" disabled>End</button>
     </div>
     <div class="pad" id="pad" role="radiogroup" aria-label="Language"></div>
+    <label class="letter" id="letter-label"><input id="letter" type="file" accept="image/jpeg,image/png,application/pdf"><span>Read my letter</span></label>
     <form id="typing" class="typing" hidden>
       <label for="say">Type instead of speaking</label>
       <div><input id="say" maxlength="600" autocomplete="off"><button class="send" type="submit">Say it</button></div>
@@ -47,19 +48,20 @@
     </div>
     <blockquote id="proof" class="proof" hidden>
       <p id="proof-answer"></p>
-      <footer><span>The page says:</span> <q id="proof-quote"></q> <a id="proof-link" target="_blank" rel="noopener noreferrer">Open the page</a></footer>
+      <footer><span>The page says:</span> <q id="proof-quote"></q> <a id="proof-link" target="_blank" rel="noopener noreferrer">Open the page</a> <button id="keep" type="button" hidden>Save a replay</button></footer>
     </blockquote>
   </section>
 
   <section class="slip" aria-label="Call record">
     <div class="slip-head"><strong>Call record</strong><span id="slip-lang"></span></div>
     <ol id="log"><li class="empty">Every step the operator takes is printed here, with the safety check behind each click.</li></ol>
+    <div id="promises" class="promises" hidden><strong>I will ring you when</strong><ul id="watches"></ul></div>
     <div class="slip-total"><span>Sarvam credits used</span><strong id="cost">₹0.00</strong></div>
     <p id="split"></p>
   </section>
 </main>
 
-<footer class="foot">Trunk Call never signs in, pays, or asks for a one-time code, PIN or Aadhaar number. In an emergency, call 112.</footer>
+<footer class="foot">Keep this page open and it can ring you back. Letters are read and then forgotten. Trunk Call never signs in, pays, or asks for a one-time code, PIN or Aadhaar number. In an emergency, call 112.</footer>
 <script type="module" src="/app.js"></script>
 </body>
 </html>

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Practice complaint desk</title>
+<style>
+  body { max-width: 640px; margin: 0 auto; padding: 24px 18px 60px; background: #f7f4ea; color: #16213a; font: 18px/1.5 system-ui, "Noto Sans", sans-serif; }
+  .notice { padding: 12px 14px; border: 2px dashed #a65a00; border-radius: 10px; background: #fff3d6; }
+  label { display: block; margin-top: 16px; font-weight: 700; }
+  input, select, textarea { box-sizing: border-box; width: 100%; margin-top: 4px; padding: 11px; border: 2px solid #5b6b8c; border-radius: 8px; background: #fff; font: inherit; }
+  button { margin-top: 20px; padding: 13px 24px; border: 0; border-radius: 10px; background: #12408f; color: #fff; font: inherit; font-weight: 700; }
+  :focus-visible { outline: 3px solid #e9a100; outline-offset: 2px; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<h1>Practice complaint desk</h1>
+<p class="notice"><strong>This is a practice form.</strong> It belongs to Trunk Call, not to any government office. Nothing you send here is stored or passed on.</p>
+<form id="form">
+  <label>Your name <input name="name" required maxlength="80" autocomplete="off"></label>
+  <label>Village or ward <input name="place" required maxlength="80" autocomplete="off"></label>
+  <label>Problem
+    <select name="problem" required>
+      <option value="">Choose one</option>
+      <option>Street light not working</option>
+      <option>No drinking water</option>
+      <option>Damaged road</option>
+      <option>Garbage not collected</option>
+    </select>
+  </label>
+  <label>What is wrong <textarea name="details" rows="3" required maxlength="400"></textarea></label>
+  <button type="submit">Send complaint</button>
+</form>
+<section id="done" hidden>
+  <h2>Practice complaint received</h2>
+  <p>Reference number: <strong id="number"></strong></p>
+  <p id="about"></p>
+  <p>Remember: this was only practice. No office has been told.</p>
+</section>
+<script>
+  const form = document.getElementById("form");
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const { problem, place } = Object.fromEntries(new FormData(form));
+    document.getElementById("number").textContent = `PRACTICE-${Math.floor(1000 + Math.random() * 9000)}`;
+    document.getElementById("about").textContent = `${problem}, ${place}, ${new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}`;
+    form.hidden = true;
+    document.getElementById("done").hidden = false;
+  });
+</script>
+</body>
+</html>

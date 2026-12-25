@@ -12,7 +12,7 @@ import { chat, type Message, type Tool } from "./sarvam/chat.ts";
 import { fieldValue } from "./sarvam/dictate.ts";
 import { yesNo } from "./sarvam/prism.ts";
 import { Listener, speak, speakFixed } from "./sarvam/speech.ts";
-import { toCaller, toEnglish, toEnglishLetters } from "./sarvam/text.ts";
+import { toCaller, toEnglish } from "./sarvam/text.ts";
 import { type Condition, type Keeper, MOST_PER_OWNER, type Owner, type Per, type Watch } from "./watch.ts";
 import { clock, inIndia, isoDay } from "./when.ts";
 import { inWords } from "./wording.ts";
@@ -134,6 +134,23 @@ const TOOLS: Tool[] = [
   {
     type: "function",
     function: {
+      name: "fill_form",
+      description: "Fill in a public form, complaint, contact or feedback form for the caller. Call it as soon as they ask for a form, with what you know so far. The form then asks them for each missing detail, one by one, and sends nothing before they say yes.",
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        required: ["say", "goal", "site_id"],
+        properties: {
+          say: { type: "string", description: "One short sentence to say now, in the caller's language: that you are opening the form and will ask what it needs. Ask nothing yet" },
+          goal: { type: "string", description: "Which form, what it is about and every detail they gave, in plain English" },
+          site_id: { type: "string", enum: [...SITES.map((site) => site.id), ANY_SITE], description: "Where the form is. practice for the practice complaint form, web for any other" },
+        },
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "end_call",
       description: "End the call, only when the caller says goodbye or that they need nothing else.",
       parameters: { type: "object", additionalProperties: false, required: ["say"], properties: { say: { type: "string", description: "A short goodbye in the caller's language" } } },
@@ -158,7 +175,7 @@ Callers live in villages, towns and cities all over India. Take every place seri
 Rules:
 - Never answer a question of fact from memory. Use look_up, then say only what it returned.
 - If the request is missing something you must know, such as which market or which train, ask for it first. Ask one thing at a time.
-- You can fill in a public form for them, such as a contact or feedback form, if it needs no sign-in. Use look_up with everything they told you in the goal. The missing details are asked on the way, and nothing is sent until they say yes.
+- You can fill in a public form for them, such as a contact, complaint or feedback form, if it needs no sign-in. Use fill_form at once, without asking for their name, place or any other detail first. The form asks for each one itself, and nothing is sent until they say yes.
 - If they ask for something you cannot do, such as paying, booking, signing in or anything with a one-time code, say so kindly and offer what you can do.
 - Never ask for a password, one-time code, bank detail or Aadhaar number. If the caller starts to say one, stop them.
 - For an emergency, tell them to call 112 now.
@@ -196,6 +213,8 @@ export class Call {
   private replay: Replay | null = null;
   /** What the caller said since the last answer, as it sounds and translated by Mayura. */
   private said: string[] = [];
+  /** Said while a website is open. */
+  private asides: string[] = [];
   private letters: string[] = [];
   private turns: Promise<void> = Promise.resolve();
   private speech: Promise<void> = Promise.resolve();
@@ -339,6 +358,7 @@ export class Call {
     const meaning = letters === words ? "" : await toEnglish(words, this.language).catch(() => "");
     if (this.ended) return;
     this.said = [...this.said, letters === words ? words : `"${letters}" = ${meaning}`].slice(-4);
+    if (this.task) this.asides.push(this.said.at(-1)!);
     this.history.push({ role: "user", content: letters === words ? words : `${words}\n(as it sounds: ${letters}. In English: ${meaning})` });
     const waiting = this.waiting();
     const callbacks = this.canRing()
@@ -386,6 +406,8 @@ export class Call {
     this.task = task;
     this.asked = asked;
     this.lastStep = "opening the website";
+    this.asides = [];
+    asked.asides = () => this.asides;
     const tape = new Tape();
     let personal = false;
     this.emit({ type: "task", state: "started", goal, site: findSite(siteId)?.name ?? "Any website" });
@@ -439,7 +461,7 @@ export class Call {
       this.replay = personal ? null : tape.finish({ question: goal, language: this.language.id, answer, quotes, url, site });
     }
     this.emit({ type: "task", state: result.status, goal });
-    this.history.push(note(`Result of look_up: ${JSON.stringify(result)}`));
+    this.history.push(note(`Result: ${JSON.stringify(result)}`));
     this.turns = this.turns.then(() => this.tellResult(result)).catch((error) => this.trouble(error));
   }
 
@@ -564,18 +586,21 @@ export class Call {
     const reply = await this.askAndWait("ask", question);
     if (!reply) return "(no answer)";
     const clean = reply.audio ? await fieldValue(reply.audio, question, this.language).catch(() => null) : null;
-    return clean ?? (await toEnglishLetters(reply.text, this.language).catch(() => reply.text));
+    const letters = englishLetters(reply.text);
+    if (letters === reply.text) return clean ?? letters;
+    const meaning = await toEnglish(reply.text, this.language).catch(() => "");
+    return `${clean ?? meaning} (as it sounds: ${letters})`;
   }
 
   private async confirmWithCaller(action: string, reason: string, filled: string[] = []): Promise<boolean> {
-    const question = `${filled.length ? `I have filled in: ${filled.join(". ").slice(0, 500)}. ` : ""}I need your permission, because ${reason}. ${action}. Should I go ahead? Please say yes or no.`;
-    const reply = await this.askAndWait("confirm", question);
+    const question = `${filled.length ? `I have written: ${filled.join(". ").slice(0, 500)}. ` : ""}${action}. I need your permission first, because ${reason}. Should I go ahead? Please say yes or no.`;
+    const reply = await this.askAndWait("confirm", question, await inWords(question, this.language).catch(() => undefined));
     if (!reply) return false;
     return (await callerAgreed(question, reply.text).catch(() => ({ agreed: false }))).agreed;
   }
 
   /** Starts listening for the answer before the question is spoken, so a quick reply is never lost. */
-  private askAndWait(kind: Pending["kind"], english: string): Promise<{ text: string; audio: Buffer | null } | null> {
+  private askAndWait(kind: Pending["kind"], english: string, ready?: string): Promise<{ text: string; audio: Buffer | null } | null> {
     if (this.ended) return Promise.resolve(null);
     return new Promise((resolve) => {
       const timer = setTimeout(() => finish(null), 45_000);
@@ -586,7 +611,10 @@ export class Call {
       };
       const pending: Pending = { kind, question: english, resolve: finish };
       this.pending = pending;
-      void this.sayEnglish(english).then((spoken) => (pending.question = spoken));
+      if (ready) {
+        pending.question = ready;
+        void this.say(ready);
+      } else void this.sayEnglish(english).then((spoken) => (pending.question = spoken));
     });
   }
 

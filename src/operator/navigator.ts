@@ -33,6 +33,8 @@ export interface Task {
   said?: string;
   /** The state of the place, if the planner knows it. */
   state?: string;
+  /** What the caller has said since the search began. */
+  asides?: () => string[];
   /** States where the caller's language is spoken. */
   home?: string[];
   /** Places in India whose name sounds like the one they said, from the post office list. */
@@ -110,7 +112,7 @@ How to work:
 - To type in a field, use type at once. Clicking it first does nothing.
 - For rain, if the page shows no amount for that day, quote the day's whole row and the column headings.
 - Give numbers and units exactly as the page does. Never convert them, divide them or work out a price per piece.
-- To fill in a form for the caller, use only what they told you. Ask for each missing detail with ask_caller, one at a time, and never invent one. Fill in every field first, then press the send button once. The caller hears what you filled in and must agree before it is sent. Then finish with the confirmation the page shows, and any reference number.
+- To fill in a form for the caller, use only what they told you. Ask for each missing detail with ask_caller, one at a time, and never invent one. Names of people and places are written the way they sound: use that spelling. Fill in every field first, then press the send button once. Do not ask whether to send it: pressing the button asks them. The caller hears what you filled in and must agree before it is sent. Then finish with the confirmation the page shows, and any reference number.
 - Prices must be current. If the newest price on a page is more than ten days old, look at the district, then at the usual prices of the state.
 - Never guess an answer. Only finish with what the page shows right now.
 
@@ -132,6 +134,7 @@ function describe(element: PageElement): string {
 }
 
 function turnPrompt(task: Task, page: Observation, history: string[], facts: string[], typed: boolean): string {
+  const asides = task.asides?.().slice(-6) ?? [];
   const suggestions = typed ? page.elements.filter((element) => element.isNew && element.label).slice(0, 8) : [];
   return [
     task.words ? `What the caller said, written as it sounds and then translated:\n${task.words}` : "",
@@ -145,6 +148,7 @@ function turnPrompt(task: Task, page: Observation, history: string[], facts: str
       ? `Pages a web search found (hints only, the answer must come from the page itself):\n${task.leads.map((lead) => `- ${lead.url} | ${lead.title} | ${lead.shows}`).join("\n")}`
       : "",
     facts.length ? `The caller also told you:\n${facts.join("\n")}` : "",
+    asides.length ? `The caller also said while you were working, first as it sounds, then translated. Spell names the way they sound:\n${asides.map((words) => `- ${words}`).join("\n")}` : "",
     `Steps so far:\n${history.slice(-14).join("\n") || "none"}`,
     `Page: ${page.title}\n${page.url}`,
     `Elements:\n${page.elements.map(describe).join("\n")}`,
@@ -194,6 +198,8 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
   const checked = new Set<string>();
   const refused = new Set<string>();
   const done = new Map<string, number>();
+  /** Buttons the caller said no to. They are never asked about twice. */
+  const declined = new Set<string>();
 
   const browser = task.page ?? (await deps.open());
   const log = (line: string) => {
@@ -398,13 +404,15 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
         continue;
       }
 
+      if (declined.has(element.label)) return { status: "failed", reason: "You did not say yes, so nothing was sent.", steps };
       const verdict = await assess(action, page, task.goal, deps.judge);
       hooks.emit({ type: "gate", decision: verdict.decision, risk: verdict.risk, action: summary, reason: verdict.reason });
       if (verdict.decision === "block") {
         log(`Not allowed: ${summary}, because ${verdict.reason}. Find another way or give up.`);
         continue;
       }
-      if (verdict.decision === "ask" && !(await whileCallerTalks(hooks.confirm(why || summary, verdict.reason, filledIn(page))))) {
+      if (verdict.decision === "ask" && !(await whileCallerTalks(hooks.confirm(action.kind === "click" ? `I will press the button "${element.label}"` : `I will ${summary.toLowerCase()}`, verdict.reason, filledIn(page))))) {
+        declined.add(element.label);
         log(`The caller did not agree to: ${summary}. Do not try it again.`);
         continue;
       }

@@ -1,4 +1,6 @@
+import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type BrowserContext, type Page, type Request } from "playwright";
+import { PRACTICE_URL } from "./sites.ts";
 import { isPublicHost, isWebAddress } from "./web.ts";
 
 export interface PageElement {
@@ -92,6 +94,11 @@ export class OperatorBrowser {
         return;
       }
       const topLevel = request.isNavigationRequest() && isTopLevel(request);
+      // The one page of our own that the operator may open. It comes from disk, so local addresses stay closed.
+      if (!allow && topLevel && request.method() === "GET" && request.url() === PRACTICE_URL) {
+        await route.fulfill({ path: fileURLToPath(new URL("../../public/practice.html", import.meta.url)), contentType: "text/html; charset=utf-8" }).catch(() => {});
+        return;
+      }
       if (!allow && topLevel && request.method() === "GET" && request.url().startsWith("http://")) {
         // Old links on secure sites: use the secure address instead.
         await route.fulfill({ status: 307, headers: { location: request.url().replace("http://", "https://") } }).catch(() => {});
@@ -195,16 +202,20 @@ export class OperatorBrowser {
     const before = await this.fingerprint();
     // A click may start loading another page. Without this we would look at the old one and click again.
     let leaving = false;
+    const loading = new Set<Request>();
+    const landed = (request: Request) => void loading.delete(request);
     const watch = (request: Request) => {
+      loading.add(request);
       if (request.isNavigationRequest() && isTopLevel(request)) leaving = true;
     };
-    page.on("request", watch);
+    page.on("request", watch).on("requestfinished", landed).on("requestfailed", landed);
     const arrived = page.waitForEvent("framenavigated", { predicate: (frame) => frame === page.mainFrame(), timeout: 15_000 }).catch(() => null);
-    await act().finally(() => setTimeout(() => page.off("request", watch), 1000).unref());
+    await act().finally(() => setTimeout(() => page.off("request", watch).off("requestfinished", landed).off("requestfailed", landed), 4000).unref());
     await page.waitForTimeout(350).catch(() => {});
     if (leaving) await arrived;
     // Modern sites swap the content without opening a page, a moment after the click.
-    else for (let turn = 0; turn < 18 && this.page === page && (await this.fingerprint()) === before; turn += 1) await page.waitForTimeout(120).catch(() => {});
+    // Nothing loading for half a second means that nothing more will change.
+    else for (let turn = 0; turn < 18 && (turn < 5 || loading.size) && this.page === page && (await this.fingerprint()) === before; turn += 1) await page.waitForTimeout(120).catch(() => {});
     await this.settle();
   }
 
@@ -330,7 +341,10 @@ function collectElements(limit: number) {
   };
   const labelOf = (node: Element) => {
     const field = node as HTMLInputElement;
-    const byLabel = field.labels?.[0]?.innerText;
+    // A label often wraps its field. Only its own words count, not the options inside.
+    const own = field.labels?.[0]?.cloneNode(true) as HTMLElement | undefined;
+    for (const inner of own?.querySelectorAll("select, textarea, input, button, script, style") ?? []) inner.remove();
+    const byLabel = own?.textContent;
     const byId = (node.getAttribute("aria-labelledby") ?? "")
       .split(/\s+/)
       .map((id) => (id ? document.getElementById(id)?.innerText : ""))

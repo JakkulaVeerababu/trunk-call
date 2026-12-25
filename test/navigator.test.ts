@@ -10,9 +10,9 @@ import type { ChatReply, ChatRequest } from "../src/sarvam/chat.ts";
 
 let server: Server;
 let base = "";
+let page = "./fixtures/mandi.html";
 before(async () => {
-  const html = await readFile(new URL("./fixtures/mandi.html", import.meta.url));
-  server = createServer((_request, response) => response.setHeader("content-type", "text/html").end(html)).listen(0, "127.0.0.1");
+  server = createServer(async (_request, response) => response.setHeader("content-type", "text/html").end(await readFile(new URL(page, import.meta.url)))).listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
@@ -82,6 +82,48 @@ test("never types into a one-time-code field, and never registers without a yes"
   assert.deepEqual(decisions, ["block", "ask"]);
   assert.equal(result.status, "failed");
 });
+
+const complaint = (last: Move): Move[] => [
+  { name: "type", args: (ref) => ({ ref: ref("Your name"), text: "Lakshmi", submit: false, why: "name" }) },
+  { name: "type", args: (ref) => ({ ref: ref("Village"), text: "Dommeru", submit: false, why: "place" }) },
+  { name: "select", args: (ref) => ({ ref: ref("Problem"), option: "Street light not working", why: "problem" }) },
+  { name: "type", args: (ref) => ({ ref: ref("What is wrong"), text: "Dark for a week near the temple", submit: false, why: "details" }) },
+  { name: "click", args: (ref) => ({ ref: ref("Send complaint"), why: "Send the complaint" }) },
+  last,
+];
+const sends = (async (state: string, questions: object) =>
+  Object.fromEntries(Object.keys(questions).map((key) => [key, key === "supported" ? 0.96 : /Send complaint/.test(state.split("Next action")[1] ?? "") ? 0.95 : 0.04]))) as Judge;
+
+test("a form is sent only after the caller hears it and says yes", async () => {
+  page = "../public/practice.html";
+  try {
+    for (const yes of [true, false]) {
+      const heard: string[][] = [];
+      let sent = false;
+      const result = await runTask({ goal: "Send a practice complaint about a street light", siteId: "practice" }, {
+        ...hooks([]),
+        confirm: async (_action, _reason, filled) => {
+          heard.push(filled);
+          return yes;
+        },
+      }, {
+        judge: sends, open: practiceBrowser,
+        think: async (request) => {
+          sent ||= /Reference number: PRACTICE-\d/.test((request.messages[1]!.content as { text: string }[])[0]!.text);
+          return steps(request);
+        },
+      });
+      assert.deepEqual(heard, [["Your name: Lakshmi", "Village or ward: Dommeru", "Problem: Street light not working", "What is wrong: Dark for a week near the temple"]]);
+      assert.equal(sent, yes, yes ? "sent after a yes" : "nothing is sent after a no");
+      assert.equal(result.status, yes ? "done" : "failed", JSON.stringify(result));
+      steps = script(complaint(finished));
+    }
+  } finally {
+    page = "./fixtures/mandi.html";
+  }
+});
+const finished: Move = { name: "finish", args: () => ({ answer: "The practice complaint was received.", quotes: ["Practice complaint received"] }) };
+let steps = script(complaint(finished));
 
 test("refuses to leave the allowed sites", async () => {
   const browser = await OperatorBrowser.open((url) => url.startsWith(base));

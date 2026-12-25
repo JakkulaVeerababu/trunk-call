@@ -33,6 +33,9 @@ export function sameDate(iso: string, quote: string): boolean {
   const [year, month, day] = iso.split("-").map(Number) as [number, number, number];
   // Indic digits count too.
   const words = quote.normalize("NFKC").replace(/\p{Nd}/gu, (digit) => String(digitValue(digit))).toLowerCase();
+  // A date in figures is read day first, as in India. 05/01 can never become 1 May.
+  const figures = [...words.matchAll(/(?<!\d)(\d{1,4})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{1,4})(?!\d)/g)];
+  if (figures.length) return figures.some(([, a, b, c]) => (a!.length === 4 ? Number(a) === year && Number(b) === month && Number(c) === day : Number(a) === day && Number(b) === month && Number(c) % 100 === year % 100));
   const numbers = [...words.matchAll(/\d+/g)].map((match) => Number(match[0]));
   const monthSaid = numbers.includes(month) || new RegExp(`\\b${MONTHS[month - 1]}`).test(words) || /[\u0900-\u0D7F]{2,}/.test(words);
   const yearSaid = numbers.includes(year) || numbers.includes(year % 100) || numbers.length <= 2;
@@ -68,8 +71,8 @@ async function explain(text: string): Promise<Explained> {
             additionalProperties: false,
             required: ["sender", "summary", "action", "deadline", "deadline_quote"],
             properties: {
-              sender: str("Who sent it, in English, or empty"),
-              summary: str("What it says, in one or two short sentences of simple English, with the main amount if there is one"),
+              sender: str("Who sent it, in English letters only, without a translation in brackets, or empty"),
+              summary: str("What it says, in one or two short sentences of simple English, with the main amount if there is one. Leave out what the reader has to do"),
               action: str("What the reader has to do, in one short sentence of simple English, or empty if nothing"),
               deadline: str("The last date to act, as YYYY-MM-DD, or empty if the letter gives none. In India 05/01/2027 is 5 January"),
               deadline_quote: str("The exact words of the letter that give that date, copied character for character, or empty"),
@@ -90,6 +93,12 @@ async function explain(text: string): Promise<Explained> {
 
 const numbersIn = (text: string) => [...flat(text).matchAll(/\d+(?:\.\d+)?/g)].map((match) => Number(match[0]));
 
+const FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** 05/01/2027 is hard to say aloud. In India it is 5 January 2027. */
+export const datesInWords = (text: string) =>
+  text.replace(/\b(\d{1,2})[/.-](\d{1,2})[/.-](20\d\d)\b/g, (all, day: string, month: string, year: string) => (FULL[Number(month) - 1] && Number(day) <= 31 ? `${Number(day)} ${FULL[Number(month) - 1]} ${year}` : all));
+
 /** Turns an explanation into words to say, and leaves out whatever the paper does not prove. */
 export function checked(text: string, said: Explained, now = Date.now()): { english: string; deadline: number | null } {
   const page = flat(text);
@@ -99,7 +108,7 @@ export function checked(text: string, said: Explained, now = Date.now()): { engl
   const dateNumbers = new Set(at ? said.deadline.split("-").map(Number) : []);
   const trusted = (sentence: string) => sentence && numbersIn(sentence).every((number) => known.has(number) || dateNumbers.has(number));
 
-  const parts = [said.sender ? `This is from ${said.sender}.` : ""];
+  const parts = [said.sender ? `This letter was sent by ${said.sender}.` : ""];
   if (trusted(said.summary)) parts.push(said.summary);
   else parts.push("I could read it, but I am not sure of the numbers in it, so please ask me about one part at a time.");
   if (trusted(said.action)) parts.push(said.action);
@@ -107,7 +116,7 @@ export function checked(text: string, said: Explained, now = Date.now()): { engl
     const day = clock(at).split(" at ")[0]!.replace(/,? \d{1,2}:\d{2}.*$/, "");
     parts.push(at < now ? `The last date was ${day}, and it has passed.` : `The last date is ${day}. Should I ring you the day before?`);
   } else parts.push("I did not find a last date on it. Do you want to ask me anything about it?");
-  return { english: parts.filter(Boolean).join(" "), deadline: at };
+  return { english: datesInWords(parts.filter(Boolean).join(" ")), deadline: at };
 }
 
 export async function readLetter(file: Buffer, type: string, language: Language): Promise<Letter> {

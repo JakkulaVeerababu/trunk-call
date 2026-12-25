@@ -10,6 +10,7 @@ const lines: string[] = [];
 const at = () => `${((Date.now() - started) / 1000).toFixed(1).padStart(5)}s`;
 let shots = 0;
 let finished = false;
+let searching = false;
 const call = new Call(languageById(id), (event) => {
   if (event.type === "audio" || event.type === "meter") return;
   if (event.type === "screen") {
@@ -18,9 +19,11 @@ const call = new Call(languageById(id), (event) => {
   }
   lines.push("");
   console.log(`${id} ${at()} ${JSON.stringify(event).slice(0, 700)}`);
+  if (event.type === "task") searching = event.state === "started";
   if (event.type === "task" && event.state !== "started") finished = true;
   if (event.type === "operator" && finished) setTimeout(() => call.end("done"), 300);
-  else if (event.type === "operator" && /[?？]/.test(event.text) && lines.length > 3 && answers.length) setTimeout(() => call.heard(answers.shift()!, false), 200);
+  // Like a person: answers a question, not a "please wait".
+  else if (event.type === "operator" && lines.length > 3 && answers.length) setTimeout(() => (call.waitingForCaller() || !searching) && call.heard(answers.shift()!, false), 300);
   if (event.type === "ended") void closeSharedBrowser().then(() => {
     console.log(`${id} cost ₹${call.meter.rupees.toFixed(2)} ${JSON.stringify(Object.fromEntries(call.meter.byProduct))}\n`);
     process.exit();

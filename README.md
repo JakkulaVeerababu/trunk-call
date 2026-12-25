@@ -1,164 +1,218 @@
-# Trunk Call
+# [![Trunk Call — The whole internet, one phone call away. Watch the Charminar Express demo.](docs/media/trunk-call.svg)](docs/media/proof-en.mp4)
 
-**The whole internet, one phone call away.** You call, say what you need in your own language, and an AI operator uses real websites for you while you stay on the line.
+<p align="center">
+  <strong>Watch the demo</strong><br>
+  <a href="docs/media/proof-te.mp4">తెలుగు&nbsp;·&nbsp;Telugu</a> &nbsp;·&nbsp;
+  <a href="docs/media/proof-hi.mp4">हिन्दी&nbsp;·&nbsp;Hindi</a> &nbsp;·&nbsp;
+  <a href="docs/media/proof-en.mp4">English</a>
+</p>
 
-Built for the Sarvam Year-End Hackathon 2026, Stop Procrastinating track: *an agent that gets everyday tasks done for you.*
+**Trunk Call lets you use the web from a keypad phone.** Ask about a crop price, a train or tomorrow’s rain in one of 11 languages. An AI operator built on Sarvam opens the website, asks for any missing details and reads the answer back. In the web app, you can also watch each step and inspect the source.
 
-## Why
+Built for the **Sarvam Year-End Hackathon 2026** · *Stop Procrastinating* track.
 
-People put off small online jobs because the websites are hard: English menus, tiny forms, slow portals. More than 200 million people in India use a feature phone and cannot open those websites at all. Everyone knows how to make a phone call.
+[Quickstart](#quickstart) · [Try a call](#try-a-call) · [How it works](#how-it-works) · [Report card](#report-card) · [Connect a phone](#connect-a-phone) · [FAQ](#faq)
 
-## What it does
+## One call, one timetable
 
-1. You ask, in any of 11 languages: "Will it rain tomorrow in Kalikiri village?"
-2. The operator opens a real website and works through it: menus, dropdowns, forms.
-3. If the site needs something you did not say, it asks you.
-4. It tells you the answer in your language, and shows the exact words on the page that prove it.
+> **చార్మినార్ ఎక్స్‌ప్రెస్ హైదరాబాద్ నుంచి ఎన్ని గంటలకు బయలుదేరుతుంది?**
+>
+> What time does the Charminar Express leave Hyderabad?
 
-The web page shows the call, a live view of the website, and a printed record of every step with its running cost in Sarvam credits.
+A train name alone can match both directions. Trunk Call [checks the order of stops](src/operator/trains.ts) to find the train leaving Hyderabad.
 
-It also does the jobs people put off:
+In the [English test call](public/report.json) on 25 December 2026, it found **12760** to Tambaram and answered **6 pm, platform 5**. The test record includes the exact text behind that answer.
 
-- **"Call me when…"** Ask to be rung when onion goes above a price or rain is forecast. It keeps checking and rings you with the news. Hang up during a slow search and it rings back with the answer. ([`src/watch.ts`](src/watch.ts))
-- **"Read my letter."** Show it a photo or PDF of a bill or notice. It tells you what it says, what to do and the last date, and offers to ring you the day before. ([`src/letter.ts`](src/letter.ts))
-- **Forms.** It fills in a public form from what you say, asks for what is missing, reads it all back, and sends it only after a clear yes. Ask for the "practice complaint form" to try it safely.
-- **Replays.** Save a call and share exactly what the operator saw and did. `npm run video -- <replay id> hi-IN,te-IN` turns it into a narrated video in several languages: [Hindi](docs/media/proof-hi.mp4), [Telugu](docs/media/proof-te.mp4), [English](docs/media/proof-en.mp4).
-- **Any phone.** The same operator answers a real phone number through Sarvam Voice Agents. On 25 December 2026 it answered its first questions on a real call, in Telugu, about 15 to 21 seconds after each question reached the app. Ringing back missed calls is built but not yet tried on a real phone. [How to connect a number](docs/phone.md).
+| Station | Platform | Departure |
+| --- | --- | --- |
+| `HYDERABAD DECAN 0 kms` | `Platform: 5` | `D Source (Day 1) 18:00 (Day 1)` |
 
-## Proof or silence
+These are excerpts from that day’s timetable. Each new lookup reads the page again.
 
-A wrong price told confidently is worse than no price. An answer is spoken only if all of these hold ([`src/operator/proof.ts`](src/operator/proof.ts)):
+## Quickstart
 
-- every quote behind it (the row, its heading, the date) is on the page, word for word;
-- every number in the answer is on that page, or was said by the caller;
-- the quotes are the site's own information, not text planted to trick an AI;
-- Sarvam Prism agrees that the quotes support the answer;
-- a price is current: at most ten days old. If the village's own market has nothing that new, the operator uses the district, then the usual price in the state, and says which one it is.
-
-Then the spoken sentence itself is checked against the proven answer ([`src/operator/spoken.ts`](src/operator/spoken.ts)), because facts can slip while they are put into another language. In testing, this step caught a price given per *maund* instead of per *quintal*, and an older price called "today's". `npm run eval:spoken` runs it on 27 labelled right and wrong sentences in 9 languages.
-
-## Every village, not just big cities
-
-People call from everywhere, so the operator starts from sources that cover small places:
-
-| Need | Source | Covers |
-|---|---|---|
-| Crop and vegetable prices | Mandi Bhav India, Vegetable Market Price, VFPCK Kerala, Department of Consumer Affairs | 3,000+ mandis (the site's own figure), usual prices for each state, 19 markets, all-India averages |
-| Weather | Yr, India Meteorological Department | Villages, towns and cities |
-| PIN codes and post offices | Postal PIN Code | Post offices across India |
-| Village facts | VillageInfo | 6.6 lakh villages (the site's own figure) |
-| Hospitals, banks, bus stands nearby | OpenStreetMap | Any mapped place |
-| Trains | etrain.info, Indian Railways | Trains and stations |
-| Anything else | Web search by a Sarvam managed agent | Any public website, which still has to prove the answer |
-
-Village names reach a phone operator by ear, and models like to "correct" them into other places. So names are first written in English letters by plain code, in any Indian script ([`src/operator/letters.ts`](src/operator/letters.ts)): దొమ్మేరు is "dommeru" and never "Dodameru". Then the operator looks the name up in India's post office list under several spellings first ([`src/operator/placenames.ts`](src/operator/placenames.ts)): "Angal" becomes Angallu, "Kazhugumalai" becomes Kalugumalai. If several places share a name, it asks which district.
-
-`npm run eval:places` looks for one place, mostly small, in each of the 36 states and union territories. On 25 December 2026 it found 33 in the post office list and 32 on the weather site, and each of the 36 in at least one of them.
-
-## Safety
-
-Every action passes a gate before it happens ([`src/operator/gate.ts`](src/operator/gate.ts)):
-
-- **Fixed rules first.** Passwords, one-time codes, CAPTCHAs, bank details and identity numbers are never filled in. No model can overrule this.
-- **Then Sarvam Prism** scores whether a click would change something in the real world or share personal details. If so, the operator asks you, and only a clear yes counts.
-- **Doubt means ask.** If Prism cannot be reached, anything that is not a plain lookup needs your permission.
-- **The open web, carefully.** The operator can open any secure public website ([`src/operator/web.ts`](src/operator/web.ts)). It can never reach private networks, it leaves adult, gambling and scam sites, and it respects sites that refuse automated visitors. The caller is told when an answer is not from a government website.
-
-## Sarvam products in use
-
-| Product | Where | Job |
-|---|---|---|
-| Sarvam 105B | [`src/call.ts`](src/call.ts) | Runs the conversation and decides what to look up |
-| Token Factory (GLM 5.3 Flash, with Gemma 4 when it is busy) | [`src/operator/navigator.ts`](src/operator/navigator.ts) | Sees the page and picks each step |
-| Sarvam Prism | [`src/operator/gate.ts`](src/operator/gate.ts), [`proof.ts`](src/operator/proof.ts), [`spoken.ts`](src/operator/spoken.ts) | Scores risky clicks, checks answers and the spoken words, judges a spoken yes |
-| Saaras v4 | [`src/sarvam/speech.ts`](src/sarvam/speech.ts) | Hears the caller live, mixed languages included |
-| Bulbul v4 Flash | [`src/sarvam/speech.ts`](src/sarvam/speech.ts) | The operator's voice, one per language |
-| Dictate | [`src/sarvam/dictate.ts`](src/sarvam/dictate.ts) | Turns a rambling spoken answer into one clean form value |
-| Mayura | [`src/sarvam/text.ts`](src/sarvam/text.ts) | Everyday translation |
-| Document AI | [`src/sarvam/document.ts`](src/sarvam/document.ts) | Reads the photo or PDF of a letter |
-| Managed Agents | [`src/sarvam/scout.ts`](src/sarvam/scout.ts) | Searches the web for pages the operator then opens itself |
-| Content Studio | [`src/sarvam/dubbing.ts`](src/sarvam/dubbing.ts) | Dubs a proof video into other languages |
-| Voice Agents | [`src/phone.ts`](src/phone.ts) | Answers a real phone number; placing calls is built but not yet tried |
-
-**Languages:** Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Gujarati, Bengali, Punjabi, Odia and English.
-
-## Run it
-
-You need [Node.js 24 or newer](https://nodejs.org) and a [Sarvam API key](https://indus.sarvam.ai/key-management).
+Install [Node.js 24 or newer](https://nodejs.org/) with npm. You can explore the keypad, read the test transcripts and run the test suite without a Sarvam key or phone number.
 
 ```bash
 git clone https://github.com/JakkulaVeerababu/trunk-call.git
 cd trunk-call
-npm install
-npm run setup          # downloads the browser the operator uses
-cp .env.example .env   # then add your SARVAM_API_KEY
+npm ci
+npm run setup
+```
+
+**For live calls**, copy [`.env.example`](.env.example) to `.env` with `cp .env.example .env` in Bash or `Copy-Item .env.example .env` in PowerShell. Set `SARVAM_API_KEY` to your [Sarvam API key](https://indus.sarvam.ai/key-management). Live requests use credits. The web app needs no phone configuration.
+
+```bash
 npm start
 ```
 
-Open http://localhost:8787, press a language key, then press **Call**. Press **#** to type instead of speaking.
+Open the [web keypad](http://localhost:8787/) or the [interactive report card](http://localhost:8787/report.html). Without a key the keypad shows **No line**. Restart the server after changing `.env`.
 
-Already have Chrome? Set `BROWSER_PATH` in `.env` to its program file and skip `npm run setup`.
+> [!TIP]
+> Already have Chrome or Chromium? Skip `npm run setup` and set `BROWSER_PATH` in `.env` to the browser executable. Set it in your shell too for `npm test` and `npm run eval:places`, which skip `.env`.
 
-```bash
-npm test        # tests, using practice websites and a stand-in for Sarvam
-npm run check   # type check
+## Try a call
 
-# These use your Sarvam credits, a few rupees at most
-node --env-file=.env scripts/check-sarvam.ts                      # one small request to each product
-node --env-file=.env scripts/try-call.ts en "What is the price of tomatoes today?"
+Select <kbd>2</kbd> for Telugu or <kbd>0</kbd> for English. Choose a question under **Try asking** to start immediately, or press **Call** and speak. To type, press <kbd>#</kbd>, enter your question and select **Say it**.
+
+<details>
+<summary><strong>See all 11 languages on the keypad</strong></summary>
+
+<table>
+  <tr><td><kbd>1</kbd> हिन्दी · Hindi</td><td><kbd>2</kbd> తెలుగు · Telugu</td><td><kbd>3</kbd> தமிழ் · Tamil</td></tr>
+  <tr><td><kbd>4</kbd> ಕನ್ನಡ · Kannada</td><td><kbd>5</kbd> മലയാളം · Malayalam</td><td><kbd>6</kbd> मराठी · Marathi</td></tr>
+  <tr><td><kbd>7</kbd> ગુજરાતી · Gujarati</td><td><kbd>8</kbd> বাংলা · Bengali</td><td><kbd>9</kbd> ਪੰਜਾਬੀ · Punjabi</td></tr>
+  <tr><td><kbd>*</kbd> ଓଡ଼ିଆ · Odia</td><td><kbd>0</kbd> English</td><td><kbd>#</kbd> Type</td></tr>
+</table>
+
+</details>
+
+| Try this | What to look for |
+| --- | --- |
+| “Will it rain tomorrow in Kalikiri village?” | Select **Open the page** to compare the quoted date and location with the forecast. |
+| “What’s the price of brinjal in Dommeru?” | Listen for the market or state, the date and the unit. A state price can differ from the price in your village. |
+| “Call me when onions in Gondal go above ₹2,000 a quintal.” | Find the alert under **I will ring you when**. Use **Cancel** to stop the checks. |
+| “Help me fill out the practice complaint form.” | Use a fictional name and report a broken street light. Listen to the readback and try saying **no**. The [practice form](public/practice.html) never contacts a real office. |
+| **Read my letter** | Choose a sample JPG, PNG or PDF up to 10 MB. The operator explains the notice and offers a reminder if it can verify a future deadline. |
+
+The **Call record** shows browser steps, permission checks and estimated Sarvam credits. On a completed lookup, select **Save a replay** before ending the call. **Watch the replay** opens the saved screenshots, actions and source quotes.
+
+## How it works
+
+```mermaid
+flowchart TD
+    Web["Web keypad · voice or text"] --> Call["Operator · Sarvam 105B"]
+    Phone["Phone · Sarvam Voice Agents"] --> Call
+    Call --> Browser["Playwright + Token Factory"]
+    Browser -->|"Click or submit"| Gate{"Action check"}
+    Gate -->|"Allowed or confirmed"| Browser
+    Gate -->|"Blocked or declined"| Skip["Stop the action"]
+    Browser -->|"Answer and quotes"| Proof{"Page check"}
+    Proof -->|"Try again"| Browser
+    Proof -->|"Pass"| Reply["Check the wording and speak"]
 ```
 
-## How it fits together
+### Finding the right village
 
-```
- microphone ──► Saaras ──► Sarvam 105B ──► "look this up"
-                              ▲                  │
- speaker ◄── Bulbul ◄─────────┤                  ▼
-                              │        ┌── see the page (GLM 5.3 Flash)
-                    answer + proof ◄───┤── check the step (Prism)
-                                       └── act in a real browser (Playwright)
-```
+Trunk Call [writes Indian scripts in Latin letters](src/operator/letters.ts) first, so దొమ్మేరు becomes `dommeru`. It then [matches spellings against post offices](src/operator/placenames.ts), using the district and state to narrow the search. It can [remember a useful URL](src/operator/routes.ts) and read the page afresh on the next call.
+
+### Checking the answer twice
+
+A price can appear on the right page and still belong to the wrong crop. Even a correct price can change meaning if the translation swaps quintals for kilos.
+
+1. [On the page](src/operator/proof.ts), the operator matches quoted text, rejects suspicious instructions and checks proposed numbers against the page and the question. Sarvam Prism checks the surrounding rows and headings. If Prism is unavailable, the local checks can still pass with `support: null`.
+2. [Before speaking](src/operator/spoken.ts), the operator checks whether the wording changed a number, unit, place, item or date. If the wording fails twice, [the call](src/call.ts) falls back to [translating the checked answer](src/wording.ts).
+
+### Asking permission
+
+The [action rules](src/operator/gate.ts) block fields identified as passwords, one-time codes, CAPTCHAs, payment details or identity numbers. When a click or submission is flagged as consequential, the operator reads back the filled fields and asks for a clear yes. Silence or hesitation stops that action. If Prism cannot assess the risk, links and actions with lookup labels can proceed. Other clicks and submissions require permission.
+
+<details>
+<summary><strong>Where the operator looks first</strong></summary>
+
+| Question | Starting points |
+| --- | --- |
+| Crop and vegetable prices | Mandi Bhav India, Vegetable Market Price, VFPCK Kerala, Department of Consumer Affairs |
+| Rain and forecasts | Yr, India Meteorological Department |
+| PIN codes and village details | Postal PIN Code, VillageInfo |
+| Nearby places and government hospitals | OpenStreetMap and [hospital matching](src/operator/hospitals.ts) |
+| Train schedules and live running status | etrain.info, Indian Railways |
+| Other questions | [Sarvam Managed Agents](src/sarvam/scout.ts) for web search, followed by a visit to the source page |
+
+For current prices, the [market lookup](src/operator/prices.ts) prefers the local mandi, then the district, then a state estimate from a private site. The [navigator](src/operator/navigator.ts) initially rejects dated prices older than 10 days. After a stale result it can accept one up to 30 days old. Check the date and geographic scope before using a quote.
+
+The first general web search can create and deploy a search agent named `trunk-call-scout` in your Sarvam account.
+
+See the [source list](src/operator/sites.ts) and [public website rules](src/operator/web.ts). The operator avoids private network addresses and moves on when it detects a site refusing automation.
+
+</details>
+
+<details>
+<summary><strong>Which Sarvam products handle each step</strong></summary>
+
+| Component | Role |
+| --- | --- |
+| [Saaras v4 and Bulbul v4 Flash](src/sarvam/speech.ts) | Transcribe the caller and speak the reply in the web app. |
+| [Sarvam 105B](src/call.ts) | Manage the conversation, ask follow-up questions and choose tasks. |
+| [Token Factory](src/sarvam/see.ts) | Read the page with GLM 5.3 Flash. Gemma 4 can join when the first model is slow or busy. |
+| [Prism](src/sarvam/prism.ts) | Assess actions, interpret consent and check proposed answers and spoken wording. |
+| [Dictate](src/sarvam/dictate.ts) and [Mayura](src/sarvam/text.ts) | Turn spoken replies into form values and translate text. |
+| [Document AI](src/sarvam/document.ts) | Extract text from a bill or notice for the [letter reader](src/letter.ts). |
+| [Voice Agents](src/phone.ts) and [Content Studio](src/sarvam/dubbing.ts) | Connect phone calls and dub saved replays, respectively. |
+
+</details>
 
 ## Report card
 
 <!-- numbers -->
-110 spoken test calls on 25 December 2026, ten in each of 11 languages: **95 right, 11 without an answer, 4 wrong.** The usual wait was 16 seconds, and all of them together used ₹38.08 of Sarvam credits, not counting web searches.
+The 25 December 2026 evaluation ran 110 spoken calls, ten in each of 11 languages. **95 were correct, 11 ended without an answer and 4 were wrong.** The median wait was 16 seconds. Estimated Sarvam usage was ₹38.08, excluding web searches.
 
-Every call, right or wrong, is in the [report card](docs/report-card.md) and at `/report.html` in the app.
+In the [December 2026 run](docs/report-card.md), all 11 onion price questions passed. Six of 11 hospital searches ended without an answer. The test callers used synthetic voices on a quiet line, and Prism helped grade the results. Real callers, regional accents and noisy connections still need wider testing.
 
-## Known gaps
+[Results by language and task](docs/report-card.md) · [All 110 call records](public/report.json) · [Questions and expected answers](evals/questions.ts)
 
-- The test callers are computer voices on a quiet line. Real voices, bad lines and strong accents will be harder.
-- The phone line runs from a laptop for now, so it answers only while that is on. The number is not published here, because every call uses credits.
-- Callbacks ring an open page. Ringing a phone is not set up yet, so a closed page is rung when it opens again.
-- The greetings and wording have not been checked by native speakers.
-- State prices come from a private website, not from the government, and the caller is told so.
-- Government websites go down often. When one does, the operator tries another, and says so if it cannot get an answer.
+## Tests and evaluations
 
-## Troubleshooting
+With dependencies and Chromium installed, run these checks **without a Sarvam key**.
 
-| Issue | What to check |
-|---|---|
-| Dependencies fail to install | Check that Node.js and npm are installed correctly, then try running npm install again. |
-| Browser fails to launch | Run npm run setup to download the browser used by the operator. |
-| Application fails to start | Check the terminal output for errors and verify that all setup steps are complete. |
-| Sarvam API authentication fails | Make sure SARVAM_API_KEY is correctly configured in your .env file. |
-| Microphone does not work | Check that microphone permission is enabled in your browser. |
-| Tests fail | Run npm test and review the error output. |
-| Type check fails | Run npm run check and review the reported errors. |
+```bash
+npm run check
+npm test
+```
 
-If the issue persists, report it in the project's GitHub repository.
+The [test suite](test/) uses local pages and stand-ins for Sarvam. Separately, `npm run eval:places` checks live postal and weather sources for one place in each of India’s 36 states and union territories without spending Sarvam credits.
+
+<details>
+<summary><strong>Run a live evaluation or export a replay</strong> · Uses Sarvam credits</summary>
+
+Set your key in `.env` first. Audio call evaluations require FFmpeg. Video export also needs `ffprobe` and the Chromium installed by `npm run setup`.
+
+| Command | What it does |
+| --- | --- |
+| `node --env-file=.env scripts/check-sarvam.ts` | Send small requests to test the speech, language, vision and judgment services. |
+| `npm run eval:calls -- en:train` | Run the English train question from the demo. |
+| `npm run eval:spoken` | Check 27 labelled examples in nine languages for changes in spoken meaning. |
+| `npm run eval:calls -- all` | Start a fresh full evaluation. This replaces the local results in `data/report/calls.jsonl`. |
+| `npm run eval:calls -- rest` | Resume a partial full evaluation. |
+| `npm run report` | After a full run, rebuild the Markdown report, web report data and README summary locally. |
+
+To make a narrated replay, copy the `id` from the **Watch the replay** URL and replace `REPLAY_ID` below. Omit `hi-IN,te-IN` for English only. Dubbing adds a charge for each target language.
+
+```bash
+npm run video -- REPLAY_ID hi-IN,te-IN
+```
+
+The [export script](scripts/make-video.ts) writes the videos to `data/video/REPLAY_ID/`.
+
+</details>
+
+## Connect a phone
+
+A browser call and an incoming phone call use the [same operator](src/call.ts). Sarvam Voice Agents handles speech on the phone line. The first live Telugu test on 25 December 2026 took about 15–21 seconds per answer after the request reached the app. The demo number is private.
+
+1. Follow the [phone setup guide](docs/phone.md) to connect your number. Set a random `PHONE_SECRET` of at least 20 characters.
+2. Route your public HTTPS address to the phone listener on `127.0.0.1:8788` and set `PUBLIC_URL`. Keep the web app on port `8787` private. Anyone who can use it can spend your credits.
+3. With the server running, use `npm run try:phone -- "What time does the Charminar Express leave Hyderabad?" English` in a second terminal. This exercises the phone endpoints and uses Sarvam credits without dialing a number.
+
+**Waiting on a slow search?** When the operator offers to ring back, you can hang up. Keep the server running. The [exchange](src/exchange.ts) rings the original browser, even if it has to wait for the page to reopen. Outbound phone calls require the `VOICE_*` settings and an Indian mobile number. Missed-call returns still need testing on a real handset.
+
+[Voice Agent instructions](docs/genie-message.md) · [Always-on server guide](docs/server.md) · [Phone implementation](src/phone.ts)
 
 ## FAQ
 
-### Which languages are supported?
-The operator supports Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Gujarati, Bengali, Punjabi, Odia and English.
+**How do I control spending?** The [daily budget](src/budget.ts) defaults to `DAILY_RUPEES=100`. Once the estimate reaches that amount, the app refuses new calls and letter uploads and pauses background lookups. An active call can finish. The counter resets at midnight in India. Setting it to `0` removes the limit.
 
-### Do I need a Sarvam API key?
-Yes. Add your SARVAM_API_KEY to the .env file before starting the application.
+**What happens to my data?** [Document AI](src/sarvam/document.ts) receives an uploaded letter for text extraction. The [server](src/server.ts) caches the processed letter in memory for 15 minutes. [Callbacks](src/watch.ts) and [saved replays](src/replay.ts) use local files under `data/`. A replay can contain screenshots and form values. Review it before sharing its link.
 
-### Can I use the application without speaking?
-Yes. Press # on the call interface to type instead of speaking.
+**Do I need a microphone?** No. Choose a language on the [keypad](#try-a-call), then use <kbd>#</kbd> to type or select a suggested question. Live requests still need a key.
 
-### Can I make calls using a real phone number?
-Yes. The operator answers a real phone number through Sarvam Voice Agents. Our number is not published here, but you can [connect your own](docs/phone.md). Without one, use the web page.
+### Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| **No line** | Set `SARVAM_API_KEY` in the project root’s `.env` and restart. [Local status](http://localhost:8787/api/info) shows `ready` when a key is present. It does not validate the key. |
+| Chromium cannot start | Run `npm run setup` again or point `BROWSER_PATH` at an installed Chrome or Chromium executable. |
+| The microphone stays off | Allow microphone access for `localhost` or use <kbd>#</kbd>. |
+| A phone request returns `404` | Check the POST path, the phone port and the `x-phone-secret` header. The server refuses missing, short or mismatched secrets. |
+
+If you [report a problem](https://github.com/JakkulaVeerababu/trunk-call/issues), include the language, a sample question and the step that failed. Remove keys, phone numbers and personal documents.

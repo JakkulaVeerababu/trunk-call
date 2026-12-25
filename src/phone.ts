@@ -20,6 +20,7 @@ export interface PhoneReply {
 
 interface Line {
   call: Call;
+  language: Language;
   owner: Owner;
   lines: string[];
   busy: boolean;
@@ -42,6 +43,19 @@ export function mobile(raw: unknown): string | null {
 export function languageNamed(raw: unknown): Language {
   const wanted = String(raw ?? "").toLowerCase();
   return LANGUAGES.find((language) => wanted === language.id || wanted.startsWith(language.english.toLowerCase()) || wanted === language.tts.toLowerCase() || wanted === language.stt.toLowerCase()) ?? languageById(process.env.PHONE_LANGUAGE);
+}
+
+const SCRIPTS: [RegExp, string][] = [[/[\u0c00-\u0c7f]/, "te"], [/[\u0b80-\u0bff]/, "ta"], [/[\u0c80-\u0cff]/, "kn"], [/[\u0d00-\u0d7f]/, "ml"], [/[\u0a80-\u0aff]/, "gu"], [/[\u0980-\u09ff]/, "bn"], [/[\u0a00-\u0a7f]/, "pa"], [/[\u0b00-\u0b7f]/, "od"]];
+
+/** What the caller speaks now: the language the voice agent names, unless the words are clearly in another script. */
+export function languageOf(named: unknown, words: string, before: Language | null = null): Language {
+  const script = SCRIPTS.find(([letters]) => letters.test(words))?.[1];
+  // "తెలుగు" or "Tamil" alone is a choice, whatever the script it was written in.
+  const only = words.trim().replace(/[.!?।]+$/, "").toLowerCase();
+  const chosen = LANGUAGES.find((language) => only === language.english.toLowerCase() || only === language.native);
+  if (chosen) return chosen;
+  if (script) return languageById(script);
+  return String(named ?? "").trim() || !before ? languageNamed(named) : before;
 }
 
 export function allowed(given: unknown, secret = process.env.PHONE_SECRET): boolean {
@@ -73,7 +87,10 @@ export class PhoneDesk {
     if (!line) {
       if (budget.reached()) return { say: "The operator has reached the limit for today. Please call again tomorrow.", status: "ended" };
       if (this.open.size >= this.most) return { say: "All lines are busy. Please try again in a few minutes.", status: "ended" };
-      line = this.connect(id, body);
+      line = this.connect(id, body, words);
+    } else {
+      const language = languageOf(body.language, words, line.language);
+      if (language.id !== line.language.id) line.call.speakIn((line.language = language));
     }
     line.lines.length = 0;
     line.call.heard(words, false);
@@ -114,10 +131,10 @@ export class PhoneDesk {
     await ringPhone(number, language.id, language.greeting);
   }
 
-  private connect(id: string, body: { caller?: unknown; language?: unknown }): Line {
+  private connect(id: string, body: { caller?: unknown; language?: unknown }, words: string): Line {
     const owner: Owner = { kind: "phone", id: mobile(body.caller) ?? "unknown" };
-    const line: Line = { call: null as unknown as Call, owner, lines: [], busy: false, ended: false, wake: null, usedAt: Date.now() };
-    line.call = this.makeCall(languageNamed(body.language), (event) => this.note(id, line, event), this.exchange, owner);
+    const line: Line = { call: null as unknown as Call, language: languageOf(body.language, words), owner, lines: [], busy: false, ended: false, wake: null, usedAt: Date.now() };
+    line.call = this.makeCall(line.language, (event) => this.note(id, line, event), this.exchange, owner);
     this.open.set(id, line);
     this.exchange.callBegan(owner);
     return line;

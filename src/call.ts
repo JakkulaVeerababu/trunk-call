@@ -241,6 +241,13 @@ export class Call {
     this.limit = setTimeout(() => this.end("The call reached its time limit."), MAX_CALL_MS);
   }
 
+  /** A phone caller may pick or change their language at any moment. */
+  speakIn(language: Language): void {
+    if (language.id === this.language.id) return;
+    this.language = language;
+    this.history[0] = { role: "system", content: systemPrompt(language) };
+  }
+
   start(): void {
     this.emit({ type: "ready", language: this.language.id });
     this.reportWatches();

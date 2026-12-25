@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CallEvent } from "../src/call.ts";
 import { Exchange } from "../src/exchange.ts";
-import { allowed, languageNamed, mobile, PhoneDesk } from "../src/phone.ts";
+import { allowed, languageNamed, languageOf, mobile, PhoneDesk } from "../src/phone.ts";
 
 const SECRET = "a-long-shared-secret-for-tests";
 type Emit = (event: CallEvent) => void;
@@ -12,11 +12,13 @@ function desk(most = 2) {
   const exchange = new Exchange(null);
   const heard: string[] = [];
   const emits: Emit[] = [];
-  const make = ((_language: unknown, emit: Emit) => {
+  const spoken: string[] = [];
+  const make = ((language: { id: string }, emit: Emit) => {
     emits.push(emit);
-    return { heard: (words: string) => heard.push(words), waitingForCaller: () => false, end: () => emit({ type: "ended", reason: "x" } as CallEvent) };
+    spoken.push(language.id);
+    return { speakIn: (next: { id: string }) => spoken.push(next.id), heard: (words: string) => heard.push(words), waitingForCaller: () => false, end: () => emit({ type: "ended", reason: "x" } as CallEvent) };
   }) as never;
-  return { desk: new PhoneDesk(exchange, most, make), exchange, heard, emits };
+  return { desk: new PhoneDesk(exchange, most, make), exchange, heard, emits, spoken };
 }
 const say = (text: string) => ({ type: "operator", text }) as CallEvent;
 const task = (state: string) => ({ type: "task", state, goal: "g" }) as CallEvent;
@@ -33,6 +35,23 @@ test("the phone line needs its long secret", () => {
 test("knows the language by its name or code", () => {
   assert.equal(languageNamed("Telugu").id, "te");
   assert.equal(languageNamed("ta-IN").id, "ta");
+});
+test("a caller can choose a language by its name, and change it during the call", async () => {
+  assert.equal(languageOf("Hindi", "తెలుగు").id, "te");
+  assert.equal(languageOf("Hindi", "Tamil.").id, "ta");
+  assert.equal(languageOf("Hindi", "దొమ్మేరులో వంకాయ rate ఎంత?").id, "te", "the script wins over a stale name");
+  assert.equal(languageOf("Marathi", "कांद्याचा भाव काय आहे?").id, "mr", "Hindi and Marathi share a script");
+  const { desk: phone, emits, spoken } = desk();
+  const turn = async (language: string, words: string) => {
+    const reply = phone.turn({ interaction_id: "1", language, words });
+    emits[0]!(say("ok"));
+    await reply;
+  };
+  await turn("Hindi", "नमस्ते");
+  await turn("", "PIN code 517326");
+  await turn("Telugu", "తెలుగు");
+  await turn("Telugu", "అంగళ్లు పిన్ కోడ్");
+  assert.deepEqual(spoken, ["hi", "te"]);
 });
 test("a caller hears that we are looking, waits, and then hears the answer", async () => {
   const { desk: phone, heard, emits } = desk();

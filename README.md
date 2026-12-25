@@ -148,3 +148,17 @@ Every call, right or wrong, is in the [report card](docs/report-card.md) and at 
 | Type check fails | Run npm run check and review the reported errors. |
 
 If the issue persists, report it in the project's GitHub repository.
+
+## FAQ
+
+### Which languages are supported?
+The operator supports Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Gujarati, Bengali, Punjabi, Odia and English.
+
+### Do I need a Sarvam API key?
+Yes. Add your SARVAM_API_KEY to the .env file before starting the application.
+
+### Can I use the application without speaking?
+Yes. Press # on the call interface to type instead of speaking.
+
+### Can I make calls using a real phone number?
+A phone number is not connected yet. You can currently interact with the operator through the web page.

@@ -36,3 +36,16 @@ test("a new window to a site off the list is refused, and nothing crashes", asyn
   assert.doesNotMatch((await browser.observe().catch(() => ({ url: "" }))).url, /evil/);
   await browser.close();
 });
+test("raw data is shown one fact to a line, so that it can be quoted", async () => {
+  const data = createServer((_request, response) => response.setHeader("content-type", "application/json").end(JSON.stringify([{ Status: "Success", PostOffice: [{ Name: "Angallu", District: "Chittoor", Pincode: "517325" }, { Name: "Angalla", District: "X", Pincode: "1" }] }]))).listen(0, "127.0.0.1");
+  await new Promise((resolve) => data.once("listening", resolve));
+  const address = `http://127.0.0.1:${(data.address() as AddressInfo).port}/`;
+  const browser = await OperatorBrowser.open(() => true);
+  try {
+    await browser.goto(address);
+    assert.match(await browser.fullText(), /Name: Angallu\nDistrict: Chittoor\nPincode: 517325\nName: Angalla/);
+  } finally {
+    await browser.close();
+    data.close();
+  }
+});

@@ -17,6 +17,14 @@ People put off small online jobs because the websites are hard: English menus, t
 
 The web page shows the call, a live view of the website, and a printed record of every step with its running cost in Sarvam credits.
 
+It also does the jobs people put off:
+
+- **"Call me when…"** Ask to be rung when onion goes above a price or rain is forecast. It keeps checking and rings you with the news. Hang up during a slow search and it rings back with the answer. ([`src/watch.ts`](src/watch.ts))
+- **"Read my letter."** Show it a photo or PDF of a bill or notice. It tells you what it says, what to do and the last date, and offers to ring you the day before. ([`src/letter.ts`](src/letter.ts))
+- **Forms.** It fills in a public form from what you say, asks for what is missing, reads it all back, and sends it only after a clear yes. Ask for the "practice complaint form" to try it safely.
+- **Replays.** Save a call and share exactly what the operator saw and did. `npm run video -- <replay id> hi-IN,te-IN` turns it into a narrated video in several languages: [Hindi](docs/media/proof-hi.mp4), [Telugu](docs/media/proof-te.mp4), [English](docs/media/proof-en.mp4).
+- **Any phone.** The same operator can answer a real number through Sarvam Voice Agents, and rings back missed calls. [How to connect one](docs/phone.md). This is built and tested over HTTP, but no number is connected yet.
+
 ## Proof or silence
 
 A wrong price told confidently is worse than no price. An answer is spoken only if all of these hold ([`src/operator/proof.ts`](src/operator/proof.ts)):
@@ -24,9 +32,10 @@ A wrong price told confidently is worse than no price. An answer is spoken only 
 - every quote behind it (the row, its heading, the date) is on the page, word for word;
 - every number in the answer is on that page, or was said by the caller;
 - the quotes are the site's own information, not text planted to trick an AI;
-- Sarvam Prism agrees that the quotes support the answer.
+- Sarvam Prism agrees that the quotes support the answer;
+- a price is current: at most ten days old. If the village's own market has nothing that new, the operator uses the district, then the usual price in the state, and says which one it is.
 
-Then the spoken sentence itself is checked against the proven answer ([`src/operator/spoken.ts`](src/operator/spoken.ts)), because facts can slip while they are put into another language. In testing, this step caught a price given per *maund* instead of per *quintal*, and an older price called "today's". `npm run eval:spoken` runs it on 22 labelled right and wrong sentences in 9 languages.
+Then the spoken sentence itself is checked against the proven answer ([`src/operator/spoken.ts`](src/operator/spoken.ts)), because facts can slip while they are put into another language. In testing, this step caught a price given per *maund* instead of per *quintal*, and an older price called "today's". `npm run eval:spoken` runs it on 27 labelled right and wrong sentences in 9 languages.
 
 ## Every village, not just big cities
 
@@ -34,14 +43,15 @@ People call from everywhere, so the operator starts from sources that cover smal
 
 | Need | Source | Covers |
 |---|---|---|
-| Crop and vegetable prices | Mandi Bhav India, VFPCK Kerala, Department of Consumer Affairs | 3,000+ mandis (the site's own figure), 19 markets, all-India averages |
+| Crop and vegetable prices | Mandi Bhav India, Vegetable Market Price, VFPCK Kerala, Department of Consumer Affairs | 3,000+ mandis (the site's own figure), usual prices for each state, 19 markets, all-India averages |
 | Weather | Yr, India Meteorological Department | Villages, towns and cities |
 | PIN codes and post offices | Postal PIN Code | Post offices across India |
 | Village facts | VillageInfo | 6.6 lakh villages (the site's own figure) |
 | Hospitals, banks, bus stands nearby | OpenStreetMap | Any mapped place |
 | Trains | etrain.info, Indian Railways | Trains and stations |
+| Anything else | Web search by a Sarvam managed agent | Any public website, which still has to prove the answer |
 
-Village names reach a phone operator by ear, and models like to "correct" them into other places. So the operator looks the name up in India's post office list under several spellings first ([`src/operator/placenames.ts`](src/operator/placenames.ts)): "Angal" becomes Angallu, "Kazhugumalai" becomes Kalugumalai. If several places share a name, it asks which district.
+Village names reach a phone operator by ear, and models like to "correct" them into other places. So names are first written in English letters by plain code, in any Indian script ([`src/operator/letters.ts`](src/operator/letters.ts)): దొమ్మేరు is "dommeru" and never "Dodameru". Then the operator looks the name up in India's post office list under several spellings first ([`src/operator/placenames.ts`](src/operator/placenames.ts)): "Angal" becomes Angallu, "Kazhugumalai" becomes Kalugumalai. If several places share a name, it asks which district.
 
 `npm run eval:places` looks for one place, mostly small, in each of the 36 states and union territories. On 25 December 2026 it found 33 in the post office list and 32 on the weather site, and each of the 36 in at least one of them.
 
@@ -64,7 +74,11 @@ Every action passes a gate before it happens ([`src/operator/gate.ts`](src/opera
 | Saaras v4 | [`src/sarvam/speech.ts`](src/sarvam/speech.ts) | Hears the caller live, mixed languages included |
 | Bulbul v4 Flash | [`src/sarvam/speech.ts`](src/sarvam/speech.ts) | The operator's voice, one per language |
 | Dictate | [`src/sarvam/dictate.ts`](src/sarvam/dictate.ts) | Turns a rambling spoken answer into one clean form value |
-| Mayura | [`src/sarvam/text.ts`](src/sarvam/text.ts) | Everyday translation, and names in English letters for forms |
+| Mayura | [`src/sarvam/text.ts`](src/sarvam/text.ts) | Everyday translation |
+| Document AI | [`src/sarvam/document.ts`](src/sarvam/document.ts) | Reads the photo or PDF of a letter |
+| Managed Agents | [`src/sarvam/scout.ts`](src/sarvam/scout.ts) | Searches the web for pages the operator then opens itself |
+| Content Studio | [`src/sarvam/dubbing.ts`](src/sarvam/dubbing.ts) | Dubs a proof video into other languages |
+| Voice Agents | [`src/phone.ts`](src/phone.ts) | Answers a phone number and places calls, once one is connected |
 
 **Languages:** Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Gujarati, Bengali, Punjabi, Odia and English.
 
@@ -86,7 +100,7 @@ Open http://localhost:8787, press a language key, then press **Call**. Press **#
 Already have Chrome? Set `BROWSER_PATH` in `.env` to its program file and skip `npm run setup`.
 
 ```bash
-npm test        # tests, using a practice website and a stand-in for Sarvam
+npm test        # tests, using practice websites and a stand-in for Sarvam
 npm run check   # type check
 
 # These use your Sarvam credits, a few rupees at most
@@ -105,28 +119,17 @@ node --env-file=.env scripts/try-call.ts en "What is the price of tomatoes today
                                        └── act in a real browser (Playwright)
 ```
 
-## Status
+## Report card
 
-Early build, first day of the hackathon. Spoken calls work end to end on live websites. Checked so far:
+<!-- numbers -->
 
-| Asked in | Question | Website |
-|---|---|---|
-| Telugu | Rain tomorrow in Angallu village | Yr |
-| Tamil | PIN code of Kalugumalai | Postal PIN Code |
-| Hindi | Garlic price in Neemuch mandi | Mandi Bhav India |
-| Gujarati | Onion price in Gondal yard | Mandi Bhav India |
-| Kannada | Government hospital near Mulbagal | OpenStreetMap |
-| Bengali | PIN code of Karimpur, Nadia | Postal PIN Code |
-| Marathi | PIN code of Karimpur, after asking which district | Postal PIN Code |
-| Punjabi | Rain tomorrow in Zira | Yr |
-| Odia | Rain tomorrow in Bhawanipatna | Yr |
-| Malayalam | Tomato price in Palakkad market | VFPCK, Kerala |
-| English | When the Charminar Express leaves Hyderabad | etrain.info |
+Every call, right or wrong, is in the [report card](docs/report-card.md) and at `/report.html` in the app.
 
-Most of these were typed. Telugu and English calls have also been answered from speech. An answer usually takes 10 to 75 seconds, mostly spent waiting for websites, and costs under ₹2 in Sarvam credits.
+## Known gaps
 
-Known gaps: questions outside the sources above are slower and can fail, because search engines refuse automated visitors and the operator has to know the address. Jan Aushadhi lookups are untested. The greetings and wording have not been checked by native speakers.
-
-Next: a real phone number with Sarvam Voice Agents, reading PDF notices with Document AI, callbacks for slow jobs, and success rates measured per language.
-
-Government websites go down often. When one does, the operator tries another, and says so if it cannot get an answer.
+- The test callers are computer voices on a quiet line. Real voices, bad lines and strong accents will be harder.
+- No phone number is connected yet, so real calls come from the web page.
+- Callbacks ring an open page. Without a phone number, a closed page is rung when it opens again.
+- The greetings and wording have not been checked by native speakers.
+- State prices come from a private website, not from the government, and the caller is told so.
+- Government websites go down often. When one does, the operator tries another, and says so if it cannot get an answer.

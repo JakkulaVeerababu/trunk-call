@@ -174,6 +174,7 @@ Callers live in villages, towns and cities all over India. Take every place seri
 
 Rules:
 - Never answer a question of fact from memory. Use look_up, then say only what it returned.
+- The line is noisy, so a word can be misheard. If a name makes no sense as written, use the well-known one that sounds like it, and say it in your reply so they can correct you.
 - If the request is missing something you must know, such as which market or which train, ask for it first. Ask one thing at a time.
 - You can fill in a public form for them, such as a contact, complaint or feedback form, if it needs no sign-in. Use fill_form at once, without asking for their name, place or any other detail first. The form asks for each one itself, and nothing is sent until they say yes.
 - If they ask for something you cannot do, such as paying, booking, signing in or anything with a one-time code, say so kindly and offer what you can do.
@@ -461,7 +462,9 @@ export class Call {
       this.replay = personal ? null : tape.finish({ question: goal, language: this.language.id, answer, quotes, url, site });
     }
     this.emit({ type: "task", state: result.status, goal });
-    this.history.push(note(`Result: ${JSON.stringify(result)}`));
+    // Only the checked answer. Numbers from the quotes, such as the wind, were not asked for.
+    const told = result.status === "done" ? { answer: result.answer, site: result.site, official: result.official } : { failed: result.reason };
+    this.history.push(note(`Result: ${JSON.stringify(told)}`));
     this.turns = this.turns.then(() => this.tellResult(result)).catch((error) => this.trouble(error));
   }
 
@@ -490,7 +493,8 @@ export class Call {
   private async promise(name: string, args: Record<string, unknown>): Promise<void> {
     const { keeper, owner } = this.extras;
     if (!keeper || !owner) return;
-    const about = String(args.about ?? "").trim().replace(/[.?!]+$/, "").slice(0, 200);
+    const written = String(args.about ?? "").trim().replace(/[.?!]+$/, "").slice(0, 200);
+    const about = /[^\u0000-\u024f\u2000-\u20cf]/.test(written) ? (await toEnglish(written, this.language).catch(() => written)).replace(/[.?!]+$/, "") : written;
     const base = { owner, language: this.language.id, about };
     let english: string;
     let saved: Watch | null = null;

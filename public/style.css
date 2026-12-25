@@ -114,3 +114,20 @@ main { display: grid; grid-template-columns: 316px minmax(0, 1fr) 330px; gap: 22
 .replay-keys button { min-height: 44px; padding: 6px 18px; border: 2px solid var(--ink); border-radius: 10px; background: var(--yellow); font-weight: 700; }
 #step { min-height: 3em; font-size: 1.1rem; }
 @media (max-width: 800px) { .replay { grid-template-columns: 1fr; } }
+
+/* Report card */
+.report { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.report .wide { grid-column: 1 / -1; }
+.report h2 { margin: 0 0 10px; }
+.bar-row { display: grid; grid-template-columns: 9.5em 1fr 3.5em; gap: 10px; align-items: center; margin: 6px 0; }
+.bar-row small { text-align: right; }
+.bar-line { display: flex; gap: 2px; height: 26px; }
+.bar-line span { display: grid; place-items: center; min-width: 22px; font-size: .85rem; font-weight: 700; }
+.bar-line .right, .mark.right { background: #1b6e3c; color: #fff; }
+.bar-line .none, .mark.none { background: #ffcb05; color: #161410; }
+.bar-line .wrong, .mark.wrong { background: #b3261e; color: #fff; }
+.mark { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: .85rem; font-weight: 700; }
+.report details { padding: 8px 0; border-top: 1px dashed #b9b09a; }
+.report summary { cursor: pointer; }
+.report details p { margin: 6px 0; }
+@media (max-width: 800px) { .report { grid-template-columns: 1fr; } }

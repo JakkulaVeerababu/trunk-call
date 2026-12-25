@@ -1,0 +1,58 @@
+/** Turns the results of `npm run eval:calls` into docs/report-card.md and the page public/report.html reads. */
+import { readFile, writeFile } from "node:fs/promises";
+import { LANGUAGES } from "../src/config.ts";
+import type { Outcome } from "../evals/calls.ts";
+
+const root = new URL("../", import.meta.url);
+const outcomes = (await readFile(new URL("data/report/calls.jsonl", root), "utf8")).trim().split("\n").map((line) => JSON.parse(line) as Outcome);
+const KINDS: Record<string, string> = { rain: "Rain in a village", vegetable: "Brinjal price", onion: "Onion price", train: "Train time", pin: "PIN code", hospital: "Hospital nearby", average: "All-India price", watch: "Call me when…", reminder: "Remind me", refuse: "Refuses to pay" };
+const middle = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
+const count = (list: Outcome[], result: Outcome["result"]) => list.filter((one) => one.result === result).length;
+const row = (name: string, list: Outcome[]) => ({ name, calls: list.length, right: count(list, "right"), none: count(list, "none"), wrong: count(list, "wrong"), seconds: middle(list.filter((one) => one.seconds).map((one) => one.seconds)) });
+
+const day = new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" });
+const order = LANGUAGES.map((language) => language.id);
+outcomes.sort((a, b) => order.indexOf(a.language) - order.indexOf(b.language) || Object.keys(KINDS).indexOf(a.kind) - Object.keys(KINDS).indexOf(b.kind));
+const report = {
+  day,
+  all: row("All calls", outcomes),
+  rupees: Math.round(outcomes.reduce((sum, one) => sum + one.rupees, 0) * 100) / 100,
+  languages: LANGUAGES.map((language) => row(language.english, outcomes.filter((one) => one.language === language.id))).filter((one) => one.calls),
+  kinds: Object.entries(KINDS).map(([kind, name]) => row(name, outcomes.filter((one) => one.kind === kind))).filter((one) => one.calls),
+  calls: outcomes.map((one) => ({ ...one, language: LANGUAGES.find((language) => language.id === one.language)!.english, kind: KINDS[one.kind] })),
+};
+await writeFile(new URL("public/report.json", root), `${JSON.stringify(report, null, 1)}\n`);
+
+const table = (first: string, rows: ReturnType<typeof row>[]) => [`| ${first} | Calls | Right | No answer, and said so | Wrong | Usual wait |`, "|---|---|---|---|---|---|", ...rows.map((one) => `| ${one.name} | ${one.calls} | ${one.right} | ${one.none} | ${one.wrong} | ${Math.round(one.seconds)} s |`)].join("\n");
+const cell = (text: string) => text.replace(/\|/g, "/").replace(/\s+/g, " ").slice(0, 220);
+const missed = report.calls.filter((one) => one.result !== "right");
+await writeFile(new URL("docs/report-card.md", root), `# Report card
+
+${report.all.calls} test calls on ${day}, ten in each of ${report.languages.length} languages. Bulbul speaks each question aloud. The call then goes through everything a real one does: Saaras, 105B, live websites, the proof check and the spoken answer.
+
+**${report.all.right} right, ${report.all.none} without an answer (and said so), ${report.all.wrong} wrong.** All calls together used ₹${report.rupees} of Sarvam credits.
+
+${table("Language", report.languages)}
+
+${table("Task", report.kinds)}
+
+"Usual wait" is the median time from the end of the question to the start of the answer.
+
+## How a call is marked
+
+- **Right:** the checked answer names the right place, item or number, and Sarvam Prism agrees that it answers the question. PIN codes are compared with the known code. For a price, the nearest market or the usual price in the state counts, if the answer says so.
+- **No answer, and said so:** the operator could not prove an answer and told the caller.
+- **Wrong:** anything else, including a question that was misheard.
+
+The callers are computer voices in a quiet line, so real calls will be harder. Prism marks part of the results and also works inside the product. The questions and the marking are in [\`evals/\`](../evals), and every call is listed at \`/report.html\` in the app.
+
+## Calls that were not right
+
+${missed.length ? ["| Language | Asked | Heard | Result | What happened |", "|---|---|---|---|---|", ...missed.map((one) => `| ${one.language} | ${cell(one.want)} | ${cell(one.heard)} | ${one.result === "none" ? "no answer" : "wrong"} | ${cell(one.why)} ${cell(one.answer)} |`)].join("\n") : "None."}
+
+Run it again with \`npm run eval:calls\` and then \`npm run report\`. It costs about ₹${Math.ceil(report.rupees)}.
+`);
+const readme = new URL("README.md", root);
+const summary = `${report.all.calls} spoken test calls on ${day}, ten in each of ${report.languages.length} languages: **${report.all.right} right, ${report.all.none} without an answer (and said so), ${report.all.wrong} wrong.** The usual wait was ${Math.round(report.all.seconds)} seconds, and all of them together used ₹${report.rupees} of Sarvam credits.`;
+await writeFile(readme, (await readFile(readme, "utf8")).replace(/<!-- numbers -->[^\n]*(\n[^\n#]+)?/, `<!-- numbers -->\n${summary}`));
+console.log(`${report.all.right} right, ${report.all.none} no answer, ${report.all.wrong} wrong of ${report.all.calls}, ₹${report.rupees}`);

@@ -137,6 +137,11 @@ export class OperatorBrowser {
   async goto(url: string, patienceMs = 20_000): Promise<void> {
     await this.page.goto(url, { waitUntil: "commit", timeout: patienceMs });
     await this.settle();
+    await this.page.evaluate(() => {
+      // Some lists come as raw data. The same words, one to a line, are easier to read and to quote.
+      const raw = document.querySelector("pre");
+      if (document.contentType === "application/json" && raw) raw.textContent = (raw.textContent ?? "").replace(/","|",(?=")|,"(?=\w+":)/g, "\n").replace(/[{}[\]]+/g, "\n").replace(/": *"?/g, ": ").replace(/"/g, "").replace(/\n[\s,]*\n/g, "\n");
+    }).catch(() => {});
     // Nearly empty so far: search results are probably still on their way.
     const size = () => this.page.evaluate(() => document.body?.innerText.length ?? 0).catch(() => 0);
     const first = await size();
@@ -228,9 +233,13 @@ export class OperatorBrowser {
       await target.fill("", { timeout: 6000 });
       const words = () => this.page.evaluate(() => document.body?.innerText.length ?? 0).catch(() => 0);
       const before = await words();
+      let asked = false;
+      const asks = () => void (asked = true);
+      this.page.on("request", asks);
       await target.pressSequentially(text, { delay: 45, timeout: 10_000 });
       // Suggestions usually come from the site's server a moment later.
-      for (let turn = 0; !submit && turn < 22 && (turn < 9 || (await words()) === before); turn += 1) await this.page.waitForTimeout(100);
+      for (let turn = 0; !submit && turn < 22 && (turn < 9 || (asked && (await words()) === before)); turn += 1) await this.page.waitForTimeout(100);
+      this.page.off("request", asks);
       await this.page.waitForTimeout(150);
     } else {
       await target.fill(text, { timeout: 6000 });

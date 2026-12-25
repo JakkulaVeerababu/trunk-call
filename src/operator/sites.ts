@@ -69,7 +69,7 @@ export const SITES: Site[] = [
     name: "etrain.info",
     url: "https://etrain.info/in",
     goodFor: "train timetables, routes, platform numbers and trains between two stations",
-    tips: "For one train, type its number in the 'Train' box, or only the first word of its name (CHARMINAR, not Charminar Express). Click the suggestion that appears, then press 'Get Route'. A train has a different number in each direction, and the number does not tell you which. The route page says 'START to END' at the top. If it runs the other way, type the first word of the name in the 'Train' box on that same page and pick the other number.",
+    tips: "For one train, type its number in the 'Train' box, or only the first word of its name (CHARMINAR, not Charminar Express). Click the suggestion that appears, then press 'Get Route'. A train has a different number in each direction, and the number does not tell you which. The route page says 'START to END' at the top. If it runs the other way, type the first word of the name in the 'Train' box on that same page and pick the other number. If the caller asks when it leaves a station and that station is its last stop, you have the wrong direction: do not answer, pick the other number, which is usually one higher or lower.",
   },
   {
     id: "trains",
@@ -114,7 +114,7 @@ export const SITES: Site[] = [
     url: "https://www.postalpincode.in/",
     goodFor: "the PIN code and post office of any village, town or area",
     search: (words) => `https://api.postalpincode.in/postoffice/${encodeURIComponent(placeName(words))}`,
-    reading: "Each entry is one post office. Its name, district, state and Pincode belong together until the next Name.",
+    reading: "Each entry is one post office. Its name, district, state and Pincode belong together until the next Name. The list keeps older district names, so a district made in recent years, such as Annamayya, is shown under the one it was part of. The same name in the same state is then the same place.",
     tips: "To search, open https://api.postalpincode.in/postoffice/NAME with open_url, using only the place's name. It lists every post office with that name. Choose the one in the caller's district; older district names may be shown. If several fit, ask the caller which district.",
   },
   {

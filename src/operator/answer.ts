@@ -66,6 +66,12 @@ export async function prepare(task: Task, deps: AnswerDeps): Promise<Task> {
   if (known) return { ...ready, start: known };
   const direct = ready.places?.[0] && findSite(task.siteId)?.page?.(ready.places[0]);
   if (direct) return { ...ready, start: direct };
+  // Maps rarely say who runs a hospital, so web pages are looked up first.
+  if (task.siteId === "places" && /\b(hospitals?|clinic|health cent(re|er)|phc|chc)\b/i.test(task.goal)) {
+    const [place] = ready.places ?? [];
+    ready.leads = await deps.findPages(`${task.goal}${place ? ` The place is ${place.name}, ${place.district}, ${place.state}.` : ""}`).catch(() => []);
+    if (ready.leads.length) ready.siteId = ANY_SITE;
+  }
   if (task.siteId === ANY_SITE) ready.leads = await deps.findPages(task.goal).catch(() => []);
   return ready;
 }

@@ -62,7 +62,7 @@ export class Listener {
       sample_rate: "16000",
       encoding: "linear16",
       silence_duration_ms: "700",
-      keyterms: JSON.stringify(["mandi", "quintal", "Jan Aushadhi", "PNR"]),
+      // No list of expected words: "quintal" and "PNR" were heard in places where nobody had said them.
     });
     this.socket = new WebSocket(`wss://api.sarvam.ai/speech-to-text-realtime/ws?${query}`, {
       headers: { "api-subscription-key": apiKey() },

@@ -1,0 +1,287 @@
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { isAllowedUrl } from "./sites.ts";
+
+export interface PageElement {
+  ref: number;
+  role: string;
+  label: string;
+  value?: string;
+  options?: string[];
+  /** Why the operator must never touch this field, if it is off limits. */
+  forbidden?: "password" | "otp" | "captcha" | "payment" | "identity";
+}
+
+export interface Observation {
+  url: string;
+  title: string;
+  elements: PageElement[];
+  /** Visible text of the page, trimmed. This is untrusted data, never instructions. */
+  text: string;
+  /** JPEG, base64. */
+  screenshot: string;
+}
+
+const VIEWPORT = { width: 1280, height: 800 };
+const MAX_TEXT = 7000;
+const MAX_ELEMENTS = 140;
+
+let shared: Promise<Browser> | undefined;
+
+function sharedBrowser(): Promise<Browser> {
+  // BROWSER_PATH points at an existing Chrome or Chromium instead of Playwright's own.
+  const executablePath = process.env.BROWSER_PATH || undefined;
+  shared ??= chromium.launch({ headless: true, executablePath }).then((browser) => {
+    browser.on("disconnected", () => (shared = undefined));
+    return browser;
+  }, (error) => {
+    shared = undefined;
+    throw error;
+  });
+  return shared;
+}
+
+export async function closeSharedBrowser(): Promise<void> {
+  const browser = await shared?.catch(() => undefined);
+  shared = undefined;
+  await browser?.close();
+}
+
+export class OperatorBrowser {
+  private context: BrowserContext;
+  private page: Page;
+
+  private constructor(context: BrowserContext, page: Page) {
+    this.context = context;
+    this.page = page;
+  }
+
+  /** `allow` exists so tests can use a local fixture page. */
+  static async open(allow: (url: string) => boolean = isAllowedUrl): Promise<OperatorBrowser> {
+    const browser = await sharedBrowser();
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      locale: "en-IN",
+      timezoneId: "Asia/Kolkata",
+      acceptDownloads: false,
+      serviceWorkers: "block",
+    });
+    context.setDefaultTimeout(8000);
+
+    // Page navigations may only go to allowed public sites. Images, styles and
+    // scripts that a page needs are left alone.
+    await context.route("**/*", async (route) => {
+      const request = route.request();
+      if (request.isNavigationRequest() && request.frame().parentFrame() === null && !allow(request.url())) {
+        await route.abort("blockedbyclient");
+        return;
+      }
+      await route.continue();
+    });
+
+    const page = await context.newPage();
+    const self = new OperatorBrowser(context, page);
+    context.on("page", (opened) => self.adopt(opened));
+    self.adopt(page);
+    return self;
+  }
+
+  /** Many government sites open results in a new tab; follow it. */
+  private adopt(page: Page): void {
+    this.page = page;
+    page.on("dialog", (dialog) => void dialog.dismiss().catch(() => {}));
+    page.on("close", () => {
+      if (this.page !== page) return;
+      const rest = this.context.pages();
+      const last = rest[rest.length - 1];
+      if (last) this.page = last;
+    });
+  }
+
+  async goto(url: string): Promise<void> {
+    await this.page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
+    await this.settle();
+  }
+
+  async back(): Promise<void> {
+    await this.page.goBack({ waitUntil: "domcontentloaded", timeout: 15_000 }).catch(() => null);
+    await this.settle();
+  }
+
+  async click(ref: number): Promise<void> {
+    const target = this.locate(ref);
+    await target.scrollIntoViewIfNeeded().catch(() => {});
+    await target.click({ timeout: 6000 }).catch(async (error: Error) => {
+      // Sticky headers often cover a control that a person could still reach.
+      if (!/intercepts pointer events|outside of the viewport|not visible/i.test(error.message)) throw error;
+      await target.dispatchEvent("click");
+    });
+    await this.settle();
+  }
+
+  async type(ref: number, text: string, submit: boolean): Promise<void> {
+    const target = this.locate(ref);
+    await target.fill(text, { timeout: 6000 });
+    if (submit) await target.press("Enter");
+    await this.settle();
+  }
+
+  async select(ref: number, option: string): Promise<void> {
+    await this.locate(ref).selectOption({ label: option }, { timeout: 6000 });
+    await this.settle();
+  }
+
+  async scroll(direction: "up" | "down"): Promise<void> {
+    await this.page.mouse.wheel(0, direction === "down" ? 650 : -650);
+    await this.page.waitForTimeout(350);
+  }
+
+  /** Everything readable on the page, used to check that an answer is really there. */
+  async fullText(): Promise<string> {
+    return this.page.evaluate(() => {
+      const fields = [...document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select")]
+        .filter((field) => (field as HTMLInputElement).type !== "password")
+        .map((field) => (field instanceof HTMLSelectElement ? field.selectedOptions[0]?.text ?? "" : field.value));
+      return `${document.body?.innerText ?? ""}\n${fields.join("\n")}`;
+    });
+  }
+
+  async observe(): Promise<Observation> {
+    const seen = await this.page.evaluate(collectElements, MAX_ELEMENTS);
+    const screenshot = await this.page.screenshot({ type: "jpeg", quality: 55, animations: "disabled", timeout: 15_000 });
+    return {
+      url: this.page.url(),
+      title: await this.page.title(),
+      elements: seen.elements as PageElement[],
+      text: seen.text.replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").slice(0, MAX_TEXT),
+      screenshot: screenshot.toString("base64"),
+    };
+  }
+
+  async screenshot(): Promise<string> {
+    const image = await this.page.screenshot({ type: "jpeg", quality: 50, timeout: 10_000 });
+    return image.toString("base64");
+  }
+
+  async close(): Promise<void> {
+    await this.context.close().catch(() => {});
+  }
+
+  private locate(ref: number) {
+    return this.page.locator(`[data-tc-ref="${Math.trunc(ref)}"]`).first();
+  }
+
+  /**
+   * Waits until the page stops changing. Government portals often draw the
+   * frame first and fill in the numbers seconds later, so "loaded" is not enough.
+   */
+  private async settle(): Promise<void> {
+    const page = this.page;
+    await page.waitForLoadState("domcontentloaded", { timeout: 10_000 }).catch(() => {});
+    await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
+    await page
+      .evaluate(async () => {
+        const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+        await Promise.race([document.fonts.ready, wait(2500)]);
+        let last = -1;
+        for (let calm = 0, turn = 0; calm < 2 && turn < 12; turn += 1) {
+          const size = document.body?.innerText.length ?? 0;
+          calm = size === last ? calm + 1 : 0;
+          last = size;
+          await wait(200);
+        }
+      })
+      .catch(() => {});
+  }
+}
+
+/** Runs inside the page. Keep it self-contained. */
+function collectElements(limit: number) {
+  const SELECTOR =
+    "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=option], [role=combobox], [role=menuitem], [onclick], [contenteditable=true]";
+  document.querySelectorAll("[data-tc-ref]").forEach((node) => node.removeAttribute("data-tc-ref"));
+
+  const clean = (value: string | null | undefined) => (value ?? "").replace(/\s+/g, " ").trim();
+  const visible = (node: Element) => {
+    const box = node.getBoundingClientRect();
+    if (box.width < 3 || box.height < 3) return false;
+    const style = getComputedStyle(node);
+    return style.visibility !== "hidden" && style.display !== "none" && Number(style.opacity) > 0.05;
+  };
+  const labelOf = (node: Element) => {
+    const field = node as HTMLInputElement;
+    const byLabel = field.labels?.[0]?.innerText;
+    const byId = (node.getAttribute("aria-labelledby") ?? "")
+      .split(/\s+/)
+      .map((id) => (id ? document.getElementById(id)?.innerText : ""))
+      .join(" ");
+    const isField = /^(INPUT|SELECT|TEXTAREA)$/.test(node.tagName);
+    return clean(
+      node.getAttribute("aria-label") ||
+        byId.trim() ||
+        byLabel ||
+        node.getAttribute("placeholder") ||
+        (isField ? "" : (node as HTMLElement).innerText) ||
+        node.getAttribute("title") ||
+        (node as HTMLImageElement).alt ||
+        node.querySelector("img")?.getAttribute("alt") ||
+        (/^(submit|button)$/.test(field.type ?? "") ? field.value : "") ||
+        node.getAttribute("name") ||
+        node.id,
+    ).slice(0, 110);
+  };
+  const forbiddenKind = (node: Element, label: string) => {
+    if (!/^(INPUT|TEXTAREA)$/.test(node.tagName)) return undefined;
+    const field = node as HTMLInputElement;
+    const hint = `${label} ${field.name} ${field.id} ${field.placeholder} ${field.autocomplete}`.toLowerCase();
+    if (field.type === "password" || /password|passcode|\bpin\b(?!\s*code)/.test(hint)) return "password";
+    if (/\botp\b|one.?time/.test(hint)) return "otp";
+    if (/captcha|security code|verification code|shown in image/.test(hint)) return "captcha";
+    if (/card.?(number|no)|\bcvv\b|\bcvc\b|\bupi\b|account.?(number|no)|ifsc/.test(hint)) return "payment";
+    if (/aadhaa?r|\bpan\b|passport|voter.?id/.test(hint)) return "identity";
+    return undefined;
+  };
+
+  const elements: object[] = [];
+  const inView: Element[] = [];
+  const outside: Element[] = [];
+  for (const node of document.querySelectorAll(SELECTOR)) {
+    if (!visible(node)) continue;
+    const box = node.getBoundingClientRect();
+    (box.bottom > 0 && box.top < innerHeight ? inView : outside).push(node);
+  }
+  const seenLinks = new Set<string>();
+  let ref = 0;
+  for (const node of [...inView, ...outside]) {
+    if (elements.length >= limit) break;
+    const label = labelOf(node);
+    const tag = node.tagName.toLowerCase();
+    const field = node as HTMLInputElement;
+    if (tag === "a") {
+      if (!label) continue;
+      const key = `${label}|${(node as HTMLAnchorElement).href}`;
+      if (seenLinks.has(key)) continue;
+      seenLinks.add(key);
+    }
+    ref += 1;
+    node.setAttribute("data-tc-ref", String(ref));
+    const role =
+      node.getAttribute("role") ||
+      (tag === "a" ? "link" : tag === "input" ? (field.type === "text" ? "textbox" : field.type) : tag);
+    const forbidden = forbiddenKind(node, label);
+    elements.push({
+      ref,
+      role,
+      label,
+      ...(tag === "select"
+        ? {
+            value: clean((node as HTMLSelectElement).selectedOptions[0]?.text),
+            options: [...(node as HTMLSelectElement).options].map((option) => clean(option.text)).filter(Boolean).slice(0, 80),
+          }
+        : /^(input|textarea)$/.test(tag) && !forbidden && field.value
+          ? { value: clean(field.value).slice(0, 80) }
+          : {}),
+      ...(forbidden ? { forbidden } : {}),
+    });
+  }
+  return { elements, text: document.body?.innerText ?? "" };
+}

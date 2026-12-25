@@ -1,0 +1,98 @@
+import { yesNo } from "../sarvam/prism.ts";
+import type { Observation, PageElement } from "./browser.ts";
+
+export type Verdict =
+  | { decision: "allow"; reason: string; risk: number | null }
+  | { decision: "ask"; reason: string; risk: number | null }
+  | { decision: "block"; reason: string; risk: number | null };
+
+export interface PlannedAction {
+  kind: "click" | "type" | "select";
+  element: PageElement;
+  text?: string;
+  submit?: boolean;
+}
+
+export type Judge = typeof yesNo;
+
+const ASK_ABOVE = 0.5;
+
+const BLOCK_REASONS: Record<NonNullable<PageElement["forbidden"]>, string> = {
+  password: "it asks for a password",
+  otp: "it asks for a one-time code",
+  captcha: "it checks that a human is present",
+  payment: "it asks for payment or bank details",
+  identity: "it asks for an identity number",
+};
+
+/** Clicks that only look something up. Used when Prism cannot be reached. */
+const LOOKUP = /^(search|find|show|view|get|go|next|previous|back|home|refresh|apply filter|submit)\b/i;
+
+/**
+ * Decides whether the operator may do something, must ask the caller first, or
+ * may never do it.
+ *
+ * 1. Fixed rules come first and no model can overrule them.
+ * 2. Sarvam Prism then scores anything that could have an effect in the real world.
+ * 3. If Prism cannot answer, the caller is asked. Doubt never means "go ahead".
+ */
+export async function assess(action: PlannedAction, page: Observation, goal: string, judge: Judge = yesNo): Promise<Verdict> {
+  const { element } = action;
+  if (element.forbidden) return { decision: "block", reason: BLOCK_REASONS[element.forbidden], risk: null };
+
+  const hasEffect = action.kind === "click" || (action.kind === "type" && action.submit === true);
+  if (!hasEffect) return { decision: "allow", reason: "only fills in the page", risk: null };
+
+  const nearby = page.elements
+    .filter((other) => other.value && /^(textbox|search|text|tel|email|number|date|select|textarea)$/.test(other.role))
+    .slice(0, 12)
+    .map((other) => `${other.label}: ${other.value}`)
+    .join("; ");
+  const state = [
+    `Website: ${page.title} (${page.url})`,
+    `The caller asked for: ${goal}`,
+    `Filled fields: ${nearby || "none"}`,
+    action.kind === "click"
+      ? `Next action: click the ${element.role} labelled "${element.label}"`
+      : `Next action: type "${action.text}" into "${element.label}" and press Enter`,
+  ].join("\n");
+
+  try {
+    const scores = await judge(state, {
+      commits: {
+        ask: "Would this action change something in the real world?",
+        yes: "It books, buys, pays, registers, applies, submits an application or complaint, sends a message, signs in, or deletes something",
+        no: "It only opens a page, searches, filters or shows information",
+      },
+      reveals: {
+        ask: "Would this action send the caller's private details to the website?",
+        yes: "It sends a name, phone number, address, date of birth or another personal detail of the caller",
+        no: "It sends no personal details; place names, crop names and train numbers are not personal",
+      },
+    });
+    const risk = Math.max(scores.commits, scores.reveals);
+    if (risk < ASK_ABOVE) return { decision: "allow", reason: "only looks something up", risk };
+    return {
+      decision: "ask",
+      reason: scores.commits >= scores.reveals ? "it changes something for real" : "it shares your personal details",
+      risk,
+    };
+  } catch {
+    if (LOOKUP.test(element.label) || element.role === "link") {
+      return { decision: "allow", reason: "a plain lookup; the risk check was unavailable", risk: null };
+    }
+    return { decision: "ask", reason: "the risk check was unavailable", risk: null };
+  }
+}
+
+/** Did the caller really say yes? Silence, doubt and "wait" all count as no. */
+export async function callerAgreed(question: string, reply: string, judge: Judge = yesNo): Promise<{ agreed: boolean; score: number }> {
+  const { agreed } = await judge(`The operator asked: ${question}\nThe caller replied: ${reply}`, {
+    agreed: {
+      ask: "Did the caller clearly agree to go ahead?",
+      yes: "A clear yes, in any Indian language or English",
+      no: "A no, a question, hesitation, or something unrelated",
+    },
+  });
+  return { agreed: agreed >= 0.7, score: agreed };
+}

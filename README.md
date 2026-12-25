@@ -1,0 +1,91 @@
+# Trunk Call
+
+**The whole internet, one phone call away.** You call, say what you need in your own language, and an AI operator uses real websites for you while you stay on the line.
+
+Built for the Sarvam Year-End Hackathon 2026, Stop Procrastinating track: *an agent that gets everyday tasks done for you.*
+
+## Why
+
+People put off small online jobs because the websites are hard: English menus, tiny forms, slow portals. More than 200 million people in India use a feature phone and cannot open those websites at all. Everyone knows how to make a phone call.
+
+## What it does
+
+1. You ask, in any of 11 languages: "What is the tomato price in Madanapalle market today?"
+2. The operator opens a real website and works through it: menus, dropdowns, forms.
+3. If the site needs something you did not say, it asks you.
+4. It tells you the answer in your language, and shows the exact words on the page that prove it.
+
+The web page shows the call, a live view of the website, and a printed record of every step with its running cost in Sarvam credits.
+
+## Proof or silence
+
+A wrong price told confidently is worse than no price. An answer is spoken only if all of these hold ([`src/operator/proof.ts`](src/operator/proof.ts)):
+
+- the quote behind it is on the page, word for word;
+- every number in the answer is on that page, or was said by the caller;
+- the quote is the site's own information, not text planted to trick an AI;
+- Sarvam Prism agrees that the quote supports the answer.
+
+## Safety
+
+Every action passes a gate before it happens ([`src/operator/gate.ts`](src/operator/gate.ts)):
+
+- **Fixed rules first.** Passwords, one-time codes, CAPTCHAs, bank details and identity numbers are never filled in. No model can overrule this.
+- **Then Sarvam Prism** scores whether a click would change something in the real world or share personal details. If so, the operator asks you, and only a clear yes counts.
+- **Doubt means ask.** If Prism cannot be reached, anything that is not a plain lookup needs your permission.
+- **Public sites only.** The browser can open only listed public websites. Sites that refuse automated visitors are left out.
+
+## Sarvam products in use
+
+| Product | Where | Job |
+|---|---|---|
+| Sarvam 105B | [`src/call.ts`](src/call.ts) | Runs the conversation and decides what to look up |
+| Token Factory (GLM 5.3 Flash) | [`src/operator/navigator.ts`](src/operator/navigator.ts) | Sees the page and picks each step |
+| Sarvam Prism | [`src/operator/gate.ts`](src/operator/gate.ts), [`proof.ts`](src/operator/proof.ts) | Scores risky clicks, checks answers, judges a spoken yes |
+| Saaras v4 | [`src/sarvam/speech.ts`](src/sarvam/speech.ts) | Hears the caller live, mixed languages included |
+| Bulbul v4 Flash | [`src/sarvam/speech.ts`](src/sarvam/speech.ts) | The operator's voice, one per language |
+| Dictate | [`src/sarvam/dictate.ts`](src/sarvam/dictate.ts) | Turns a rambling spoken answer into one clean form value |
+| Mayura | [`src/sarvam/text.ts`](src/sarvam/text.ts) | Everyday translation, and names in English letters for forms |
+
+**Languages:** Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Gujarati, Bengali, Punjabi, Odia and English.
+
+## Run it
+
+You need [Node.js 24 or newer](https://nodejs.org) and a [Sarvam API key](https://indus.sarvam.ai/key-management).
+
+```bash
+git clone https://github.com/JakkulaVeerababu/trunk-call.git
+cd trunk-call
+npm install
+npm run setup          # downloads the browser the operator uses
+cp .env.example .env   # then add your SARVAM_API_KEY
+npm start
+```
+
+Open http://localhost:8787, press a language key, then press **Call**. Press **#** to type instead of speaking.
+
+Already have Chrome? Set `BROWSER_PATH` in `.env` to its program file and skip `npm run setup`.
+
+```bash
+npm test        # tests, using a practice website and a stand-in for Sarvam
+npm run check   # type check
+```
+
+## How it fits together
+
+```
+ microphone ──► Saaras ──► Sarvam 105B ──► "look this up"
+                              ▲                  │
+ speaker ◄── Bulbul ◄─────────┤                  ▼
+                              │        ┌── see the page (GLM 5.3 Flash)
+                    answer + proof ◄───┤── check the step (Prism)
+                                       └── act in a real browser (Playwright)
+```
+
+## Status
+
+Early build, first day of the hackathon. The browser operator, safety gate, proof check and call flow are covered by automated tests, with a stand-in for Sarvam's API. Live calls through Sarvam are the next thing to be verified.
+
+Next: a real phone number with Sarvam Voice Agents, reading PDF notices with Document AI, callbacks for slow jobs, and success rates measured per language.
+
+Government websites go down often. When one does, the operator tries another, and says so if it cannot get an answer.

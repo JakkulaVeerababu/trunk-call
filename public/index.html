@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trunk Call: the whole internet, one phone call away</title>
+<meta name="description" content="Call, speak your language, and an AI operator uses real websites for you.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23ffcb05'/><path d='M8 7l5-1 2 6-3 2c1 3 3 5 6 6l2-3 6 2-1 5c-9 2-19-8-17-17z' fill='%23161410'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;600&family=Anek+Devanagari:wght@400;600&family=Anek+Gujarati:wght@400;600&family=Anek+Gurmukhi:wght@400;600&family=Anek+Kannada:wght@400;600&family=Anek+Latin:wdth,wght@75..125,400..800&family=Anek+Malayalam:wght@400;600&family=Anek+Odia:wght@400;600&family=Anek+Tamil:wght@400;600&family=Anek+Telugu:wght@400;600&family=Martian+Mono:wdth,wght@87.5,400;87.5,600&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="board">
+  <h1>Trunk Call</h1>
+  <p>The whole internet, one phone call away. Ask in your own language, and an AI operator uses real websites for you while you stay on the line.</p>
+</header>
+
+<main>
+  <section class="phone" aria-label="Phone">
+    <div class="lcd" aria-live="polite">
+      <div class="lcd-top"><span id="lcd-state">Ready</span><span id="lcd-time">00:00</span></div>
+      <p id="lcd-text">Press a key to pick your language, then press Call.</p>
+      <canvas id="level" width="260" height="26" aria-hidden="true"></canvas>
+    </div>
+    <div class="keys">
+      <button id="call" class="key call" type="button">Call</button>
+      <button id="end" class="key end" type="button" disabled>End</button>
+    </div>
+    <div class="pad" id="pad" role="radiogroup" aria-label="Language"></div>
+    <form id="typing" class="typing" hidden>
+      <label for="say">Type instead of speaking</label>
+      <div><input id="say" maxlength="600" autocomplete="off"><button class="send" type="submit">Say it</button></div>
+    </form>
+  </section>
+
+  <section class="window" aria-label="What the operator sees">
+    <div class="bar"><span id="site">No website open</span><span id="url"></span></div>
+    <div class="screen" id="screen">
+      <img id="shot" alt="Live view of the website the operator is using" hidden>
+      <div class="idle" id="idle">
+        <h2>Try asking</h2>
+        <ul id="asks"></ul>
+        <p id="sites"></p>
+      </div>
+    </div>
+    <blockquote id="proof" class="proof" hidden>
+      <p id="proof-answer"></p>
+      <footer><span>The page says:</span> <q id="proof-quote"></q> <a id="proof-link" target="_blank" rel="noopener noreferrer">Open the page</a></footer>
+    </blockquote>
+  </section>
+
+  <section class="slip" aria-label="Call record">
+    <div class="slip-head"><strong>Call record</strong><span id="slip-lang"></span></div>
+    <ol id="log"><li class="empty">Every step the operator takes is printed here, with the safety check behind each click.</li></ol>
+    <div class="slip-total"><span>Sarvam credits used</span><strong id="cost">₹0.00</strong></div>
+    <p id="split"></p>
+  </section>
+</main>
+
+<footer class="foot">Trunk Call never signs in, pays, or asks for a one-time code, PIN or Aadhaar number. In an emergency, call 112.</footer>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -106,3 +106,17 @@ Known gaps: finding a train by name alone is slow and can fail, Jan Aushadhi loo
 Next: a real phone number with Sarvam Voice Agents, reading PDF notices with Document AI, callbacks for slow jobs, and success rates measured per language.
 
 Government websites go down often. When one does, the operator tries another, and says so if it cannot get an answer.
+
+## Troubleshooting
+
+| Issue | What to check |
+|---|---|
+| Dependencies fail to install | Check that Node.js and npm are installed correctly, then try running npm install again. |
+| Browser fails to launch | Run npm run setup to download the browser used by the operator. |
+| Application fails to start | Check the terminal output for errors and verify that all setup steps are complete. |
+| Sarvam API authentication fails | Make sure SARVAM_API_KEY is correctly configured in your .env file. |
+| Microphone does not work | Check that microphone permission is enabled in your browser. |
+| Tests fail | Run npm test and review the error output. |
+| Type check fails | Run npm run check and review the reported errors. |
+
+If the issue persists, report it in the project's GitHub repository.

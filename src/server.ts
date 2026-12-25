@@ -73,7 +73,12 @@ async function takeLetter(request: IncomingMessage, response: ServerResponse): P
 /** Helps with the setup, and never shows the value itself. */
 function wrongness(given: unknown): string {
   if (typeof given !== "string" || !given) return "missing";
-  if (/phone[_-]?secret|[{}<>]/i.test(given)) return "a name or placeholder, not the value";
+  const right = process.env.PHONE_SECRET;
+  if (right && given.includes(right)) return `the right value with ${given.length - right.length} extra letters around it`;
+  const name = ["x-phone-secret", "phone_secret", "phone-secret", "PHONE_SECRET"].find((known) => known === given.trim());
+  if (name) return `the word "${name}", not the value`;
+  if (/[{}<>]/.test(given)) return `a placeholder that was never filled in, ${given.length} letters long`;
+  if (/phone[_-]?secret/i.test(given)) return `text with the secret's name in it, ${given.length} letters long`;
   if (given.includes(",")) return "sent twice";
   return `another value, ${given.length} letters long instead of ${process.env.PHONE_SECRET?.length ?? 0}`;
 }

@@ -39,4 +39,12 @@ Allow port 22 only from your own addresses. Some internet providers switch betwe
 | `sudo trunk-call update` | Installs the newest version from GitHub |
 | `sudo trunk-call log` | Shows the latest requests, without what was said |
 
-Only the phone line is public. The web page stays closed, because anyone who found it could spend the credits.
+## The web page
+
+At first only the phone line is public. `sudo trunk-call web on` also opens the web page at the same address, and `sudo trunk-call web off` closes it.
+
+Anyone can use an open page, and it spends your Sarvam credits. So it runs as a second program under its own user:
+
+- visitors together stop at about ₹30 a day (`DAILY_RUPEES` in `/opt/trunk-call-web/.env`), and the phone line keeps its own limit. A call that is already open may finish, so a day can end a little higher;
+- two calls at once, four minutes each, five calls an hour from one address;
+- it cannot read the phone line's files, and it may use 1000 MB of memory at most.

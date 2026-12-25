@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# sudo trunk-call keys | check | update | log
+# sudo trunk-call keys | check | web on | web off | update | log
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Run this with sudo."; exit 1; }
 APP=/opt/trunk-call
 ENV_FILE="$APP/.env"
+WEB=/opt/trunk-call-web
+WEB_RUPEES=30
 
 setting() { sed -n "s/^$1=//p" "$ENV_FILE" 2>/dev/null | head -1; }
 
@@ -49,6 +51,86 @@ check() {
   echo "  trunk-call-ended   $url/phone/ended"
 }
 
+# The phone line always, and the web page only while it is switched on.
+write_caddy() {
+  local name=$1
+  if [ -f "$WEB/.env" ]; then
+    printf '%s {\n\theader X-Robots-Tag noindex\n\thandle /phone/* {\n\t\treverse_proxy 127.0.0.1:8788\n\t}\n\thandle {\n\t\treverse_proxy 127.0.0.1:8080\n\t}\n}\n' "$name" > /etc/caddy/Caddyfile
+  else
+    printf '%s {\n\treverse_proxy 127.0.0.1:8788\n}\n' "$name" > /etc/caddy/Caddyfile
+  fi
+  systemctl reload-or-restart caddy
+}
+
+web_browser() { runuser -u trunkweb -- env HOME=/home/trunkweb npx playwright install chromium; }
+
+# A second program with its own user, spending limit and memory limit, so visitors can never use up the phone line.
+web_on() {
+  local url key
+  url=$(setting PUBLIC_URL); key=$(setting SARVAM_API_KEY)
+  [ -n "$url" ] && [ -n "$key" ] || { echo "First run: sudo trunk-call keys"; exit 1; }
+  id trunkweb >/dev/null 2>&1 || useradd --system --create-home --shell /usr/sbin/nologin trunkweb
+  [ -d "$WEB/.git" ] || git clone -q --depth 1 "$(git -C "$APP" remote get-url origin)" "$WEB"
+  cd "$WEB" && npm ci --omit=dev --no-fund --no-audit && web_browser
+  install -d -o trunkweb -g trunkweb "$WEB/data"
+  umask 077
+  cat > "$WEB/.env" <<SETTINGS
+SARVAM_API_KEY=$key
+PORT=8080
+PUBLIC_URL=$url
+TRUST_PROXY=1
+DAILY_RUPEES=$WEB_RUPEES
+MAX_ACTIVE_CALLS=2
+MAX_CALL_MINUTES=4
+MAX_CALLS_PER_IP_PER_HOUR=5
+SETTINGS
+  chown trunkweb:trunkweb "$WEB/.env"
+  umask 022
+  cat > /etc/systemd/system/trunk-call-web.service <<'UNIT'
+[Unit]
+Description=Trunk Call web page
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/opt/trunk-call-web/.env
+
+[Service]
+User=trunkweb
+Environment=HOME=/home/trunkweb
+WorkingDirectory=/opt/trunk-call-web
+ExecStart=/usr/bin/node --env-file=.env src/server.ts
+Restart=always
+RestartSec=3
+MemoryMax=1000M
+CPUWeight=50
+OOMScoreAdjust=500
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+InaccessiblePaths=-/opt/trunk-call
+# Websites must never reach the cloud account through this server.
+IPAddressDeny=169.254.169.254
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable -q trunk-call-web
+  systemctl restart trunk-call-web
+  write_caddy "${url#https://}"
+  for _ in $(seq 1 20); do
+    curl -fsS -m 10 "$url/api/info" 2>/dev/null | grep -q '"ready":true' && { echo "The web page is open: $url"; echo "Visitors together can spend at most about ₹$WEB_RUPEES a day. To close it: sudo trunk-call web off"; return; }
+    sleep 3
+  done
+  echo "The web page does not answer yet. Look here: sudo journalctl -u trunk-call-web -n 40"; exit 1
+}
+
+web_off() {
+  systemctl disable -q --now trunk-call-web 2>/dev/null || true
+  rm -f "$WEB/.env"
+  write_caddy "$(setting PUBLIC_URL | sed 's|^https://||')"
+  echo "The web page is closed. The phone line stays on."
+}
+
 case "${1:-}" in
   keys)
     echo "Paste each value and press Enter. Nothing is shown while you paste."
@@ -67,18 +149,28 @@ MAX_ACTIVE_CALLS=2
 SETTINGS
     chown trunkcall:trunkcall "$ENV_FILE"
     umask 022
-    # Only the phone line is public. The web page stays closed, because anyone could spend the credits there.
-    printf '%s {\n\treverse_proxy 127.0.0.1:8788\n}\n' "$name" > /etc/caddy/Caddyfile
+    if [ -f "$WEB/.env" ]; then
+      sed -i "s|^SARVAM_API_KEY=.*|SARVAM_API_KEY=$key|" "$WEB/.env"
+      systemctl restart trunk-call-web
+    fi
     systemctl restart trunk-call
-    systemctl reload-or-restart caddy
+    write_caddy "$name"
     check
     ;;
   check) check ;;
+  web)
+    case "${2:-}" in
+      on) web_on ;;
+      off) web_off ;;
+      *) echo "Use: sudo trunk-call web on | web off"; exit 1 ;;
+    esac
+    ;;
   update)
     cd "$APP" && git pull --ff-only && npm ci --omit=dev
     runuser -u trunkcall -- env HOME=/home/trunkcall npx playwright install chromium
     systemctl restart trunk-call && check
+    if [ -f "$WEB/.env" ]; then (cd "$WEB" && git pull --ff-only); web_on; fi
     ;;
   log) journalctl -u trunk-call -n 60 --no-pager ;;
-  *) echo "Use: sudo trunk-call keys | check | update | log" ;;
+  *) echo "Use: sudo trunk-call keys | check | web on | web off | update | log" ;;
 esac

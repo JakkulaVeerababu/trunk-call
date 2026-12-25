@@ -13,6 +13,7 @@
     "dev": "node --watch --env-file-if-exists=.env src/server.ts",
     "check": "tsc --noEmit",
     "video": "node --env-file=.env scripts/make-video.ts",
+    "try:phone": "node --env-file=.env scripts/try-phone.ts",
     "eval:calls": "node --env-file=.env evals/calls.ts",
     "report": "node scripts/make-report.ts",
     "eval:places": "node evals/places.ts",

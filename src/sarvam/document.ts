@@ -1,5 +1,5 @@
 import { SARVAM_BASE, type Language } from "../config.ts";
-import { currentMeter } from "../meter.ts";
+import { spend } from "../meter.ts";
 import { apiKey, sarvamPost } from "./http.ts";
 
 const JOBS = "/doc-ai/v1/job";
@@ -32,7 +32,7 @@ export async function readDocument(file: Buffer, type: string, language: Languag
     pages = job.usage?.pages_succeeded ?? 0;
   }
   if (status === "failed" || status === "rejected") throw new Error("I could not read that paper. Please try a clearer photo.");
-  currentMeter.getStore()?.add("Document AI", pages * 0.5);
+  spend("Document AI", pages * 0.5);
   return textOf(await get<Results>("results"));
 }
 

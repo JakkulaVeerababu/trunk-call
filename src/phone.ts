@@ -1,7 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
+import { budget } from "./budget.ts";
 import { Call, type CallEvent } from "./call.ts";
 import { LANGUAGES, languageById, type Language } from "./config.ts";
 import type { Exchange } from "./exchange.ts";
+import { spend } from "./meter.ts";
 import type { Owner } from "./watch.ts";
 
 /**
@@ -69,6 +71,7 @@ export class PhoneDesk {
     if (!id || !words) return { say: "", status: "listening" };
     let line = this.open.get(id);
     if (!line) {
+      if (budget.reached()) return { say: "The operator has reached the limit for today. Please call again tomorrow.", status: "ended" };
       if (this.open.size >= this.most) return { say: "All lines are busy. Please try again in a few minutes.", status: "ended" };
       line = this.connect(id, body);
     }
@@ -88,6 +91,8 @@ export class PhoneDesk {
     const id = String(body.interaction_id ?? "");
     const number = mobile(body.user_phone_number);
     const seconds = Number(body.duration) || 0;
+    // ₹3.50 for each minute begun, and ₹0.20 for each half minute on the phone network.
+    spend("Voice Agents", Math.ceil(seconds / 60) * 3.5 + Math.ceil(seconds / 30) * 0.2);
     const line = this.open.get(id);
     line?.call.end("You hung up.");
     const watch = body.metadata?.watch;
@@ -102,6 +107,7 @@ export class PhoneDesk {
 
   /** A missed call is how people ask to be rung for free. Once an hour for each number. */
   private async returnMissedCall(number: string): Promise<void> {
+    if (budget.reached()) return;
     if (Date.now() - (this.rungBack.get(number) ?? 0) < 3_600_000) return;
     this.rungBack.set(number, Date.now());
     const language = languageById(process.env.PHONE_LANGUAGE);

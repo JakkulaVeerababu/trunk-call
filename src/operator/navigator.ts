@@ -178,6 +178,8 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
   const session = crypto.randomUUID();
   let deadline = Date.now() + MAX_MS;
   let leads = task.leads ?? [];
+  /** A web search costs more than all the rest of a question, so there are two at most. */
+  let searches = leads.length ? 1 : 0;
   /** Time spent waiting for the caller to speak does not count against the search. */
   const whileCallerTalks = async <T>(wait: Promise<T>): Promise<T> => {
     const began = Date.now();
@@ -363,6 +365,11 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
       }
       if (call.name === "search_web") {
         const query = String(args.query ?? "").trim() || task.goal;
+        if (searches >= 2) {
+          log("No more web searches for this question. Use the pages already found, or a website you know.");
+          continue;
+        }
+        searches += 1;
         leads = await deps.search(query).catch(() => []);
         log(leads.length ? `Searched the web for "${query.slice(0, 100)}" and found ${leads.length} pages` : `A web search for "${query.slice(0, 100)}" found nothing.`);
         continue;

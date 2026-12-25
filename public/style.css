@@ -112,7 +112,9 @@ main { display: grid; grid-template-columns: 316px minmax(0, 1fr) 330px; gap: 22
 .replay .screen img { display: block; width: 100%; height: auto; }
 .replay-keys { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
 .replay-keys button { min-height: 44px; padding: 6px 18px; border: 2px solid var(--ink); border-radius: 10px; background: var(--yellow); font-weight: 700; }
+#step, #place { color: #fff; }
 #step { min-height: 3em; font-size: 1.1rem; }
+.replay ul { padding-left: 18px; }
 @media (max-width: 800px) { .replay { grid-template-columns: 1fr; } }
 
 /* Report card */

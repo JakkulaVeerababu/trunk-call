@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
+import { budget } from "./budget.ts";
 import { Call, type CallExtras } from "./call.ts";
 import { languageById, LANGUAGES, MAX_ACTIVE_CALLS, MAX_CALLS_PER_IP_PER_HOUR, PORT } from "./config.ts";
 import { Exchange, ownerFrom } from "./exchange.ts";
@@ -30,6 +31,7 @@ const exchange = new Exchange();
 const phones = new PhoneDesk(exchange, MAX_ACTIVE_CALLS);
 /** Letters stay in memory for a quarter of an hour and are never written down. */
 const letters = new Map<string, Letter & { device: string }>();
+const LIMIT_WORDS = "The operator has reached the limit for today. Please try again tomorrow.";
 const LETTER_BYTES = 10 * 1024 * 1024;
 
 async function bodyOf(request: IncomingMessage, most: number): Promise<Buffer | null> {
@@ -51,6 +53,7 @@ async function takeLetter(request: IncomingMessage, response: ServerResponse): P
   const owner = ownerFrom(request.headers["x-device"]);
   if (!sameOrigin(request) || !owner) return json(response, 403, { problem: "Please open the page again." });
   if (!hasApiKey()) return json(response, 503, { problem: "The operator is not connected yet." });
+  if (budget.reached()) return json(response, 429, { problem: LIMIT_WORDS });
   if (!readable(type)) return json(response, 415, { problem: "Please use a JPG or PNG photo, or a PDF." });
   if (tooMany(callerAddress(request))) return json(response, 429, { problem: "Too many tries in the last hour. Please try again later." });
   const file = await bodyOf(request, LETTER_BYTES);
@@ -260,6 +263,8 @@ function begin(client: WebSocket, request: IncomingMessage, hello: Hello, lang: 
   const { extras, language: chosen, expected } = extrasFor(hello);
   if (!expected && tooMany(callerAddress(request))) return refuse("Too many calls from here in the last hour. Please try again later.");
 
+  if (!expected && budget.reached()) return refuse(LIMIT_WORDS);
+
   const { owner } = extras;
   const call = new Call(languageById(chosen ?? lang), (event) => {
     send(event);
@@ -294,6 +299,19 @@ server.listen(PORT, () => {
   console.log(`Trunk Call is on http://localhost:${PORT}`);
   if (!hasApiKey()) console.log("No SARVAM_API_KEY yet: the page opens, but calls cannot connect. See .env.example.");
 });
+
+/** Point a public address here, not at PORT: only the phone line answers, so nobody else can use the app or its credits. */
+const PHONE_PORT = Number(process.env.PHONE_PORT) || 0;
+if (PHONE_PORT) {
+  createServer((request, response) => {
+    const { pathname } = new URL(request.url ?? "/", "http://localhost");
+    void fromPhone(pathname, request, response).catch((error: Error) => {
+      console.error("Phone:", error.message);
+      if (!response.headersSent) response.writeHead(500);
+      response.end();
+    });
+  }).listen(PHONE_PORT, "127.0.0.1", () => console.log(`The phone line is on http://127.0.0.1:${PHONE_PORT}`));
+}
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, async () => {

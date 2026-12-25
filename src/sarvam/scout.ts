@@ -1,3 +1,5 @@
+import { spend } from "../meter.ts";
+import { JsonFile } from "../store.ts";
 import { apiKey } from "./http.ts";
 
 /**
@@ -86,7 +88,29 @@ export function leadsFrom(parts: Part[]): Lead[] {
   return [...new Set([...chosen, ...found.keys()])].map((url) => found.get(url)!).slice(0, 5);
 }
 
-export async function searchWeb(question: string): Promise<Lead[]> {
+/** What one search cost on average on 25 December 2026: ₹52.51 for 30. */
+const SEARCH_RUPEES = 1.75;
+const KEEP_MS = 7 * 86_400_000;
+const saved = new JsonFile<[string, { at: number; leads: Lead[] }][]>(process.env.NODE_TEST_CONTEXT ? null : "searches.json");
+const loaded = saved.load([]).then((list) => new Map(list));
+
+/** The same question within a week uses the pages found before. They are still opened fresh. */
+export async function searchWeb(question: string, search = searchNow): Promise<Lead[]> {
+  const known = await loaded;
+  const key = question.toLowerCase().replace(/\s+/g, " ").trim();
+  const before = known.get(key);
+  if (before && Date.now() - before.at < KEEP_MS) return before.leads;
+  spend("Managed Agents", SEARCH_RUPEES);
+  const leads = await search(question);
+  if (leads.length) {
+    known.delete(key);
+    known.set(key, { at: Date.now(), leads });
+    void saved.save([...known].slice(-500));
+  }
+  return leads;
+}
+
+async function searchNow(question: string): Promise<Lead[]> {
   const agentId = await scoutId();
   const { id } = await api<{ id: string }>("POST", "/v1/conversations", { agentId });
   const { responseId } = await api<{ responseId: string }>("POST", "/v1/responses", {

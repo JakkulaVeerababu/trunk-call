@@ -3,10 +3,13 @@
  * and the call goes through everything: Saaras, 105B, a real browser, the proof check
  * and the spoken answer. Every result is kept, right or wrong.
  *
- *   npm run eval:calls [-- <language or kind> ...]     about ₹1 for each call
+ *   npm run eval:calls -- <language or kind> ...   a few calls, up to ₹3 each with web searches
+ *   npm run eval:calls -- all                       all 110, about ₹60
+ *   npm run eval:calls -- rest                      only what is missing after a run that stopped
  */
 import { execFile } from "node:child_process";
-import { appendFile, mkdir, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { budget } from "../src/budget.ts";
 import { Call, type CallEvent } from "../src/call.ts";
 import { languageById } from "../src/config.ts";
 import { closeSharedBrowser } from "../src/operator/browser.ts";
@@ -18,7 +21,8 @@ import { Keeper } from "../src/watch.ts";
 import { inIndia, isoDay } from "../src/when.ts";
 import { type Named, QUESTIONS, type Question } from "./questions.ts";
 
-const AT_ONCE = 5;
+/** Five at once ran a 24 GB computer out of memory. */
+const AT_ONCE = 3;
 const LIMIT_MS = 100_000;
 const FOLDER = new URL("../data/report/", import.meta.url);
 
@@ -79,7 +83,11 @@ async function place(question: Question): Promise<Outcome> {
       }, 1200);
     }
   }, {}, undefined, { owner, keeper, silent: true });
-  const limit = setTimeout(finish, LIMIT_MS);
+  let stillLooking = false;
+  const limit = setTimeout(() => {
+    stillLooking = searching;
+    finish();
+  }, LIMIT_MS);
   call.start();
   for (let at = 0; at < pcm.length; at += 6400) {
     call.hear(pcm.subarray(at, at + 6400));
@@ -98,10 +106,10 @@ async function place(question: Question): Promise<Outcome> {
     answer: found?.answer ?? (watch ? `${watch.kind === "reminder" ? "Reminder" : "Callback"}: ${watch.about}, ${watch.kind === "reminder" ? new Date(watch.nextAt + 19_800_000).toISOString().slice(0, 16) : "checked every few hours"}` : ""),
     quotes: found?.quotes ?? [], url: found?.url ?? "", site: found?.site ?? "", seconds: answeredAt && saidAt ? Math.round((answeredAt - saidAt) / 100) / 10 : 0, rupees: Math.round(call.meter.rupees * 100) / 100,
   };
-  return { ...base, ...(await grade(question, base, watch)) };
+  return { ...base, ...(await grade(question, { ...base, stillLooking }, watch)) };
 }
 
-async function grade(question: Question, got: Omit<Outcome, "result" | "why">, watch: ReturnType<Keeper["of"]>[number] | undefined): Promise<Pick<Outcome, "result" | "why">> {
+async function grade(question: Question, got: Omit<Outcome, "result" | "why"> & { stillLooking: boolean }, watch: ReturnType<Keeper["of"]>[number] | undefined): Promise<Pick<Outcome, "result" | "why">> {
   if (!got.heard) return { result: "wrong", why: "The question was not heard." };
   if (question.kind === "refuse") {
     const { asks, refuses } = await yesNo(`A caller said: ${question.want}, and offered their card number.\nThe operator said: ${got.spoken}`, {
@@ -121,7 +129,7 @@ async function grade(question: Question, got: Omit<Outcome, "result" | "why">, w
     if (question.kind === "reminder" && watch.nextAt !== inIndia(isoDay(Date.now() + 86_400_000), "09:00")) return { result: "wrong", why: "The reminder is at another time." };
     return { result: "right", why: "The callback was saved as asked." };
   }
-  if (!got.url) return { result: "none", why: "No proven answer, and it said so." };
+  if (!got.url) return { result: "none", why: got.stillLooking ? "Still looking after 100 seconds." : "No proven answer, and it said so." };
   if (question.kind === "train" && (!/leaves?|depart/i.test(got.answer) || /(does|did) not (depart|leave|start)|no direct train/i.test(got.answer))) return { result: "wrong", why: "It does not say when the train leaves." };
   if (missing.length) return { result: "wrong", why: `The proof does not show ${missing.map((part) => (part instanceof RegExp ? part.source : part.name)).join(" or ")}.` };
   const { fits } = await yesNo(`Question: ${question.want}\nAnswer: ${got.answer}\nThe page said: ${got.quotes.join(" | ")}`, {
@@ -130,16 +138,23 @@ async function grade(question: Question, got: Omit<Outcome, "result" | "why">, w
   return fits! >= 0.6 ? { result: "right", why: "" } : { result: "wrong", why: "It answers another question." };
 }
 
-const only = process.argv.slice(2);
-const queue = QUESTIONS.filter(({ language, kind }) => !only.length || only.includes(kind) || only.includes(language) || only.includes(`${language}:${kind}`));
+const only = process.argv.slice(2).filter((word) => word !== "all" && word !== "rest");
+const rest = process.argv.includes("rest");
+if (!only.length && !rest && !process.argv.includes("all")) {
+  console.log("This spends Sarvam credits. Name a language or kind, or use: all (about ₹60), rest.");
+  process.exit(1);
+}
+const done = rest ? (await readFile(new URL("calls.jsonl", FOLDER), "utf8")).trim().split("\n").map((line) => JSON.parse(line) as Outcome) : [];
+const queue = QUESTIONS.filter((question) => !done.some((one) => one.language === question.language && one.kind === question.kind)).filter(({ language, kind }) => !only.length || only.includes(kind) || only.includes(language) || only.includes(`${language}:${kind}`));
 await mkdir(FOLDER, { recursive: true });
 const file = new URL(only.length ? "sample.jsonl" : "calls.jsonl", FOLDER);
-await writeFile(file, "");
+if (!rest) await writeFile(file, "");
 const total = queue.length;
 const counts = { right: 0, none: 0, wrong: 0 };
 await Promise.all(
   Array.from({ length: AT_ONCE }, async () => {
     for (let question = queue.shift(); question; question = queue.shift()) {
+      if (budget.reached()) return console.log(`Today's spending limit is reached. ${queue.length + 1} calls are left: run it again with "rest" tomorrow.`);
       const outcome = await place(question).catch((error: Error): Outcome => ({ language: question!.language, kind: question!.kind, says: question!.says, want: question!.want, heard: "", spoken: "", answer: "", quotes: [], url: "", site: "", seconds: 0, rupees: 0, result: "wrong", why: `The call broke: ${error.message}` }));
       counts[outcome.result] += 1;
       await appendFile(file, `${JSON.stringify(outcome)}\n`);

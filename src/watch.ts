@@ -1,3 +1,4 @@
+import { budget } from "./budget.ts";
 import { languageById, type Language } from "./config.ts";
 import { answerTask } from "./operator/answer.ts";
 import type { Judge } from "./operator/gate.ts";
@@ -123,6 +124,8 @@ export interface KeeperDeps {
   ring: (watch: Watch) => Promise<boolean>;
   /** True while the owner is on another call. */
   busy: (owner: Owner) => boolean;
+  /** False once the day's spending limit is reached. Reminders still ring. */
+  afford: () => boolean;
   file: string | null;
   now: () => number;
 }
@@ -139,7 +142,7 @@ export class Keeper {
   readonly loaded: Promise<void>;
 
   constructor(deps: Partial<KeeperDeps> = {}) {
-    this.deps = { answer: answerTask, met: conditionMet, words: inWords, ring: async () => false, busy: () => false, file: "watches.json", now: Date.now, ...deps };
+    this.deps = { answer: answerTask, met: conditionMet, words: inWords, ring: async () => false, busy: () => false, afford: () => !budget.reached(), file: "watches.json", now: Date.now, ...deps };
     this.file = new JsonFile(this.deps.file);
     this.loaded = this.file.load([]).then((saved) => {
       for (const watch of saved) this.watches.set(watch.id, watch);
@@ -220,7 +223,7 @@ export class Keeper {
       for (const watch of due.filter((item) => item.state === "ringing")) await this.ring(watch);
       const waiting = due.filter((item) => item.state === "waiting" && !this.checking.has(item.id));
       for (const watch of waiting.filter((item) => item.kind === "reminder")) await this.check(watch);
-      for (const watch of waiting.filter((item) => item.kind !== "reminder").slice(0, Math.max(0, MOST_CHECKS - this.checking.size))) this.started.push(this.checkAside(watch));
+      for (const watch of waiting.filter((item) => item.kind !== "reminder" && this.deps.afford()).slice(0, Math.max(0, MOST_CHECKS - this.checking.size))) this.started.push(this.checkAside(watch));
       for (const watch of this.watches.values()) if ((watch.state === "delivered" || watch.state === "ended") && watch.endsAt < now) this.watches.delete(watch.id);
       if (due.length) await this.save();
     } catch (error) {

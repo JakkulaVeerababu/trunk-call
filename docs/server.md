@@ -23,6 +23,14 @@ sudo trunk-call keys
 
 It asks for the Sarvam key and the phone secret without showing them, gets an https address, tests itself, and prints the three addresses to put in Voice Agents.
 
+If the keys are already in `.env` on a Windows computer, this sends them without any pasting:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\send-keys.ps1 -Server <address> -KeyFile <ssh key>
+```
+
+Allow port 22 only from your own addresses. Some internet providers switch between several, so add each of them. `villageinfo.in` refuses cloud servers, so questions that need it may get no answer here.
+
 ## Later
 
 | Command | What it does |

@@ -11,7 +11,8 @@ setting() { sed -n "s/^$1=//p" "$ENV_FILE" 2>/dev/null | head -1; }
 ask() {
   local value
   while true; do
-    read -rsp "$1: " value; echo >&2
+    read -rsp "$1: " value || [ -n "$value" ] || { echo "Nothing was entered." >&2; exit 1; }
+    echo >&2
     value=$(tr -d '[:space:]' <<<"$value")
     if [[ "$value" =~ $2 ]]; then echo "  Looks right (${#value} letters)." >&2; printf '%s' "$value"; return; fi
     echo "  That is not it: ${#value} letters, expected $3. Try again." >&2

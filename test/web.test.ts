@@ -30,7 +30,7 @@ test("notices when a site turns robots away, but not a long page that mentions i
 });
 test("says whose website an answer came from", () => {
   assert.deepEqual(sourceOf("https://fcainfoweb.nic.in/"), { name: "Department of Consumer Affairs", listed: true, official: true });
-  assert.deepEqual(sourceOf("https://www.example-news.com/a"), { name: "example-news.com", listed: false, official: false });
+  assert.deepEqual(sourceOf("https://www.example-news.com/a"), { name: "example-news.com", listed: false, official: null });
   assert.equal(sourceOf("https://fakegov.in/").official, false);
   assert.equal(sourceOf("about:blank").name, "");
 });

@@ -11,7 +11,7 @@ export interface Proof {
   pieces?: string[];
 }
 
-const flat = (text: string) =>
+export const flat = (text: string) =>
   text
     .normalize("NFKC")
     .replace(/[\u200B-\u200D\uFEFF]/g, "")

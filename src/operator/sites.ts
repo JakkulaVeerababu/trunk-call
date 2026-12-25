@@ -13,6 +13,8 @@ export interface Site {
   goodFor: string;
   /** Opens the search results straight away, which saves a page. */
   search?: (words: string) => string;
+  /** The page about one place, when its address can be worked out. */
+  page?: (place: { name: string; district: string; state: string }) => string;
   /** How the site shows things, when that is not written on the page. We wrote it, so the proof check may rely on it. */
   reading?: string;
   /** Practical notes the navigator reads before it starts. */
@@ -20,6 +22,8 @@ export interface Site {
 }
 
 const NOT_A_NAME = /\b(villages?|towns?|city|district|dist|state|mandal|tehsil|taluka?|panchayat|weather|forecast|rain|temperature|today|tomorrow|now|pin ?codes?|postal|post office|near|in|at|of|the)\b/gi;
+
+const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 /** Only the place itself: "Angallu village, Annamayya district" becomes "Angallu". */
 export function placeName(words: string): string {
@@ -40,6 +44,7 @@ export const SITES: Site[] = [
     name: "Mandi Bhav India",
     url: "https://mandibhavindia.in/en",
     goodFor: "crop, vegetable and fruit prices at one of more than 3,000 mandis (markets) in every state and district, including small towns",
+    page: ({ name, district, state }) => `https://mandibhavindia.in/en/mandi/${[state, district, name].map(slug).join("/")}`,
     tips: "Choose the state, then the district, then the mandi, or search the crop. A village has no mandi of its own, so use the nearest mandi in its district and say which one it is. Say the date shown.",
   },
   {
@@ -135,8 +140,8 @@ export function findSite(id: string): Site | undefined {
   return SITES.find((site) => site.id === id);
 }
 
-/** Which website a page belongs to, and whether a government runs it. */
-export function sourceOf(raw: string): { name: string; listed: boolean; official: boolean; reading?: string } {
+/** Which website a page belongs to, and whether a government runs it. Null when we cannot tell from the address. */
+export function sourceOf(raw: string): { name: string; listed: boolean; official: boolean | null; reading?: string } {
   let host = "";
   try {
     host = new URL(raw).hostname.toLowerCase();
@@ -144,5 +149,5 @@ export function sourceOf(raw: string): { name: string; listed: boolean; official
     // An empty page has no source.
   }
   const site = SITES.find((candidate) => sameSite(host, candidate));
-  return { name: site?.name ?? host.replace(/^www\./, ""), listed: Boolean(site), official: /\.(gov|nic)\.in$/.test(host), ...(site?.reading ? { reading: site.reading } : {}) };
+  return { name: site?.name ?? host.replace(/^www\./, ""), listed: Boolean(site), official: /\.(gov|nic)\.in$/.test(host) || (site || !host ? false : null), ...(site?.reading ? { reading: site.reading } : {}) };
 }

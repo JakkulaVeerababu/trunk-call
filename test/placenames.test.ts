@@ -31,3 +31,8 @@ test("the district or state the caller said comes first, and the others are kept
 test("a broken list never stops the call", async () => {
   assert.deepEqual(await placesNamed("Angallu", "", async () => { throw new Error("offline"); }), []);
 });
+test("a shared name goes to the state where the caller's language is spoken, unless they said another", async () => {
+  const two = async () => [{ name: "Maddur", district: "Chittoor", state: "Andhra Pradesh" }, { name: "Maddur", district: "Mandya", state: "Karnataka" }];
+  assert.equal((await placesNamed("Maddur", "price in Maddur", two, ["Karnataka"]))[0]!.district, "Mandya");
+  assert.equal((await placesNamed("Maddur", "Maddur, Chittoor district", two, ["Karnataka"]))[0]!.district, "Chittoor");
+});

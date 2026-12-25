@@ -1,0 +1,183 @@
+import { timingSafeEqual } from "node:crypto";
+import { Call, type CallEvent } from "./call.ts";
+import { LANGUAGES, languageById, type Language } from "./config.ts";
+import type { Exchange } from "./exchange.ts";
+import type { Owner } from "./watch.ts";
+
+/**
+ * Connects a real phone number to the operator. A Sarvam Voice Agent answers
+ * the phone, listens and speaks. For everything the caller says it asks us
+ * here, and reads our words out. Setup: docs/phone.md.
+ */
+export interface PhoneReply {
+  /** Read out word for word. */
+  say: string;
+  /** working: call /phone/wait again. listening: let the caller speak. ended: hang up. */
+  status: "working" | "listening" | "ended";
+}
+
+interface Line {
+  call: Call;
+  owner: Owner;
+  lines: string[];
+  busy: boolean;
+  ended: boolean;
+  wake: (() => void) | null;
+  usedAt: number;
+}
+
+const FIRST_WAIT_MS = 12_000;
+const WAIT_MS = 22_000;
+const MISSED_CALL_SECONDS = 12;
+
+/** Indian mobile numbers only, as +919876543210. */
+export function mobile(raw: unknown): string | null {
+  const digits = String(raw ?? "").replace(/\D/g, "").replace(/^0+/, "");
+  const number = digits.length === 10 ? `91${digits}` : digits;
+  return /^91[6-9]\d{9}$/.test(number) ? `+${number}` : null;
+}
+
+export function languageNamed(raw: unknown): Language {
+  const wanted = String(raw ?? "").toLowerCase();
+  return LANGUAGES.find((language) => wanted === language.id || wanted.startsWith(language.english.toLowerCase()) || wanted === language.tts.toLowerCase() || wanted === language.stt.toLowerCase()) ?? languageById(null);
+}
+
+export function allowed(given: unknown, secret = process.env.PHONE_SECRET): boolean {
+  if (!secret || secret.length < 20 || typeof given !== "string") return false;
+  const [a, b] = [Buffer.from(given), Buffer.from(secret)];
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export class PhoneDesk {
+  private open = new Map<string, Line>();
+  private rungBack = new Map<string, number>();
+  private exchange: Exchange;
+  private most: number;
+  private makeCall: typeof newCall;
+
+  constructor(exchange: Exchange, most: number, makeCall = newCall) {
+    this.exchange = exchange;
+    this.most = most;
+    this.makeCall = makeCall;
+    setInterval(() => this.sweep(), 60_000).unref();
+  }
+
+  /** The caller said something. */
+  async turn(body: { interaction_id?: unknown; caller?: unknown; language?: unknown; words?: unknown }): Promise<PhoneReply> {
+    const id = String(body.interaction_id ?? "");
+    const words = String(body.words ?? "").trim();
+    if (!id || !words) return { say: "", status: "listening" };
+    let line = this.open.get(id);
+    if (!line) {
+      if (this.open.size >= this.most) return { say: "All lines are busy. Please try again in a few minutes.", status: "ended" };
+      line = this.connect(id, body);
+    }
+    line.lines.length = 0;
+    line.call.heard(words, false);
+    return this.next(line, FIRST_WAIT_MS);
+  }
+
+  /** Nothing new was said: waits for the operator's next words. */
+  async wait(body: { interaction_id?: unknown }): Promise<PhoneReply> {
+    const line = this.open.get(String(body.interaction_id ?? ""));
+    return line ? this.next(line, WAIT_MS) : { say: "", status: "ended" };
+  }
+
+  /** Sent by Voice Agents when a phone call is over. */
+  async ended(body: { interaction_id?: unknown; user_phone_number?: unknown; duration?: unknown; interaction_transcript?: unknown; metadata?: { watch?: unknown } | null }): Promise<void> {
+    const id = String(body.interaction_id ?? "");
+    const number = mobile(body.user_phone_number);
+    const seconds = Number(body.duration) || 0;
+    const line = this.open.get(id);
+    line?.call.end("You hung up.");
+    const watch = body.metadata?.watch;
+    if (typeof watch === "string") {
+      // We rang them. If they listened, the promise is kept.
+      if (number && seconds >= 4) this.exchange.keeper.pickUp(watch, { kind: "phone", id: number });
+      return;
+    }
+    const spoke = Array.isArray(body.interaction_transcript) && body.interaction_transcript.some((turn: { role?: string }) => turn?.role === "user");
+    if (!line && number && !spoke && seconds < MISSED_CALL_SECONDS) await this.returnMissedCall(number);
+  }
+
+  /** A missed call is how people ask to be rung for free. Once an hour for each number. */
+  private async returnMissedCall(number: string): Promise<void> {
+    if (Date.now() - (this.rungBack.get(number) ?? 0) < 3_600_000) return;
+    this.rungBack.set(number, Date.now());
+    const language = languageById(process.env.PHONE_LANGUAGE);
+    await ringPhone(number, language.id, language.greeting);
+  }
+
+  private connect(id: string, body: { caller?: unknown; language?: unknown }): Line {
+    const owner: Owner = { kind: "phone", id: mobile(body.caller) ?? "unknown" };
+    const line: Line = { call: null as unknown as Call, owner, lines: [], busy: false, ended: false, wake: null, usedAt: Date.now() };
+    line.call = this.makeCall(languageNamed(body.language), (event) => this.note(id, line, event), this.exchange, owner);
+    this.open.set(id, line);
+    this.exchange.callBegan(owner);
+    return line;
+  }
+
+  private note(id: string, line: Line, event: CallEvent): void {
+    if (event.type === "operator") line.lines.push(event.text);
+    else if (event.type === "task") line.busy = event.state === "started";
+    else if (event.type === "ended") {
+      line.ended = true;
+      this.open.delete(id);
+      this.exchange.callEnded(line.owner);
+    } else return;
+    // The result is worded after the task ends, so only words or the end wake the phone.
+    if (event.type !== "task") line.wake?.();
+  }
+
+  private async next(line: Line, limitMs: number): Promise<PhoneReply> {
+    line.usedAt = Date.now();
+    if (!line.lines.length && !line.ended) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, limitMs);
+        line.wake = () => {
+          clearTimeout(timer);
+          // A moment more, for a second sentence or a task that starts with the first.
+          setTimeout(resolve, 60);
+        };
+      });
+      line.wake = null;
+    }
+    const say = line.lines.splice(0).join(" ");
+    return { say, status: line.ended ? "ended" : line.call.waitingForCaller() || (say && !line.busy) ? "listening" : "working" };
+  }
+
+  private sweep(): void {
+    for (const line of this.open.values()) if (Date.now() - line.usedAt > 120_000) line.call.end("The line went quiet.");
+  }
+}
+
+function newCall(language: Language, emit: (event: CallEvent) => void, exchange: Exchange, owner: Owner): Call {
+  const known = owner.id !== "unknown";
+  return new Call(language, emit, {}, undefined, { silent: true, ...(known ? { owner, keeper: exchange.keeper } : {}) });
+}
+
+const VOICE_AGENTS = "https://apps.sarvam.ai/api/scheduling/v1";
+
+/** Places a call with Sarvam Voice Agents. Returns false when no phone line is set up. */
+export async function ringPhone(number: string, language: string, words: string, watch?: string): Promise<boolean> {
+  const { VOICE_ORG, VOICE_WORKSPACE, VOICE_AGENT, VOICE_AGENT_VERSION, VOICE_CONNECTION, VOICE_NUMBER, VOICE_API_KEY, PUBLIC_URL } = process.env;
+  const to = mobile(number);
+  if (!to || !VOICE_ORG || !VOICE_WORKSPACE || !VOICE_AGENT || !VOICE_CONNECTION || !VOICE_NUMBER || !VOICE_API_KEY) return false;
+  const response = await fetch(`${VOICE_AGENTS}/orgs/${VOICE_ORG}/workspaces/${VOICE_WORKSPACE}/outbounds`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${VOICE_API_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      app_config: {
+        app_id: VOICE_AGENT,
+        app_version: Number(VOICE_AGENT_VERSION ?? 1),
+        connection_config: { connection_id: VOICE_CONNECTION, agent_phone_number: VOICE_NUMBER },
+        app_overrides: { initial_bot_message: words, initial_language_name: languageById(language).english },
+      },
+      user_config: { user_phone_number: to },
+      ...(PUBLIC_URL ? { webhook_config: { url: `${PUBLIC_URL.replace(/\/$/, "")}/phone/ended`, metadata: watch ? { watch } : {} } } : {}),
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) console.error("The phone call was not placed:", response.status);
+  return response.ok;
+}

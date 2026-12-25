@@ -1,15 +1,21 @@
 import { MAX_CALL_MS, type Language } from "./config.ts";
 import { currentMeter, Meter, recordSpeechSeconds } from "./meter.ts";
 import { callerAgreed } from "./operator/gate.ts";
-import { runTask, type NavigatorDeps, type Task, type TaskEvent, type TaskResult } from "./operator/navigator.ts";
+import { answerTask, type AnswerDeps } from "./operator/answer.ts";
+import { type NavigatorDeps, type Task, type TaskEvent, type TaskResult } from "./operator/navigator.ts";
 import { placesNamed } from "./operator/placenames.ts";
 import { misspoken } from "./operator/spoken.ts";
-import { ANY_SITE, findSite, placeName, SITES } from "./operator/sites.ts";
+import { englishLetters } from "./operator/letters.ts";
+import { ANY_SITE, findSite, SITES } from "./operator/sites.ts";
+import { type Replay, saveReplay, Tape } from "./replay.ts";
 import { chat, type Message, type Tool } from "./sarvam/chat.ts";
 import { fieldValue } from "./sarvam/dictate.ts";
 import { yesNo } from "./sarvam/prism.ts";
 import { Listener, speak, speakFixed } from "./sarvam/speech.ts";
 import { toCaller, toEnglish, toEnglishLetters } from "./sarvam/text.ts";
+import { type Condition, type Keeper, MOST_PER_OWNER, type Owner, type Per, type Watch } from "./watch.ts";
+import { clock, inIndia, isoDay } from "./when.ts";
+import { inWords } from "./wording.ts";
 
 export type CallEvent =
   | TaskEvent
@@ -20,16 +26,89 @@ export type CallEvent =
   | { type: "audio"; mp3: string }
   | { type: "stop_audio" }
   | { type: "task"; state: "started" | "done" | "failed"; goal: string; site?: string }
-  | { type: "proof"; answer: string; quotes: string[]; url: string; site: string; official: boolean; support: number | null; steps: number }
+  | { type: "proof"; answer: string; quotes: string[]; url: string; site: string; official: boolean | null; support: number | null; steps: number }
   | { type: "meter"; rupees: number; byProduct: Record<string, number> }
   | { type: "problem"; message: string }
+  | { type: "watches"; watches: { id: string; about: string; nextAt: number; kind: Watch["kind"]; checks: Watch["checks"] }[] }
+  | { type: "replay"; id: string }
   | { type: "ended"; reason: string };
+
+/** Things a call can have on top of answering questions. */
+export interface CallExtras {
+  /** Who to ring back, and who keeps the promises. */
+  owner?: Owner;
+  keeper?: Keeper;
+  /** Said instead of the greeting, for a call that we made or a letter that was read. */
+  opening?: { spoken: string; background: string; url?: string; site?: string; quotes?: string[]; answer?: string };
+  answer?: Partial<AnswerDeps>;
+  /** No audio, because something else speaks the words. */
+  silent?: boolean;
+}
 
 interface Pending {
   kind: "ask" | "confirm";
   question: string;
   resolve(value: { text: string; audio: Buffer | null } | null): void;
 }
+
+const WATCH_TASK = {
+  goal: { type: "string", description: "The question to look up each time, in plain English, such as: What is the price of onion in Gondal mandi, Rajkot district?" },
+  search: { type: "string", description: "Only the name of the place in English letters. Empty if there is none" },
+  state: { type: "string", description: "The state of that place in English, only if you are sure. Otherwise empty" },
+  site_id: { type: "string", enum: [...SITES.map((site) => site.id), ANY_SITE] },
+  item: { type: "string", description: "For a price: the crop or food in English, such as Brinjal. Otherwise empty" },
+};
+const SAY = { type: "string", description: "One or two short sentences to say now, in the caller's language, repeating exactly what you will do" };
+
+const CALLBACK_TOOLS: Tool[] = [
+  {
+    type: "function",
+    function: {
+      name: "call_me_when",
+      description: "Keep checking a website and ring the caller when something happens: a price goes above or below a number, rain is forecast, a result is announced. Use it whenever they ask to be told or called when, if or once something happens.",
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        required: ["say", "goal", "search", "state", "site_id", "item", "about", "test", "number", "per"],
+        properties: {
+          say: SAY,
+          ...WATCH_TASK,
+          about: { type: "string", description: "What they are waiting for, in English, to follow the words 'when': onion in Gondal goes above 2000 rupees a quintal" },
+          test: { type: "string", enum: ["above", "below", "happens"], description: "above or below for a number, happens for anything else" },
+          number: { type: "number", description: "The number they gave. 0 with happens" },
+          per: { type: "string", enum: ["kg", "quintal", "tonne", "other"], description: "The weight their price is for, as they said it" },
+        },
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "remind_me",
+      description: "Ring the caller at a time to remind them of something.",
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        required: ["say", "about", "date", "time", "in_minutes"],
+        properties: {
+          say: SAY,
+          about: { type: "string", description: "What to remind them of, in English: pay the water bill of Rampur office" },
+          date: { type: "string", description: "YYYY-MM-DD, or empty if they said in some minutes" },
+          time: { type: "string", description: "HH:MM on a 24-hour clock. 09:00 if they gave only a day" },
+          in_minutes: { type: "integer", description: "Minutes from now, if they said it that way. Otherwise 0" },
+        },
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "stop_waiting",
+      description: "Cancel one of the callbacks the caller has asked for.",
+      parameters: { type: "object", additionalProperties: false, required: ["say", "number"], properties: { say: SAY, number: { type: "integer", description: "Its number in the list of callbacks" } } },
+    },
+  },
+];
 
 const TOOLS: Tool[] = [
   {
@@ -40,12 +119,14 @@ const TOOLS: Tool[] = [
       parameters: {
         type: "object",
         additionalProperties: false,
-        required: ["say", "goal", "search", "site_id"],
+        required: ["say", "goal", "search", "state", "site_id", "item"],
         properties: {
           say: { type: "string", description: "One short sentence to say now, in the caller's language, repeating what you will check" },
           goal: { type: "string", description: "The full request, always translated into plain English. Write names of places, crops, trains and medicines in English letters" },
           search: { type: "string", description: "Only the name of the place, or the kind of place near it, in English letters: Kazhugumalai, or hospital near Mulbagal. No district and no other words. Empty if there is none" },
+          state: { type: "string", description: "The Indian state of that place in English, only if you are sure or the caller said it. Otherwise empty" },
           site_id: { type: "string", enum: [...SITES.map((site) => site.id), ANY_SITE], description: "Where to start. Use web when none of the others fits" },
+          item: { type: "string", description: "For a price: the crop or food as Indian markets write it in English, such as Brinjal, Bhindi, Tomato, Bitter Gourd. Otherwise empty" },
         },
       },
     },
@@ -72,11 +153,12 @@ You can look things up on any public website. You know these best:
 ${SITES.map((site) => `- ${site.id}: ${site.goodFor}`).join("\n")}
 - ${ANY_SITE}: anything else, on any other public website
 
-Callers live in villages, towns and cities all over India. Take every place seriously, however small, and never say you only cover big cities. Names of places must sound like what follows "as it sounds". Fix only the spelling, and never swap in another place. Many villages share a name, so if they name a small place without its district, ask for the district first. If they do not name a place and the answer depends on it, ask where they are.
+Callers live in villages, towns and cities all over India. Take every place seriously, however small, and never say you only cover big cities. Names of places must sound like what follows "as it sounds". Fix only the spelling, and never swap in another place. If it is another name for a well-known town, use the official one: Rajamahendri is Rajahmundry. Many villages share a name, so if they name a small place without its district, ask for the district first. If they do not name a place and the answer depends on it, ask where they are.
 
 Rules:
 - Never answer a question of fact from memory. Use look_up, then say only what it returned.
 - If the request is missing something you must know, such as which market or which train, ask for it first. Ask one thing at a time.
+- You can fill in a public form for them, such as a contact or feedback form, if it needs no sign-in. Use look_up with everything they told you in the goal. The missing details are asked on the way, and nothing is sent until they say yes.
 - If they ask for something you cannot do, such as paying, booking, signing in or anything with a one-time code, say so kindly and offer what you can do.
 - Never ask for a password, one-time code, bank detail or Aadhaar number. If the caller starts to say one, stop them.
 - For an emergency, tell them to call 112 now.
@@ -96,6 +178,9 @@ export function sentences(text: string): string[] {
   return parts.filter((part) => part.trim());
 }
 
+/** Speech recognition sometimes hears our own name, or a hum, in a silent room. */
+export const isNoise = (words: string): boolean => /^(trunk call|ट्रंक कॉल|ట్రంక్ కాల్|hmm+|hm|um+|uh+|ah+)[\s.?!।]*$/iu.test(words.trim()) || !/[\p{L}\p{N}]/u.test(words);
+
 export class Call {
   readonly meter = new Meter();
   private language: Language;
@@ -106,8 +191,12 @@ export class Call {
   private pending: Pending | null = null;
   private task: AbortController | null = null;
   private lastStep = "";
+  /** The search that is running now, so it can go on after the caller hangs up. */
+  private asked: Task | null = null;
+  private replay: Replay | null = null;
   /** What the caller said since the last answer, as it sounds and translated by Mayura. */
   private said: string[] = [];
+  private letters: string[] = [];
   private turns: Promise<void> = Promise.resolve();
   private speech: Promise<void> = Promise.resolve();
   /** Goes up when the caller interrupts, so audio that is still being made is dropped. */
@@ -118,13 +207,13 @@ export class Call {
   private ended = false;
   private limit: NodeJS.Timeout;
 
-  private navigator: Partial<NavigatorDeps>;
-  private findPlaces: typeof placesNamed;
+  private answer: Partial<AnswerDeps>;
+  private extras: CallExtras;
 
-  constructor(language: Language, emit: (event: CallEvent) => void, navigator: Partial<NavigatorDeps> = {}, findPlaces = placesNamed) {
-    this.findPlaces = findPlaces;
+  constructor(language: Language, emit: (event: CallEvent) => void, navigator: Partial<NavigatorDeps> = {}, findPlaces = placesNamed, extras: CallExtras = {}) {
+    this.extras = extras;
+    this.answer = { navigator, findPlaces, ...extras.answer };
     this.language = language;
-    this.navigator = navigator;
     this.emit = (event) => {
       if (!this.ended) emit(event);
     };
@@ -134,7 +223,12 @@ export class Call {
 
   start(): void {
     this.emit({ type: "ready", language: this.language.id });
-    this.inCall(() => this.say(this.language.greeting, true));
+    this.reportWatches();
+    const { opening } = this.extras;
+    if (!opening) return this.inCall(() => this.say(this.language.greeting, true));
+    this.history.push(note(opening.background), { role: "assistant", content: opening.spoken });
+    this.inCall(() => this.say(opening.spoken));
+    if (opening.url && opening.answer) this.emit({ type: "proof", answer: opening.answer, quotes: opening.quotes ?? [], url: opening.url, site: opening.site ?? "", official: false, support: null, steps: 0 });
   }
 
   /** Microphone audio: 16 kHz mono 16-bit PCM. */
@@ -153,6 +247,8 @@ export class Call {
   heard(text: string, spoken: boolean): void {
     const words = text.trim().slice(0, 600);
     if (!words || this.ended) return;
+    // Noise and the operator's own voice in the room can come back as our name or a single sound.
+    if (spoken && !this.pending && isNoise(words)) return;
     this.emit({ type: "caller", text: words });
     const audio = spoken && this.clip.length ? Buffer.concat(this.clip) : null;
     this.clip = [];
@@ -163,6 +259,11 @@ export class Call {
     });
   }
 
+  /** True while the operator has asked something and waits for the answer. */
+  waitingForCaller(): boolean {
+    return this.pending !== null;
+  }
+
   playback(playing: boolean): void {
     this.playing = playing;
   }
@@ -170,6 +271,7 @@ export class Call {
   end(reason: string): void {
     if (this.ended) return;
     clearTimeout(this.limit);
+    this.finishLater();
     this.task?.abort();
     this.pending?.resolve(null);
     this.pending = null;
@@ -206,6 +308,7 @@ export class Call {
   private say(text: string, fixed = false): Promise<void> {
     if (!text || this.ended) return this.speech;
     this.emit({ type: "operator", text });
+    if (this.extras.silent) return this.speech;
     const round = this.speechRound;
     // One clip per sentence, all started now and played in order, so the first words come sooner.
     for (const part of fixed ? [text] : sentences(text)) {
@@ -231,20 +334,23 @@ export class Call {
 
   private async turn(words: string): Promise<void> {
     // Small village names get changed when a model rewrites them, so it also sees how they sound.
-    const [letters, meaning] = await Promise.all([
-      toEnglishLetters(words, this.language).catch(() => words),
-      toEnglish(words, this.language).catch(() => ""),
-    ]);
+    const letters = englishLetters(words);
+    this.letters = [...this.letters, letters].slice(-4);
+    const meaning = letters === words ? "" : await toEnglish(words, this.language).catch(() => "");
     if (this.ended) return;
     this.said = [...this.said, letters === words ? words : `"${letters}" = ${meaning}`].slice(-4);
     this.history.push({ role: "user", content: letters === words ? words : `${words}\n(as it sounds: ${letters}. In English: ${meaning})` });
+    const waiting = this.waiting();
+    const callbacks = this.canRing()
+      ? [note(`It is ${clock()} in India (${isoDay()}). ${waiting.length ? `Callbacks they are waiting for:\n${waiting.map((watch, index) => `${index + 1}. ${watch.about}`).join("\n")}` : "They have no callbacks yet."}`)]
+      : [];
     const status = this.task
       ? [note(`You are still using the website for them. Latest step: ${this.lastStep}. Tell them briefly you are still on it.`)]
       : [];
     const reply = await chat({
       model: "sarvam-105b-conversations",
-      messages: [...this.history, ...status],
-      tools: TOOLS,
+      messages: [...this.history.slice(0, -1), ...callbacks, this.history.at(-1)!, ...status],
+      tools: this.canRing() ? [...TOOLS, ...CALLBACK_TOOLS] : TOOLS,
       toolChoice: this.task ? "none" : "auto",
       temperature: 0.3,
       maxTokens: 700,
@@ -260,6 +366,7 @@ export class Call {
     }
     // A tool call must be answered straight away; the caller may speak again before the search ends.
     this.history.push({ role: "tool", tool_call_id: call.id, content: call.name === "end_call" ? "ok" : "Started. The result will follow in a note." });
+    if (["call_me_when", "remind_me", "stop_waiting"].includes(call.name)) return this.promise(call.name, call.args);
     const line = String(call.args.say ?? "").trim();
     if (line) void this.say(line);
     if (call.name === "end_call") {
@@ -270,39 +377,47 @@ export class Call {
     const request = String(call.args.goal ?? words).slice(0, 500);
     const goal = await toEnglish(request, this.language).catch(() => request);
     if (this.ended) return;
-    const siteId = findSite(String(call.args.site_id))?.id ?? ANY_SITE;
-    void this.lookUp({ goal, siteId, search: String(call.args.search ?? "").slice(0, 100), words: this.said.join("\n").slice(0, 1200) });
-    this.said = [];
+    void this.lookUp(this.taskFrom(call.args, goal));
   }
 
   private async lookUp(asked: Task): Promise<void> {
     const { goal, siteId } = asked;
     const task = new AbortController();
     this.task = task;
+    this.asked = asked;
     this.lastStep = "opening the website";
+    const tape = new Tape();
+    let personal = false;
     this.emit({ type: "task", state: "started", goal, site: findSite(siteId)?.name ?? "Any website" });
     const patience = setInterval(() => {
       if (this.pending || this.playing) return;
-      void toCaller("I am still checking. Please stay on the line.", this.language)
+      void toCaller(this.canRing() ? "I am still checking. You can stay on the line, or hang up and I will ring you with the answer." : "I am still checking. Please stay on the line.", this.language)
         .then((line) => (this.task === task && !this.pending ? this.say(line) : undefined))
         .catch(() => {});
     }, 22_000);
 
     let result: TaskResult;
     try {
-      result = await runTask(
-        await this.withRealNames(asked),
+      result = await answerTask(
+        asked,
         {
           signal: task.signal,
           emit: (event) => {
             if (event.type === "step") this.lastStep = event.text;
+            tape.add(event);
             this.emit(event);
             this.reportCost();
           },
-          ask: (question) => this.askCaller(question),
-          confirm: (action, reason) => this.confirmWithCaller(action, reason),
+          ask: (question) => {
+            personal = true;
+            return this.askCaller(question);
+          },
+          confirm: (action, reason, filled) => {
+            personal = true;
+            return this.confirmWithCaller(action, reason, filled);
+          },
         },
-        this.navigator,
+        this.answer,
       );
     } catch (error) {
       if (task.signal.aborted) result = { status: "failed", reason: "The caller stopped the search.", steps: 0 };
@@ -320,26 +435,94 @@ export class Call {
     if (result.status === "done") {
       const { answer, quotes, url, site, official, support, steps } = result;
       this.emit({ type: "proof", answer, quotes, url, site, official, support, steps });
+      // A search that needed the caller's own details is never offered as a replay.
+      this.replay = personal ? null : tape.finish({ question: goal, language: this.language.id, answer, quotes, url, site });
     }
     this.emit({ type: "task", state: result.status, goal });
     this.history.push(note(`Result of look_up: ${JSON.stringify(result)}`));
     this.turns = this.turns.then(() => this.tellResult(result)).catch((error) => this.trouble(error));
   }
 
-  /** Swaps a name written as it sounded for the way the place is really spelled. */
-  private async withRealNames(task: Task): Promise<Task> {
-    if (!task.search || !["villageweather", "pincodes", "places", "villages", "mandis"].includes(task.siteId)) return task;
-    const heard = placeName(task.search.split(/\bnear\b/i).at(-1)!);
-    const places = await this.findPlaces(heard, `${task.goal} ${task.words}`).catch(() => []);
-    const best = places[0];
-    if (!best) return task;
-    return { ...task, places, search: task.search.replace(heard, best.name) };
+  private taskFrom(args: Record<string, unknown>, goal: string): Task {
+    const words = this.said.join("\n").slice(0, 1200);
+    const said = this.letters.join(" ").slice(-600);
+    this.said = [];
+    this.letters = [];
+    return { goal, siteId: findSite(String(args.site_id))?.id ?? ANY_SITE, search: String(args.search ?? "").slice(0, 100), item: String(args.item ?? "").trim().slice(0, 40), state: String(args.state ?? "").trim().slice(0, 30), home: this.language.home, words, said };
+  }
+
+  private canRing(): boolean {
+    return Boolean(this.extras.keeper && this.extras.owner);
+  }
+
+  private waiting(): Watch[] {
+    const { keeper, owner } = this.extras;
+    return keeper && owner ? keeper.of(owner) : [];
+  }
+
+  private reportWatches(): void {
+    if (this.canRing()) this.emit({ type: "watches", watches: this.waiting().map(({ id, about, nextAt, kind, checks }) => ({ id, about, nextAt, kind, checks })) });
+  }
+
+  /** Promises to ring the caller later, or takes such a promise back. */
+  private async promise(name: string, args: Record<string, unknown>): Promise<void> {
+    const { keeper, owner } = this.extras;
+    if (!keeper || !owner) return;
+    const about = String(args.about ?? "").trim().replace(/[.?!]+$/, "").slice(0, 200);
+    const base = { owner, language: this.language.id, about };
+    let english: string;
+    let saved: Watch | null = null;
+    if (name === "stop_waiting") {
+      const watch = keeper.of(owner)[Number(args.number) - 1];
+      english = watch && keeper.cancel(watch.id, owner) ? `I have cancelled this callback: ${watch.about}.` : "I could not find that callback, so nothing was changed.";
+    } else if (keeper.of(owner).length >= MOST_PER_OWNER) {
+      english = `You already have ${MOST_PER_OWNER} callbacks. Cancel one first, and then I can add this.`;
+    } else if (name === "remind_me") {
+      const minutes = Number(args.in_minutes) || 0;
+      const at = minutes > 0 ? Date.now() + minutes * 60_000 : inIndia(String(args.date ?? ""), String(args.time ?? ""));
+      if (!about || !at || at < Date.now() - 60_000 || at > Date.now() + 370 * 86_400_000) english = "I did not catch the day and time. When should I ring you?";
+      else {
+        saved = keeper.add({ ...base, kind: "reminder", nextAt: at, endsAt: at + 2 * 86_400_000 });
+        english = saved ? `I will ring you on ${clock(at)} to remind you: ${about}.` : "I cannot take more callbacks just now.";
+      }
+    } else {
+      const request = String(args.goal ?? "").slice(0, 500);
+      const goal = await toEnglish(request, this.language).catch(() => request);
+      const number = Number(args.number);
+      const test = String(args.test);
+      const condition: Condition = (test === "above" || test === "below") && number > 0 ? { test, number, per: ["kg", "quintal", "tonne"].includes(String(args.per)) ? (args.per as Per) : "other" } : { test: "happens", what: about };
+      saved = goal && about ? keeper.add({ ...base, kind: "condition", task: this.taskFrom(args, goal), condition, nextAt: Date.now() + 8000 }) : null;
+      english = saved ? `I will keep checking, and ring you when ${about}. You can hang up now.` : "I cannot take more callbacks just now.";
+    }
+    if (this.ended) return;
+    this.said = [];
+    // The model's own sentence is used only if it promises exactly what was saved.
+    const line = String(args.say ?? "").trim();
+    const spoken = saved && line && !(await misspoken(line, english, this.language.english)) ? line : await inWords(english, this.language);
+    if (this.ended) return;
+    this.history.push(note(saved || name === "stop_waiting" ? `Done: ${english}` : `Not saved: ${english}`), { role: "assistant", content: spoken });
+    this.reportWatches();
+    await this.say(spoken);
+  }
+
+  /** The caller hung up while we were still looking, so the answer follows by phone. */
+  private finishLater(): void {
+    const { keeper, owner } = this.extras;
+    if (!keeper || !owner || !this.task || !this.asked || this.pending || this.task.signal.aborted) return;
+    keeper.add({ owner, language: this.language.id, about: this.asked.goal.replace(/[.?!]+$/, ""), kind: "answer", task: this.asked, endsAt: Date.now() + 86_400_000 });
+  }
+
+  /** Keeps the last search as a replay that can be shared. Only when the caller asks for it. */
+  async saveReplay(): Promise<void> {
+    if (!this.replay || this.ended) return;
+    const id = await saveReplay(this.replay);
+    this.emit({ type: "replay", id });
   }
 
   private async tellResult(result: TaskResult): Promise<void> {
     const prompt = note(
       result.status === "done"
-        ? "Tell the caller this answer now, in their language. Use only the numbers and facts in it. If it gives a date, start with that date, spoken as day and month, and never call it today's unless it is today. Keep the exact units. If it is an average for all India, say so. Say which website it came from in a few words, and if official is false, that it is not a government website. Then ask if they need anything else."
+        ? "Tell the caller this answer now, in their language. Use only the numbers and facts in it. If it gives a date, start with that date, spoken as day and month, and never call it today's unless it is today. Keep the exact units. If it is an average for all India or the usual price in a whole state, say so and name the state, so nobody thinks it is the price in their own village. Say which website it came from in a few words, and only if official is false, that it is not a government website. Then ask if they need anything else."
         : "Tell the caller honestly that you could not get it and why, in one sentence. Offer one other thing you could check.",
     );
     const reply = await chat({
@@ -374,11 +557,7 @@ export class Call {
       timeoutMs: 20_000,
     }).catch(() => null);
     if (retry?.text && !(await check(retry.text))) return retry.text;
-    const translated = await toCaller(answer, this.language, "classic-colloquial").catch(() => null);
-    // Translation can slip too. The proven English words are better than wrong ones.
-    if (translated && !(await check(translated))) return translated;
-    const formal = await toCaller(answer, this.language, "formal").catch(() => null);
-    return formal && !(await check(formal)) ? formal : answer;
+    return inWords(answer, this.language);
   }
 
   private async askCaller(question: string): Promise<string> {
@@ -388,8 +567,8 @@ export class Call {
     return clean ?? (await toEnglishLetters(reply.text, this.language).catch(() => reply.text));
   }
 
-  private async confirmWithCaller(action: string, reason: string): Promise<boolean> {
-    const question = `I need your permission, because ${reason}. ${action}. Should I go ahead? Please say yes or no.`;
+  private async confirmWithCaller(action: string, reason: string, filled: string[] = []): Promise<boolean> {
+    const question = `${filled.length ? `I have filled in: ${filled.join(". ").slice(0, 500)}. ` : ""}I need your permission, because ${reason}. ${action}. Should I go ahead? Please say yes or no.`;
     const reply = await this.askAndWait("confirm", question);
     if (!reply) return false;
     return (await callerAgreed(question, reply.text).catch(() => ({ agreed: false }))).agreed;

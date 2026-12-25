@@ -1,0 +1,119 @@
+import { OperatorBrowser } from "./browser.ts";
+import type { Place } from "./placenames.ts";
+import { ageInDays } from "./spoken.ts";
+
+/**
+ * Small mandis stop reporting for months, and an old price is worse than none.
+ * So for a price we first look which page near the caller is still current:
+ * their own mandi, then their district, then their whole state.
+ */
+export const CURRENT_DAYS = 10;
+/** Nothing newer anywhere: a price this old may still be told, with its date. */
+export const LAST_RESORT_DAYS = 30;
+
+const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const stem = (word: string) => word.toLowerCase().replace(/[^a-z ]/g, "").trim().replace(/oes$/, "o").replace(/(?<=[a-z]{3})s$/, "");
+
+/** Some tables start each row with a picture, which leaves an empty cell. */
+const firstCell = (line: string) => stem(line.trim().split("\t")[0]!);
+
+/** One crop has several names, and every website picks another. */
+const SAME_CROP = [
+  ["brinjal", "eggplant", "aubergine"], ["bhindi", "okra", "ladies finger", "lady finger"], ["bitter gourd", "karela"], ["bottle gourd", "lauki"], ["ridge gourd", "ridgeguard", "turai"],
+  ["arhar", "tur", "toor", "red gram", "pigeon pea"], ["groundnut", "peanut"], ["bengal gram", "chana", "chickpea"], ["green gram", "moong"], ["black gram", "urad"], ["maize", "corn"],
+  ["bajra", "pearl millet"], ["jowar", "sorghum"], ["methi", "fenugreek"], ["cluster bean", "guar"], ["colocasia", "arbi", "taro"], ["ivy gourd", "tindora", "little gourd"], ["pumpkin", "kaddu"],
+  ["coriander", "cilantro"], ["soyabean", "soybean", "soya"], ["capsicum", "bell pepper"], ["green chilli", "green chili", "green chilly"], ["elephant yam", "suran"], ["lemon", "lime"],
+];
+export function namesOf(item: string): string[] {
+  const name = stem(item);
+  if (name.length < 3) return [];
+  return [...new Set([name, ...(SAME_CROP.find((group) => group.map(stem).includes(name)) ?? []).map(stem)])];
+}
+
+export const isPriceQuestion = (goal: string): boolean => /\b(price|prices|rate|rates|cost|costs|bhav)\b/i.test(goal);
+/** "on 5 November" asks about the past, so an old date is right there. */
+export const asksAboutPast = (goal: string): boolean => /\b(19|20)\d{2}\b|\b(last|previous) (week|month|year)\b|\byesterday\b|\b\d{1,2}(st|nd|rd|th)? (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(goal);
+
+export const statePage = (state: string): string => `https://vegetablemarketprice.com/market/${state.toLowerCase().replace(/[^a-z]/g, "")}/today`;
+
+/** The age in days of the newest line about this crop, or null if there is none. */
+export function newestAge(pageText: string, item: string, now = new Date()): number | null {
+  const names = namesOf(item);
+  let newest: number | null = null;
+  for (const line of pageText.split("\n")) {
+    if (!/\d/.test(line) || !names.some((name) => firstCell(line).includes(name))) continue;
+    const age = ageInDays(line, now);
+    if (age !== null && (newest === null || age < newest)) newest = age;
+  }
+  return newest;
+}
+
+export interface PricePage {
+  url: string;
+  note: string;
+  /** The page, still open, so it is not loaded twice. */
+  browser?: OperatorBrowser;
+}
+
+interface Opened {
+  text: string;
+  browser?: OperatorBrowser;
+}
+type Open = (url: string, good: (text: string) => boolean) => Promise<Opened>;
+
+const openPage: Open = async (url, good) => {
+  const browser = await OperatorBrowser.open();
+  try {
+    return { text: await browser.openUntil(url, good, 20_000), browser };
+  } catch (error) {
+    await browser.close();
+    throw error;
+  }
+};
+
+/** Opens the three pages side by side and takes the nearest one that is current, without waiting for the rest. */
+export async function currentPricePage(place: Place, item: string, open: Open = openPage, now = new Date()): Promise<PricePage | null> {
+  const names = namesOf(item);
+  if (!names.length) return null;
+  const mandis = "https://mandibhavindia.in/en/mandi";
+  const district = `${mandis}/${slug(place.state)}/${slug(place.district)}`;
+  const fresh = (text: string) => {
+    const age = newestAge(text, item, now);
+    return age !== null && age <= CURRENT_DAYS;
+  };
+  const choices: { url: string; note: string; good: (text: string) => boolean }[] = [
+    { url: `${district}/${slug(place.name)}`, note: `This is the mandi of ${place.name}. Give its newest price for ${item}.`, good: fresh },
+    { url: district, note: `${place.name} has no current price of its own for ${item}. This page has ${place.district} district. Give the newest price for ${item} and name the mandi it is from.`, good: fresh },
+    {
+      url: statePage(place.state),
+      note: `No mandi near ${place.name} has reported ${item} in the last ${CURRENT_DAYS} days. This page has today's usual price in ${place.state}. Give the price per kg and the retail price for plain ${item} only, not for its other kinds, with the date, and say it is the usual price in ${place.state}, not only in ${place.name}. Quote the page's title, its date, the column headings and the row.`,
+      good: (text) => text.split("\n").some((line) => names.some((name) => firstCell(line).includes(name)) && /₹/.test(line)),
+    },
+  ];
+  // Without a district only the state's page can be found.
+  if (!place.district) choices.splice(0, 2);
+  const pages = choices.map((choice) => open(choice.url, choice.good).catch((): Opened => ({ text: "" })));
+  let found = -1;
+  for (const [index, choice] of choices.entries()) {
+    if (choice.good((await pages[index]!).text)) {
+      found = index;
+      break;
+    }
+  }
+  pages.forEach((page, index) => {
+    if (index !== found) void page.then(({ browser }) => browser?.close());
+  });
+  if (found < 0) return null;
+  const { browser } = await pages[found]!;
+  return { url: choices[found]!.url, note: choices[found]!.note, ...(browser ? { browser } : {}) };
+}
+
+/** Callers think in kilos. The conversion is done here, not by a model. */
+export function withKilos(answer: string): string {
+  if (/\b(kg|kilo)/i.test(answer) || !/quintal/i.test(answer)) return answer;
+  const plain = answer.replace(/(\d),(?=\d)/g, "$1");
+  const usual = /(?:modal|average|usual)[^₹\d.]{0,30}₹?\s?(\d+(?:\.\d+)?)/i.exec(plain) ?? /₹\s?(\d+(?:\.\d+)?)\s*(?:per|a|\/)\s*quintal/i.exec(plain);
+  const perKilo = usual ? Number(usual[1]) / 100 : 0;
+  if (!perKilo) return answer;
+  return `${answer.trim().replace(/[^.]$/, "$&.")} That is about ₹${perKilo >= 10 ? Math.round(perKilo) : Number(perKilo.toFixed(1))} per kg.`;
+}

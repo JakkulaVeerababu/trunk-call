@@ -1,0 +1,96 @@
+import { searchWeb } from "../sarvam/scout.ts";
+import { runTask, type NavigatorDeps, type Task, type TaskHooks, type TaskResult } from "./navigator.ts";
+import { distance } from "./letters.ts";
+import { placesNamed, sound } from "./placenames.ts";
+import { currentPricePage } from "./prices.ts";
+import { Routes, worthKeeping } from "./routes.ts";
+import { ANY_SITE, findSite, placeName } from "./sites.ts";
+
+export interface AnswerDeps {
+  navigator: Partial<NavigatorDeps>;
+  findPlaces: typeof placesNamed;
+  findPages: typeof searchWeb;
+  findPrice: typeof currentPricePage;
+  routes: Routes;
+}
+
+let shared: Routes | null = null;
+export const answerDeps = (overrides: Partial<AnswerDeps> = {}): AnswerDeps => ({
+  navigator: {},
+  findPlaces: placesNamed,
+  findPages: searchWeb,
+  findPrice: currentPricePage,
+  ...overrides,
+  routes: overrides.routes ?? (shared ??= new Routes()),
+});
+
+const PRICE_SITES = new Set(["mandis", "stateprices"]);
+const NAMED_PLACES = new Set(["villageweather", "pincodes", "places", "villages", ...PRICE_SITES]);
+
+/** The caller's own word that sounds most like the name we were given: "dommeru" for "Dodameru". */
+export function closestSaid(heard: string, said: string): string | null {
+  const wanted = sound(heard);
+  let best: string | null = null;
+  let least = Math.max(1, Math.floor(wanted.length * 0.4)) + 1;
+  for (const word of said.split(/[^A-Za-z]+/)) {
+    if (word.length < 4) continue;
+    const off = distance(sound(word), wanted);
+    if (off < least) [best, least] = [word, off];
+  }
+  return best;
+}
+
+/** Works out where to start: the real spelling of the place, a page that worked before, or a web search. */
+export async function prepare(task: Task, deps: AnswerDeps): Promise<Task> {
+  const ready = { ...task };
+  if (task.search && NAMED_PLACES.has(task.siteId)) {
+    const heard = placeName(task.search.split(/\bnear\b/i).at(-1)!);
+    const context = `${task.goal} ${task.words ?? ""}`;
+    // The word they really said comes before the one a model wrote for it.
+    const names = [...new Set([closestSaid(heard, task.said ?? ""), heard].filter((name): name is string => Boolean(name)))];
+    const lists = await Promise.all(names.map((name) => deps.findPlaces(name, context, undefined, task.home).catch(() => [])));
+    let places = lists.find((list) => list.length) ?? [];
+    // Some towns are listed under another name. Their state is enough for a state's usual price.
+    if (!places.length && task.state && PRICE_SITES.has(task.siteId)) places = [{ name: heard, district: "", state: task.state }];
+    if (places[0]) {
+      ready.places = places;
+      ready.search = task.search.replace(heard, places[0].name);
+    }
+  }
+  // Which page has a current price changes from day to day, so it is worked out each time.
+  if (ready.places?.[0] && task.item && PRICE_SITES.has(task.siteId)) {
+    const page = await deps.findPrice(ready.places[0], task.item).catch(() => null);
+    return page ? { ...ready, start: page.url, hint: page.note, ...(page.browser ? { page: page.browser } : {}) } : ready;
+  }
+  const known = await deps.routes.recall(ready);
+  if (known) return { ...ready, start: known };
+  const direct = ready.places?.[0] && findSite(task.siteId)?.page?.(ready.places[0]);
+  if (direct) return { ...ready, start: direct };
+  if (task.siteId === ANY_SITE) ready.leads = await deps.findPages(task.goal).catch(() => []);
+  return ready;
+}
+
+/** Answers one question with a real website, and remembers which page had the answer. */
+export async function answerTask(task: Task, hooks: TaskHooks, overrides: Partial<AnswerDeps> = {}): Promise<TaskResult> {
+  const deps = answerDeps(overrides);
+  const ready = await prepare(task, deps);
+  let asked = false;
+  const result = await runTask(
+    ready,
+    {
+      ...hooks,
+      ask: (question) => {
+        asked = true;
+        return hooks.ask(question);
+      },
+      confirm: (...details) => {
+        asked = true;
+        return hooks.confirm(...details);
+      },
+    },
+    { search: deps.findPages, ...deps.navigator },
+  );
+  if (result.status === "done" && !ready.hint && worthKeeping(ready, asked)) await deps.routes.learn(ready, result.url);
+  else if (result.status === "failed" && ready.start) await deps.routes.forget(ready);
+  return result;
+}

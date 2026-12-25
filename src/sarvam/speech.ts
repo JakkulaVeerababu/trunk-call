@@ -62,7 +62,7 @@ export class Listener {
       sample_rate: "16000",
       encoding: "linear16",
       silence_duration_ms: "700",
-      keyterms: JSON.stringify(["mandi", "Trunk Call", "quintal", "Jan Aushadhi", "PNR"]),
+      keyterms: JSON.stringify(["mandi", "quintal", "Jan Aushadhi", "PNR"]),
     });
     this.socket = new WebSocket(`wss://api.sarvam.ai/speech-to-text-realtime/ws?${query}`, {
       headers: { "api-subscription-key": apiKey() },

@@ -1,4 +1,8 @@
+import { JsonFile } from "../store.ts";
 import { OperatorBrowser } from "./browser.ts";
+import { sound } from "./sound.ts";
+
+export { sound };
 
 /**
  * Village names reach us by ear, so "Angallu" may arrive as "Angalu" and
@@ -9,21 +13,6 @@ export interface Place {
   name: string;
   district: string;
   state: string;
-}
-
-/** The name as it sounds, so that different spellings of one name become equal. */
-export function sound(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z]/g, "")
-    .replace(/zh/g, "l")
-    .replace(/([bcdgjkpt])h/g, "$1")
-    .replace(/w/g, "v")
-    .replace(/oo/g, "u")
-    .replace(/ee/g, "i")
-    .replace(/(.)\1+/g, "$1")
-    // Telugu and Kannada names often lose their last "u": Angallu, Angal.
-    .replace(/(?<=.{4})u$/, "");
 }
 
 /** Other ways the same name may be written, most likely first. */
@@ -53,14 +42,31 @@ const fromPostOffices: Fetcher = async (names) => {
   }
 };
 
-/** Every place whose name sounds the same. Places in a district or state the caller mentioned come first. */
-export async function placesNamed(name: string, words: string, fetcher: Fetcher = fromPostOffices): Promise<Place[]> {
+/** Post offices rarely move, so each name is looked up once. */
+const file = new JsonFile<[string, Place[]][]>("places.json");
+let known: Promise<Map<string, Place[]>> | null = null;
+const remembered: Fetcher = async (names) => {
+  const places = await (known ??= file.load([]).then((entries) => new Map(entries)));
+  const key = names.join("|");
+  const saved = places.get(key);
+  if (saved) return saved;
+  const found = await fromPostOffices(names);
+  if (found.length) {
+    places.set(key, found);
+    if (places.size > 5000) places.delete(places.keys().next().value!);
+    void file.save([...places]);
+  }
+  return found;
+};
+
+/** Every place whose name sounds the same. Places in a district or state the caller mentioned come first, then those where the caller's language is spoken. */
+export async function placesNamed(name: string, words: string, fetcher: Fetcher = remembered, home: string[] = []): Promise<Place[]> {
   const wanted = sound(name);
   if (wanted.length < 3) return [];
   const found = await fetcher(spellings(name)).catch(() => []);
   const places = new Map<string, Place>();
   for (const place of found) if (sound(place.name.replace(/\(.*?\)|\b(s\.?o|b\.?o|h\.?o)\b\.?/gi, "")) === wanted) places.set(`${place.name}|${place.district}|${place.state}`, place);
   const said = words.split(/[^A-Za-z]+/).map(sound);
-  const mentioned = (place: Place) => Number(said.includes(sound(place.district))) * 2 + Number(sound(words).includes(sound(place.state)));
+  const mentioned = (place: Place) => Number(said.includes(sound(place.district))) * 4 + Number(sound(words).includes(sound(place.state))) * 2 + Number(home.includes(place.state));
   return [...places.values()].sort((a, b) => mentioned(b) - mentioned(a)).slice(0, 12);
 }

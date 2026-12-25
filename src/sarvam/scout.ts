@@ -1,0 +1,107 @@
+import { apiKey } from "./http.ts";
+
+/**
+ * Finds pages on the open web with a Sarvam Managed Agent that can only search.
+ * What it returns is a hint about where to look. The operator still opens the
+ * page itself, and an answer still needs proof from that page.
+ */
+export interface Lead {
+  url: string;
+  title: string;
+  shows: string;
+}
+
+const BASE = "https://chat.sarvamclaw.sarvam.ai";
+const NAME = "trunk-call-scout";
+const INSTRUCTIONS =
+  "Find web pages that answer a question from someone in India. Search the web once or twice, then reply. Return only pages that a visitor can read without signing in, best first. Prefer official .gov.in and .nic.in pages, then well-known websites. Return the deepest page that shows the answer itself, not a home page. Never invent an address: use only addresses that the search returned.";
+const SETTINGS = {
+  version: 1,
+  builtin_tools: { web_search: true, sandbox: false, code_mode: false, todo: false, schedules: false, clarify: false, subagents: false },
+  output_schema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["pages"],
+    properties: {
+      pages: {
+        type: "array",
+        maxItems: 5,
+        items: { type: "object", additionalProperties: false, required: ["url", "shows"], properties: { url: { type: "string" }, shows: { type: "string", maxLength: 200 } } },
+      },
+    },
+  },
+};
+
+async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await fetch(BASE + path, {
+    method,
+    headers: { authorization: `Bearer ${apiKey()}`, "X-Panja-Origin": "managed_agents", "content-type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) throw new Error(`Web search returned ${response.status}`);
+  return (await response.json()) as T;
+}
+
+let agent: Promise<string> | null = null;
+
+/** Uses the search agent in this Sarvam account, or makes it the first time. */
+function scoutId(): Promise<string> {
+  agent ??= (async () => {
+    const { data } = await api<{ data: { id: string; name: string; versionState?: string }[] }>("GET", "/v2/agents");
+    const known = data.find((item) => item.name === NAME);
+    if (known) return known.id;
+    const { id } = await api<{ id: string }>("POST", "/v2/agents", { name: NAME, instructions: INSTRUCTIONS, settings: SETTINGS });
+    await api("POST", `/v2/agents/${id}/versions`, { note: "First version" });
+    await api("POST", `/v2/agents/${id}/deploy`, { version: 1 });
+    return id;
+  })().catch((error) => {
+    agent = null;
+    throw error;
+  });
+  return agent;
+}
+
+interface Part {
+  type: string;
+  text?: string;
+  output?: { results?: { url?: string; title?: string; highlights?: string[] }[] };
+}
+
+/** Only addresses the search really returned, in the agent's order. */
+export function leadsFrom(parts: Part[]): Lead[] {
+  const found = new Map<string, Lead>();
+  for (const part of parts) {
+    for (const result of part.output?.results ?? []) {
+      if (result.url) found.set(result.url, { url: result.url, title: String(result.title ?? "").slice(0, 120), shows: String(result.highlights?.[0] ?? "").replace(/\s+/g, " ").slice(0, 200) });
+    }
+  }
+  let chosen: string[] = [];
+  try {
+    const { pages } = JSON.parse(parts.filter((part) => part.type === "text").at(-1)?.text ?? "") as { pages: { url: string }[] };
+    chosen = pages.map((page) => page.url).filter((url) => found.has(url));
+  } catch {
+    // No usable list: the search results in their own order will do.
+  }
+  return [...new Set([...chosen, ...found.keys()])].map((url) => found.get(url)!).slice(0, 5);
+}
+
+export async function searchWeb(question: string): Promise<Lead[]> {
+  const agentId = await scoutId();
+  const { id } = await api<{ id: string }>("POST", "/v1/conversations", { agentId });
+  const { responseId } = await api<{ responseId: string }>("POST", "/v1/responses", {
+    id,
+    agentId,
+    stream: false,
+    message: { id: crypto.randomUUID(), role: "user", parts: [{ type: "text", text: question.slice(0, 500) }] },
+  });
+  const path = `/v1/conversations/${id}/responses/${responseId}`;
+  const deadline = Date.now() + 25_000;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    const { status } = await api<{ status: string }>("GET", `${path}/status`);
+    if (status !== "in_progress") break;
+  }
+  const { output } = await api<{ output: { role: string; parts: Part[] }[] }>("GET", path);
+  return leadsFrom(output.filter((message) => message.role === "assistant").flatMap((message) => message.parts));
+}

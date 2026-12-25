@@ -1,5 +1,7 @@
 import { yesNo } from "../sarvam/prism.ts";
 import type { Judge } from "./gate.ts";
+import { englishLetters } from "./letters.ts";
+import { sound } from "./sound.ts";
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
@@ -7,25 +9,51 @@ const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "
 const MAUND = /(?<![\p{L}\p{M}])(মণ|মন|मण|મણ|ਮਣ|ମହଣ|మణుగు|మణుగుకు|maunds?)(?![\p{L}\p{M}])/iu;
 
 const MONTH = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
-const DAY_MONTH = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}\\b`, "gi");
-const MONTH_DAY = new RegExp(`\\b${MONTH}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?!:)`, "gi");
+const DAY_MONTH = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}\\b(?:,?\\s+(20\\d{2})\\b)?`, "gi");
+const MONTH_DAY = new RegExp(`\\b${MONTH}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?!:)(?:,?\\s+(20\\d{2})\\b)?`, "gi");
 const monthNumber = (name: string) => MONTHS.indexOf(name.slice(0, 3).toLowerCase()) + 1;
+
+const DAY_MS = 86_400_000;
+
+/** How many days ago each date in the text was. Dates still to come are negative. */
+function agesIn(text: string, now: Date): number[] {
+  const [today, thisMonth, thisYear] = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "numeric", year: "numeric" }).format(now).split("/").map(Number) as [number, number, number];
+  const found: [day: number, month: number, year?: number][] = [];
+  const full = (year?: string) => (year ? Number(year) + (year.length === 2 ? 2000 : 0) : undefined);
+  for (const m of text.matchAll(/\b(\d{1,2})[/.-](\d{1,2})[/.-]((?:20)?\d{2})\b/g)) found.push([Number(m[1]), Number(m[2]), full(m[3])]);
+  for (const m of text.matchAll(/\b(20\d{2})-(\d{2})-(\d{2})\b/g)) found.push([Number(m[3]), Number(m[2]), full(m[1])]);
+  for (const m of text.matchAll(DAY_MONTH)) found.push([Number(m[1]), monthNumber(m[2]!), full(m[3])]);
+  for (const m of text.matchAll(MONTH_DAY)) found.push([Number(m[2]), monthNumber(m[1]!), full(m[3])]);
+  const at = Date.UTC(thisYear, thisMonth - 1, today);
+  return found
+    .filter(([d, m]) => m >= 1 && m <= 12 && d >= 1 && d <= 31)
+    .map(([d, m, year]) => {
+      if (year) return (at - Date.UTC(year, m - 1, d)) / DAY_MS;
+      // Around New Year, 2 January is next week and not last winter.
+      const days = (at - Date.UTC(thisYear, m - 1, d)) / DAY_MS;
+      return days > 183 ? days - 365 : days < -183 ? days + 365 : days;
+    });
+}
+
+/** The age of the newest date in the text, in days, or null if it names no date. */
+export function ageInDays(text: string, now = new Date()): number | null {
+  const ages = agesIn(text, now);
+  return ages.length ? Math.min(...ages) : null;
+}
 
 /** True when every date in the checked answer is before today. A forecast for tomorrow is not old. */
 export function isOlder(answer: string, now = new Date()): boolean {
-  const [day, month] = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "numeric" }).format(now).split("/").map(Number);
-  const found: [number, number][] = [];
-  for (const m of answer.matchAll(/\b(\d{1,2})[/.-](\d{1,2})[/.-](?:20)?\d{2}\b/g)) found.push([Number(m[1]), Number(m[2])]);
-  for (const m of answer.matchAll(/\b20\d{2}-(\d{2})-(\d{2})\b/g)) found.push([Number(m[2]), Number(m[1])]);
-  for (const m of answer.matchAll(DAY_MONTH)) found.push([Number(m[1]), monthNumber(m[2]!)]);
-  for (const m of answer.matchAll(MONTH_DAY)) found.push([Number(m[2]), monthNumber(m[1]!)]);
-  const dates = found.filter(([d, m]) => m >= 1 && m <= 12 && d >= 1 && d <= 31);
-  const daysAway = ([d, m]: [number, number]) => {
-    const days = (Date.UTC(2024, m - 1, d) - Date.UTC(2024, month! - 1, day!)) / 86_400_000;
-    // Around New Year, 2 January is next week and not last winter.
-    return days < -183 ? days + 366 : days > 183 ? days - 366 : days;
-  };
-  return dates.length > 0 && dates.every((date) => daysAway(date) < 0);
+  return (ageInDays(answer, now) ?? 0) > 0;
+}
+
+const STATES = "andhra pradesh|arunachal pradesh|assam|bihar|chhattisgarh|goa|gujarat|haryana|himachal pradesh|jharkhand|karnataka|kerala|madhya pradesh|maharashtra|manipur|meghalaya|mizoram|nagaland|odisha|punjab|rajasthan|sikkim|tamil nadu|telangana|tripura|uttar pradesh|uttarakhand|west bengal|delhi".split("|");
+
+/** True when the spoken words name the same state as the answer, or all of India. */
+function namesArea(spoken: string, answer: string): boolean {
+  const heard = sound(englishLetters(spoken));
+  const state = STATES.find((name) => answer.toLowerCase().includes(name));
+  if (state) return heard.includes(sound(state)) || spoken.toLowerCase().includes(state);
+  return /all[- ]india|whole country/i.test(answer) && /india|barat|bharat|des/.test(heard);
 }
 
 /**
@@ -50,9 +78,14 @@ export async function misspoken(spoken: string, answer: string, language: string
       yes: "It names a place that is missing from the checked answer",
       no: "Every place it names is in the checked answer, or it names none. India, the whole country and the website's own name are not such places",
     },
+    scope: {
+      ask: "Is a price for a whole state or all of India told as if it were the price in one town, village or market?",
+      yes: "The spoken version gives it as the price in a town or village and never mentions the state or India",
+      no: "The spoken version names the state or India, in any words, or the checked answer is about one market or is not a price",
+    },
     subject: {
-      ask: "Is the spoken version about a different item or train from the checked answer?",
-      yes: "It names another item or train",
+      ask: "Does the spoken version anywhere name a crop, food, item or train that the checked answer does not name?",
+      yes: "At least one price or time is given for another item, such as onion instead of brinjal, or for another train",
       no: "It is about the same thing. Leaving out a detail is fine",
     },
   };
@@ -66,6 +99,7 @@ export async function misspoken(spoken: string, answer: string, language: string
     if (result.number >= 0.5) return "A number did not match the checked answer.";
     if (result.unit >= 0.5) return "A number was given with the wrong unit.";
     if (result.place >= 0.5) return "It named a place that is not in the checked answer.";
+    if (result.scope >= 0.6 && !namesArea(spoken, answer)) return "It did not say that the price is for the whole state or area.";
     if (result.subject >= 0.5) return "It named a different item from the checked answer.";
     if (isOlder(answer, now) && result.dated < 0.5) return "It did not say which day the information is from.";
     return null;

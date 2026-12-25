@@ -1,15 +1,18 @@
 import { see } from "../sarvam/see.ts";
+import { searchWeb, type Lead } from "../sarvam/scout.ts";
 import { type ChatReply, type ChatRequest, type Tool } from "../sarvam/chat.ts";
 import { yesNo } from "../sarvam/prism.ts";
 import { OperatorBrowser, type Observation, type PageElement } from "./browser.ts";
 import { assess, type Judge, type PlannedAction, type Verdict } from "./gate.ts";
+import { asksAboutPast, CURRENT_DAYS, isPriceQuestion, LAST_RESORT_DAYS, statePage, withKilos } from "./prices.ts";
 import { checkProof } from "./proof.ts";
+import { ageInDays } from "./spoken.ts";
 import { ANY_SITE, findSite, SITES, sourceOf } from "./sites.ts";
 import type { Place } from "./placenames.ts";
 import { cleanAddress, turnsRobotsAway } from "./web.ts";
 
 export type TaskResult =
-  | { status: "done"; answer: string; quotes: string[]; url: string; site: string; official: boolean; support: number | null; steps: number }
+  | { status: "done"; answer: string; quotes: string[]; url: string; site: string; official: boolean | null; support: number | null; steps: number }
   | { status: "failed"; reason: string; steps: number };
 
 export type TaskEvent =
@@ -26,16 +29,32 @@ export interface Task {
   search?: string;
   /** What the caller said, in English letters. Names in it are more reliable than in the goal. */
   words?: string;
+  /** The same words letter by letter, without any model. */
+  said?: string;
+  /** The state of the place, if the planner knows it. */
+  state?: string;
+  /** States where the caller's language is spoken. */
+  home?: string[];
   /** Places in India whose name sounds like the one they said, from the post office list. */
   places?: Place[];
+  /** A page that is likely to have the answer already. */
+  start?: string;
+  /** The crop or food whose price is wanted, as Indian markets write it. */
+  item?: string;
+  /** That page, when it is open already. */
+  page?: OperatorBrowser;
+  /** Why we start on that page, for the operator. */
+  hint?: string;
+  /** Pages a web search found. */
+  leads?: Lead[];
 }
 
 export interface TaskHooks {
   emit(event: TaskEvent): void;
   /** Ask the caller for something the website needs. */
   ask(question: string): Promise<string>;
-  /** Ask the caller for permission. Must resolve to false unless they clearly agree. */
-  confirm(action: string, reason: string): Promise<boolean>;
+  /** Ask the caller for permission, after reading back what was filled in. Must resolve to false unless they clearly agree. */
+  confirm(action: string, reason: string, filled: string[]): Promise<boolean>;
   signal: AbortSignal;
 }
 
@@ -43,6 +62,7 @@ export interface NavigatorDeps {
   think: (request: ChatRequest) => Promise<ChatReply>;
   judge: Judge;
   open: () => Promise<OperatorBrowser>;
+  search: (question: string) => Promise<Lead[]>;
 }
 
 const MAX_STEPS = 24;
@@ -62,7 +82,8 @@ const TOOLS: Tool[] = [
   tool("scroll", "Scroll the page.", { direction: { type: "string", enum: ["down", "up"] } }, ["direction"]),
   tool("back", "Go back one page.", {}, []),
   tool("open_site", "Go to one of the websites you know, for example when this one is down.", { site_id: { type: "string", enum: SITES.map((site) => site.id) }, why: text("A few words") }, ["site_id", "why"]),
-  tool("open_url", "Open any public website by its https address, when none of the websites you know has the answer. Not for search engines: they refuse automated visitors.", { url: text("The full address, such as https://www.example.org/page"), why: text("A few words") }, ["url", "why"]),
+  tool("search_web", "Search the web for pages, when the websites you know do not have the answer and the pages found so far did not help.", { query: text("What to search for, in English, with the place") }, ["query"]),
+  tool("open_url", "Open any public website by its https address, such as one from the web search.", { url: text("The full address, such as https://www.example.org/page"), why: text("A few words") }, ["url", "why"]),
   tool("ask_caller", "Ask the caller for one missing detail that the website needs and they have not given.", { question: text("One short question in simple English") }, ["question"]),
   tool("finish", "Give the answer. Only when it is visible on the page now.", { answer: text("The answer in one or two short, simple English sentences, with the date it applies to if the page shows one"), quotes: { type: "array", minItems: 1, maxItems: 5, items: { type: "string" }, description: "Separate pieces of the page that together prove the answer to someone who cannot see it, each copied character for character: the row or sentence with the answer, the column headings or section title that say what its numbers mean, the place, and the date. Never join separate parts or use ..." } }, ["answer", "quotes"]),
   tool("give_up", "Stop because the answer cannot be found on any website you can open.", { reason: text("One short, honest sentence in simple English") }, ["reason"]),
@@ -81,7 +102,7 @@ How to work:
 - Callers live in villages, towns and cities all over India. Many places share a name. If the site lists the same name in different districts and the caller did not say which, use ask_caller and name the districts you see.
 - If a small place is not listed, use the nearest listed town or its district, and say in the answer which place it is for.
 - Spellings of places differ. Pick the closest match the site offers. If a name is not found, try it as it may be written elsewhere: zh or l, v or w, th or t, one letter or two, with or without a last u or a. Kazhugumalai is also Kalugumalai. Do this before trying another website.
-- If no website you know fits, use open_url with an address you are confident exists. Prefer official websites (.gov.in, .nic.in) and well-known ones.
+- If no website you know fits, use search_web, then open_url with one of the pages it found. Prefer official websites (.gov.in, .nic.in) and well-known ones.
 - If a website refuses automated visitors, leave it and use another.
 - If something did not work, do not repeat it. Try another way.
 - If the site shows an error or no data, use open_site to try another one, or an earlier date.
@@ -89,6 +110,8 @@ How to work:
 - To type in a field, use type at once. Clicking it first does nothing.
 - For rain, if the page shows no amount for that day, quote the day's whole row and the column headings.
 - Give numbers and units exactly as the page does. Never convert them, divide them or work out a price per piece.
+- To fill in a form for the caller, use only what they told you. Ask for each missing detail with ask_caller, one at a time, and never invent one. Fill in every field first, then press the send button once. The caller hears what you filled in and must agree before it is sent. Then finish with the confirmation the page shows, and any reference number.
+- Prices must be current. If the newest price on a page is more than ten days old, look at the district, then at the usual prices of the state.
 - Never guess an answer. Only finish with what the page shows right now.
 
 Safety:
@@ -117,6 +140,10 @@ function turnPrompt(task: Task, page: Observation, history: string[], facts: str
     task.places?.length
       ? `Places in India with that name, from the post office list, best match first. Use this spelling. Newer districts may be missing:\n${task.places.map((place) => `- ${place.name}, ${place.district}, ${place.state}`).join("\n")}`
       : "",
+    task.hint ? `Where you are: ${task.hint}` : "",
+    task.leads?.length
+      ? `Pages a web search found (hints only, the answer must come from the page itself):\n${task.leads.map((lead) => `- ${lead.url} | ${lead.title} | ${lead.shows}`).join("\n")}`
+      : "",
     facts.length ? `The caller also told you:\n${facts.join("\n")}` : "",
     `Steps so far:\n${history.slice(-14).join("\n") || "none"}`,
     `Page: ${page.title}\n${page.url}`,
@@ -128,19 +155,39 @@ function turnPrompt(task: Task, page: Observation, history: string[], facts: str
     .join("\n\n");
 }
 
+/** What the caller would be sending, for reading back. */
+export function filledIn(page: Observation): string[] {
+  return page.elements
+    .filter((element) => element.value && /^(textbox|text|tel|email|number|date|select|combobox|textarea)$/.test(element.role))
+    .slice(0, 10)
+    .map((element) => `${element.label.replace(/[*:]+\s*$/, "").trim()}: ${element.value}`);
+}
+
 export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<NavigatorDeps> = {}): Promise<TaskResult> {
   const deps: NavigatorDeps = {
     think: see,
     judge: yesNo,
     open: () => OperatorBrowser.open(),
+    search: searchWeb,
     ...overrides,
   };
   const session = crypto.randomUUID();
-  const deadline = Date.now() + MAX_MS;
+  let deadline = Date.now() + MAX_MS;
+  let leads = task.leads ?? [];
+  /** Time spent waiting for the caller to speak does not count against the search. */
+  const whileCallerTalks = async <T>(wait: Promise<T>): Promise<T> => {
+    const began = Date.now();
+    const value = await wait;
+    deadline += Math.min(Date.now() - began, 60_000);
+    return value;
+  };
   const history: string[] = [];
   const facts: string[] = [];
   let steps = 0;
   let rejections = 0;
+  let unreadable = 0;
+  let staleTries = 0;
+  const price = isPriceQuestion(task.goal) && !asksAboutPast(task.goal);
   let typed = false;
   let triedAgain = false;
   /** Unlisted websites that were checked, and websites that turned us away. */
@@ -148,7 +195,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
   const refused = new Set<string>();
   const done = new Map<string, number>();
 
-  const browser = await deps.open();
+  const browser = task.page ?? (await deps.open());
   const log = (line: string) => {
     steps += 1;
     history.push(`${steps}. ${line}`);
@@ -174,6 +221,18 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
       log(`Opened ${host}`);
     } catch {
       log(`${host} did not open. The address may be wrong. Try another website.`);
+    }
+  };
+  /** A page we expect to have the answer. If it is about something else, the normal way is used. */
+  const openStart = async (address: string): Promise<boolean> => {
+    if (!cleanAddress(address)) return false;
+    try {
+      await browser.goto(address, 12_000);
+      const text = (await browser.fullText()).toLowerCase();
+      const name = task.places?.[0]?.name.toLowerCase();
+      return text.length > 300 && !/page not found|404 error|no data (found|available)/.test(text.slice(0, 1500)) && (!name || text.includes(name) || Boolean(task.hint)) && (task.siteId !== "mandis" || /₹\s?\d/.test(text));
+    } catch {
+      return false;
     }
   };
   /** Leaves websites that turn robots away or are not fit for callers. */
@@ -206,12 +265,16 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
   };
 
   try {
-    if (task.siteId === ANY_SITE) log("Choosing a website");
-    else await visit(task.siteId, task.search);
+    if (task.start && (task.page || (await openStart(task.start)))) log(`Went straight to the page on ${new URL(task.start).hostname.replace(/^www\./, "")}`);
+    else if (task.siteId !== ANY_SITE) await visit(task.siteId, task.search);
+    else if (leads[0]) await visitAddress(leads[0].url);
+    else log("Choosing a website");
     while (steps < MAX_STEPS && Date.now() < deadline) {
       hooks.signal.throwIfAborted();
       const page = await browser.observe().catch(() => null);
       if (!page) {
+        unreadable += 1;
+        if (unreadable >= 3) return { status: "failed", reason: "The websites could not be read just now.", steps };
         await browser.blank();
         log("That page could not be read. Use another website.");
         continue;
@@ -232,7 +295,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
           {
             role: "user",
             content: [
-              { type: "text", text: turnPrompt(task, page, history, facts, typed) },
+              { type: "text", text: turnPrompt({ ...task, leads }, page, history, facts, typed) },
               ...(page.screenshot ? [{ type: "image_url" as const, image_url: { url: `data:image/jpeg;base64,${page.screenshot}` } }] : []),
             ],
           },
@@ -253,9 +316,19 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
         const answer = String(args.answer ?? "").trim();
         const quotes = (Array.isArray(args.quotes) ? args.quotes : []).map(String).slice(0, 5);
         const proof = await checkProof({ question: [task.goal, ...facts].join(" "), answer, quotes, pageText: await browser.fullText(), reading: sourceOf(page.url).reading }, deps.judge);
+        // An old price is wrong, however well the page proves it.
+        const age = price ? ageInDays(`${answer}\n${quotes.join("\n")}`) : null;
+        if (proof.ok && age !== null && age > (staleTries > 0 ? LAST_RESORT_DAYS : CURRENT_DAYS)) {
+          staleTries += 1;
+          const state = task.places?.[0]?.state;
+          hooks.emit({ type: "rejected", problem: `That price is ${Math.round(age)} days old, so it is not a current price.` });
+          if (staleTries >= 4) return { status: "failed", reason: "No website shows a current price for that. The newest one is too old to rely on.", steps };
+          log(`Answer rejected: that price is ${Math.round(age)} days old. Find a current one${state ? `. ${statePage(state)} has today's usual prices in ${state}` : ": the stateprices website has today's usual prices for each state"}.`);
+          continue;
+        }
         if (proof.ok && answer) {
           const source = sourceOf(page.url);
-          return { status: "done", answer, quotes: proof.pieces ?? quotes, url: page.url, site: source.name, official: source.official, support: proof.support, steps };
+          return { status: "done", answer: price ? withKilos(answer) : answer, quotes: proof.pieces ?? quotes, url: page.url, site: source.name, official: source.official, support: proof.support, steps };
         }
         rejections += 1;
         hooks.emit({ type: "rejected", problem: proof.problem ?? "The answer was empty." });
@@ -272,7 +345,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
       }
       if (call.name === "ask_caller") {
         const question = String(args.question ?? "").trim();
-        const answer = await hooks.ask(question);
+        const answer = await whileCallerTalks(hooks.ask(question));
         hooks.signal.throwIfAborted();
         facts.push(`- ${question} ${answer}`);
         log(`Asked the caller: ${question}`);
@@ -280,6 +353,12 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
       }
       if (call.name === "open_site") {
         await visit(String(args.site_id ?? ""));
+        continue;
+      }
+      if (call.name === "search_web") {
+        const query = String(args.query ?? "").trim() || task.goal;
+        leads = await deps.search(query).catch(() => []);
+        log(leads.length ? `Searched the web for "${query.slice(0, 100)}" and found ${leads.length} pages` : `A web search for "${query.slice(0, 100)}" found nothing.`);
         continue;
       }
       if (call.name === "open_url") {
@@ -325,7 +404,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
         log(`Not allowed: ${summary}, because ${verdict.reason}. Find another way or give up.`);
         continue;
       }
-      if (verdict.decision === "ask" && !(await hooks.confirm(why || summary, verdict.reason))) {
+      if (verdict.decision === "ask" && !(await whileCallerTalks(hooks.confirm(why || summary, verdict.reason, filledIn(page))))) {
         log(`The caller did not agree to: ${summary}. Do not try it again.`);
         continue;
       }

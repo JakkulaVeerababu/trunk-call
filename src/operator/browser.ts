@@ -136,6 +136,21 @@ export class OperatorBrowser {
     for (let turn = 0; first < 500 && turn < 20 && (await size()) < first + 40; turn += 1) await this.page.waitForTimeout(150);
   }
 
+  /** Opens a page and returns its text as soon as it shows what we came for, or once it has settled. */
+  async openUntil(url: string, good: (text: string) => boolean, patienceMs: number): Promise<string> {
+    await this.page.goto(url, { waitUntil: "commit", timeout: patienceMs });
+    let settled = false;
+    const settling = this.settle().finally(() => (settled = true));
+    settling.catch(() => {});
+    while (!settled) {
+      const text = await this.fullText().catch(() => "");
+      if (text && good(text)) return text;
+      await this.page.waitForTimeout(250).catch(() => {});
+      if (this.page.isClosed()) break;
+    }
+    return this.fullText();
+  }
+
   /** Reads several JSON addresses of one website at once. The first is opened, the rest are asked from its page. */
   async readJson(urls: string[], limitMs: number): Promise<unknown[]> {
     const [first] = urls;

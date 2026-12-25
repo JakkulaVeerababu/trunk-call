@@ -19,14 +19,25 @@ async function takeSlot(): Promise<void> {
 
 const busy = (error: unknown) => (error instanceof SarvamError ? error.status === 429 || error.status >= 500 : (error as Error)?.name === "TimeoutError");
 
-/** Looks at a page with the fast model, and moves to another Token Factory model when it is busy. */
+/** Most answers take 2 to 5 seconds. After this long the other model starts too. */
+const SLOW_MS = 9000;
+
+/** Looks at a page with the fast model. When that is busy or slow, another Token Factory model races it. */
 export async function see(request: ChatRequest): Promise<ChatReply> {
   await takeSlot();
+  const first = chat({ ...request, retries: 0, timeoutMs: 25_000 });
+  let timer: NodeJS.Timeout | undefined;
+  const slow = new Promise<"slow">((resolve) => (timer = setTimeout(resolve, SLOW_MS, "slow")));
   try {
-    return await chat({ ...request, retries: 0, timeoutMs: 20_000 });
+    const reply = await Promise.race([first, slow]);
+    if (reply !== "slow") return reply;
   } catch (error) {
     if (!busy(error)) throw error;
-    await takeSlot();
-    return chat({ ...request, model: "gemma4", retries: 3, timeoutMs: 25_000 });
+  } finally {
+    clearTimeout(timer);
   }
+  await takeSlot();
+  return Promise.any([first, chat({ ...request, model: "gemma4", retries: 2, timeoutMs: 25_000 })]).catch((error: AggregateError) => {
+    throw error.errors.at(-1);
+  });
 }

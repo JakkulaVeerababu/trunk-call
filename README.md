@@ -122,6 +122,7 @@ node --env-file=.env scripts/try-call.ts en "What is the price of tomatoes today
 ## Report card
 
 <!-- numbers -->
+110 spoken test calls on 25 December 2026, ten in each of 11 languages: **95 right, 11 without an answer, 4 wrong.** The usual wait was 16 seconds, and all of them together used ₹38.08 of Sarvam credits, not counting web searches.
 
 Every call, right or wrong, is in the [report card](docs/report-card.md) and at `/report.html` in the app.
 

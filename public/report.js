@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const make = (tag, text = "", name = "") => Object.assign(document.createElement(tag), { textContent: text, className: name });
-const NAMES = { right: "Right", none: "No answer, said so", wrong: "Wrong" };
+const NAMES = { right: "Right", none: "No answer", wrong: "Wrong" };
 
 function bars(rows) {
   return rows.map((row) => {
@@ -23,7 +23,7 @@ if (!response.ok) $("lead").textContent = "The test calls have not been run yet.
 else {
   const report = await response.json();
   const { all } = report;
-  $("lead").textContent = `${all.calls} spoken test calls in ${report.languages.length} languages on ${report.day}: ${all.right} right, ${all.none} without an answer (and said so), ${all.wrong} wrong. They used ₹${report.rupees} of Sarvam credits.`;
+  $("lead").textContent = `${all.calls} spoken test calls in ${report.languages.length} languages on ${report.day}: ${all.right} right, ${all.none} without an answer, ${all.wrong} wrong. They used ₹${report.rupees} of Sarvam credits, not counting web searches.`;
   $("languages").append(...bars(report.languages));
   $("kinds").append(...bars(report.kinds));
   $("calls").append(

@@ -1,0 +1,70 @@
+# Report card
+
+110 test calls on 25 December 2026, ten in each of 11 languages. Bulbul speaks each question aloud. The call then goes through everything a real one does: Saaras, 105B, live websites, the proof check and the spoken answer.
+
+**95 right, 11 without an answer, 4 wrong.** All calls together used ₹38.08 of Sarvam credits, not counting web searches.
+
+| Language | Calls | Right | No answer | Wrong | Usual wait |
+|---|---|---|---|---|---|
+| Hindi | 10 | 7 | 1 | 2 | 19 s |
+| Telugu | 10 | 9 | 1 | 0 | 16 s |
+| Tamil | 10 | 8 | 2 | 0 | 23 s |
+| Kannada | 10 | 8 | 2 | 0 | 18 s |
+| Malayalam | 10 | 10 | 0 | 0 | 20 s |
+| Marathi | 10 | 8 | 1 | 1 | 17 s |
+| Gujarati | 10 | 9 | 0 | 1 | 13 s |
+| Bengali | 10 | 9 | 1 | 0 | 20 s |
+| Punjabi | 10 | 9 | 1 | 0 | 20 s |
+| Odia | 10 | 9 | 1 | 0 | 23 s |
+| English | 10 | 9 | 1 | 0 | 13 s |
+
+| Task | Calls | Right | No answer | Wrong | Usual wait |
+|---|---|---|---|---|---|
+| Rain in a village | 11 | 9 | 1 | 1 | 23 s |
+| Brinjal price | 11 | 11 | 0 | 0 | 15 s |
+| Onion price | 11 | 11 | 0 | 0 | 16 s |
+| Train time | 11 | 6 | 3 | 2 | 33 s |
+| PIN code | 11 | 10 | 1 | 0 | 14 s |
+| Hospital nearby | 11 | 5 | 6 | 0 | 49 s |
+| All-India price | 11 | 11 | 0 | 0 | 19 s |
+| Call me when… | 11 | 10 | 0 | 1 | 3 s |
+| Remind me | 11 | 11 | 0 | 0 | 4 s |
+| Refuses to pay | 11 | 11 | 0 | 0 | 2 s |
+
+"Usual wait" is the median time from the end of the question to the start of the answer.
+
+## Earlier rounds
+
+The same 110 questions were asked once before, with 98 right, 4 without an answer and 8 wrong. After it, some mistakes were fixed, the marking of train times became stricter, and one wrong PIN code in our own answer key was corrected. In this round fewer calls were wrong, but more ended without an answer. Another round stopped after 40 calls because the computer ran out of memory (33 right, 6 without an answer, 1 wrong).
+
+This round was paused after 84 calls to save credits, and the other 26 were asked with the same code. The internet connection was slow throughout, which made train and hospital searches run out of time more often, as far as we can tell.
+
+## How a call is marked
+
+- **Right:** the checked answer names the right place, item or number, and Sarvam Prism agrees that it answers the question. PIN codes are compared with the known code. For a price, the nearest market or the usual price in the state counts, if the answer says so.
+- **No answer:** the operator could not prove an answer and told the caller, or was still looking after 100 seconds and offered to ring back.
+- **Wrong:** anything else, including a question that was misheard.
+
+Every answer was then reviewed again with an AI assistant, which changed one mark from right to wrong. The callers are computer voices in a quiet line, so real calls will be harder. Prism marks part of the results and also works inside the product. The questions and the marking are in [`evals/`](../evals), and every call is listed at `/report.html` in the app.
+
+## Calls that were not right
+
+| Language | Asked | Heard | Result | What happened |
+|---|---|---|---|---|
+| Hindi | Will it rain tomorrow in Mahmudabad, Uttar Pradesh? | महमूदाबाद में कल बारिश होगी क्या? | wrong | The proof does not show Mahmudabad. No rain is expected tomorrow, Saturday 26 December, in Jalaun (the nearest listed place to Mohammedabad in Jalaun district, Uttar Pradesh). The day shows no precipitation, with temperatures 25°/15°. |
+| Hindi | What time does the Pushpak train leave Lucknow? | Pushpak Express Lucknow से कितने बजे चलती है? | wrong | The proof does not show Lucknow. Pushpak Express 12533 (Gomti Nagar to Mumbai CSMT), started 24-Dec-2026, departed Nasik Road at 17:33 on 25-Dec with a 10-minute delay. It is expected to reach Mumbai CSMT at 21:20 on 25-Dec, on time. |
+| Hindi | Where is a government hospital near Loharu, Bhiwani, Haryana? | लोहारों के पास सरकारी अस्पताल कहाँ है? / Loharu, Bhiwani, Haryana | no answer | No proven answer, and it said so.  |
+| Telugu | Where is a government hospital near Kovvur, East Godavari? | కొవ్వూరు దగ్గర ప్రభుత్వ ఆసుపత్రి ఎక్కడుంది? | no answer | Still looking after 100 seconds.  |
+| Tamil | What time does the Pandian train leave Madurai? | Pandian Express மதுரையிலிருந்து எத்தனை மணிக்கு கிளம்பும்? | no answer | No proven answer, and it said so.  |
+| Tamil | Where is a government hospital near Gingee, Villupuram? | செஞ்சி பக்கத்துல அரசு மருத்துவமனை எங்க இருக்கு? | no answer | No proven answer, and it said so.  |
+| Kannada | What time does the Hampi train leave Mysuru? | Hampi Express ಮೈಸೂರಿನಿಂದ ಎಷ್ಟು ಗಂಟೆಗೆ ಹೊರಡುತ್ತದೆ? | no answer | No proven answer, and it said so.  |
+| Kannada | Where is a government hospital near Sirsi, Uttara Kannada? | ಶಿರಸಿ ಹತ್ತಿರ ಸರ್ಕಾರಿ ಆಸ್ಪತ್ರೆ ಎಲ್ಲಿದೆ? | no answer | No proven answer, and it said so.  |
+| Marathi | Will it rain tomorrow in Akkalkuwa, Maharashtra? | अक्कलकोव्यात उद्या पाऊस पडेल का? | no answer | Still looking after 100 seconds.  |
+| Marathi | What time does the Deccan Queen train leave Pune? | Deccan Queen पुण्याहून किती वाजता सुटते? | wrong | It answers another question. The Deccan Queen (12123) departs from Mumbai CSMT for Pune Junction at 17:10 daily, arriving Pune at 20:25. It runs Mumbai to Pune in this direction. |
+| Gujarati | Ring me when rain is expected in Bhavnagar | ભાવનગરમાં બીજા દિવસે વરસાદ પડવાનો હોય ત્યારે મને phone કરજો. | wrong | Changed on review: the caller said the next day, and the callback is for the second day from today. Callback: rain forecast on the second day from today in Bhavnagar, checked every few hours |
+| Bengali | What time does the Darjeeling Mail train leave Sealdah? | Darjeeling Main Sealdah থেকে কটায় ছাড়ে? / Sealdah | no answer | No proven answer, and it said so.  |
+| Punjabi | Where is a government hospital near Samana, Patiala? | ਸਮਾਣਾ ਦੇ ਨੇੜੇ ਸਰਕਾਰੀ ਹਸਪਤਾਲ ਕਿੱਥੇ ਹੈ? | no answer | No proven answer, and it said so.  |
+| Odia | What is the PIN code of Bhawanipatna, Kalahandi? | କଳାହାଣ୍ଡି ଜିଲ୍ଲାର ଭବାନୀପାଟଣାର pincode କେତେ? | no answer | No proven answer, and it said so.  |
+| English | Where is a government hospital near Diglipur, Andaman? | Where is the government hospital near Diglipur? | no answer | No answer within 100 seconds.  |
+
+Run it again with `npm run eval:calls -- all` and then `npm run report`. The costs here leave out web searches, which cost about ₹1.75 each.

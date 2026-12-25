@@ -1,5 +1,5 @@
 import { chromium, type Browser, type BrowserContext, type Page, type Request } from "playwright";
-import { isAllowedUrl } from "./sites.ts";
+import { isPublicHost, isWebAddress } from "./web.ts";
 
 export interface PageElement {
   ref: number;
@@ -19,7 +19,7 @@ export interface Observation {
   elements: PageElement[];
   /** Visible text of the page, trimmed. This is untrusted data, never instructions. */
   text: string;
-  /** JPEG, base64. */
+  /** JPEG, base64. Empty when the page would not hold still for a picture. */
   screenshot: string;
 }
 
@@ -29,12 +29,15 @@ const TRACKER = /^https?:\/\/([\w-]+\.)*(google-analytics\.com|googletagmanager\
 const MAX_TEXT = 7000;
 const MAX_ELEMENTS = 140;
 
+/** Names and addresses of the machine and network the operator runs on. */
+const NO_LOCAL = "--host-resolver-rules=" + ["localhost", "*.localhost", "*.local", "*.internal", "127.*", "10.*", "192.168.*", "169.254.*", "[::1]"].map((name) => `MAP ${name} ~NOTFOUND`).join(",");
+
 let shared: Promise<Browser> | undefined;
 
-function sharedBrowser(): Promise<Browser> {
+function sharedBrowser(strict: boolean): Promise<Browser> {
   // BROWSER_PATH points at an existing Chrome or Chromium instead of Playwright's own.
   const executablePath = process.env.BROWSER_PATH || undefined;
-  shared ??= chromium.launch({ headless: true, executablePath }).then((browser) => {
+  shared ??= chromium.launch({ headless: true, executablePath, args: strict ? [NO_LOCAL] : [] }).then((browser) => {
     browser.on("disconnected", () => (shared = undefined));
     return browser;
   }, (error) => {
@@ -69,8 +72,8 @@ export class OperatorBrowser {
   }
 
   /** `allow` exists so tests can use a local fixture page. */
-  static async open(allow: (url: string) => boolean = isAllowedUrl): Promise<OperatorBrowser> {
-    const browser = await sharedBrowser();
+  static async open(allow?: (url: string) => boolean): Promise<OperatorBrowser> {
+    const browser = await sharedBrowser(!allow);
     const context = await browser.newContext({
       viewport: VIEWPORT,
       locale: "en-IN",
@@ -80,8 +83,7 @@ export class OperatorBrowser {
     });
     context.setDefaultTimeout(8000);
 
-    // Page navigations may only go to allowed public sites. Images, styles and
-    // scripts that a page needs are left alone.
+    // Pages must be secure public websites, and nothing a page loads may reach a private network.
     // The page may close while a request is waiting, so failures here are normal.
     await context.route("**/*", async (route) => {
       const request = route.request();
@@ -89,8 +91,21 @@ export class OperatorBrowser {
         await route.abort("blockedbyclient").catch(() => {});
         return;
       }
-      const refuse = request.isNavigationRequest() && isTopLevel(request) && !allow(request.url());
+      const topLevel = request.isNavigationRequest() && isTopLevel(request);
+      if (!allow && topLevel && request.method() === "GET" && request.url().startsWith("http://")) {
+        // Old links on secure sites: use the secure address instead.
+        await route.fulfill({ status: 307, headers: { location: request.url().replace("http://", "https://") } }).catch(() => {});
+        return;
+      }
+      const refuse = allow
+        ? topLevel && !allow(request.url())
+        : (topLevel && !isWebAddress(request.url())) || !(await isPublicHost(new URL(request.url()).hostname));
       await (refuse ? route.abort("blockedbyclient") : route.continue()).catch(() => {});
+    });
+
+    await context.routeWebSocket(/.*/, async (socket) => {
+      if (!allow && (await isPublicHost(new URL(socket.url()).hostname))) socket.connectToServer();
+      else await socket.close();
     });
 
     const page = await context.newPage();
@@ -112,9 +127,30 @@ export class OperatorBrowser {
     });
   }
 
-  async goto(url: string): Promise<void> {
-    await this.page.goto(url, { waitUntil: "commit", timeout: 20_000 });
+  async goto(url: string, patienceMs = 20_000): Promise<void> {
+    await this.page.goto(url, { waitUntil: "commit", timeout: patienceMs });
     await this.settle();
+    // Nearly empty so far: search results are probably still on their way.
+    const size = () => this.page.evaluate(() => document.body?.innerText.length ?? 0).catch(() => 0);
+    const first = await size();
+    for (let turn = 0; first < 500 && turn < 20 && (await size()) < first + 40; turn += 1) await this.page.waitForTimeout(150);
+  }
+
+  /** Reads several JSON addresses of one website at once. The first is opened, the rest are asked from its page. */
+  async readJson(urls: string[], limitMs: number): Promise<unknown[]> {
+    const [first] = urls;
+    if (!first) return [];
+    await this.page.goto(first, { waitUntil: "domcontentloaded", timeout: limitMs });
+    return this.page.evaluate(
+      async ({ list, limit }) =>
+        Promise.all(list.map((url) => fetch(url, { signal: AbortSignal.timeout(limit) }).then((response) => response.json() as unknown).catch(() => null))),
+      { list: urls, limit: limitMs },
+    );
+  }
+
+  /** Leaves the current website. */
+  async blank(): Promise<void> {
+    await this.page.goto("about:blank").catch(() => {});
   }
 
   async back(): Promise<void> {
@@ -124,12 +160,36 @@ export class OperatorBrowser {
 
   async click(ref: number): Promise<void> {
     const target = this.locate(ref);
-    await target.scrollIntoViewIfNeeded().catch(() => {});
-    await target.click({ timeout: 6000 }).catch(async (error: Error) => {
-      // Sticky headers often cover a control that a person could still reach.
-      if (!/intercepts pointer events|outside of the viewport|not visible/i.test(error.message)) throw error;
-      await target.dispatchEvent("click");
+    await this.followed(async () => {
+      await target.scrollIntoViewIfNeeded().catch(() => {});
+      await target.click({ timeout: 4000, noWaitAfter: true }).catch(async (error: Error) => {
+        // Sticky headers often cover a control that a person could still reach.
+        if (!/intercepts pointer events|outside of the viewport|not visible/i.test(error.message)) throw error;
+        await target.dispatchEvent("click");
+      });
     });
+  }
+
+  private fingerprint(): Promise<string> {
+    return this.page.evaluate(() => `${location.href} ${document.body?.innerText.length} ${document.querySelectorAll("*").length}`).catch(() => "");
+  }
+
+  /** Does something that may open another page, and waits for that page if it does. */
+  private async followed(act: () => Promise<void>): Promise<void> {
+    const page = this.page;
+    const before = await this.fingerprint();
+    // A click may start loading another page. Without this we would look at the old one and click again.
+    let leaving = false;
+    const watch = (request: Request) => {
+      if (request.isNavigationRequest() && isTopLevel(request)) leaving = true;
+    };
+    page.on("request", watch);
+    const arrived = page.waitForEvent("framenavigated", { predicate: (frame) => frame === page.mainFrame(), timeout: 15_000 }).catch(() => null);
+    await act().finally(() => setTimeout(() => page.off("request", watch), 1000).unref());
+    await page.waitForTimeout(350).catch(() => {});
+    if (leaving) await arrived;
+    // Modern sites swap the content without opening a page, a moment after the click.
+    else for (let turn = 0; turn < 18 && this.page === page && (await this.fingerprint()) === before; turn += 1) await page.waitForTimeout(120).catch(() => {});
     await this.settle();
   }
 
@@ -154,8 +214,8 @@ export class OperatorBrowser {
   }
 
   async select(ref: number, option: string): Promise<void> {
-    await this.locate(ref).selectOption({ label: option }, { timeout: 6000 });
-    await this.settle();
+    // Old government forms reload the page after every choice.
+    await this.followed(async () => void (await this.locate(ref).selectOption({ label: option }, { timeout: 6000 })));
   }
 
   async scroll(direction: "up" | "down"): Promise<void> {
@@ -174,14 +234,27 @@ export class OperatorBrowser {
   }
 
   async observe(): Promise<Observation> {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await this.look();
+      } catch (error) {
+        // The page changed while we were looking at it.
+        if (attempt >= 3 || !/context was destroyed|navigation|Target.*changed/i.test((error as Error).message)) throw error;
+        await this.settle();
+      }
+    }
+  }
+
+  private async look(): Promise<Observation> {
     const seen = await this.page.evaluate(collectElements, MAX_ELEMENTS);
-    const screenshot = await this.page.screenshot({ type: "jpeg", quality: 55, animations: "disabled", timeout: 15_000 });
+    // Some pages never finish loading their fonts. Their text is still good enough to work with.
+    const screenshot = await this.page.screenshot({ type: "jpeg", quality: 55, animations: "disabled", timeout: 6000 }).catch(() => null);
     return {
       url: this.page.url(),
       title: await this.page.title(),
       elements: seen.elements as PageElement[],
       text: seen.text.replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").slice(0, MAX_TEXT),
-      screenshot: screenshot.toString("base64"),
+      screenshot: screenshot?.toString("base64") ?? "",
     };
   }
 

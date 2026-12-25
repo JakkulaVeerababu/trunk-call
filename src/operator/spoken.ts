@@ -11,7 +11,7 @@ const DAY_MONTH = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONT
 const MONTH_DAY = new RegExp(`\\b${MONTH}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?!:)`, "gi");
 const monthNumber = (name: string) => MONTHS.indexOf(name.slice(0, 3).toLowerCase()) + 1;
 
-/** True when the checked answer carries a date and it is not today's. */
+/** True when every date in the checked answer is before today. A forecast for tomorrow is not old. */
 export function isOlder(answer: string, now = new Date()): boolean {
   const [day, month] = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "numeric" }).format(now).split("/").map(Number);
   const found: [number, number][] = [];
@@ -20,7 +20,12 @@ export function isOlder(answer: string, now = new Date()): boolean {
   for (const m of answer.matchAll(DAY_MONTH)) found.push([Number(m[1]), monthNumber(m[2]!)]);
   for (const m of answer.matchAll(MONTH_DAY)) found.push([Number(m[2]), monthNumber(m[1]!)]);
   const dates = found.filter(([d, m]) => m >= 1 && m <= 12 && d >= 1 && d <= 31);
-  return dates.length > 0 && !dates.some(([d, m]) => d === day && m === month);
+  const daysAway = ([d, m]: [number, number]) => {
+    const days = (Date.UTC(2024, m - 1, d) - Date.UTC(2024, month! - 1, day!)) / 86_400_000;
+    // Around New Year, 2 January is next week and not last winter.
+    return days < -183 ? days + 366 : days > 183 ? days - 366 : days;
+  };
+  return dates.length > 0 && dates.every((date) => daysAway(date) < 0);
 }
 
 /**

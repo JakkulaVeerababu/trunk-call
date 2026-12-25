@@ -1,9 +1,10 @@
 import { MAX_CALL_MS, type Language } from "./config.ts";
 import { currentMeter, Meter, recordSpeechSeconds } from "./meter.ts";
 import { callerAgreed } from "./operator/gate.ts";
-import { runTask, type NavigatorDeps, type TaskEvent, type TaskResult } from "./operator/navigator.ts";
+import { runTask, type NavigatorDeps, type Task, type TaskEvent, type TaskResult } from "./operator/navigator.ts";
+import { placesNamed } from "./operator/placenames.ts";
 import { misspoken } from "./operator/spoken.ts";
-import { findSite, SITES } from "./operator/sites.ts";
+import { ANY_SITE, findSite, placeName, SITES } from "./operator/sites.ts";
 import { chat, type Message, type Tool } from "./sarvam/chat.ts";
 import { fieldValue } from "./sarvam/dictate.ts";
 import { yesNo } from "./sarvam/prism.ts";
@@ -19,7 +20,7 @@ export type CallEvent =
   | { type: "audio"; mp3: string }
   | { type: "stop_audio" }
   | { type: "task"; state: "started" | "done" | "failed"; goal: string; site?: string }
-  | { type: "proof"; answer: string; quotes: string[]; url: string; site: string; support: number | null; steps: number }
+  | { type: "proof"; answer: string; quotes: string[]; url: string; site: string; official: boolean; support: number | null; steps: number }
   | { type: "meter"; rupees: number; byProduct: Record<string, number> }
   | { type: "problem"; message: string }
   | { type: "ended"; reason: string };
@@ -39,11 +40,12 @@ const TOOLS: Tool[] = [
       parameters: {
         type: "object",
         additionalProperties: false,
-        required: ["say", "goal", "site_id"],
+        required: ["say", "goal", "search", "site_id"],
         properties: {
           say: { type: "string", description: "One short sentence to say now, in the caller's language, repeating what you will check" },
           goal: { type: "string", description: "The full request, always translated into plain English. Write names of places, crops, trains and medicines in English letters" },
-          site_id: { type: "string", enum: SITES.map((site) => site.id) },
+          search: { type: "string", description: "Only the name of the place, or the kind of place near it, in English letters: Kazhugumalai, or hospital near Mulbagal. No district and no other words. Empty if there is none" },
+          site_id: { type: "string", enum: [...SITES.map((site) => site.id), ANY_SITE], description: "Where to start. Use web when none of the others fits" },
         },
       },
     },
@@ -64,10 +66,13 @@ const systemPrompt = (language: Language) => `You are the operator of Trunk Call
 
 Your voice is ${language.gender.toLowerCase()}, so use ${language.gender.toLowerCase()} verb forms for yourself. Speak only ${language.english}, in its own script, the way people talk at home. Everything you write is read aloud on a phone line:
 - One or two short sentences at a time. No lists, symbols, web addresses or English jargon.
-- Write numbers so they are easy to hear, with their unit, such as rupees a quintal.
+- Write numbers so they are easy to hear, with their unit, such as rupees a quintal. Say times the way people do, such as six in the evening.
 
-You can look things up on:
+You can look things up on any public website. You know these best:
 ${SITES.map((site) => `- ${site.id}: ${site.goodFor}`).join("\n")}
+- ${ANY_SITE}: anything else, on any other public website
+
+Callers live in villages, towns and cities all over India. Take every place seriously, however small, and never say you only cover big cities. Names of places must sound like what follows "as it sounds". Fix only the spelling, and never swap in another place. Many villages share a name, so if they name a small place without its district, ask for the district first. If they do not name a place and the answer depends on it, ask where they are.
 
 Rules:
 - Never answer a question of fact from memory. Use look_up, then say only what it returned.
@@ -101,6 +106,8 @@ export class Call {
   private pending: Pending | null = null;
   private task: AbortController | null = null;
   private lastStep = "";
+  /** What the caller said since the last answer, as it sounds and translated by Mayura. */
+  private said: string[] = [];
   private turns: Promise<void> = Promise.resolve();
   private speech: Promise<void> = Promise.resolve();
   /** Goes up when the caller interrupts, so audio that is still being made is dropped. */
@@ -112,8 +119,10 @@ export class Call {
   private limit: NodeJS.Timeout;
 
   private navigator: Partial<NavigatorDeps>;
+  private findPlaces: typeof placesNamed;
 
-  constructor(language: Language, emit: (event: CallEvent) => void, navigator: Partial<NavigatorDeps> = {}) {
+  constructor(language: Language, emit: (event: CallEvent) => void, navigator: Partial<NavigatorDeps> = {}, findPlaces = placesNamed) {
+    this.findPlaces = findPlaces;
     this.language = language;
     this.navigator = navigator;
     this.emit = (event) => {
@@ -221,7 +230,14 @@ export class Call {
   }
 
   private async turn(words: string): Promise<void> {
-    this.history.push({ role: "user", content: words });
+    // Small village names get changed when a model rewrites them, so it also sees how they sound.
+    const [letters, meaning] = await Promise.all([
+      toEnglishLetters(words, this.language).catch(() => words),
+      toEnglish(words, this.language).catch(() => ""),
+    ]);
+    if (this.ended) return;
+    this.said = [...this.said, letters === words ? words : `"${letters}" = ${meaning}`].slice(-4);
+    this.history.push({ role: "user", content: letters === words ? words : `${words}\n(as it sounds: ${letters}. In English: ${meaning})` });
     const status = this.task
       ? [note(`You are still using the website for them. Latest step: ${this.lastStep}. Tell them briefly you are still on it.`)]
       : [];
@@ -254,15 +270,17 @@ export class Call {
     const request = String(call.args.goal ?? words).slice(0, 500);
     const goal = await toEnglish(request, this.language).catch(() => request);
     if (this.ended) return;
-    const siteId = findSite(String(call.args.site_id))?.id ?? SITES[0]!.id;
-    void this.lookUp(goal, siteId);
+    const siteId = findSite(String(call.args.site_id))?.id ?? ANY_SITE;
+    void this.lookUp({ goal, siteId, search: String(call.args.search ?? "").slice(0, 100), words: this.said.join("\n").slice(0, 1200) });
+    this.said = [];
   }
 
-  private async lookUp(goal: string, siteId: string): Promise<void> {
+  private async lookUp(asked: Task): Promise<void> {
+    const { goal, siteId } = asked;
     const task = new AbortController();
     this.task = task;
     this.lastStep = "opening the website";
-    this.emit({ type: "task", state: "started", goal, site: findSite(siteId)?.name });
+    this.emit({ type: "task", state: "started", goal, site: findSite(siteId)?.name ?? "Any website" });
     const patience = setInterval(() => {
       if (this.pending || this.playing) return;
       void toCaller("I am still checking. Please stay on the line.", this.language)
@@ -273,7 +291,7 @@ export class Call {
     let result: TaskResult;
     try {
       result = await runTask(
-        { goal, siteId },
+        await this.withRealNames(asked),
         {
           signal: task.signal,
           emit: (event) => {
@@ -300,18 +318,28 @@ export class Call {
     if (this.ended) return;
 
     if (result.status === "done") {
-      const { answer, quotes, url, site, support, steps } = result;
-      this.emit({ type: "proof", answer, quotes, url, site, support, steps });
+      const { answer, quotes, url, site, official, support, steps } = result;
+      this.emit({ type: "proof", answer, quotes, url, site, official, support, steps });
     }
     this.emit({ type: "task", state: result.status, goal });
     this.history.push(note(`Result of look_up: ${JSON.stringify(result)}`));
     this.turns = this.turns.then(() => this.tellResult(result)).catch((error) => this.trouble(error));
   }
 
+  /** Swaps a name written as it sounded for the way the place is really spelled. */
+  private async withRealNames(task: Task): Promise<Task> {
+    if (!task.search || !["villageweather", "pincodes", "places", "villages", "mandis"].includes(task.siteId)) return task;
+    const heard = placeName(task.search.split(/\bnear\b/i).at(-1)!);
+    const places = await this.findPlaces(heard, `${task.goal} ${task.words}`).catch(() => []);
+    const best = places[0];
+    if (!best) return task;
+    return { ...task, places, search: task.search.replace(heard, best.name) };
+  }
+
   private async tellResult(result: TaskResult): Promise<void> {
     const prompt = note(
       result.status === "done"
-        ? "Tell the caller this answer now, in their language. Use only the numbers and facts in it. If it gives a date, start with that date, spoken as day and month, and never call it today's unless it is today. Keep the exact units. If it is an average for all India, say so. Say which website it came from in a few words. Then ask if they need anything else."
+        ? "Tell the caller this answer now, in their language. Use only the numbers and facts in it. If it gives a date, start with that date, spoken as day and month, and never call it today's unless it is today. Keep the exact units. If it is an average for all India, say so. Say which website it came from in a few words, and if official is false, that it is not a government website. Then ask if they need anything else."
         : "Tell the caller honestly that you could not get it and why, in one sentence. Offer one other thing you could check.",
     );
     const reply = await chat({
@@ -348,7 +376,9 @@ export class Call {
     if (retry?.text && !(await check(retry.text))) return retry.text;
     const translated = await toCaller(answer, this.language, "classic-colloquial").catch(() => null);
     // Translation can slip too. The proven English words are better than wrong ones.
-    return translated && !(await check(translated)) ? translated : answer;
+    if (translated && !(await check(translated))) return translated;
+    const formal = await toCaller(answer, this.language, "formal").catch(() => null);
+    return formal && !(await check(formal)) ? formal : answer;
   }
 
   private async askCaller(question: string): Promise<string> {

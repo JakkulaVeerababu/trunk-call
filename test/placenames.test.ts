@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { placesNamed, sound, spellings, type Place } from "../src/operator/placenames.ts";
+
+const LIST: Place[] = [
+  { name: "Angallu", district: "Chittoor", state: "Andhra Pradesh" },
+  { name: "Kodangallu", district: "Dakshina Kannada", state: "Karnataka" },
+  { name: "Kalugumalai", district: "Tuticorin", state: "Tamil Nadu" },
+  { name: "Karimpur", district: "Nadia", state: "West Bengal" },
+  { name: "Karimpur", district: "Nawanshahr", state: "Punjab" },
+];
+/** Like the real list: finds names that contain the exact letters. */
+const list = async (names: string[]) => LIST.filter((place) => names.some((name) => place.name.toLowerCase().includes(name)));
+
+test("one name in many spellings sounds the same", () => {
+  for (const [a, b] of [["Angallu", "Angalu"], ["Kazhugumalai", "Kalugumalai"], ["Bhawanipatna", "Bhavanipatna"], ["Mulabagilu", "Mulabagillu"], ["Angallu", "Angal"]] as const) assert.equal(sound(a), sound(b));
+  assert.notEqual(sound("Rampur"), sound("Ramgarh"));
+  assert.ok(spellings("Angalu").includes("angallu"));
+  assert.ok(spellings("Kazhugumalai").includes("kalugumalai"));
+});
+test("finds the real spelling, and not other places that only contain the name", async () => {
+  assert.deepEqual((await placesNamed("Angalu", "", list)).map((place) => place.name), ["Angallu"]);
+  assert.deepEqual((await placesNamed("Angal", "", list)).map((place) => place.name), ["Angallu"]);
+  assert.equal((await placesNamed("Kazhugumalai", "", list))[0]!.name, "Kalugumalai");
+});
+test("the district or state the caller said comes first, and the others are kept for asking", async () => {
+  assert.equal((await placesNamed("Karimpur", "Karimpur in Nawanshahr", list))[0]!.state, "Punjab");
+  assert.equal((await placesNamed("Karimpur", "Karimpur West Bengal", list))[0]!.district, "Nadia");
+  assert.equal((await placesNamed("Karimpur", "", list)).length, 2);
+});
+test("a broken list never stops the call", async () => {
+  assert.deepEqual(await placesNamed("Angallu", "", async () => { throw new Error("offline"); }), []);
+});

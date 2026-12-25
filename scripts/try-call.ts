@@ -26,6 +26,6 @@ const call = new Call(languageById(id), (event) => {
     process.exit();
   });
 });
-setTimeout(() => call.end("test time limit"), 75_000);
+setTimeout(() => call.end("test time limit"), 80_000);
 call.start();
 call.heard(question, false);

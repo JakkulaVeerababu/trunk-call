@@ -1,8 +1,9 @@
 /**
- * Where the operator is allowed to go.
+ * Websites the operator knows well, so it can start in the right place.
  *
- * Every entry is a public page that opens without a login, an OTP or a CAPTCHA.
- * Sites that refuse automated visitors are left out on purpose.
+ * It may use any other public website too (see web.ts). Every entry here opens
+ * without a login, an OTP or a CAPTCHA. Sites that refuse automated visitors
+ * are left out on purpose.
  */
 export interface Site {
   id: string;
@@ -10,8 +11,20 @@ export interface Site {
   url: string;
   /** Told to the planner so it can pick the right starting page. */
   goodFor: string;
+  /** Opens the search results straight away, which saves a page. */
+  search?: (words: string) => string;
+  /** How the site shows things, when that is not written on the page. We wrote it, so the proof check may rely on it. */
+  reading?: string;
   /** Practical notes the navigator reads before it starts. */
   tips?: string;
+}
+
+const NOT_A_NAME = /\b(villages?|towns?|city|district|dist|state|mandal|tehsil|taluka?|panchayat|weather|forecast|rain|temperature|today|tomorrow|now|pin ?codes?|postal|post office|near|in|at|of|the)\b/gi;
+
+/** Only the place itself: "Angallu village, Annamayya district" becomes "Angallu". */
+export function placeName(words: string): string {
+  const parts = words.split(/,| near | in /i).map((part) => part.replace(NOT_A_NAME, " ").replace(/\s+/g, " ").trim());
+  return parts.find(Boolean) ?? words.trim();
 }
 
 export const SITES: Site[] = [
@@ -21,6 +34,20 @@ export const SITES: Site[] = [
     url: "https://fcainfoweb.nic.in/",
     goodFor: "today's all-India average price of rice, atta, dals, oils, sugar, milk, eggs, potato, onion, tomato and other everyday food, retail per kg and wholesale per quintal",
     tips: "The prices and their date are already in the page text, so you can usually finish at once. They are all-India averages, so say that in the answer. Quote the item and its number. Never use its log in box.",
+  },
+  {
+    id: "mandis",
+    name: "Mandi Bhav India",
+    url: "https://mandibhavindia.in/en",
+    goodFor: "crop, vegetable and fruit prices at one of more than 3,000 mandis (markets) in every state and district, including small towns",
+    tips: "Choose the state, then the district, then the mandi, or search the crop. A village has no mandi of its own, so use the nearest mandi in its district and say which one it is. Say the date shown.",
+  },
+  {
+    id: "stateprices",
+    name: "Vegetable Market Price",
+    url: "https://vegetablemarketprice.com/market/andhrapradesh/today",
+    goodFor: "today's usual vegetable prices in one state, when no mandi price is found",
+    tips: "The state is part of the address, in small letters without spaces, such as /market/tamilnadu/today or /market/uttarpradesh/today. Use open_url for another state. Say these are usual prices for the state.",
   },
   {
     id: "keralaprices",
@@ -34,7 +61,7 @@ export const SITES: Site[] = [
     name: "etrain.info",
     url: "https://etrain.info/in",
     goodFor: "train timetables, routes, platform numbers and trains between two stations",
-    tips: "For one train, type its number in the 'Train' box, or only the first word of its name (CHARMINAR, not Charminar Express). Click the suggestion that appears, then press 'Get Route'. A train has a different number in each direction, so check that the route starts or stops where the caller said. If it runs the other way, search the name again and pick the other number.",
+    tips: "For one train, type its number in the 'Train' box, or only the first word of its name (CHARMINAR, not Charminar Express). Click the suggestion that appears, then press 'Get Route'. A train has a different number in each direction, and the number does not tell you which. The route page says 'START to END' at the top. If it runs the other way, type the first word of the name in the 'Train' box on that same page and pick the other number.",
   },
   {
     id: "trains",
@@ -47,7 +74,40 @@ export const SITES: Site[] = [
     id: "weather",
     name: "India Meteorological Department",
     url: "https://mausam.imd.gov.in/index_en.php",
-    goodFor: "weather now, forecast, rain and cyclone warnings",
+    goodFor: "official rain, heat and cyclone warnings, and the weather now in big cities",
+  },
+  {
+    id: "villageweather",
+    name: "Yr, the Norwegian weather service",
+    url: "https://www.yr.no/en",
+    goodFor: "weather now, rain and forecast for the next days in any village, town or city, however small",
+    reading: "Each day in the forecast shows 'Precipitation' with an amount only if rain is expected. A day with no 'Precipitation' line has no rain expected.",
+    search: (words) => `https://www.yr.no/en/search?q=${encodeURIComponent(placeName(words))}`,
+    tips: "To search, open https://www.yr.no/en/search?q=NAME with open_url, using only the place's name. Click the result in the right district and state. If the village is not listed, use the nearest town. Each day in the forecast shows 'Precipitation' with an amount only if rain is expected. A day with no 'Precipitation' line has no rain expected. For a dry day quote that day, its temperature line, and the place.",
+  },
+  {
+    id: "places",
+    name: "OpenStreetMap",
+    url: "https://www.openstreetmap.org/",
+    goodFor: "finding a village and its district, and hospitals, banks, police stations, petrol pumps, schools or bus stands near any place",
+    search: (words) => `https://www.openstreetmap.org/search?query=${encodeURIComponent(words)}`,
+    tips: "To search, open https://www.openstreetmap.org/search?query=TEXT with open_url, where TEXT is like 'hospital near Madanapalle' or a village name.",
+  },
+  {
+    id: "villages",
+    name: "VillageInfo",
+    url: "https://villageinfo.in/",
+    goodFor: "facts about any of 6.6 lakh villages: population, area, panchayat, nearest town, sub-district and district",
+    tips: "Go state, then district, then sub-district (mandal, tehsil), then the village.",
+  },
+  {
+    id: "pincodes",
+    name: "Postal PIN Code",
+    url: "https://www.postalpincode.in/",
+    goodFor: "the PIN code and post office of any village, town or area",
+    search: (words) => `https://api.postalpincode.in/postoffice/${encodeURIComponent(placeName(words))}`,
+    reading: "Each entry is one post office. Its name, district, state and Pincode belong together until the next Name.",
+    tips: "To search, open https://api.postalpincode.in/postoffice/NAME with open_url, using only the place's name. It lists every post office with that name. Choose the one in the caller's district; older district names may be shown. If several fit, ask the caller which district.",
   },
   {
     id: "medicine",
@@ -63,24 +123,26 @@ export const SITES: Site[] = [
   },
 ];
 
-/** Hosts reached from the sites above that are still public government pages. */
-const EXTRA_HOST_SUFFIXES = [".gov.in", ".nic.in", ".wikipedia.org"];
+/** Not a website: the operator picks the address itself. */
+export const ANY_SITE = "web";
 
-const HOSTS = new Set(SITES.map((site) => new URL(site.url).hostname));
-
-export function isAllowedUrl(raw: string): boolean {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    return false;
-  }
-  if (url.protocol !== "https:" || url.username || url.password) return false;
-  if (url.port && url.port !== "443") return false;
-  const host = url.hostname.toLowerCase();
-  return HOSTS.has(host) || EXTRA_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
-}
+const sameSite = (host: string, site: Site) => {
+  const own = new URL(site.url).hostname.replace(/^www\./, "");
+  return host === own || host.endsWith(`.${own}`);
+};
 
 export function findSite(id: string): Site | undefined {
   return SITES.find((site) => site.id === id);
+}
+
+/** Which website a page belongs to, and whether a government runs it. */
+export function sourceOf(raw: string): { name: string; listed: boolean; official: boolean; reading?: string } {
+  let host = "";
+  try {
+    host = new URL(raw).hostname.toLowerCase();
+  } catch {
+    // An empty page has no source.
+  }
+  const site = SITES.find((candidate) => sameSite(host, candidate));
+  return { name: site?.name ?? host.replace(/^www\./, ""), listed: Boolean(site), official: /\.(gov|nic)\.in$/.test(host), ...(site?.reading ? { reading: site.reading } : {}) };
 }

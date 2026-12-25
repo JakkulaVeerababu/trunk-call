@@ -8,7 +8,7 @@ const judge = (scores: Record<string, number>): Judge => (async (_state: string,
 
 test("knows an older date in every form a website uses", () => {
   for (const text of ["As on 24/12/2026", "December 21, 2026", "on 21st December", "2026-12-24", "Dec 24"]) assert.equal(isOlder(text, now), true, text);
-  for (const text of ["on 25 December 2026 at 14:30", "2026-12-25", "leaves at 18:00", "Rs 25 per kg", "in the market 30 rupees", "platform 5"]) assert.equal(isOlder(text, now), false, text);
+  for (const text of ["tomorrow, Saturday 26 December", "on 2 January", "from 24 December to 26 December", "on 25 December 2026 at 14:30", "2026-12-25", "leaves at 18:00", "Rs 25 per kg", "in the market 30 rupees", "platform 5"]) assert.equal(isOlder(text, now), false, text);
 });
 test("an older answer must be spoken with its date", async () => {
   assert.match((await misspoken("Tomato is 33 rupees today", "On 24/12/2026 tomato is 33", "English", judge({ dated: 0.1 }), now))!, /which day/);

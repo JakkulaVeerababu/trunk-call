@@ -13,8 +13,17 @@ export function inIndia(date: string, time: string): number | null {
   return at - OFFSET_MS;
 }
 
+/** The next moment the clock in India shows this time, "07:00", after the one given. */
+export function nextAtTime(time: string, after = Date.now()): number | null {
+  const today = inIndia(isoDay(after), time);
+  return today === null ? null : today > after ? today : today + 86_400_000;
+}
+
 export const clock = (at = Date.now()): string =>
   new Date(at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
+
+/** 7:00 am, in India. */
+export const hourOf = (at: number): string => new Date(at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
 
 /** 2026-12-25, for models that have to work out dates. */
 export const isoDay = (at = Date.now()): string => new Date(at + OFFSET_MS).toISOString().slice(0, 10);

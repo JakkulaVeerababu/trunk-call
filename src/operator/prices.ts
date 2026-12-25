@@ -86,7 +86,7 @@ export async function currentPricePage(place: Place, item: string, open: Open = 
     { url: district, note: `${place.name} has no current price of its own for ${item}. This page has ${place.district} district. Give the newest price for ${item} and name the mandi it is from.`, good: fresh },
     {
       url: statePage(place.state),
-      note: `No mandi near ${place.name} has reported ${item} in the last ${CURRENT_DAYS} days. This page has today's usual price in ${place.state}. Give the price per kg and the retail price for plain ${item} only, not for its other kinds, with the date, and say it is the usual price in ${place.state}, not only in ${place.name}. Quote the page's title, its date, the column headings and the row.`,
+      note: `No mandi near ${place.name} has reported ${item} in the last ${CURRENT_DAYS} days. This page has today's usual price in ${place.state}. Its first column of prices, "Vegetable Price", is the market price per kg. Its second, "Retail Price", is what shops charge, from the lower to the higher number. Give both for plain ${item} only, not for its other kinds, like this: ₹A per kg in the market, and ₹B to ₹C per kg in shops. Never call the first one retail. Give the date, and say it is the usual price in ${place.state}, not only in ${place.name}. Quote the page's title, its date, the column headings and the row.`,
       good: (text) => text.split("\n").some((line) => names.some((name) => firstCell(line).includes(name)) && /₹/.test(line)),
     },
   ];

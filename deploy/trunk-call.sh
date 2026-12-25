@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sudo trunk-call keys | check | web on | web off | update | log
+# sudo trunk-call keys | ring | check | web on | web off | update | log
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Run this with sudo."; exit 1; }
 APP=/opt/trunk-call
@@ -137,6 +137,7 @@ case "${1:-}" in
     key=$(ask "Sarvam API key" '^[A-Za-z0-9_-]{20,120}$' "20 or more letters, digits, - or _")
     secret=$(ask "Phone secret (the one saved in Sarvam)" '^[A-Za-z0-9]{40,64}$' "48 letters and digits")
     name=$(public_name)
+    voice=$(grep '^VOICE_' "$ENV_FILE" 2>/dev/null || true)
     umask 077
     cat > "$ENV_FILE" <<SETTINGS
 SARVAM_API_KEY=$key
@@ -146,6 +147,7 @@ PHONE_LANGUAGE=te
 PUBLIC_URL=https://$name
 DAILY_RUPEES=100
 MAX_ACTIVE_CALLS=2
+$voice
 SETTINGS
     chown trunkcall:trunkcall "$ENV_FILE"
     umask 022
@@ -156,6 +158,17 @@ SETTINGS
     systemctl restart trunk-call
     write_caddy "$name"
     check
+    ;;
+  # Reads the Voice Agents key, the organisation and the workspace, one on each line.
+  ring)
+    [ -f "$ENV_FILE" ] || { echo "First run: sudo trunk-call keys"; exit 1; }
+    voice=$(cd "$APP" && node deploy/ring-settings.ts) || { echo "Nothing was changed."; exit 1; }
+    umask 077
+    { grep -v '^VOICE_' "$ENV_FILE" | sed '/^$/d'; echo "$voice"; } > "$ENV_FILE.new"
+    chown trunkcall:trunkcall "$ENV_FILE.new"
+    mv "$ENV_FILE.new" "$ENV_FILE"
+    systemctl restart trunk-call
+    check >/dev/null && echo "Done. The server can now ring people back. No call was made."
     ;;
   check) check ;;
   web)
@@ -172,5 +185,5 @@ SETTINGS
     if [ -f "$WEB/.env" ]; then (cd "$WEB" && git pull --ff-only); web_on; fi
     ;;
   log) journalctl -u trunk-call -n 60 --no-pager ;;
-  *) echo "Use: sudo trunk-call keys | check | web on | web off | update | log" ;;
+  *) echo "Use: sudo trunk-call keys | ring | check | web on | web off | update | log" ;;
 esac

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Judge } from "../src/operator/gate.ts";
 import { isOlder, misspoken } from "../src/operator/spoken.ts";
+import { keepsName, withLocalName } from "../src/wording.ts";
 
 const now = new Date("2026-12-25T10:00:00Z");
 const judge = (scores: Record<string, number>): Judge => (async (_state: string, questions: object) => Object.fromEntries(Object.keys(questions).map((key) => [key, scores[key] ?? 0.02]))) as Judge;
@@ -22,4 +23,15 @@ test("maund is never allowed to stand in for quintal", async () => {
 test("if the check itself is down, the wording is not trusted", async () => {
   const down = (async () => { throw new Error("offline"); }) as unknown as Judge;
   assert.match((await misspoken("33", "33", "English", down, now))!, /could not be checked/);
+});
+
+test("the caller's own spelling of their place goes into the words", () => {
+  const swap = (english: string, local: string) => withLocalName(english, local);
+  assert.equal(swap("The price of Brinjal in Dodmeru on 25 December 2026", "దొమ్మేరు"), "The price of Brinjal in దొమ్మేరు on 25 December 2026");
+  assert.equal(swap("The usual price in Andhra Pradesh, not only in Dommeru.", "దొమ్మేరు"), "The usual price in Andhra Pradesh, not only in దొమ్మేరు.");
+  assert.equal(swap("Trains from Gomati Nagar on 5 June", "गोमती नगर"), "Trains from गोमती नगर on 5 June");
+  assert.equal(swap("On 5 June in Pune", "पुणे"), "On 5 June in पुणे");
+  for (const nothing of ["", "Dommeru", "లో"]) assert.equal(swap("In Dommeru", nothing), "In Dommeru");
+  assert.ok(keepsName("దొమ్మేరులో వంకాయ", "దొమ్మేరు") && keepsName("കോട്ടയത്ത് മഴ", "കോട്ടയം"));
+  assert.ok(!keepsName("கத்திரிகல்ல மட்டும்", "கழுகுமலை"));
 });

@@ -72,6 +72,7 @@ Select <kbd>2</kbd> for Telugu or <kbd>0</kbd> for English. Choose a question un
 | “Will it rain tomorrow in Kalikiri village?” | Select **Open the page** to compare the quoted date and location with the forecast. |
 | “What’s the price of brinjal in Dommeru?” | Listen for the market or state, the date and the unit. A state price can differ from the price in your village. |
 | “Call me when onions in Gondal go above ₹2,000 a quintal.” | Find the alert under **I will ring you when**. Use **Cancel** to stop the checks. |
+| “Every morning at 7, tell me the price of brinjal in Dommeru.” | It rings at that time with a fresh, checked answer. It also works for a daily medicine reminder. Say “stop the daily calls” to end them. |
 | “Help me fill out the practice complaint form.” | Use a fictional name and report a broken street light. Listen to the readback and try saying **no**. The [practice form](public/practice.html) never contacts a real office. |
 | **Read my letter** | Choose a sample JPG, PNG or PDF up to 10 MB. The operator explains the notice and offers a reminder if it can verify a future deadline. |
 

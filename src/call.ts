@@ -13,8 +13,8 @@ import { fieldValue } from "./sarvam/dictate.ts";
 import { yesNo } from "./sarvam/prism.ts";
 import { Listener, speak, speakFixed } from "./sarvam/speech.ts";
 import { toCaller, toEnglish } from "./sarvam/text.ts";
-import { type Condition, type Keeper, MOST_PER_OWNER, type Owner, type Per, type Watch } from "./watch.ts";
-import { clock, inIndia, isoDay } from "./when.ts";
+import { type Condition, type Keeper, MOST_DAILY, MOST_PER_OWNER, type Owner, type Per, type Watch } from "./watch.ts";
+import { clock, hourOf, inIndia, isoDay, nextAtTime } from "./when.ts";
 import { inWords } from "./wording.ts";
 
 export type CallEvent =
@@ -29,7 +29,7 @@ export type CallEvent =
   | { type: "proof"; answer: string; quotes: string[]; url: string; site: string; official: boolean | null; support: number | null; steps: number }
   | { type: "meter"; rupees: number; byProduct: Record<string, number> }
   | { type: "problem"; message: string }
-  | { type: "watches"; watches: { id: string; about: string; nextAt: number; kind: Watch["kind"]; checks: Watch["checks"] }[] }
+  | { type: "watches"; watches: { id: string; about: string; nextAt: number; kind: Watch["kind"]; checks: Watch["checks"]; time?: string }[] }
   | { type: "replay"; id: string }
   | { type: "ended"; reason: string };
 
@@ -51,9 +51,13 @@ interface Pending {
   resolve(value: { text: string; audio: Buffer | null } | null): void;
 }
 
+/** For a call that we made to tell them something. */
+export const newsNote = (english: string): string => `You rang the caller, as they had asked. The checked news: ${english}`;
+
 const WATCH_TASK = {
   goal: { type: "string", description: "The question to look up each time, in plain English, such as: What is the price of onion in Gondal mandi, Rajkot district?" },
   search: { type: "string", description: "Only the name of the place in English letters. Empty if there is none" },
+  local: { type: "string", description: "The name of that place in the caller's own script, without case endings: కొవ్వూరు, not కొవ్వూరులో. Empty if there is none" },
   state: { type: "string", description: "The state of that place in English, only if you are sure. Otherwise empty" },
   site_id: { type: "string", enum: [...SITES.map((site) => site.id), ANY_SITE] },
   item: { type: "string", description: "For a price: the crop or food in English, such as Brinjal. Otherwise empty" },
@@ -69,7 +73,7 @@ const CALLBACK_TOOLS: Tool[] = [
       parameters: {
         type: "object",
         additionalProperties: false,
-        required: ["say", "goal", "search", "state", "site_id", "item", "about", "test", "number", "per"],
+        required: ["say", "goal", "search", "local", "state", "site_id", "item", "about", "test", "number", "per"],
         properties: {
           say: SAY,
           ...WATCH_TASK,
@@ -103,8 +107,27 @@ const CALLBACK_TOOLS: Tool[] = [
   {
     type: "function",
     function: {
+      name: "call_me_daily",
+      description: "Ring the caller at the same time every day: with a fresh answer from a website, such as a price or the weather, or with the same reminder, such as a medicine. Use it whenever they want something every day, every morning or every night.",
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        required: ["say", "what", "goal", "search", "local", "state", "site_id", "item", "about", "time"],
+        properties: {
+          say: SAY,
+          what: { type: "string", enum: ["answer", "reminder"], description: "answer: look it up on a website each day. reminder: nothing to look up" },
+          ...WATCH_TASK,
+          about: { type: "string", description: "In a few English words. For an answer: the price of onion in Gondal. For a reminder: take the blood pressure tablet" },
+          time: { type: "string", description: "HH:MM on a 24-hour clock. 07:00 for morning and 19:00 for evening, if they gave no hour" },
+        },
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "stop_waiting",
-      description: "Cancel one of the callbacks the caller has asked for.",
+      description: "Cancel one of the callbacks or daily calls the caller has asked for.",
       parameters: { type: "object", additionalProperties: false, required: ["say", "number"], properties: { say: SAY, number: { type: "integer", description: "Its number in the list of callbacks" } } },
     },
   },
@@ -252,6 +275,11 @@ export class Call {
     this.history[0] = { role: "system", content: systemPrompt(language) };
   }
 
+  /** They picked up a call that we made, and something else has already read them the news. */
+  openedWith(news: { english: string; spoken: string }): void {
+    this.history.push(note(newsNote(news.english)), { role: "assistant", content: news.spoken });
+  }
+
   start(): void {
     this.emit({ type: "ready", language: this.language.id });
     this.reportWatches();
@@ -374,7 +402,7 @@ export class Call {
     this.history.push({ role: "user", content: letters === words ? words : `${words}\n(as it sounds: ${letters}. In English: ${meaning})` });
     const waiting = this.waiting();
     const callbacks = this.canRing()
-      ? [note(`It is ${clock()} in India (${isoDay()}). ${waiting.length ? `Callbacks they are waiting for:\n${waiting.map((watch, index) => `${index + 1}. ${watch.about}`).join("\n")}` : "They have no callbacks yet."}`)]
+      ? [note(`It is ${clock()} in India (${isoDay()}). ${waiting.length ? `Callbacks they are waiting for:\n${waiting.map((watch, index) => `${index + 1}. ${watch.time ? `every day at ${watch.time}: ` : ""}${watch.about}`).join("\n")}` : "They have no callbacks yet."}`)]
       : [];
     const status = this.task
       ? [note(`You are still using the website for them. Latest step: ${this.lastStep}. Tell them briefly you are still on it.`)]
@@ -398,7 +426,7 @@ export class Call {
     }
     // A tool call must be answered straight away; the caller may speak again before the search ends.
     this.history.push({ role: "tool", tool_call_id: call.id, content: call.name === "end_call" ? "ok" : "Started. The result will follow in a note." });
-    if (["call_me_when", "remind_me", "stop_waiting"].includes(call.name)) return this.promise(call.name, call.args);
+    if (["call_me_when", "remind_me", "call_me_daily", "stop_waiting"].includes(call.name)) return this.promise(call.name, call.args);
     const line = String(call.args.say ?? "").trim();
     if (line) void this.say(line);
     if (call.name === "end_call") {
@@ -499,7 +527,7 @@ export class Call {
   }
 
   private reportWatches(): void {
-    if (this.canRing()) this.emit({ type: "watches", watches: this.waiting().map(({ id, about, nextAt, kind, checks }) => ({ id, about, nextAt, kind, checks })) });
+    if (this.canRing()) this.emit({ type: "watches", watches: this.waiting().map(({ id, about, nextAt, kind, checks, time }) => ({ id, about, nextAt, kind, checks, time })) });
   }
 
   /** Promises to ring the caller later, or takes such a promise back. */
@@ -511,11 +539,23 @@ export class Call {
     const base = { owner, language: this.language.id, about };
     let english: string;
     let saved: Watch | null = null;
+    let cancelled: string | undefined;
     if (name === "stop_waiting") {
       const watch = keeper.of(owner)[Number(args.number) - 1];
+      cancelled = watch?.task?.local;
       english = watch && keeper.cancel(watch.id, owner) ? `I have cancelled this callback: ${watch.about}.` : "I could not find that callback, so nothing was changed.";
     } else if (keeper.of(owner).length >= MOST_PER_OWNER) {
       english = `You already have ${MOST_PER_OWNER} callbacks. Cancel one first, and then I can add this.`;
+    } else if (name === "call_me_daily") {
+      const reminder = args.what === "reminder";
+      const time = String(args.time ?? "").trim();
+      const goal = reminder ? "" : await toEnglish(String(args.goal ?? "").slice(0, 500), this.language).catch(() => String(args.goal ?? "").slice(0, 500));
+      if (keeper.of(owner).filter((watch) => watch.kind === "daily").length >= MOST_DAILY) english = `You already have ${MOST_DAILY} daily calls. Stop one first, and then I can add this.`;
+      else if (!about || (!reminder && !goal) || !nextAtTime(time)) english = "I did not catch what to tell you every day, or at what time. Could you say it again?";
+      else {
+        saved = keeper.add({ ...base, kind: "daily", time, ...(reminder ? {} : { task: this.taskFrom(args, goal) }) });
+        english = saved ? `I will ring you every day at ${hourOf(saved.due!)} and ${reminder ? "remind you:" : "tell you"} ${about}. The first call is ${isoDay(saved.due!) === isoDay() ? "today" : "tomorrow"}.` : "I cannot take more callbacks just now.";
+      }
     } else if (name === "remind_me") {
       const minutes = Number(args.in_minutes) || 0;
       const at = minutes > 0 ? Date.now() + minutes * 60_000 : inIndia(String(args.date ?? ""), String(args.time ?? ""));
@@ -537,7 +577,8 @@ export class Call {
     this.said = [];
     // The model's own sentence is used only if it promises exactly what was saved.
     const line = String(args.say ?? "").trim();
-    const spoken = saved && line && !(await misspoken(line, english, this.language.english)) ? line : await inWords(english, this.language);
+    // A daily call is always read back in our own words, with its exact time.
+    const spoken = saved && saved.kind !== "daily" && line && !(await misspoken(line, english, this.language.english)) ? line : await inWords(english, this.language, name === "stop_waiting" ? cancelled : String(args.local ?? ""));
     if (this.ended) return;
     this.history.push(note(saved || name === "stop_waiting" ? `Done: ${english}` : `Not saved: ${english}`), { role: "assistant", content: spoken });
     this.reportWatches();
@@ -596,7 +637,7 @@ export class Call {
       timeoutMs: 20_000,
     }).catch(() => null);
     if (retry?.text && !(await check(retry.text))) return retry.text;
-    return inWords(answer, this.language);
+    return inWords(answer, this.language, this.asked?.local);
   }
 
   private async askCaller(question: string): Promise<string> {

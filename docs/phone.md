@@ -1,6 +1,6 @@
 # Connecting a real phone number
 
-Trunk Call works in a browser without any of this. With it, people can call from a keypad phone, give a missed call to be rung back for free, and get their "call me when" news by phone.
+Trunk Call works in a browser without any of this. With it, people can call from a keypad phone, hang up and be rung back, get their "call me when" news by phone, and be rung every day at a time they choose.
 
 A **Sarvam Voice Agent** answers the phone. It listens and speaks, and nothing more. For every sentence it asks our server, and reads out our words. So a phone caller gets the same safety rules and the same proof checks as a browser caller.
 
@@ -42,11 +42,17 @@ Both answer `{"say": "...", "status": "working" | "listening" | "ended"}`.
 
 Send the end-of-call webhook to `PUBLIC_URL/phone/ended` with the same header. It closes the line, marks a promised call as delivered, and rings back missed calls.
 
-Calls that we place name this webhook too, but without the header, so add a saved webhook with the header to the agent.
+Calls that we place name this webhook too. Sarvam cannot send the header with those, so each one carries a signature made from `PHONE_SECRET` instead. Anything without the header or the signature is refused.
 
 ## 5. Let the server ring people
 
-Fill in the `VOICE_…` lines in `.env` from the dashboard.
+Ringing needs a Voice Agents key (Settings → API Key). It is not the same as `SARVAM_API_KEY`. On a server, this finds all the other settings by itself:
+
+```sh
+sudo trunk-call ring   # paste the key, the organisation ID and the workspace ID, one on each line, then Ctrl+D
+```
+
+From a Windows computer, `deploy\send-ring.ps1` asks for the same three values. Neither one places a call. Without these settings the operator never offers to ring anyone.
 
 ## If something is wrong
 
@@ -61,8 +67,12 @@ The server prints one line for each request from the phone, without what was sai
 ## Limits
 
 - Only Indian mobile numbers are rung, and only the number that made the request.
-- A missed call is returned at most once an hour for each number.
-- Price and weather news rings between 7 in the morning and 9 at night.
+- A missed call is returned at most once an hour for each number. The agent picks up at once, so a "missed" call may last a few seconds, and the caller's own network decides whether that costs them anything.
+- Price and weather news rings between 7 in the morning and 9 at night. Reminders and daily calls ring at the time the caller chose.
+- A phone rings at most 3 times for the same news, 20 minutes apart.
+- Each caller can have 2 daily calls. They last 30 days, and stop early after 3 days in a row without an answer.
+- A daily call that would be more than 2 hours late is skipped. If no answer can be proved that day, the call says so.
+- The server places at most `MAX_RINGS_PER_DAY` calls a day (40).
 
 ## Try it without a phone
 

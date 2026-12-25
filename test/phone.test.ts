@@ -1,24 +1,27 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CallEvent } from "../src/call.ts";
+import { lineSettings } from "../deploy/ring-settings.ts";
 import { Exchange } from "../src/exchange.ts";
-import { allowed, languageNamed, languageOf, mobile, PhoneDesk } from "../src/phone.ts";
+import { allowed, canRingPhones, languageNamed, languageOf, mobile, ourCall, PhoneDesk, ringPhone } from "../src/phone.ts";
 
 const SECRET = "a-long-shared-secret-for-tests";
 type Emit = (event: CallEvent) => void;
 
 /** A phone line whose operator says what the test tells it to. */
 function desk(most = 2) {
-  const exchange = new Exchange(null);
+  const placed: { to: string; language: string; words: string; watch?: string }[] = [];
+  const exchange = new Exchange(null, async (to, language, words, watch) => Boolean(placed.push({ to, language, words, ...(watch ? { watch } : {}) })));
   const heard: string[] = [];
   const emits: Emit[] = [];
   const spoken: string[] = [];
+  const opened: string[] = [];
   const make = ((language: { id: string }, emit: Emit) => {
     emits.push(emit);
     spoken.push(language.id);
-    return { speakIn: (next: { id: string }) => spoken.push(next.id), heard: (words: string) => heard.push(words), waitingForCaller: () => false, end: () => emit({ type: "ended", reason: "x" } as CallEvent) };
+    return { openedWith: (news: { english: string }) => opened.push(news.english), speakIn: (next: { id: string }) => spoken.push(next.id), heard: (words: string) => heard.push(words), waitingForCaller: () => false, end: () => emit({ type: "ended", reason: "x" } as CallEvent) };
   }) as never;
-  return { desk: new PhoneDesk(exchange, most, make), exchange, heard, emits, spoken };
+  return { desk: new PhoneDesk(exchange, most, make, 0), exchange, heard, emits, spoken, placed, opened };
 }
 const say = (text: string) => ({ type: "operator", text }) as CallEvent;
 const task = (state: string) => ({ type: "task", state, goal: "g" }) as CallEvent;
@@ -74,16 +77,108 @@ test("when every line is taken, the next caller is told so", async () => {
   await first;
   assert.equal((await phone.turn({ interaction_id: "2", words: "b" })).status, "ended");
 });
-test("a promise kept by phone is only closed by the number it was made to", async () => {
-  const { desk: phone, exchange } = desk();
-  const owner = { kind: "phone", id: "+919876543210" } as const;
-  const watch = exchange.keeper.add({ owner, language: "te", about: "x", kind: "reminder", nextAt: Date.now() + 1e6 })!;
-  watch.news = { english: "x", spoken: "x" };
-  watch.state = "ringing";
-  await phone.ended({ interaction_id: "9", user_phone_number: "9876500000", duration: 20, metadata: { watch: watch.id } });
-  assert.equal(exchange.keeper.of(owner).length, 1);
-  await phone.ended({ interaction_id: "9", user_phone_number: "9876543210", duration: 2, metadata: { watch: watch.id } });
-  assert.equal(exchange.keeper.of(owner).length, 1, "cut off before the news was heard");
-  await phone.ended({ interaction_id: "9", user_phone_number: "9876543210", duration: 20, metadata: { watch: watch.id } });
-  assert.equal(exchange.keeper.of(owner).length, 0);
+
+/** Every setting for placing calls, and Sarvam's side played by the test. */
+async function withPhoneLine(run: (sent: { url: string; headers: Record<string, string>; body: any }[]) => Promise<void>) {
+  const settings = { VOICE_ORG: "org", VOICE_WORKSPACE: "work", VOICE_AGENT: "agent", VOICE_AGENT_VERSION: "6", VOICE_CONNECTION: "line", VOICE_NUMBER: "+918000000000", VOICE_API_KEY: "key", PUBLIC_URL: "https://phone.example/", PHONE_SECRET: SECRET };
+  const before = Object.fromEntries(Object.keys(settings).map((name) => [name, process.env[name]]));
+  const realFetch = globalThis.fetch;
+  const sent: { url: string; headers: Record<string, string>; body: any }[] = [];
+  Object.assign(process.env, settings);
+  globalThis.fetch = (async (url: string, init: { headers: Record<string, string>; body: string }) => {
+    sent.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+    return new Response('{"attempt_id":"a"}');
+  }) as never;
+  try {
+    await run(sent);
+  } finally {
+    globalThis.fetch = realFetch;
+    for (const [name, value] of Object.entries(before)) if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+}
+
+test("a call is placed the way Sarvam documents it, and its end is known by our signature", () =>
+  withPhoneLine(async (sent) => {
+    assert.equal(await ringPhone("9876543210", "te", "నమస్తే", "watch-1"), true);
+    assert.equal(await ringPhone("+14155550100", "te", "x"), false, "only Indian mobiles");
+    assert.equal(sent.length, 1);
+    const { url, headers, body } = sent[0]!;
+    assert.equal(url, "https://apps.sarvam.ai/api/outbounds/v1/orgs/org/workspaces/work/outbounds");
+    assert.equal(headers["x-api-key"], "key");
+    assert.deepEqual(body.app_config, { app_id: "agent", app_version: 6, connection_config: { connection_id: "line", agent_phone_number: "+918000000000" }, app_overrides: { initial_bot_message: "నమస్తే", initial_language_name: "Telugu" } });
+    assert.deepEqual(body.user_config, { user_phone_number: "+919876543210" });
+    assert.equal(body.webhook_config.url, "https://phone.example/phone/ended");
+    const { metadata } = body.webhook_config;
+    assert.deepEqual(ourCall({ status: "connected", webhook_config: { metadata } }), { to: "+919876543210", watch: "watch-1" });
+    assert.equal(ourCall({ webhook_config: { metadata: { ...metadata, to: "+919876500000" } } }), null, "nobody can change the number");
+    for (const forged of [null, {}, { webhook_config: null }, { webhook_config: { metadata: { to: "+919876543210", watch: "watch-1" } } }]) assert.equal(ourCall(forged), null);
+  }));
+test("without the settings for placing calls, nothing is promised or rung", async () => {
+  await withPhoneLine(async (sent) => {
+    delete process.env.VOICE_API_KEY;
+    assert.equal(canRingPhones(), false);
+    assert.equal(await ringPhone("9876543210", "te", "x"), false);
+    assert.equal(sent.length, 0);
+  });
+});
+test("a missed call is rung back once, in the language they last spoke", async () => {
+  const { desk: phone, emits, placed } = desk();
+  const missed = { user_phone_number: "9876543210", duration: 3, interaction_transcript: [{ role: "agent" }] };
+  const first = phone.turn({ interaction_id: "1", caller: "9876543210", language: "Tamil", words: "வணக்கம்" });
+  emits[0]!(say("ok"));
+  await first;
+  await phone.ended({ interaction_id: "1", user_phone_number: "9876543210", duration: 40 });
+  assert.equal(placed.length, 0, "a real call is not rung back");
+  await phone.ended({ interaction_id: "2", ...missed });
+  await phone.ended({ interaction_id: "3", ...missed });
+  assert.equal(placed.length, 1);
+  assert.deepEqual([placed[0]!.to, placed[0]!.language], ["+919876543210", "ta"]);
+  await phone.ended({ interaction_id: "4", ...missed, user_phone_number: "9876500000", interaction_transcript: [{ role: "user" }] });
+  assert.equal(placed.length, 1, "they spoke, so it was not a missed call");
+});
+test("a promise kept by phone is only closed by our own signed call, and they can ask about the news", () =>
+  withPhoneLine(async (sent) => {
+    const { desk: phone, exchange, emits, opened } = desk();
+    const owner = { kind: "phone", id: "+919876543210" } as const;
+    const watch = exchange.keeper.add({ owner, language: "te", about: "x", kind: "reminder", nextAt: Date.now() - 1 })!;
+    watch.news = { english: "Pay the bill.", spoken: "x" };
+    watch.state = "ringing";
+    await exchange.keeper.tick();
+    assert.equal(await exchange.dial(owner, "te", "again"), false, "never two calls to one phone at once");
+    await ringPhone(owner.id, "te", "x", watch.id);
+    const ended = (more: object) => ({ interaction_id: null, webhook_config: sent[0]!.body.webhook_config, ...more });
+    await phone.ended({ interaction_id: "9", user_phone_number: "9876543210", duration: 20 });
+    assert.equal(exchange.keeper.of(owner).length, 1, "another call from the same phone");
+    await phone.ended(ended({ status: "no_answer", duration: null }));
+    await phone.ended(ended({ status: "connected", duration: 2 }));
+    assert.equal(exchange.keeper.of(owner).length, 1, "cut off before the news was heard");
+    const asks = phone.turn({ interaction_id: "10", caller: "9876543210", language: "Telugu", words: "మళ్ళీ చెప్పు" });
+    emits[0]!(say("ok"));
+    await asks;
+    assert.deepEqual(opened, ["Pay the bill."]);
+    await phone.ended(ended({ status: "connected", interaction_id: "10", duration: 20 }));
+    assert.equal(exchange.keeper.of(owner).length, 0);
+  }));
+test("the settings for ringing are found from three values, without placing a call", async () => {
+  const line = { deployment_id: "dep-1", app_id: "Trunk-1", app_version: 6, channel_direction: "inbound", status: "active" };
+  const sarvam = (over: { key?: number; probe?: number; items?: object[]; connection?: object } = {}) => {
+    const asked: string[] = [];
+    const get = (async (url: string, init: { method?: string; body?: string }) => {
+      asked.push(`${init.method ?? "GET"} ${url.replace("https://apps.sarvam.ai/api", "")} ${init.body ?? ""}`.trim());
+      if (over.key) return new Response("{}", { status: over.key });
+      if (init.method === "POST") return new Response("{}", { status: over.probe ?? 422 });
+      if (url.includes("?")) return Response.json({ items: over.items ?? [line, { ...line, deployment_id: "old", status: "paused" }] });
+      return Response.json({ ...line, connection_configs: [over.connection ?? { connection_id: "conn-1", agent_phone_number: "+918000000000" }] });
+    }) as never;
+    return { asked, get };
+  };
+  const good = sarvam();
+  assert.deepEqual(await lineSettings("key", "org", "work", good.get), { VOICE_ORG: "org", VOICE_WORKSPACE: "work", VOICE_AGENT: "Trunk-1", VOICE_AGENT_VERSION: "6", VOICE_CONNECTION: "conn-1", VOICE_NUMBER: "+918000000000", VOICE_API_KEY: "key" });
+  assert.deepEqual(good.asked, ["GET /app-authoring/v1/orgs/org/workspaces/work/deployments?limit=100", "GET /app-authoring/v1/orgs/org/workspaces/work/deployments/dep-1", "POST /outbounds/v1/orgs/org/workspaces/work/outbounds {}"]);
+  assert.equal((await lineSettings("key", "org", "work", sarvam({ connection: { connection_id: "c", phone_numbers: ["+918000000001"] } }).get)).VOICE_NUMBER, "+918000000001");
+  await assert.rejects(lineSettings("key", "org", "work", sarvam({ key: 401 }).get), /did not accept the key/);
+  await assert.rejects(lineSettings("key", "org", "work", sarvam({ probe: 403 }).get), /not place calls/);
+  await assert.rejects(lineSettings("key", "org", "work", sarvam({ items: [] }).get), /found 0/);
+  await assert.rejects(lineSettings("key", "org", "work", sarvam({ connection: { connection_id: "c\nSARVAM_API_KEY=x", agent_phone_number: "+918000000000" } }).get), /cannot be right/);
 });

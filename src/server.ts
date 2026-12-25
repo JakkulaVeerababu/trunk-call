@@ -5,14 +5,14 @@ import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
 import { budget } from "./budget.ts";
-import { Call, type CallExtras } from "./call.ts";
+import { Call, type CallExtras, newsNote } from "./call.ts";
 import { languageById, LANGUAGES, MAX_ACTIVE_CALLS, MAX_CALLS_PER_IP_PER_HOUR, PORT } from "./config.ts";
 import { Exchange, ownerFrom } from "./exchange.ts";
 import { type Letter, readLetter } from "./letter.ts";
 import { currentMeter, Meter } from "./meter.ts";
 import { closeSharedBrowser } from "./operator/browser.ts";
 import { SITES } from "./operator/sites.ts";
-import { allowed, PhoneDesk } from "./phone.ts";
+import { allowed, ourCall, PhoneDesk } from "./phone.ts";
 import { loadReplay } from "./replay.ts";
 import { readable } from "./sarvam/document.ts";
 import { hasApiKey } from "./sarvam/http.ts";
@@ -83,19 +83,22 @@ function wrongness(given: unknown): string {
   return `another value, ${given.length} letters long instead of ${process.env.PHONE_SECRET?.length ?? 0}`;
 }
 
-/** Voice Agents calls these. Everything needs the shared secret. */
+/** Voice Agents calls these. Everything needs the shared secret, or our own signature at the end of a call that we placed. */
 async function fromPhone(path: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
-  if (request.method !== "POST" || !allowed(request.headers["x-phone-secret"])) {
-    if (request.method === "POST") console.log(`${new Date().toISOString()} ${path.slice(0, 40)} refused: the secret is ${wrongness(request.headers["x-phone-secret"])}`);
+  if (request.method !== "POST") return json(response, 404, {});
+  const known = allowed(request.headers["x-phone-secret"]);
+  let body: Record<string, unknown> | null = null;
+  if (known || path === "/phone/ended") {
+    try {
+      const parsed: unknown = JSON.parse(String(await bodyOf(request, 512 * 1024)));
+      if (parsed && typeof parsed === "object") body = parsed as Record<string, unknown>;
+    } catch {}
+  }
+  if (!known && !ourCall(body)) {
+    console.log(`${new Date().toISOString()} ${path.slice(0, 40)} refused: the secret is ${wrongness(request.headers["x-phone-secret"])}`);
     return json(response, 404, {});
   }
-  const raw = await bodyOf(request, 512 * 1024);
-  let body: Record<string, unknown>;
-  try {
-    body = JSON.parse(String(raw)) as Record<string, unknown>;
-  } catch {
-    return json(response, 400, { problem: "Not JSON" });
-  }
+  if (!body) return json(response, 400, { problem: "Not JSON" });
   if (path === "/phone/turn" || path === "/phone/wait") {
     const began = Date.now();
     const reply = await (path === "/phone/turn" ? phones.turn(body) : phones.wait(body));
@@ -104,7 +107,9 @@ async function fromPhone(path: string, request: IncomingMessage, response: Serve
     return json(response, 200, reply);
   }
   if (path === "/phone/ended") {
-    console.log(`${new Date().toISOString()} /phone/ended call ${String(body.interaction_id ?? "none").slice(-6)} after ${Number(body.duration) || 0} s`);
+    // The reason a call failed can hold the number, so digits are left out.
+    const outcome = body.status ? `, ${String(body.status).slice(0, 20)}${body.failure_reason ? `: ${String(body.failure_reason).replace(/\d/g, "#").slice(0, 120)}` : ""}` : "";
+    console.log(`${new Date().toISOString()} /phone/ended ${ourCall(body) ? "our" : "their"} call ${String(body.interaction_id ?? "none").slice(-6)} after ${Number(body.duration) || 0} s${outcome}`);
     json(response, 200, { ok: true });
     return phones.ended(body).catch((error: Error) => console.error("Phone:", error.message));
   }
@@ -235,7 +240,7 @@ function extrasFor(hello: Hello): { extras: CallExtras; language?: string; expec
     return {
       expected: true,
       language: watch.language,
-      extras: { ...extras, opening: { spoken, background: `You rang the caller, as they had asked. The checked news: ${english}`, ...(url ? { url, answer: english } : {}), ...(site ? { site } : {}), ...(quotes ? { quotes } : {}) } },
+      extras: { ...extras, opening: { spoken, background: newsNote(english), ...(url ? { url, answer: english } : {}), ...(site ? { site } : {}), ...(quotes ? { quotes } : {}) } },
     };
   }
   const letter = typeof hello.letter === "string" ? letters.get(hello.letter) : undefined;

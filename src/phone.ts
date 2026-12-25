@@ -1,10 +1,11 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { budget } from "./budget.ts";
 import { Call, type CallEvent } from "./call.ts";
-import { LANGUAGES, languageById, type Language } from "./config.ts";
+import { LANGUAGES, languageById, type Language, MAX_RINGS_PER_DAY } from "./config.ts";
 import type { Exchange } from "./exchange.ts";
 import { spend } from "./meter.ts";
 import type { Owner } from "./watch.ts";
+import { isoDay } from "./when.ts";
 
 /**
  * Connects a real phone number to the operator. A Sarvam Voice Agent answers
@@ -32,6 +33,10 @@ interface Line {
 const FIRST_WAIT_MS = 12_000;
 const WAIT_MS = 22_000;
 const MISSED_CALL_SECONDS = 12;
+/** Their phone needs a moment to be free again. */
+const RING_BACK_AFTER_MS = 5000;
+/** Shorter than this, and they cannot have heard the news. */
+const HEARD_SECONDS = 4;
 
 /** Indian mobile numbers only, as +919876543210. */
 export function mobile(raw: unknown): string | null {
@@ -64,17 +69,30 @@ export function allowed(given: unknown, secret = process.env.PHONE_SECRET): bool
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/** The end of a call that we placed. It comes without our secret, so what we signed when we placed it is the proof. */
+export function ourCall(body: unknown): { to: string; watch: string } | null {
+  const { to, watch, sign } = ((body as { webhook_config?: { metadata?: Record<string, unknown> | null } | null } | null)?.webhook_config?.metadata ?? {}) as Record<string, unknown>;
+  if (!process.env.PHONE_SECRET || typeof to !== "string" || typeof watch !== "string") return null;
+  return allowed(sign, signature(to, watch)) ? { to, watch } : null;
+}
+
+const signature = (to: string, watch: string): string => createHmac("sha256", process.env.PHONE_SECRET ?? "").update(`${to} ${watch}`).digest("hex");
+
 export class PhoneDesk {
   private open = new Map<string, Line>();
   private rungBack = new Map<string, number>();
+  /** The language each number spoke last, so a missed call is returned in it. */
+  private spoke = new Map<string, Language>();
   private exchange: Exchange;
   private most: number;
   private makeCall: typeof newCall;
+  private ringBackAfterMs: number;
 
-  constructor(exchange: Exchange, most: number, makeCall = newCall) {
+  constructor(exchange: Exchange, most: number, makeCall = newCall, ringBackAfterMs = RING_BACK_AFTER_MS) {
     this.exchange = exchange;
     this.most = most;
     this.makeCall = makeCall;
+    this.ringBackAfterMs = ringBackAfterMs;
     setInterval(() => this.sweep(), 60_000).unref();
   }
 
@@ -92,6 +110,7 @@ export class PhoneDesk {
       const language = languageOf(body.language, words, line.language);
       if (language.id !== line.language.id) line.call.speakIn((line.language = language));
     }
+    if (line.owner.id !== "unknown") this.spoke.set(line.owner.id, line.language);
     line.lines.length = 0;
     line.call.heard(words, false);
     return this.next(line, FIRST_WAIT_MS);
@@ -104,18 +123,20 @@ export class PhoneDesk {
   }
 
   /** Sent by Voice Agents when a phone call is over. */
-  async ended(body: { interaction_id?: unknown; user_phone_number?: unknown; duration?: unknown; interaction_transcript?: unknown; metadata?: { watch?: unknown } | null }): Promise<void> {
+  async ended(body: { interaction_id?: unknown; user_phone_number?: unknown; duration?: unknown; interaction_transcript?: unknown }): Promise<void> {
     const id = String(body.interaction_id ?? "");
-    const number = mobile(body.user_phone_number);
+    const ours = ourCall(body);
+    const number = ours?.to ?? mobile(body.user_phone_number);
     const seconds = Number(body.duration) || 0;
     // ₹3.50 for each minute begun, and ₹0.20 for each half minute on the phone network.
     spend("Voice Agents", Math.ceil(seconds / 60) * 3.5 + Math.ceil(seconds / 30) * 0.2);
     const line = this.open.get(id);
     line?.call.end("You hung up.");
-    const watch = body.metadata?.watch;
-    if (typeof watch === "string") {
-      // We rang them. If they listened, the promise is kept.
-      if (number && seconds >= 4) this.exchange.keeper.pickUp(watch, { kind: "phone", id: number });
+    if (ours) {
+      const owner: Owner = { kind: "phone", id: ours.to };
+      this.exchange.rungOff(owner);
+      // If they listened, the promise is kept. If nobody picked up, it rings again later.
+      if (ours.watch && seconds >= HEARD_SECONDS) this.exchange.keeper.pickUp(ours.watch, owner);
       return;
     }
     const spoke = Array.isArray(body.interaction_transcript) && body.interaction_transcript.some((turn: { role?: string }) => turn?.role === "user");
@@ -127,14 +148,18 @@ export class PhoneDesk {
     if (budget.reached()) return;
     if (Date.now() - (this.rungBack.get(number) ?? 0) < 3_600_000) return;
     this.rungBack.set(number, Date.now());
-    const language = languageById(process.env.PHONE_LANGUAGE);
-    await ringPhone(number, language.id, language.greeting);
+    const language = this.spoke.get(number) ?? languageById(process.env.PHONE_LANGUAGE);
+    await new Promise((resolve) => setTimeout(resolve, this.ringBackAfterMs));
+    const rang = await this.exchange.dial({ kind: "phone", id: number }, language.id, language.greeting);
+    console.log(`${new Date().toISOString()} A missed call was ${rang ? "rung back" : "not rung back"}`);
   }
 
   private connect(id: string, body: { caller?: unknown; language?: unknown }, words: string): Line {
     const owner: Owner = { kind: "phone", id: mobile(body.caller) ?? "unknown" };
     const line: Line = { call: null as unknown as Call, language: languageOf(body.language, words), owner, lines: [], busy: false, ended: false, wake: null, usedAt: Date.now() };
     line.call = this.makeCall(line.language, (event) => this.note(id, line, event), this.exchange, owner);
+    const news = this.exchange.newsToldTo(owner);
+    if (news) line.call.openedWith(news);
     this.open.set(id, line);
     this.exchange.callBegan(owner);
     return line;
@@ -176,19 +201,29 @@ export class PhoneDesk {
 
 function newCall(language: Language, emit: (event: CallEvent) => void, exchange: Exchange, owner: Owner): Call {
   const known = owner.id !== "unknown";
-  return new Call(language, emit, {}, undefined, { silent: true, ...(known ? { owner, keeper: exchange.keeper } : {}) });
+  // Without a way to ring people, the operator must not offer it.
+  return new Call(language, emit, {}, undefined, { silent: true, ...(known && canRingPhones() ? { owner, keeper: exchange.keeper } : {}) });
 }
 
-const VOICE_AGENTS = "https://apps.sarvam.ai/api/scheduling/v1";
+const VOICE_AGENTS = "https://apps.sarvam.ai/api/outbounds/v1";
 
-/** Places a call with Sarvam Voice Agents. Returns false when no phone line is set up. */
-export async function ringPhone(number: string, language: string, words: string, watch?: string): Promise<boolean> {
+/** True once every setting for placing calls is there. */
+export const canRingPhones = (): boolean =>
+  ["VOICE_ORG", "VOICE_WORKSPACE", "VOICE_AGENT", "VOICE_CONNECTION", "VOICE_NUMBER", "VOICE_API_KEY", "PUBLIC_URL", "PHONE_SECRET"].every((name) => process.env[name]);
+
+const placed = { day: "", calls: 0 };
+
+/** Places a call with Sarvam Voice Agents. Returns false when no phone line is set up, or today's limit is reached. */
+export async function ringPhone(number: string, language: string, words: string, watch = ""): Promise<boolean> {
   const { VOICE_ORG, VOICE_WORKSPACE, VOICE_AGENT, VOICE_AGENT_VERSION, VOICE_CONNECTION, VOICE_NUMBER, VOICE_API_KEY, PUBLIC_URL } = process.env;
   const to = mobile(number);
-  if (!to || !VOICE_ORG || !VOICE_WORKSPACE || !VOICE_AGENT || !VOICE_CONNECTION || !VOICE_NUMBER || !VOICE_API_KEY) return false;
+  if (!to || !canRingPhones()) return false;
+  if (placed.day !== isoDay()) Object.assign(placed, { day: isoDay(), calls: 0 });
+  if (placed.calls >= MAX_RINGS_PER_DAY) return false;
+  placed.calls += 1;
   const response = await fetch(`${VOICE_AGENTS}/orgs/${VOICE_ORG}/workspaces/${VOICE_WORKSPACE}/outbounds`, {
     method: "POST",
-    headers: { authorization: `Bearer ${VOICE_API_KEY}`, "content-type": "application/json" },
+    headers: { "x-api-key": VOICE_API_KEY!, "content-type": "application/json" },
     body: JSON.stringify({
       app_config: {
         app_id: VOICE_AGENT,
@@ -197,7 +232,7 @@ export async function ringPhone(number: string, language: string, words: string,
         app_overrides: { initial_bot_message: words, initial_language_name: languageById(language).english },
       },
       user_config: { user_phone_number: to },
-      ...(PUBLIC_URL ? { webhook_config: { url: `${PUBLIC_URL.replace(/\/$/, "")}/phone/ended`, metadata: watch ? { watch } : {} } } : {}),
+      webhook_config: { url: `${PUBLIC_URL!.replace(/\/$/, "")}/phone/ended`, metadata: { to, watch, sign: signature(to, watch) } },
     }),
     signal: AbortSignal.timeout(15_000),
   });

@@ -7,16 +7,52 @@ const DEVICE = /^[a-f0-9-]{32,40}$/;
 /** A browser proves who it is with a long random name that only it knows. */
 export const ownerFrom = (device: unknown): Owner | undefined => (typeof device === "string" && DEVICE.test(device) ? { kind: "browser", id: device } : undefined);
 
+/** Long enough for a phone to ring and the news to be heard. */
+const DIALLING_MS = 90_000;
+const TOLD_MS = 10 * 60_000;
+
 const name = (owner: Owner) => `${owner.kind}:${owner.id}`;
 
 /** Knows which phones and pages can be rung, and which are on a call. */
 export class Exchange {
   private open = new Map<string, Set<WebSocket>>();
   private talking = new Map<string, number>();
+  /** Phones that we are ringing, or have just rung, and the news they were told. */
+  private dialled = new Map<string, { at: number; ringing: boolean; news?: Watch["news"] }>();
   readonly keeper: Keeper;
+  private place: typeof ringPhone;
 
-  constructor(file: string | null = "watches.json") {
-    this.keeper = new Keeper({ file, ring: (watch) => this.ring(watch), busy: (owner) => (this.talking.get(name(owner)) ?? 0) > 0 });
+  constructor(file: string | null = "watches.json", place: typeof ringPhone = ringPhone) {
+    this.place = place;
+    this.keeper = new Keeper({ file, ring: (watch) => this.ring(watch), busy: (owner) => (this.talking.get(name(owner)) ?? 0) > 0 || this.dialling(owner) });
+  }
+
+  /** Rings a phone. The words are spoken as soon as somebody picks up. */
+  async dial(owner: Owner, language: string, words: string, watch?: Watch): Promise<boolean> {
+    if (this.dialling(owner)) return false;
+    for (const [key, call] of this.dialled) if (Date.now() - call.at > TOLD_MS) this.dialled.delete(key);
+    const call = { at: Date.now(), ringing: true, ...(watch?.news ? { news: watch.news } : {}) };
+    this.dialled.set(name(owner), call);
+    const rang = await this.place(owner.id, language, words, watch?.id).catch(() => false);
+    if (!rang) this.dialled.delete(name(owner));
+    return rang;
+  }
+
+  private dialling(owner: Owner): boolean {
+    const call = this.dialled.get(name(owner));
+    return Boolean(call?.ringing && Date.now() - call.at < DIALLING_MS);
+  }
+
+  /** A call that we placed is over, or nobody picked up. */
+  rungOff(owner: Owner): void {
+    const call = this.dialled.get(name(owner));
+    if (call) call.ringing = false;
+  }
+
+  /** What they heard when they picked up, so they can ask about it. */
+  newsToldTo(owner: Owner): Watch["news"] {
+    const call = this.dialled.get(name(owner));
+    return call && Date.now() - call.at < TOLD_MS ? call.news : undefined;
   }
 
   callBegan(owner: Owner): void {
@@ -45,7 +81,7 @@ export class Exchange {
   }
 
   tellPages(owner: Owner): void {
-    const watches = this.keeper.of(owner).map(({ id, about, nextAt, kind, checks }) => ({ id, about, nextAt, kind, checks }));
+    const watches = this.keeper.of(owner).map(({ id, about, nextAt, kind, checks, time }) => ({ id, about, nextAt, kind, checks, time }));
     this.send(owner, { type: "watches", watches });
   }
 
@@ -60,7 +96,7 @@ export class Exchange {
   }
 
   private async ring(watch: Watch): Promise<boolean> {
-    if (watch.owner.kind === "phone") return ringPhone(watch.owner.id, watch.language, watch.news!.spoken, watch.id);
+    if (watch.owner.kind === "phone") return this.dial(watch.owner, watch.language, watch.news!.spoken, watch);
     this.tellPages(watch.owner);
     return this.send(watch.owner, { type: "ring", id: watch.id, language: watch.language, about: watch.about });
   }

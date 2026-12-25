@@ -251,7 +251,7 @@ function showWatches(watches) {
       const small = document.createElement("small");
       const last = watch.checks.at(-1);
       const time = (at) => new Date(at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
-      small.textContent = watch.kind === "reminder" ? `At ${time(watch.nextAt)}` : last ? `Checked ${time(last.at)}: ${last.note}` : "Checking now";
+      small.textContent = watch.kind === "reminder" ? `At ${time(watch.nextAt)}` : watch.time ? `Every day at ${watch.time}${last ? `. Last: ${last.note}` : ""}` : last ? `Checked ${time(last.at)}: ${last.note}` : "Checking now";
       text.append(small);
       const stop = document.createElement("button");
       stop.type = "button";

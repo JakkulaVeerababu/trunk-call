@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TaskResult } from "../src/operator/navigator.ts";
 import { conditionMet, inSameUnit, Keeper, politeHour, type Watch } from "../src/watch.ts";
-import { inIndia, isoDay } from "../src/when.ts";
+import { inIndia, isoDay, nextAtTime } from "../src/when.ts";
 
 const me = { kind: "browser", id: "a".repeat(36) } as const;
 const other = { kind: "browser", id: "b".repeat(36) } as const;
@@ -19,7 +19,7 @@ function setup(answers: TaskResult[], met = false) {
     met: async (_watch, answer) => ({ met: state.met, note: answer }),
     ring: async (watch) => (state.reachable ? Boolean(rang.push(structuredClone(watch))) : false),
   });
-  return { keeper, rang, state, pass: (minutes: number) => (now += minutes * 60_000) };
+  return { keeper, rang, state, pass: (minutes: number) => (now += minutes * 60_000), at: (moment: string) => (now = Date.parse(moment)) };
 }
 
 /** One tick, and the checks it started. */
@@ -114,4 +114,79 @@ test("a slow website never delays a reminder", async () => {
   assert.deepEqual(rang, ["medicine"]);
   finish();
   await keeper.settled();
+});
+
+const farmer = { kind: "phone", id: "+919876543210" } as const;
+const daily = { owner: farmer, language: "te", about: "the price of onion in Gondal", kind: "daily", time: "07:00", task } as const;
+
+test("a daily call looks early, rings on time, and comes again the next day with a new answer", async () => {
+  const { keeper, rang, state, at } = setup([done("Onion ₹18."), done("Onion ₹21.")], true);
+  const watch = keeper.add(daily)!;
+  assert.equal(watch.due, Date.parse("2026-12-26T01:30:00Z"), "seven tomorrow in India");
+  at("2026-12-26T01:19:00Z");
+  await turn(keeper);
+  assert.equal(watch.checks.length, 0);
+  at("2026-12-26T01:21:00Z");
+  await turn(keeper);
+  assert.equal(watch.checks.length, 1);
+  assert.equal(rang.length, 0, "ready, but not seven yet");
+  keeper.ringNow(farmer);
+  await turn(keeper);
+  assert.equal(rang.length, 0, "opening the page does not bring it forward");
+  at("2026-12-26T01:30:01Z");
+  await turn(keeper);
+  assert.match(rang[0]!.news!.english, /^This is your daily call\. Onion ₹18\. This is from Yr, .* tell me to stop\.$/);
+  assert.equal(keeper.pickUp(watch.id, farmer)!.news!.site, "Yr");
+  assert.equal(keeper.pickUp(watch.id, farmer), null, "told once");
+  assert.equal(keeper.of(farmer).length, 1, "still wanted tomorrow");
+  at("2026-12-26T12:00:00Z");
+  await turn(keeper);
+  assert.equal(rang.length, 1, "only once a day");
+  state.reachable = true;
+  at("2026-12-27T01:25:00Z");
+  await turn(keeper);
+  at("2026-12-27T01:30:00Z");
+  await turn(keeper);
+  assert.match(rang[1]!.news!.english, /Onion ₹21/);
+});
+test("a daily call that nobody answers stops after three days, and a phone rings at most three times a day", async () => {
+  const { keeper, rang, at, pass } = setup(Array.from({ length: 9 }, () => done("x")), true);
+  keeper.add(daily);
+  for (const day of [26, 27, 28, 29]) {
+    at(`2026-12-${day}T01:21:00Z`);
+    await turn(keeper);
+    at(`2026-12-${day}T01:30:00Z`);
+    for (let i = 0; i < 10; i += 1) {
+      await turn(keeper);
+      pass(21);
+    }
+  }
+  assert.equal(rang.length, 9);
+  assert.equal(keeper.of(farmer).length, 0);
+});
+test("a daily call never rings at the wrong hour, and says so when it finds nothing", async () => {
+  const { keeper, rang, at } = setup([], true);
+  const watch = keeper.add(daily)!;
+  at("2026-12-26T06:00:00Z");
+  await turn(keeper);
+  assert.equal(rang.length, 0, "the server was off at seven");
+  assert.equal(watch.due, Date.parse("2026-12-27T01:30:00Z"));
+  for (const minute of [21, 24, 27, 30]) {
+    at(`2026-12-27T01:${minute}:00Z`);
+    await turn(keeper);
+  }
+  assert.equal(rang.length, 1);
+  assert.match(rang[0]!.news!.english, /could not find an answer I can prove today, so I will not guess/);
+});
+test("a daily reminder needs no website, and there are at most two daily calls", async () => {
+  const { keeper, rang, at } = setup([]);
+  const { task: _none, ...medicine } = { ...daily, about: "take the tablet", time: "20:30" };
+  assert.ok(keeper.add(medicine));
+  assert.equal(keeper.add({ ...medicine, time: "25:00" }), null);
+  assert.ok(keeper.add(daily));
+  assert.equal(keeper.add(daily), null);
+  at("2026-12-25T15:00:00Z");
+  await turn(keeper);
+  assert.match(rang[0]!.news!.english, /^You asked me to remind you every day: take the tablet\./);
+  assert.equal(nextAtTime("07:00", Date.parse("2026-12-26T01:30:00Z")), Date.parse("2026-12-27T01:30:00Z"));
 });

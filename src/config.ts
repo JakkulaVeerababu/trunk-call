@@ -4,6 +4,8 @@ export const SARVAM_BASE = "https://api.sarvam.ai";
 /** Limits that keep a public link from draining the credits. */
 export const MAX_ACTIVE_CALLS = Number(process.env.MAX_ACTIVE_CALLS ?? 4);
 export const MAX_CALL_MS = Number(process.env.MAX_CALL_MINUTES ?? 6) * 60_000;
+/** Phone calls that we place. One that nobody answers is free, but it counts here. */
+export const MAX_RINGS_PER_DAY = Number(process.env.MAX_RINGS_PER_DAY ?? 40);
 export const MAX_CALLS_PER_IP_PER_HOUR = Number(process.env.MAX_CALLS_PER_IP_PER_HOUR ?? 12);
 
 export interface Language {

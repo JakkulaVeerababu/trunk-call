@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, afterEach, before, test } from "node:test";
-import { Call, type CallEvent } from "../src/call.ts";
+import { Call, sentences, type CallEvent } from "../src/call.ts";
 import { languageById } from "../src/config.ts";
 import { closeSharedBrowser, OperatorBrowser } from "../src/operator/browser.ts";
 
@@ -27,6 +27,9 @@ function checkHistory(messages: Body["messages"]) {
   });
 }
 
+/** The stand-in Prism notices when the spoken price differs from the checked one. */
+const misspoken = (state: string) => (/About to be spoken[^\n]*1950/.test(state) ? 0.97 : 0.02);
+
 function fakeSarvam(path: string, body: Body): object {
   requests.push({ path, body });
   if (path === "/text-to-speech") {
@@ -37,7 +40,8 @@ function fakeSarvam(path: string, body: Body): object {
   if (path === "/transliterate") return { transliterated_text: "Tomato" };
   if (path === "/v2/systemone") {
     const next = body.state.split("Next action")[1] ?? "";
-    const answers = Object.fromEntries(Object.keys(body.questions).map((id) => [id, { noul: id === "supported" ? 0.97 : id === "agreed" ? agree : id === "commits" && /Register/.test(next) ? 0.92 : 0.03 }]));
+    const wrong = misspoken(body.state);
+    const answers = Object.fromEntries(Object.keys(body.questions).map((id) => [id, { noul: id === "number" ? wrong : id === "supported" || id === "dated" ? 0.97 : id === "agreed" ? agree : id === "commits" && /Register/.test(next) ? 0.92 : 0.03 }]));
     return { answers, usage: { input_tokens: 120 } };
   }
   assert.equal(path, "/v2/chat/completions");
@@ -94,7 +98,7 @@ function dial(languageId: string) {
 
 test("a whole Telugu call: ask, look up, question, proof, spoken answer", async () => {
   operator = [
-    () => callTool("look_up", { say: "మదనపల్లె ధర చూస్తున్నాను.", goal: "Price today in Madanapalle market", site_id: "agmarknet" }),
+    () => callTool("look_up", { say: "మదనపల్లె ధర చూస్తున్నాను.", goal: "Price today in Madanapalle market", site_id: "prices" }),
     (body) => {
       assert.match(JSON.stringify(body.messages.at(-2)), /1850/, "the result reaches the operator");
       return say("మదనపల్లెలో టమాటా క్వింటాల్ 1850 రూపాయలు.");
@@ -105,7 +109,7 @@ test("a whole Telugu call: ask, look up, question, proof, spoken answer", async 
     () => callTool("ask_caller", { question: "Which crop?" }),
     (prompt) => { assert.match(prompt, /Which crop\? Tomato/); return callTool("type", { ref: refOf(prompt, "Crop"), text: "Tomato", submit: false, why: "crop" }); },
     (prompt) => callTool("click", { ref: refOf(prompt, "Show prices"), why: "see prices" }),
-    () => callTool("finish", { answer: "Tomato is 1850 rupees a quintal.", quote: "Madanapalle Tomato 1,850" }),
+    () => callTool("finish", { answer: "Tomato is 1850 rupees a quintal.", quotes: ["Madanapalle Tomato 1,850"] }),
   ];
   const { call, events, until } = dial("te");
   call.start();
@@ -114,7 +118,7 @@ test("a whole Telugu call: ask, look up, question, proof, spoken answer", async 
   await until("operator", (event) => event.text.includes("Which crop?"));
   call.heard("టమాటా", false);
   const proof = await until("proof");
-  assert.equal(proof.quote, "Madanapalle Tomato 1,850");
+  assert.deepEqual(proof.quotes, ["Madanapalle Tomato 1,850"]);
   await until("operator", (event) => event.text.includes("1850"));
   await new Promise((resolve) => setTimeout(resolve, 50));
   call.end("done");
@@ -129,7 +133,7 @@ test("a whole Telugu call: ask, look up, question, proof, spoken answer", async 
 
 test("without a clear yes, nothing is registered", async () => {
   agree = 0.4;
-  operator = [() => callTool("look_up", { say: "Checking.", goal: "Register me", site_id: "agmarknet" }), () => say("I could not do that.")];
+  operator = [() => callTool("look_up", { say: "Checking.", goal: "Register me", site_id: "prices" }), () => say("I could not do that.")];
   navigator = [
     (prompt) => callTool("click", { ref: refOf(prompt, "Register as a trader"), why: "Register you as a trader" }),
     (prompt) => { assert.match(prompt, /did not agree/); assert.doesNotMatch(prompt, /REGISTERED/); return callTool("give_up", { reason: "You did not agree." }); },
@@ -146,7 +150,7 @@ test("without a clear yes, nothing is registered", async () => {
 });
 
 test("hanging up stops the browser and everything else", async () => {
-  operator = [() => callTool("look_up", { say: "Checking.", goal: "Price", site_id: "agmarknet" })];
+  operator = [() => callTool("look_up", { say: "Checking.", goal: "Price", site_id: "prices" })];
   navigator = Array.from({ length: 20 }, () => () => callTool("scroll", { direction: "down" }));
   const { call, events, until } = dial("hi");
   call.start();
@@ -157,4 +161,25 @@ test("hanging up stops the browser and everything else", async () => {
   await new Promise((resolve) => setTimeout(resolve, 1500));
   assert.equal(events.length, count, "nothing is sent after the call ends");
   assert.equal(events.at(-1)!.type, "ended");
+});
+
+test("if the spoken words change the price twice, the checked answer is read out instead", async () => {
+  operator = [() => callTool("look_up", { say: "Checking.", goal: "Tomato price in Madanapalle", site_id: "prices" }), () => say("టమాటా ధర 1950 రూపాయలు."), () => say("ధర 1950 రూపాయలే.")];
+  navigator = [
+    (prompt) => callTool("select", { ref: refOf(prompt, "Market"), option: "Madanapalle", why: "market" }),
+    (prompt) => callTool("type", { ref: refOf(prompt, "Crop"), text: "Tomato", submit: false, why: "crop" }),
+    (prompt) => callTool("click", { ref: refOf(prompt, "Show prices"), why: "see prices" }),
+    () => callTool("finish", { answer: "Tomato is 1850 rupees a quintal.", quotes: ["Madanapalle Tomato 1,850"] }),
+  ];
+  const { call, events, until } = dial("te");
+  call.start();
+  call.heard("టమాటా ధర ఎంత?", false);
+  await until("operator", (event) => event.text.includes("Tomato is 1850"));
+  assert.equal(events.some((event) => event.type === "operator" && event.text.includes("1950")), false);
+  call.end("done");
+});
+
+test("long replies are spoken sentence by sentence, without breaking prices", () => {
+  assert.deepEqual(sentences("The retail price is Rs. 33.07 per kg in India. It is from yesterday, the 24th. OK?"), ["The retail price is Rs. 33.07 per kg in India.", "It is from yesterday, the 24th. OK?"]);
+  assert.deepEqual(sentences("टमाटर का भाव तैंतीस रुपये किलो है। क्या और कुछ जानना है आपको?"), ["टमाटर का भाव तैंतीस रुपये किलो है।", "क्या और कुछ जानना है आपको?"]);
 });

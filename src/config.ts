@@ -14,21 +14,23 @@ export interface Language {
   stt: string;
   tts: string;
   voice: string;
+  /** So that verbs match the voice, as in Hindi "karti hoon" and "karta hoon". */
+  gender: "Female" | "Male";
   greeting: string;
 }
 
 export const LANGUAGES: Language[] = [
-  { id: "hi", english: "Hindi", native: "हिन्दी", stt: "hi-IN", tts: "hi-IN", voice: "aparna_hi_customer", greeting: "नमस्ते! मैं ट्रंक कॉल का AI ऑपरेटर हूँ। बताइए, इंटरनेट पर आपका क्या काम कर दूँ?" },
-  { id: "te", english: "Telugu", native: "తెలుగు", stt: "te-IN", tts: "te-IN", voice: "bindu_te_customer", greeting: "నమస్తే! నేను ట్రంక్ కాల్ AI ఆపరేటర్‌ని. చెప్పండి, ఇంటర్నెట్‌లో మీకు ఏ పని చేసిపెట్టాలి?" },
-  { id: "ta", english: "Tamil", native: "தமிழ்", stt: "ta-IN", tts: "ta-IN", voice: "nila_ta_customer", greeting: "வணக்கம்! நான் டிரங்க் கால் AI ஆபரேட்டர். சொல்லுங்க, இணையத்தில் உங்களுக்கு என்ன வேலை செய்து தரணும்?" },
-  { id: "kn", english: "Kannada", native: "ಕನ್ನಡ", stt: "kn-IN", tts: "kn-IN", voice: "sahana_kn_customer", greeting: "ನಮಸ್ಕಾರ! ನಾನು ಟ್ರಂಕ್ ಕಾಲ್ AI ಆಪರೇಟರ್. ಹೇಳಿ, ಇಂಟರ್ನೆಟ್‌ನಲ್ಲಿ ನಿಮಗೆ ಯಾವ ಕೆಲಸ ಮಾಡಿಕೊಡಲಿ?" },
-  { id: "ml", english: "Malayalam", native: "മലയാളം", stt: "ml-IN", tts: "ml-IN", voice: "anagha_ml_companion", greeting: "നമസ്കാരം! ഞാൻ ട്രങ്ക് കോൾ AI ഓപ്പറേറ്ററാണ്. പറയൂ, ഇന്റർനെറ്റിൽ എന്ത് കാര്യമാണ് ചെയ്തു തരേണ്ടത്?" },
-  { id: "mr", english: "Marathi", native: "मराठी", stt: "mr-IN", tts: "mr-IN", voice: "ishita_mr_conversational", greeting: "नमस्कार! मी ट्रंक कॉलची AI ऑपरेटर आहे. सांगा, इंटरनेटवर तुमचं कोणतं काम करून देऊ?" },
-  { id: "gu", english: "Gujarati", native: "ગુજરાતી", stt: "gu-IN", tts: "gu-IN", voice: "pooja_gu_customer", greeting: "નમસ્તે! હું ટ્રંક કૉલની AI ઑપરેટર છું. બોલો, ઇન્ટરનેટ પર તમારું કયું કામ કરી આપું?" },
-  { id: "bn", english: "Bengali", native: "বাংলা", stt: "bn-IN", tts: "bn-IN", voice: "roopa_bn_conversational", greeting: "নমস্কার! আমি ট্রাঙ্ক কলের AI অপারেটর। বলুন, ইন্টারনেটে আপনার কোন কাজটা করে দেব?" },
-  { id: "pa", english: "Punjabi", native: "ਪੰਜਾਬੀ", stt: "pa-IN", tts: "pa-IN", voice: "anand_pa_customer", greeting: "ਸਤ ਸ੍ਰੀ ਅਕਾਲ! ਮੈਂ ਟਰੰਕ ਕਾਲ ਦਾ AI ਆਪਰੇਟਰ ਹਾਂ। ਦੱਸੋ, ਇੰਟਰਨੈੱਟ 'ਤੇ ਤੁਹਾਡਾ ਕਿਹੜਾ ਕੰਮ ਕਰ ਦਿਆਂ?" },
-  { id: "od", english: "Odia", native: "ଓଡ଼ିଆ", stt: "or-IN", tts: "od-IN", voice: "aparna_hi_customer", greeting: "ନମସ୍କାର! ମୁଁ ଟ୍ରଙ୍କ କଲ୍‌ର AI ଅପରେଟର। କୁହନ୍ତୁ, ଇଣ୍ଟରନେଟରେ ଆପଣଙ୍କର କେଉଁ କାମ କରିଦେବି?" },
-  { id: "en", english: "English", native: "English", stt: "en-IN", tts: "en-IN", voice: "simran_en_customer", greeting: "Hello! I'm the Trunk Call AI operator. What can I get done for you on the internet?" },
+  { id: "hi", english: "Hindi", native: "हिन्दी", stt: "hi-IN", tts: "hi-IN", voice: "aparna_hi_customer", gender: "Female", greeting: "नमस्ते! मैं ट्रंक कॉल का AI ऑपरेटर हूँ। बताइए, इंटरनेट पर आपका क्या काम कर दूँ?" },
+  { id: "te", english: "Telugu", native: "తెలుగు", stt: "te-IN", tts: "te-IN", voice: "bindu_te_customer", gender: "Female", greeting: "నమస్తే! నేను ట్రంక్ కాల్ AI ఆపరేటర్‌ని. చెప్పండి, ఇంటర్నెట్‌లో మీకు ఏ పని చేసిపెట్టాలి?" },
+  { id: "ta", english: "Tamil", native: "தமிழ்", stt: "ta-IN", tts: "ta-IN", voice: "nila_ta_customer", gender: "Female", greeting: "வணக்கம்! நான் டிரங்க் கால் AI ஆபரேட்டர். சொல்லுங்க, இணையத்தில் உங்களுக்கு என்ன வேலை செய்து தரணும்?" },
+  { id: "kn", english: "Kannada", native: "ಕನ್ನಡ", stt: "kn-IN", tts: "kn-IN", voice: "sahana_kn_customer", gender: "Female", greeting: "ನಮಸ್ಕಾರ! ನಾನು ಟ್ರಂಕ್ ಕಾಲ್ AI ಆಪರೇಟರ್. ಹೇಳಿ, ಇಂಟರ್ನೆಟ್‌ನಲ್ಲಿ ನಿಮಗೆ ಯಾವ ಕೆಲಸ ಮಾಡಿಕೊಡಲಿ?" },
+  { id: "ml", english: "Malayalam", native: "മലയാളം", stt: "ml-IN", tts: "ml-IN", voice: "anagha_ml_companion", gender: "Female", greeting: "നമസ്കാരം! ഞാൻ ട്രങ്ക് കോൾ AI ഓപ്പറേറ്ററാണ്. പറയൂ, ഇന്റർനെറ്റിൽ എന്ത് കാര്യമാണ് ചെയ്തു തരേണ്ടത്?" },
+  { id: "mr", english: "Marathi", native: "मराठी", stt: "mr-IN", tts: "mr-IN", voice: "ishita_mr_conversational", gender: "Female", greeting: "नमस्कार! मी ट्रंक कॉलची AI ऑपरेटर आहे. सांगा, इंटरनेटवर तुमचं कोणतं काम करून देऊ?" },
+  { id: "gu", english: "Gujarati", native: "ગુજરાતી", stt: "gu-IN", tts: "gu-IN", voice: "pooja_gu_customer", gender: "Female", greeting: "નમસ્તે! હું ટ્રંક કૉલની AI ઑપરેટર છું. બોલો, ઇન્ટરનેટ પર તમારું કયું કામ કરી આપું?" },
+  { id: "bn", english: "Bengali", native: "বাংলা", stt: "bn-IN", tts: "bn-IN", voice: "roopa_bn_conversational", gender: "Female", greeting: "নমস্কার! আমি ট্রাঙ্ক কলের AI অপারেটর। বলুন, ইন্টারনেটে আপনার কোন কাজটা করে দেব?" },
+  { id: "pa", english: "Punjabi", native: "ਪੰਜਾਬੀ", stt: "pa-IN", tts: "pa-IN", voice: "anand_pa_customer", gender: "Male", greeting: "ਸਤ ਸ੍ਰੀ ਅਕਾਲ! ਮੈਂ ਟਰੰਕ ਕਾਲ ਦਾ AI ਆਪਰੇਟਰ ਹਾਂ। ਦੱਸੋ, ਇੰਟਰਨੈੱਟ 'ਤੇ ਤੁਹਾਡਾ ਕਿਹੜਾ ਕੰਮ ਕਰ ਦਿਆਂ?" },
+  { id: "od", english: "Odia", native: "ଓଡ଼ିଆ", stt: "or-IN", tts: "od-IN", voice: "aparna_hi_customer", gender: "Female", greeting: "ନମସ୍କାର! ମୁଁ ଟ୍ରଙ୍କ କଲ୍‌ର AI ଅପରେଟର। କୁହନ୍ତୁ, ଇଣ୍ଟରନେଟରେ ଆପଣଙ୍କର କେଉଁ କାମ କରିଦେବି?" },
+  { id: "en", english: "English", native: "English", stt: "en-IN", tts: "en-IN", voice: "simran_en_customer", gender: "Female", greeting: "Hello! I'm the Trunk Call AI operator. What can I get done for you on the internet?" },
 ];
 
 export function languageById(id: string | null | undefined): Language {

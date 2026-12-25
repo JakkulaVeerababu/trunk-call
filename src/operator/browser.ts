@@ -1,4 +1,4 @@
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { chromium, type Browser, type BrowserContext, type Page, type Request } from "playwright";
 import { isAllowedUrl } from "./sites.ts";
 
 export interface PageElement {
@@ -7,6 +7,8 @@ export interface PageElement {
   label: string;
   value?: string;
   options?: string[];
+  /** Appeared since the last look, such as a suggestion or an opened menu. */
+  isNew?: boolean;
   /** Why the operator must never touch this field, if it is off limits. */
   forbidden?: "password" | "otp" | "captcha" | "payment" | "identity";
 }
@@ -22,6 +24,8 @@ export interface Observation {
 }
 
 const VIEWPORT = { width: 1280, height: 800 };
+/** Advert and tracking services. Callers did not agree to them, and they keep pages busy for seconds. */
+const TRACKER = /^https?:\/\/([\w-]+\.)*(google-analytics\.com|googletagmanager\.com|doubleclick\.net|googlesyndication\.com|googleadservices\.com|adnxs\.com|taboola\.com|outbrain\.com|criteo\.com|criteo\.net|hotjar\.com|clarity\.ms|connect\.facebook\.net|pubmatic\.com|rubiconproject\.com)\//i;
 const MAX_TEXT = 7000;
 const MAX_ELEMENTS = 140;
 
@@ -44,6 +48,15 @@ export async function closeSharedBrowser(): Promise<void> {
   const browser = await shared?.catch(() => undefined);
   shared = undefined;
   await browser?.close();
+}
+
+/** A window that is only just opening has no frame yet. It is always top level. */
+function isTopLevel(request: Request): boolean {
+  try {
+    return request.frame().parentFrame() === null;
+  } catch {
+    return true;
+  }
 }
 
 export class OperatorBrowser {
@@ -69,13 +82,15 @@ export class OperatorBrowser {
 
     // Page navigations may only go to allowed public sites. Images, styles and
     // scripts that a page needs are left alone.
+    // The page may close while a request is waiting, so failures here are normal.
     await context.route("**/*", async (route) => {
       const request = route.request();
-      if (request.isNavigationRequest() && request.frame().parentFrame() === null && !allow(request.url())) {
-        await route.abort("blockedbyclient");
+      if (TRACKER.test(request.url())) {
+        await route.abort("blockedbyclient").catch(() => {});
         return;
       }
-      await route.continue();
+      const refuse = request.isNavigationRequest() && isTopLevel(request) && !allow(request.url());
+      await (refuse ? route.abort("blockedbyclient") : route.continue()).catch(() => {});
     });
 
     const page = await context.newPage();
@@ -98,7 +113,7 @@ export class OperatorBrowser {
   }
 
   async goto(url: string): Promise<void> {
-    await this.page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
+    await this.page.goto(url, { waitUntil: "commit", timeout: 20_000 });
     await this.settle();
   }
 
@@ -120,9 +135,22 @@ export class OperatorBrowser {
 
   async type(ref: number, text: string, submit: boolean): Promise<void> {
     const target = this.locate(ref);
-    await target.fill(text, { timeout: 6000 });
+    const kind = await target.evaluate((node) => (node instanceof HTMLInputElement ? node.type : "text"), null, { timeout: 6000 });
+    if (text.length <= 60 && /^(text|search|tel)$/.test(kind)) {
+      // Real key presses: suggestion lists do not open for pasted text.
+      await target.click({ timeout: 6000 }).catch(() => {});
+      await target.fill("", { timeout: 6000 });
+      const words = () => this.page.evaluate(() => document.body?.innerText.length ?? 0).catch(() => 0);
+      const before = await words();
+      await target.pressSequentially(text, { delay: 45, timeout: 10_000 });
+      // Suggestions usually come from the site's server a moment later.
+      for (let turn = 0; !submit && turn < 22 && (turn < 9 || (await words()) === before); turn += 1) await this.page.waitForTimeout(100);
+      await this.page.waitForTimeout(150);
+    } else {
+      await target.fill(text, { timeout: 6000 });
+    }
     if (submit) await target.press("Enter");
-    await this.settle();
+    await this.settle(submit ? 3500 : 300);
   }
 
   async select(ref: number, option: string): Promise<void> {
@@ -174,10 +202,15 @@ export class OperatorBrowser {
    * Waits until the page stops changing. Government portals often draw the
    * frame first and fill in the numbers seconds later, so "loaded" is not enough.
    */
-  private async settle(): Promise<void> {
+  private async settle(quietMs = 3500): Promise<void> {
     const page = this.page;
-    await page.waitForLoadState("domcontentloaded", { timeout: 10_000 }).catch(() => {});
-    await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
+    const ready = page.waitForLoadState("domcontentloaded", { timeout: 15_000 }).catch(() => {});
+    // Some pages show everything at once and then load slow extras for 15 seconds. Do not wait for those.
+    const readable = page
+      .waitForFunction(() => (document.body?.innerText.length ?? 0) > 600, null, { timeout: 15_000 })
+      .then(() => page.waitForTimeout(3000), () => {});
+    await Promise.race([ready, readable]);
+    await page.waitForLoadState("networkidle", { timeout: quietMs }).catch(() => {});
     await page
       .evaluate(async () => {
         const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -197,7 +230,7 @@ export class OperatorBrowser {
 /** Runs inside the page. Keep it self-contained. */
 function collectElements(limit: number) {
   const SELECTOR =
-    "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=option], [role=combobox], [role=menuitem], [onclick], [contenteditable=true]";
+    "a, button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=option], [role=combobox], [role=menuitem], [onclick], [contenteditable=true]";
   document.querySelectorAll("[data-tc-ref]").forEach((node) => node.removeAttribute("data-tc-ref"));
 
   const clean = (value: string | null | undefined) => (value ?? "").replace(/\s+/g, " ").trim();
@@ -244,14 +277,27 @@ function collectElements(limit: number) {
   const elements: object[] = [];
   const inView: Element[] = [];
   const outside: Element[] = [];
-  for (const node of document.querySelectorAll(SELECTOR)) {
+  const controls = new Set(document.querySelectorAll(SELECTOR));
+  // Many sites build menus from plain boxes that only look clickable.
+  for (const node of document.querySelectorAll<HTMLElement>("li, div, span, td, label")) {
+    if (controls.has(node) || node.closest(SELECTOR) || node.querySelector(SELECTOR)) continue;
+    if (getComputedStyle(node).cursor !== "pointer" || (node.parentElement && getComputedStyle(node.parentElement).cursor === "pointer")) continue;
+    if (clean(node.innerText).length > 0 && node.innerText.length < 120) controls.add(node);
+  }
+  const memory = window as unknown as { tcSeen?: WeakSet<Element> };
+  const known = memory.tcSeen;
+  const seen = (memory.tcSeen = known ?? new WeakSet<Element>());
+  const fresh = new Set<Element>();
+  for (const node of controls) {
     if (!visible(node)) continue;
+    if (known && !known.has(node)) fresh.add(node);
+    seen.add(node);
     const box = node.getBoundingClientRect();
     (box.bottom > 0 && box.top < innerHeight ? inView : outside).push(node);
   }
   const seenLinks = new Set<string>();
   let ref = 0;
-  for (const node of [...inView, ...outside]) {
+  for (const node of [...inView.filter((item) => fresh.has(item)), ...inView.filter((item) => !fresh.has(item)), ...outside]) {
     if (elements.length >= limit) break;
     const label = labelOf(node);
     const tag = node.tagName.toLowerCase();
@@ -272,6 +318,7 @@ function collectElements(limit: number) {
       ref,
       role,
       label,
+      ...(fresh.has(node) ? { isNew: true } : {}),
       ...(tag === "select"
         ? {
             value: clean((node as HTMLSelectElement).selectedOptions[0]?.text),

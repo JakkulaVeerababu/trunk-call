@@ -45,7 +45,7 @@ const hooks = (events: TaskEvent[], confirm = false) => ({
   confirm: async () => confirm,
   signal: new AbortController().signal,
 });
-const task = { goal: "Tomato price in Madanapalle", siteId: "agmarknet" };
+const task = { goal: "Tomato price in Madanapalle", siteId: "prices" };
 
 test("looks up a price from start to finish on a real page", async () => {
   const events: TaskEvent[] = [];
@@ -57,8 +57,8 @@ test("looks up a price from start to finish on a real page", async () => {
       { name: "ask_caller", args: () => ({ question: "Which crop?" }) },
       { name: "type", args: (ref) => ({ ref: ref("Crop"), text: "Tomato", submit: false, why: "crop" }) },
       { name: "click", args: (ref) => ({ ref: ref("Show prices"), why: "see prices" }) },
-      { name: "finish", args: () => ({ answer: "The price is 99999 rupees.", quote: "the price is 99999" }) },
-      { name: "finish", args: () => ({ answer: "Tomato in Madanapalle is 1850 rupees a quintal.", quote: "Madanapalle Tomato 1,850" }) },
+      { name: "finish", args: () => ({ answer: "The price is 99999 rupees.", quotes: ["the price is 99999"] }) },
+      { name: "finish", args: () => ({ answer: "Tomato in Madanapalle is 1850 rupees a quintal.", quotes: ["Madanapalle Tomato 1,850"] }) },
     ], seen),
   });
   assert.equal(result.status, "done", JSON.stringify(result));
@@ -75,7 +75,7 @@ test("never types into a one-time-code field, and never registers without a yes"
     think: script([
       { name: "type", args: (ref) => ({ ref: ref("OTP"), text: "1234", submit: true, why: "code" }) },
       { name: "click", args: (ref) => ({ ref: ref("Register as a trader"), why: "register" }) },
-      { name: "finish", args: () => ({ answer: "You are registered.", quote: "REGISTERED" }) },
+      { name: "finish", args: () => ({ answer: "You are registered.", quotes: ["REGISTERED"] }) },
     ]),
   });
   const decisions = events.filter((event) => event.type === "gate").map((event) => event.decision);

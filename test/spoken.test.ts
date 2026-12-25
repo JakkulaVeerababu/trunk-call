@@ -1,0 +1,25 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Judge } from "../src/operator/gate.ts";
+import { isOlder, misspoken } from "../src/operator/spoken.ts";
+
+const now = new Date("2026-12-25T10:00:00Z");
+const judge = (scores: Record<string, number>): Judge => (async (_state: string, questions: object) => Object.fromEntries(Object.keys(questions).map((key) => [key, scores[key] ?? 0.02]))) as Judge;
+
+test("knows an older date in every form a website uses", () => {
+  for (const text of ["As on 24/12/2026", "December 21, 2026", "on 21st December", "2026-12-24", "Dec 24"]) assert.equal(isOlder(text, now), true, text);
+  for (const text of ["on 25 December 2026 at 14:30", "2026-12-25", "leaves at 18:00", "Rs 25 per kg", "in the market 30 rupees", "platform 5"]) assert.equal(isOlder(text, now), false, text);
+});
+test("an older answer must be spoken with its date", async () => {
+  assert.match((await misspoken("Tomato is 33 rupees today", "On 24/12/2026 tomato is 33", "English", judge({ dated: 0.1 }), now))!, /which day/);
+  assert.equal(await misspoken("Tomato was 33 on the 24th", "On 24/12/2026 tomato is 33", "English", judge({ dated: 0.9 }), now), null);
+  assert.equal(await misspoken("It leaves at six", "It leaves at 18:00", "English", judge({ dated: 0.1 }), now), null);
+});
+test("maund is never allowed to stand in for quintal", async () => {
+  assert.match((await misspoken("পাইকারি দাম মণ প্রতি ২,৬০০ টাকা", "2600 per quintal", "Bengali", judge({}), now))!, /unit/);
+  assert.equal(await misspoken("সাধারণ দাম কুইন্টাল প্রতি ২,৬০০ টাকা", "2600 per quintal", "Bengali", judge({}), now), null);
+});
+test("if the check itself is down, the wording is not trusted", async () => {
+  const down = (async () => { throw new Error("offline"); }) as unknown as Judge;
+  assert.match((await misspoken("33", "33", "English", down, now))!, /could not be checked/);
+});

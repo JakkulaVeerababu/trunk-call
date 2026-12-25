@@ -23,6 +23,7 @@ export interface ChatRequest {
   /** Same value for every turn of one conversation, so the prompt cache is reused. */
   session?: string;
   timeoutMs?: number;
+  retries?: number;
 }
 
 export interface ChatReply {
@@ -42,7 +43,7 @@ export async function chat(request: ChatRequest): Promise<ChatReply> {
       max_tokens: request.maxTokens ?? 2048,
       ...(request.reasoning ? { reasoning_effort: request.reasoning } : {}),
     },
-    { timeoutMs: request.timeoutMs ?? 45_000, headers: request.session ? { "x-session-affinity": request.session } : {} },
+    { timeoutMs: request.timeoutMs ?? 45_000, retries: request.retries ?? 3, headers: request.session ? { "x-session-affinity": request.session } : {} },
   );
   const message = response.choices[0]?.message;
   if (!message) throw new Error("The model returned no choices");

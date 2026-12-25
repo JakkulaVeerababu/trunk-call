@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import WebSocket from "ws";
 import type { Language } from "../config.ts";
 import { apiKey, sarvamPost } from "./http.ts";
@@ -20,6 +22,21 @@ export async function speak(text: string, language: Language): Promise<string> {
   const audio = response.audios[0];
   if (!audio) throw new Error("Bulbul returned no audio");
   return audio;
+}
+
+const CACHE = new URL("../../data/voice/", import.meta.url);
+/** Anything smaller is not a spoken sentence, so it is never kept or played from the cache. */
+const SMALLEST_VOICE = 4000;
+
+/** For lines that never change, such as the greeting: made once, then played from disk at once. */
+export async function speakFixed(text: string, language: Language): Promise<string> {
+  const file = new URL(`${createHash("sha256").update(`${language.voice}|${text}`).digest("hex").slice(0, 24)}.mp3`, CACHE);
+  const saved = await readFile(file).catch(() => null);
+  if (saved && saved.length > SMALLEST_VOICE) return saved.toString("base64");
+  const mp3 = await speak(text, language);
+  const audio = Buffer.from(mp3, "base64");
+  if (audio.length > SMALLEST_VOICE) await mkdir(CACHE, { recursive: true }).then(() => writeFile(file, audio)).catch(() => {});
+  return mp3;
 }
 
 export interface ListenerEvents {

@@ -31,6 +31,6 @@ test("only a clear yes counts as agreement", async () => {
   assert.equal((await callerAgreed("Go ahead?", "wait", scores({ agreed: 0.55 }))).agreed, false);
 });
 test("only public sites on the list can be opened", () => {
-  for (const url of ["https://agmarknet.gov.in/x", "https://etrain.info/in", "https://city.imd.gov.in/a"]) assert.equal(isAllowedUrl(url), true, url);
-  for (const url of ["http://agmarknet.gov.in/", "https://evil.com/", "https://agmarknet.gov.in.evil.com/", "https://evilgov.in/", "https://user:pw@etrain.info/", "https://etrain.info:8443/", "file:///etc/passwd", "javascript:alert(1)", "https://169.254.169.254/", "nonsense"]) assert.equal(isAllowedUrl(url), false, url);
+  for (const url of ["https://fcainfoweb.nic.in/x", "https://etrain.info/in", "https://city.imd.gov.in/a"]) assert.equal(isAllowedUrl(url), true, url);
+  for (const url of ["http://fcainfoweb.nic.in/", "https://evil.com/", "https://fcainfoweb.nic.in.evil.com/", "https://evilgov.in/", "https://user:pw@etrain.info/", "https://etrain.info:8443/", "file:///etc/passwd", "javascript:alert(1)", "https://169.254.169.254/", "nonsense"]) assert.equal(isAllowedUrl(url), false, url);
 });

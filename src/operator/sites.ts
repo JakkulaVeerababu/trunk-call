@@ -16,25 +16,25 @@ export interface Site {
 
 export const SITES: Site[] = [
   {
-    id: "agmarknet",
-    name: "Agmarknet",
-    url: "https://agmarknet.gov.in/pricearrivalreportlist",
-    goodFor: "official daily crop, vegetable and fruit prices at a mandi (market)",
-    tips: "Open 'Market-Wise, Commodity-wise Daily Report' or 'Daily Price and Arrival report', choose the state, market and commodity, then submit. If today has no data, use the latest date that does and say which date it is.",
+    id: "prices",
+    name: "Department of Consumer Affairs",
+    url: "https://fcainfoweb.nic.in/",
+    goodFor: "today's all-India average price of rice, atta, dals, oils, sugar, milk, eggs, potato, onion, tomato and other everyday food, retail per kg and wholesale per quintal",
+    tips: "The prices and their date are already in the page text, so you can usually finish at once. They are all-India averages, so say that in the answer. Quote the item and its number. Never use its log in box.",
   },
   {
-    id: "enam",
-    name: "eNAM live mandi prices",
-    url: "https://enam.gov.in/dashboard/live_price",
-    goodFor: "mandi prices when Agmarknet does not list the market",
-    tips: "The price table is often empty because the site's own server fails. If no prices appear, go to agmarknet.",
+    id: "keralaprices",
+    name: "VFPCK Kerala market prices",
+    url: "https://vfpck.org/market_price.asp",
+    goodFor: "vegetable and fruit prices in one market in Kerala, and in Coimbatore and Mettupalayam",
+    tips: "Click the market's name under 'Market wise report'. Give the date shown on the page.",
   },
   {
     id: "etrain",
     name: "etrain.info",
     url: "https://etrain.info/in",
     goodFor: "train timetables, routes, platform numbers and trains between two stations",
-    tips: "For a known train number, type it in the Train Route box and press 'Get Route'.",
+    tips: "For one train, type its number in the 'Train' box, or only the first word of its name (CHARMINAR, not Charminar Express). Click the suggestion that appears, then press 'Get Route'. A train has a different number in each direction, so check that the route starts or stops where the caller said. If it runs the other way, search the name again and pick the other number.",
   },
   {
     id: "trains",
@@ -46,8 +46,8 @@ export const SITES: Site[] = [
   {
     id: "weather",
     name: "India Meteorological Department",
-    url: "https://mausam.imd.gov.in/",
-    goodFor: "weather forecast, rain and cyclone warnings",
+    url: "https://mausam.imd.gov.in/index_en.php",
+    goodFor: "weather now, forecast, rain and cyclone warnings",
   },
   {
     id: "medicine",

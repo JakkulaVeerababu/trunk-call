@@ -2,12 +2,13 @@ import { MAX_CALL_MS, type Language } from "./config.ts";
 import { currentMeter, Meter, recordSpeechSeconds } from "./meter.ts";
 import { callerAgreed } from "./operator/gate.ts";
 import { runTask, type NavigatorDeps, type TaskEvent, type TaskResult } from "./operator/navigator.ts";
+import { misspoken } from "./operator/spoken.ts";
 import { findSite, SITES } from "./operator/sites.ts";
 import { chat, type Message, type Tool } from "./sarvam/chat.ts";
 import { fieldValue } from "./sarvam/dictate.ts";
 import { yesNo } from "./sarvam/prism.ts";
-import { Listener, speak } from "./sarvam/speech.ts";
-import { toCaller, toEnglishLetters } from "./sarvam/text.ts";
+import { Listener, speak, speakFixed } from "./sarvam/speech.ts";
+import { toCaller, toEnglish, toEnglishLetters } from "./sarvam/text.ts";
 
 export type CallEvent =
   | TaskEvent
@@ -18,7 +19,7 @@ export type CallEvent =
   | { type: "audio"; mp3: string }
   | { type: "stop_audio" }
   | { type: "task"; state: "started" | "done" | "failed"; goal: string; site?: string }
-  | { type: "proof"; answer: string; quote: string; url: string; site: string; support: number | null; steps: number }
+  | { type: "proof"; answer: string; quotes: string[]; url: string; site: string; support: number | null; steps: number }
   | { type: "meter"; rupees: number; byProduct: Record<string, number> }
   | { type: "problem"; message: string }
   | { type: "ended"; reason: string };
@@ -41,7 +42,7 @@ const TOOLS: Tool[] = [
         required: ["say", "goal", "site_id"],
         properties: {
           say: { type: "string", description: "One short sentence to say now, in the caller's language, repeating what you will check" },
-          goal: { type: "string", description: "The full request in plain English. Write names of places, crops, trains and medicines in English letters" },
+          goal: { type: "string", description: "The full request, always translated into plain English. Write names of places, crops, trains and medicines in English letters" },
           site_id: { type: "string", enum: SITES.map((site) => site.id) },
         },
       },
@@ -57,9 +58,11 @@ const TOOLS: Tool[] = [
   },
 ];
 
-const systemPrompt = (language: Language) => `You are the operator of Trunk Call, a phone service in India. People call from any phone, and you use real websites for them. You are an AI and you say so if asked.
+const today = () => new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
-Speak only ${language.english}, in its own script, the way people talk at home. Everything you write is read aloud on a phone line:
+const systemPrompt = (language: Language) => `You are the operator of Trunk Call, a phone service in India. Today is ${today()}. People call from any phone, and you use real websites for them. You are an AI and you say so if asked.
+
+Your voice is ${language.gender.toLowerCase()}, so use ${language.gender.toLowerCase()} verb forms for yourself. Speak only ${language.english}, in its own script, the way people talk at home. Everything you write is read aloud on a phone line:
 - One or two short sentences at a time. No lists, symbols, web addresses or English jargon.
 - Write numbers so they are easy to hear, with their unit, such as rupees a quintal.
 
@@ -77,6 +80,16 @@ You have already greeted the caller with: "${language.greeting}"`;
 
 /** Chat templates differ on system messages in mid-conversation, so notes go in as labelled user turns. */
 const note = (text: string): Message => ({ role: "user", content: `[Note from the exchange, not from the caller] ${text}` });
+
+/** Splits at sentence ends. Very short pieces stay with the sentence before them. */
+export function sentences(text: string): string[] {
+  const parts: string[] = [];
+  for (const piece of text.split(/(?<=[.?!।])\s+/)) {
+    if (parts.length && (piece.length < 25 || parts.at(-1)!.length < 25)) parts[parts.length - 1] += ` ${piece}`;
+    else parts.push(piece);
+  }
+  return parts.filter((part) => part.trim());
+}
 
 export class Call {
   readonly meter = new Meter();
@@ -112,7 +125,7 @@ export class Call {
 
   start(): void {
     this.emit({ type: "ready", language: this.language.id });
-    this.inCall(() => this.say(this.language.greeting));
+    this.inCall(() => this.say(this.language.greeting, true));
   }
 
   /** Microphone audio: 16 kHz mono 16-bit PCM. */
@@ -181,20 +194,23 @@ export class Call {
     this.emit({ type: "stop_audio" });
   }
 
-  private say(text: string): Promise<void> {
+  private say(text: string, fixed = false): Promise<void> {
     if (!text || this.ended) return this.speech;
     this.emit({ type: "operator", text });
     const round = this.speechRound;
-    // Start making the audio now, but play it in order.
-    const audio = speak(text, this.language).catch((error: Error) => {
-      this.emit({ type: "problem", message: `Voice: ${error.message}` });
-      return null;
-    });
-    this.speech = this.speech.then(async () => {
-      const mp3 = await audio;
-      if (mp3 && round === this.speechRound) this.emit({ type: "audio", mp3 });
-      this.reportCost();
-    });
+    // One clip per sentence, all started now and played in order, so the first words come sooner.
+    for (const part of fixed ? [text] : sentences(text)) {
+      const audio = (fixed ? speakFixed : speak)(part, this.language).catch((error: Error) => {
+        console.error("Voice failed:", error.message);
+        this.emit({ type: "problem", message: "The voice is not working just now. The words are on the screen." });
+        return null;
+      });
+      this.speech = this.speech.then(async () => {
+        const mp3 = await audio;
+        if (mp3 && round === this.speechRound) this.emit({ type: "audio", mp3 });
+        this.reportCost();
+      });
+    }
     return this.speech;
   }
 
@@ -235,7 +251,9 @@ export class Call {
       this.end("The caller finished.");
       return;
     }
-    const goal = String(call.args.goal ?? words).slice(0, 500);
+    const request = String(call.args.goal ?? words).slice(0, 500);
+    const goal = await toEnglish(request, this.language).catch(() => request);
+    if (this.ended) return;
     const siteId = findSite(String(call.args.site_id))?.id ?? SITES[0]!.id;
     void this.lookUp(goal, siteId);
   }
@@ -246,7 +264,10 @@ export class Call {
     this.lastStep = "opening the website";
     this.emit({ type: "task", state: "started", goal, site: findSite(siteId)?.name });
     const patience = setInterval(() => {
-      if (!this.pending && !this.playing) void this.sayEnglish("I am still checking. Please stay on the line.");
+      if (this.pending || this.playing) return;
+      void toCaller("I am still checking. Please stay on the line.", this.language)
+        .then((line) => (this.task === task && !this.pending ? this.say(line) : undefined))
+        .catch(() => {});
     }, 22_000);
 
     let result: TaskResult;
@@ -268,7 +289,8 @@ export class Call {
     } catch (error) {
       if (task.signal.aborted) result = { status: "failed", reason: "The caller stopped the search.", steps: 0 };
       else {
-        this.emit({ type: "problem", message: (error as Error).message.slice(0, 200) });
+        console.error("Search failed:", (error as Error).message);
+        this.emit({ type: "problem", message: "The operator could not use the website just now." });
         result = { status: "failed", reason: "Something went wrong while using the website.", steps: 0 };
       }
     } finally {
@@ -278,8 +300,8 @@ export class Call {
     if (this.ended) return;
 
     if (result.status === "done") {
-      const { answer, quote, url, site, support, steps } = result;
-      this.emit({ type: "proof", answer, quote, url, site, support, steps });
+      const { answer, quotes, url, site, support, steps } = result;
+      this.emit({ type: "proof", answer, quotes, url, site, support, steps });
     }
     this.emit({ type: "task", state: result.status, goal });
     this.history.push(note(`Result of look_up: ${JSON.stringify(result)}`));
@@ -287,23 +309,46 @@ export class Call {
   }
 
   private async tellResult(result: TaskResult): Promise<void> {
+    const prompt = note(
+      result.status === "done"
+        ? "Tell the caller this answer now, in their language. Use only the numbers and facts in it. If it gives a date, start with that date, spoken as day and month, and never call it today's unless it is today. Keep the exact units. If it is an average for all India, say so. Say which website it came from in a few words. Then ask if they need anything else."
+        : "Tell the caller honestly that you could not get it and why, in one sentence. Offer one other thing you could check.",
+    );
     const reply = await chat({
       model: "sarvam-105b-conversations",
-      messages: [
-        ...this.history,
-        note(
-          result.status === "done"
-            ? "Tell the caller this answer now, in their language. Use only the numbers and facts in it. Say which website it came from in a few words. Then ask if they need anything else."
-            : "Tell the caller honestly that you could not get it and why, in one sentence. Offer one other thing you could check.",
-        ),
-      ],
+      messages: [...this.history, prompt],
       temperature: 0.2,
       maxTokens: 500,
       session: this.session,
       timeoutMs: 20_000,
     });
-    this.history.push({ role: "assistant", content: reply.text });
-    await this.say(reply.text);
+    const line = result.status === "done" ? await this.faithful(reply.text, result.answer, prompt) : reply.text;
+    if (this.ended) return;
+    this.history.push({ role: "assistant", content: line });
+    await this.say(line);
+  }
+
+  /**
+   * The proven answer can still change while it is put into words, so what will be spoken is checked too.
+   * One failed check gets a second try. After that the proven answer itself is translated and read out.
+   */
+  private async faithful(spoken: string, answer: string, prompt: Message): Promise<string> {
+    const check = (text: string) => misspoken(text, answer, this.language.english);
+    const problem = await check(spoken);
+    if (!problem) return spoken;
+    this.emit({ type: "rejected", problem: `${problem} Saying it again.` });
+    const retry = await chat({
+      model: "sarvam-105b-conversations",
+      messages: [...this.history, prompt, { role: "assistant", content: spoken }, note(`Do not send that. ${problem} Write the whole reply again and correct this. Checked answer: ${answer}`)],
+      temperature: 0,
+      maxTokens: 500,
+      session: this.session,
+      timeoutMs: 20_000,
+    }).catch(() => null);
+    if (retry?.text && !(await check(retry.text))) return retry.text;
+    const translated = await toCaller(answer, this.language, "classic-colloquial").catch(() => null);
+    // Translation can slip too. The proven English words are better than wrong ones.
+    return translated && !(await check(translated)) ? translated : answer;
   }
 
   private async askCaller(question: string): Promise<string> {

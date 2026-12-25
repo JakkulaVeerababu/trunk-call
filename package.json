@@ -12,6 +12,7 @@
     "start": "node --env-file-if-exists=.env src/server.ts",
     "dev": "node --watch --env-file-if-exists=.env src/server.ts",
     "check": "tsc --noEmit",
+    "eval:spoken": "node --env-file=.env evals/spoken.ts",
     "test": "node --test \"test/*.test.ts\""
   },
   "dependencies": {

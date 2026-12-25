@@ -10,7 +10,7 @@ People put off small online jobs because the websites are hard: English menus, t
 
 ## What it does
 
-1. You ask, in any of 11 languages: "What is the tomato price in Madanapalle market today?"
+1. You ask, in any of 11 languages: "What is the price of tomatoes today?"
 2. The operator opens a real website and works through it: menus, dropdowns, forms.
 3. If the site needs something you did not say, it asks you.
 4. It tells you the answer in your language, and shows the exact words on the page that prove it.
@@ -21,10 +21,12 @@ The web page shows the call, a live view of the website, and a printed record of
 
 A wrong price told confidently is worse than no price. An answer is spoken only if all of these hold ([`src/operator/proof.ts`](src/operator/proof.ts)):
 
-- the quote behind it is on the page, word for word;
+- every quote behind it (the row, its heading, the date) is on the page, word for word;
 - every number in the answer is on that page, or was said by the caller;
-- the quote is the site's own information, not text planted to trick an AI;
-- Sarvam Prism agrees that the quote supports the answer.
+- the quotes are the site's own information, not text planted to trick an AI;
+- Sarvam Prism agrees that the quotes support the answer.
+
+Then the spoken sentence itself is checked against the proven answer ([`src/operator/spoken.ts`](src/operator/spoken.ts)), because facts can slip while they are put into another language. In testing, this step caught a price given per *maund* instead of per *quintal*, and an older price called "today's". `npm run eval:spoken` runs it on 22 labelled right and wrong sentences in 9 languages.
 
 ## Safety
 
@@ -40,8 +42,8 @@ Every action passes a gate before it happens ([`src/operator/gate.ts`](src/opera
 | Product | Where | Job |
 |---|---|---|
 | Sarvam 105B | [`src/call.ts`](src/call.ts) | Runs the conversation and decides what to look up |
-| Token Factory (GLM 5.3 Flash) | [`src/operator/navigator.ts`](src/operator/navigator.ts) | Sees the page and picks each step |
-| Sarvam Prism | [`src/operator/gate.ts`](src/operator/gate.ts), [`proof.ts`](src/operator/proof.ts) | Scores risky clicks, checks answers, judges a spoken yes |
+| Token Factory (GLM 5.3 Flash, with Gemma 4 when it is busy) | [`src/operator/navigator.ts`](src/operator/navigator.ts) | Sees the page and picks each step |
+| Sarvam Prism | [`src/operator/gate.ts`](src/operator/gate.ts), [`proof.ts`](src/operator/proof.ts), [`spoken.ts`](src/operator/spoken.ts) | Scores risky clicks, checks answers and the spoken words, judges a spoken yes |
 | Saaras v4 | [`src/sarvam/speech.ts`](src/sarvam/speech.ts) | Hears the caller live, mixed languages included |
 | Bulbul v4 Flash | [`src/sarvam/speech.ts`](src/sarvam/speech.ts) | The operator's voice, one per language |
 | Dictate | [`src/sarvam/dictate.ts`](src/sarvam/dictate.ts) | Turns a rambling spoken answer into one clean form value |
@@ -69,6 +71,10 @@ Already have Chrome? Set `BROWSER_PATH` in `.env` to its program file and skip `
 ```bash
 npm test        # tests, using a practice website and a stand-in for Sarvam
 npm run check   # type check
+
+# These use your Sarvam credits, a few rupees at most
+node --env-file=.env scripts/check-sarvam.ts                      # one small request to each product
+node --env-file=.env scripts/try-call.ts en "What is the price of tomatoes today?"
 ```
 
 ## How it fits together
@@ -84,7 +90,18 @@ npm run check   # type check
 
 ## Status
 
-Early build, first day of the hackathon. The browser operator, safety gate, proof check and call flow are covered by automated tests, with a stand-in for Sarvam's API. Live calls through Sarvam are the next thing to be verified.
+Early build, first day of the hackathon. Spoken calls work end to end on live websites. Checked so far:
+
+| Asked in | Question | Website |
+|---|---|---|
+| Telugu | Tomato price today | Department of Consumer Affairs |
+| Malayalam | Tomato price in Palakkad market | VFPCK, Kerala |
+| Hindi | When train 12760 leaves Hyderabad | etrain.info |
+| English | Temperature in Delhi now | India Meteorological Department |
+
+An answer usually takes 20 to 45 seconds, mostly spent waiting for the website, and costs under ₹1.50 in Sarvam credits.
+
+Known gaps: finding a train by name alone is slow and can fail, Jan Aushadhi lookups are untested, and the other languages have not been tried on full calls or checked by native speakers.
 
 Next: a real phone number with Sarvam Voice Agents, reading PDF notices with Document AI, callbacks for slow jobs, and success rates measured per language.
 

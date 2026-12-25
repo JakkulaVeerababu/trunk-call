@@ -161,4 +161,4 @@ Yes. Add your SARVAM_API_KEY to the .env file before starting the application.
 Yes. Press # on the call interface to type instead of speaking.
 
 ### Can I make calls using a real phone number?
-A phone number is not connected yet. You can currently interact with the operator through the web page.
+Yes. The operator answers a real phone number through Sarvam Voice Agents. Our number is not published here, but you can [connect your own](docs/phone.md). Without one, use the web page.

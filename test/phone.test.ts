@@ -19,7 +19,7 @@ function desk(most = 2, asking = () => false) {
   const make = ((language: { id: string }, emit: Emit) => {
     emits.push(emit);
     spoken.push(language.id);
-    return { openedWith: (news: { english: string }) => opened.push(news.english), speakIn: (next: { id: string }) => spoken.push(next.id), heard: (words: string) => heard.push(words), waitingForCaller: asking, watchingWish: () => null, working: () => false, delivered: () => {}, end: () => emit({ type: "ended", reason: "x" } as CallEvent) };
+    return { openedWith: (news: { english: string }) => opened.push(news.english), speakIn: (next: { id: string }) => spoken.push(next.id), heard: (words: string) => heard.push(words), waitingForCaller: asking, watchCommand: () => null, working: () => false, delivered: () => {}, end: () => emit({ type: "ended", reason: "x" } as CallEvent) };
   }) as never;
   return { desk: new PhoneDesk(exchange, most, make, 0), exchange, heard, emits, spoken, placed, opened };
 }

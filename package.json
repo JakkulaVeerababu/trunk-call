@@ -21,6 +21,7 @@
     "eval:audit": "node evals/audit.ts",
     "eval:places": "node evals/places.ts",
     "eval:spoken": "node --env-file=.env evals/spoken.ts",
+    "eval:private": "node --env-file=.env evals/private.ts",
     "test": "node --test \"test/*.test.ts\""
   },
   "dependencies": {

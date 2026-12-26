@@ -210,10 +210,6 @@ function turnPrompt(task: Task, page: Observation, history: string[], facts: str
     .join("\n\n");
 }
 
-const plainWords = (text: string): Set<string> => new Set(text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []);
-/** Words of a question that say nothing about a person. */
-const COMMON = new Set("the and for what when where which today tomorrow now price rate cost weather rain train time bus market mandi district state village town city please wait okay yes tell".split(" "));
-
 /** What the caller would be sending, for reading back. */
 export function filledIn(page: Observation): string[] {
   return page.elements
@@ -285,13 +281,6 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
     steps += 1;
     history.push(`${steps}. ${line}`);
     hooks.emit({ type: "step", n: steps, text: line, ...(shown ? { shown } : {}) });
-  };
-  /** Holds something the caller added during the search, that is not part of their question. */
-  const addedByCaller = (text: string): boolean => {
-    const own = plainWords((task.asides?.() ?? []).join(" "));
-    if (!own.size) return false;
-    const asked = plainWords([task.goal, task.topic, task.search, task.item, task.state, task.train?.train, task.train?.from, task.train?.to, ...(task.places ?? []).flatMap((place) => [place.name, place.district, place.state])].join(" "));
-    return [...plainWords(text)].some((word) => own.has(word) && !asked.has(word) && !COMMON.has(word));
   };
   const tried = new Set<string>();
 
@@ -565,7 +554,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
         const answer = await whileCallerTalks(hooks.ask(question));
         hooks.signal.throwIfAborted();
         facts.push(`- ${question} ${answer}`);
-        log(`Asked the caller: ${question}`);
+        log(`Asked the caller: ${question}`, "Asked the caller for a detail");
         continue;
       }
       if (call.name === "open_site") {
@@ -583,7 +572,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
           continue;
         }
         searches += 1;
-        if (longNumber(query) || addedByCaller(query)) hooks.emit({ type: "private" });
+        if (longNumber(query)) hooks.emit({ type: "private" });
         const signal = until();
         leads = await bounded(deps.search(query, signal).catch(() => []), signal);
         log(leads.length ? `Searched the web for "${query.slice(0, 100)}" and found ${leads.length} pages` : `A web search for "${query.slice(0, 100)}" found nothing.`);
@@ -627,7 +616,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
       }
 
       const verdict = await during(assess(action, page, task.goal, deps.judge));
-      if (verdict.decision === "ask" || holdsPersonal(action, page) || addedByCaller(action.text ?? "")) hooks.emit({ type: "private" });
+      if (verdict.decision === "ask" || holdsPersonal(action, page)) hooks.emit({ type: "private" });
       hooks.emit({ type: "gate", decision: verdict.decision, risk: verdict.risk, action: summary, reason: verdict.reason });
       if (web && verdict.decision === "ask") return { status: "failed", reason: "This page requires an action beyond reading public information.", steps };
       if (verdict.decision === "block") {

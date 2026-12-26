@@ -6,6 +6,7 @@ import { Exchange } from "../src/exchange.ts";
 import { Routes } from "../src/operator/routes.ts";
 import { PhoneDesk, type PhoneReply } from "../src/phone.ts";
 import type { Show, Sight } from "../src/viewing.ts";
+import { practiceBrowser, script } from "./practice.ts";
 
 /** The real operator behind the real phone desk. Only Sarvam is a stand-in, and it takes its time like the real one. */
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -23,7 +24,12 @@ before(() => {
     const body = JSON.parse(String(init.body)) as Body;
     if (path === "/translate") return Response.json({ translated_text: `[${body.target_language_code}] ${body.input}` });
     if (path === "/v2/systemone") {
-      const given = (await stub.judge?.(body.state.split("The caller now says:")[1] ?? "", body.state)) ?? {};
+      // As long as it can take in real life, so that nothing depends on a quick answer.
+      await pause(100);
+      const given = (await Promise.race([
+        stub.judge?.(body.state.split("The caller now says:")[1] ?? "", body.state),
+        new Promise<never>((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(new Error("too slow")))),
+      ])) ?? {};
       return Response.json({ answers: Object.fromEntries(Object.keys(body.questions).map((id) => [id, { noul: given[id] ?? 0.03 }])), usage: { input_tokens: 1 } });
     }
     await pause(80);
@@ -34,13 +40,13 @@ before(() => {
 after(() => { globalThis.fetch = realFetch; });
 
 const OWNER = { kind: "phone", id: "+919876543210" } as const;
-function phone(language = "English") {
+function phone(language = "English", navigator: object = { open: async () => { throw new Error("no browser in this test"); } }) {
   const exchange = new Exchange(null, async () => assert.fail("nobody is rung during a test"));
   const events: CallEvent[] = [];
   const calls: Call[] = [];
   /** Lets the oldest open lookup end without a result. */
   const searches: (() => void)[] = [];
-  const answer = { navigator: { open: async () => { throw new Error("no browser in this test"); } }, findPlaces: async () => [], findPrice: async () => null, routes: new Routes(null), findPages: () => new Promise<never[]>((resolve) => { searches.push(() => resolve([])); }) };
+  const answer = { navigator, findPlaces: async () => [], findPrice: async () => null, routes: new Routes(null), findPages: () => new Promise<never[]>((resolve) => { searches.push(() => resolve([])); }) };
   const make = ((spoken: ReturnType<typeof languageById>, emit: (event: CallEvent) => void, _exchange: Exchange, _owner: object, show: Show) => {
     const call = new Call(spoken, (event) => { events.push(event); emit(event); }, {}, undefined, { silent: true, owner: OWNER, keeper: exchange.keeper, answer, show });
     calls.push(call);
@@ -54,11 +60,11 @@ function phone(language = "English") {
     turn: async (words: string) => kept(await desk.turn({ interaction_id: "1", caller: "9876543210", language, words })),
     /** Waits as the voice agent does: until it is told to listen. */
     listen: async (reply: PhoneReply) => { for (let i = 0; reply.status === "working"; i++) { assert.ok(i < 12, `never told to listen, heard: ${heard.join(" | ")}`); reply = kept(await desk.wait({ interaction_id: "1" })); } return reply; },
-    hangUp: () => desk.ended({ interaction_id: "1", user_phone_number: "9876543210", duration: 60 }),
+    hangUp: () => desk.ended({ interaction_id: "1", user_phone_number: "9876543210" }),
     promised: () => exchange.keeper.of(OWNER).map((watch) => watch.about),
   };
 }
-const until = async (check: () => boolean) => { for (let i = 0; !check(); i++) { assert.ok(i < 500, "took too long"); await pause(10); } };
+const until = async (check: () => boolean, most = 500) => { for (let i = 0; !check(); i++) { assert.ok(i < most, "took too long"); await pause(10); } };
 const second = (what: RegExp) => (said: string) => ({ other: what.test(said) ? 0.95 : 0.03 });
 
 test("the caller is not told to speak before the second question is answered too", async () => {
@@ -177,6 +183,7 @@ test("a caller gets a watch code at any moment, and others see the lookup that a
   const reply = await line.turn("give me the watch code");
   const seen = watchWith(line, reply);
   assert.doesNotMatch(reply.say, /ఏం చూడాలి/, "no new question while a website is open");
+  await until(() => seen.length > 1);
   assert.deepEqual(seen.map((sight) => sight.type).slice(0, 2), ["hello", "asked"]);
   await until(() => seen.some((sight) => sight.type === "caption"));
   assert.ok(seen.some((sight) => sight.type === "caption" && sight.part === "question" && /te-IN.*collector of Chittoor/.test(sight.text)), "the question in the caller's language");
@@ -191,8 +198,8 @@ test("a caller gets a watch code at any moment, and others see the lookup that a
 });
 
 test("stop watching works while a website is open, in any words, and the lookup goes on", async () => {
-  for (const words of ["stop watching", "nobody else should see this"]) {
-    stub = { judge: (said) => ({ hide: /nobody else/.test(said) ? 0.9 : 0.03, quit: 0.95 }), operator: collector };
+  for (const words of ["stop watching", "nobody else should see this", "stop watching, nobody else should see this"]) {
+    stub = { judge: (said) => ({ hide: /nobody else/.test(said) ? 0.9 : 0.03, quit: 0.95, also: 0.03, own: 0.03 }), operator: collector };
     const line = phone();
     const seen = watchWith(line, await line.turn("watch code"));
     let reply = await line.turn("who is the collector of Chittoor");
@@ -220,12 +227,11 @@ test("asking twice to stop watching does not open the call again", async () => {
 });
 
 test("a question in the same breath as the watch code is answered too", async () => {
-  stub = { operator: collector };
+  stub = { judge: (_said, state) => ({ also: /^Other people can watch/.test(state) ? 0.9 : 0.03 }), operator: collector };
   const line = phone();
   const reply = await line.turn("give me the watch code and tell me who is the collector of Chittoor");
   const seen = watchWith(line, { ...reply, say: line.heard.join(" ") });
-  await until(() => line.searches.length > 0);
-  assert.ok(seen.some((sight) => sight.type === "asked"));
+  await until(() => line.searches.length > 0 && seen.some((sight) => sight.type === "asked"));
   await line.hangUp();
 });
 
@@ -245,9 +251,418 @@ test("the watch code never becomes the answer to a question", async () => {
   await until(() => seen.at(-1)?.type === "ended");
   assert.equal(line.calls[0]!.waitingForCaller(), true, "the question is still open");
   await until(() => asked() === 3);
-  await line.turn("Lakshmi");
+  void line.turn("Lakshmi");
   assert.equal(await answer, "Lakshmi");
   await line.hangUp();
+});
+
+test("a lookup stays hidden when Prism calls it personal, and when Prism cannot say", async () => {
+  for (const check of [() => ({ own: 0.9 }), () => ({ told: 0.9 }), () => ({ delicate: 0.9 }), () => { throw new Error("down"); }]) {
+    stub = { judge: (_said, state): Record<string, number> => (/A caller asks a telephone/.test(state) ? check() : {}), operator: () => lookUp("Checking.", "Which hospital treats HIV near Mulbagal") };
+    const line = phone();
+    const seen = watchWith(line, await line.turn("watch code"));
+    const reply = await line.turn("I have HIV, where can I get treatment");
+    await until(() => seen.some((sight) => sight.type === "private"));
+    await until(() => line.searches.length > 0);
+    line.searches.shift()!();
+    await line.listen(reply);
+    assert.deepEqual(seen.map((sight) => sight.type), ["hello", "private"]);
+    assert.doesNotMatch(JSON.stringify(seen), /HIV|Mulbagal/);
+    await line.hangUp();
+  }
+});
+
+test("something private that the caller adds hides the rest of the lookup, and a place does not", async () => {
+  stub = { judge: (said) => ({ own: /cancer/.test(said) ? 0.9 : 0.1 }), operator: (last) => (/still using the website/.test(last) ? say("Still on it.") : collector(last)) };
+  const line = phone();
+  const seen = watchWith(line, await line.turn("watch code"));
+  await line.turn("who is the collector of Chittoor");
+  await until(() => seen.some((sight) => sight.type === "asked"));
+  await line.turn("the one in Andhra Pradesh");
+  assert.ok(!seen.some((sight) => sight.type === "private"));
+  await line.turn("my wife has cancer");
+  await until(() => seen.at(-1)?.type === "private");
+  assert.doesNotMatch(JSON.stringify(seen), /cancer|Andhra/);
+  await line.hangUp();
+});
+
+test("the late check of an earlier lookup does not decide about the next one", async () => {
+  let release = () => {};
+  const slow = new Promise<void>((resolve) => { release = resolve; });
+  let checks = 0;
+  stub = {
+    judge: async (said, state): Promise<Record<string, number>> => {
+      if (/A caller asks a telephone/.test(state)) { checks += 1; if (checks > 1) return { told: 0.95 }; await slow; return {}; }
+      return { change: /no wait/.test(said) ? 0.95 : 0.03 };
+    },
+    operator: collector,
+  };
+  const line = phone();
+  const seen = watchWith(line, await line.turn("watch code"));
+  await line.turn("who is the collector of Chittoor");
+  await until(() => checks === 1);
+  await line.turn("no wait, my mother Lakshmi is ill, who is the collector");
+  await until(() => seen.at(-1)?.type === "private");
+  release();
+  await pause(250);
+  assert.ok(!seen.some((sight) => sight.type === "asked"));
+  await line.hangUp();
+});
+
+test("a name on the leaderboard is read by Prism first, and the podium is not", async () => {
+  stub = { judge: (_said, state) => ({ told: /A caller asks a telephone[^]*Lakshmi/.test(state) ? 0.95 : 0.03 }), operator: () => tool("hackathon_board", { ask: "person", number: 0, name: "Lakshmi Devi from Kondapur" }) };
+  const line = phone();
+  const seen = watchWith(line, await line.turn("watch code"));
+  await line.turn("I am Lakshmi Devi from Kondapur, what is my rank");
+  await until(() => seen.some((sight) => sight.type === "private"));
+  assert.doesNotMatch(JSON.stringify(seen), /Lakshmi/);
+  await line.turn("who is in first place in the Sarvam hackathon");
+  assert.equal(line.events.find((event) => event.type === "task" && event.state === "started" && /place 1/.test(event.goal)) && seen.some((sight) => sight.type === "asked"), true);
+  await line.hangUp();
+});
+
+test("stop watching takes effect at once, while the operator still thinks about the words before", async () => {
+  let release = () => {};
+  const thinking = new Promise<void>((resolve) => { release = resolve; });
+  stub = { operator: async (last) => { if (/collector/.test(last)) await thinking; return collector(last); } };
+  const line = phone();
+  const seen = watchWith(line, await line.turn("watch code"));
+  const before = line.turn("who is the collector of Chittoor");
+  await pause(20);
+  const reply = line.turn("stop watching");
+  await pause(20);
+  assert.deepEqual(seen.map((sight) => sight.type), ["hello", "ended"]);
+  assert.ok(seen.at(-1)?.type === "ended" && (seen.at(-1) as { stopped: boolean }).stopped);
+  release();
+  await before;
+  await until(() => line.searches.length > 0);
+  line.searches.shift()!();
+  await line.listen(await reply);
+  assert.match(line.heard.join(" "), /Nobody can watch this call any more/);
+  // What they asked before they give out a new code stays theirs.
+  assert.deepEqual(watchWith(line, await line.turn("watch code")).map((sight) => sight.type), ["hello"]);
+  await line.hangUp();
+});
+
+test("a question that waited does not open the call again after stop watching", async () => {
+  stub = {
+    judge: (said, state) => ({ ...second(/scheme/)(said), also: /^Other people can watch/.test(state) ? 0.9 : 0.03 }),
+    operator: (last) => /right after this/.test(last) ? say("Right after this.") : /could not get it/.test(last) ? say("I could not find who it is.") : /scheme/.test(last) ? say("Which scheme?") : collector(last),
+  };
+  const line = phone();
+  await line.turn("who is the collector of Chittoor");
+  await until(() => line.searches.length > 0);
+  const seen = watchWith(line, await line.turn("give me the watch code and what does the scheme pay"));
+  const reply = await line.turn("stop watching");
+  line.searches.shift()!();
+  await line.listen(reply);
+  await until(() => line.events.some((event) => event.type === "operator" && /Which scheme/.test(event.text)));
+  assert.equal(line.events.filter((event) => event.type === "operator" && /\d, \d, \d, \d/.test(event.text)).length, 1, "the code was read out for the first request only");
+  assert.equal(seen.at(-1)?.type, "ended");
+  assert.equal((line.calls[0] as unknown as { extras: { show: Show } }).extras.show.code, null);
+  await line.hangUp();
+});
+
+test("unclear words about an open watch code close it unless Prism is sure they do not, and no question is lost", async () => {
+  for (const [hide, closed] of [[0.9, true], [0.6, true], [null, true], [0.1, false]] as const) {
+    stub = {
+      judge: (_said, state): Record<string, number> => { if (/^Other people can watch/.test(state)) { if (hide === null) throw new Error("down"); return { hide, also: 0.9 }; } return {}; },
+      operator: () => say("Which market?"),
+    };
+    const line = phone();
+    const seen = watchWith(line, await line.turn("watch code"));
+    await line.listen(await line.turn("My brother must not use the watch code. Onion price in Lasalgaon please."));
+    await until(() => !line.calls[0]!.working());
+    assert.equal(seen.at(-1)?.type === "ended", closed, String(hide));
+    assert.equal(line.events.filter((event) => event.type === "operator" && /\d, \d, \d, \d/.test(event.text)).length, 1, "and never read it out");
+    assert.match(JSON.stringify((line.calls[0] as unknown as { history: object[] }).history), /Onion price in Lasalgaon/);
+    assert.match(line.heard.at(-1)!, /Which market/);
+    await line.hangUp();
+  }
+});
+
+test("an answer in the same breath as the watch code counts, and the caller hears what follows", async () => {
+  for (const [words, answer] of [["Kurnool. And give me the watch code.", "Kurnool"], ["Stop watching. Kurnool.", "Kurnool"]] as const) {
+    stub = { judge: (_said, state): Record<string, number> => (/^Other people can watch/.test(state) ? { also: 0.95 } : {}), operator: () => say("Hello?") };
+    const line = phone();
+    await line.turn("hello");
+    const call = line.calls[0] as unknown as { askCaller(question: string): Promise<string>; say(text: string): Promise<void>; task: AbortController | null };
+    call.task = new AbortController();
+    const answered = call.askCaller("Which district is it in?").then(async (reply) => { await pause(150); await call.say(`Looked in ${reply}.`); call.task = null; });
+    await until(() => line.events.some((event) => event.type === "operator" && /Which district/.test(event.text)));
+    await line.listen({ say: "", status: "working" });
+    await line.listen(await line.turn(words));
+    await answered;
+    assert.match(line.heard.join(" "), new RegExp(`Looked in ${answer}\\.`));
+    await line.hangUp();
+  }
+});
+
+test("words that only ask for the code again are never the answer, and the question comes back in time", async () => {
+  for (const [words, scores] of [["What was that watch code he said", { give: 0.9 }], ["I missed the watch code", { give: 0.9 }], ["Give me the watch code, my friend wants to see it", {}], ["my friend has the watch code", {}], ["I missed the watch code", null]] as const) {
+    stub = { judge: (_said, state): Record<string, number> => { if (/^Other people can watch/.test(state)) { if (!scores) throw new Error("down"); return scores; } return {}; }, operator: () => say("Hello?") };
+    const line = phone();
+    await line.turn("watch code");
+    const call = line.calls[0] as unknown as { askCaller(question: string): Promise<string>; pending: { renew(): void } | null };
+    let answer = "";
+    void call.askCaller("Which district is it in?").then((reply) => { answer = reply; });
+    await until(() => call.pending !== null);
+    let renewed = 0;
+    const { renew } = call.pending!;
+    call.pending!.renew = () => { renewed += 1; renew(); };
+    await line.listen({ say: "", status: "working" });
+    const from = line.heard.length;
+    await line.listen(await line.turn(words));
+    assert.match(line.heard.slice(from).join(" "), /Which district is it in/, words);
+    assert.equal(renewed, 1, "the time to answer begins again");
+    assert.equal(answer, "", words);
+    void line.turn("Kurnool");
+    await until(() => answer !== "");
+    assert.equal(answer, "Kurnool");
+    await line.hangUp();
+  }
+});
+
+/** What Prism is asked before a lookup is shown: the question, the caller's words, and all they said before. */
+const reads = (state: string) => /A caller asks a telephone/.test(state);
+const hospital = (last: string) => (/could not/.test(last) ? say("I could not find it.") : /still using/.test(last) ? say("Still on it.") : lookUp("Checking.", /Vijayawada/.test(last) ? "Which hospital in Vijayawada treats TB?" : /TB|టీబీ/.test(last) ? "Which hospital in Guntur treats TB?" : "Which government hospital in Guntur is good?"));
+
+test("Prism reads every word that led to a lookup, also after long stories, a correction or an earlier lookup", async () => {
+  const story = "మా ఊరు గుంటూరు దగ్గర చిన్న పల్లెటూరు. ".repeat(12).trim();
+  await Promise.all([[story, story, "నా భార్యకు టీబీ ఉంది"], ["my wife has TB, which hospital in Guntur is good for her", "no, in Vijayawada"], ["good hospital in Guntur", "my wife has TB", "no, in Vijayawada"]].map(async (sentences) => {
+    const line = phone(/[a-z]/.test(sentences[0]!) ? "English" : "Telugu");
+    let talked = 0;
+    stub = {
+      judge: (said, state): Record<string, number> => ({ told: reads(state) && /my wife|నా భార్య|bharya/.test(state) ? 0.95 : 0.03, change: /no, in/.test(said) ? 0.95 : 0.03, own: 0.1 }),
+      operator: (last) => (/గుంటూరు దగ్గర/.test(last) ? (talked++, say("Yes?")) : hospital(last)),
+    };
+    const seen = watchWith(line, await line.turn("watch code"));
+    for (const words of sentences) { await line.turn(words); await pause(200); }
+    await until(() => seen.some((sight) => sight.type === "private"));
+    await pause(300);
+    assert.doesNotMatch(JSON.stringify(seen), /TB/, sentences.at(-1));
+    await line.hangUp();
+  }));
+});
+
+test("what the caller answered to the operator is known to Prism in every later lookup", async () => {
+  stub = { judge: (_said, state) => ({ taken: reads(state) && /my wife has TB/.test(state) ? 0.95 : 0.03 }), operator: () => say("Yes?") };
+  const { line, answer } = await asking("Which district is it in?");
+  const seen = watchWith(line, await line.turn("watch code"));
+  void line.turn("Guntur, and my wife has TB");
+  await until(() => answer() !== null);
+  stub.operator = hospital;
+  await line.turn("and in Vijayawada?");
+  await until(() => seen.at(-1)?.type === "private");
+  assert.doesNotMatch(JSON.stringify(seen), /TB/);
+  await line.hangUp();
+});
+
+test("words from after everybody was sent away hide the lookup that they lead to, and only that one", async () => {
+  for (const [town, correction] of [["Guntur", false], ["no, in Tenali", true]] as const) {
+    stub = {
+      judge: (said) => ({ change: /no, in/.test(said) ? 0.95 : 0.03 }),
+      operator: (last) => /could not/.test(last) ? say("Nothing found.") : /onion/.test(last) ? lookUp("Checking.", "Onion price in Gondal") : /Guntur|Tenali/.test(last) || (correction && /piles/.test(last)) ? lookUp("Checking.", "Where can people get treated for piles?") : say("In which town?"),
+    };
+    const line = phone();
+    await line.turn("watch code");
+    await line.turn("stop watching");
+    await line.turn("where can I get treated for piles");
+    const from = line.heard.length;
+    const reply = await line.turn("watch code");
+    const seen = watchWith(line, { ...reply, say: line.heard.slice(from).join(" ") });
+    await line.turn(town);
+    await until(() => line.events.filter((event) => event.type === "task" && event.state === "started").length === (correction ? 2 : 1));
+    await pause(300);
+    assert.doesNotMatch(JSON.stringify(seen), /piles/, town);
+    await until(() => line.searches.length > 0);
+    for (const end of line.searches.splice(0)) end();
+    await until(() => !line.calls[0]!.working());
+    await line.turn("onion price in Gondal");
+    await until(() => seen.some((sight) => sight.type === "asked" && /Onion/.test(sight.goal)));
+    await line.hangUp();
+  }
+});
+
+test("a caller who stops the search and asks for the watch code hears about both", async () => {
+  stub = { judge: (_said, state): Record<string, number> => (/^Other people can watch/.test(state) ? { also: 0.95, stop: 0.95 } : {}), operator: () => say("Hello?") };
+  const { line } = await asking("Which district is it in?");
+  await line.listen(await line.turn("Stop the search. And give me the watch code."));
+  assert.match(line.heard.join(" "), /\d, \d, \d, \d/);
+  assert.match(line.heard.join(" "), /I have stopped/);
+  await line.hangUp();
+});
+
+test("what the caller adds is also hidden when it would only embarrass them", async () => {
+  stub = { judge: (said) => ({ delicate: /abortion/.test(said) ? 0.95 : 0.03, own: 0.1 }), operator: hospital };
+  const line = phone();
+  const seen = watchWith(line, await line.turn("watch code"));
+  await line.turn("a good government hospital in Guntur");
+  await until(() => seen.some((sight) => sight.type === "asked"));
+  await line.turn("I need one that does an abortion");
+  await until(() => seen.at(-1)?.type === "private");
+  await line.hangUp();
+});
+
+test("a question that was asked after everybody was sent away stays hidden, however late its turn comes", async () => {
+  stub = {
+    judge: second(/piles/),
+    operator: (last) => /right after this/.test(last) ? say("Right after this.") : /could not get it/.test(last) ? say("I could not find who it is.") : /piles/.test(last) ? lookUp("Checking.", "Where can people get treated for piles in Guntur?") : collector(last),
+  };
+  const line = phone();
+  await line.turn("watch code");
+  await line.turn("who is the collector of Chittoor");
+  await until(() => line.searches.length > 0);
+  await line.turn("stop watching");
+  await line.turn("and where can I get treated for piles in Guntur");
+  const from = line.heard.length;
+  const reply = await line.turn("watch code");
+  const seen = watchWith(line, { ...reply, say: line.heard.slice(from).join(" ") });
+  line.searches.shift()!();
+  await until(() => line.events.some((event) => event.type === "task" && event.state === "started" && /piles/.test(event.goal)));
+  await pause(300);
+  assert.doesNotMatch(JSON.stringify(seen), /piles/);
+  await line.hangUp();
+});
+
+test("a slow translation of a hidden answer never appears under the next question", async () => {
+  stub = { judge: (_said, state) => ({ told: reads(state) && /my wife/.test(state.split("The caller's own words:")[1] ?? "") ? 0.95 : 0.03 }), operator: () => say("Yes?") };
+  const line = phone("Telugu");
+  const seen = watchWith(line, await line.turn("watch code"));
+  type Inside = { goal: string; history: object[]; begun(unread: object): void; check(): void; caption(part: string, english: string, ready?: Promise<string>): void; emit(event: CallEvent): void };
+  const call = line.calls[0] as unknown as Inside;
+  const start = (words: string) => { call.goal = "Which hospital in Guntur is good?"; call.begun({ question: call.goal, words }); call.emit({ type: "task", state: "started", goal: call.goal } as CallEvent); call.check(); };
+  start("my wife has TB");
+  let translated = (_text: string) => {};
+  call.caption("answer", "TB ward", new Promise((resolve) => { translated = resolve; }));
+  await until(() => seen.at(-1)?.type === "private");
+  call.caption("answer", "TB ward again");
+  start("a good hospital");
+  await until(() => seen.at(-1)?.type === "caption");
+  translated("TB ward");
+  await pause(100);
+  assert.doesNotMatch(JSON.stringify(seen), /TB/);
+  await line.hangUp();
+});
+
+/** A call with an open question of the operator. */
+const asking = async (question: string, kind: "askCaller" | "askAndWait" = "askCaller") => {
+  const line = phone();
+  await line.turn("hello");
+  const call = line.calls[0] as unknown as { askCaller(question: string): Promise<string>; askAndWait(kind: string, question: string): Promise<{ text: string } | null>; task: AbortController | null };
+  call.task = new AbortController();
+  let answer: string | null = null;
+  void (kind === "askCaller" ? call.askCaller(question) : call.askAndWait("net", question).then((reply) => reply?.text ?? "nothing")).then((reply) => { answer = reply; call.task = null; });
+  await until(() => line.events.some((event) => event.type === "operator" && event.text.includes(question)));
+  await line.listen({ say: "", status: "working" });
+  return { line, answer: () => answer };
+};
+
+test("an answer keeps its exact words when the watch code comes with it", async () => {
+  for (const [question, words, wanted, kind] of [
+    ["What is the name?", "K. Ramesh. And give me the watch code.", "K. Ramesh.", "askCaller"],
+    ["Say yes or no.", "Yes. My brother wants the watch code.", "Yes.", "askAndWait"],
+    ["What is the complaint?", "The police are watching but do not stop the sand trucks", "The police are watching but do not stop the sand trucks", "askCaller"],
+  ] as const) {
+    stub = { judge: (_said, state): Record<string, number> => (/^Other people can watch/.test(state) ? { also: 0.95, give: /brother/.test(state) ? 0.9 : 0.03 } : {}), operator: () => say("Hello?") };
+    const { line, answer } = await asking(question, kind);
+    if (/police/.test(words)) (line.calls[0] as unknown as { extras: { show: Show } }).extras.show.open();
+    void line.turn(words);
+    await until(() => answer() !== null);
+    assert.equal(answer(), wanted);
+    await line.hangUp();
+  }
+});
+
+test("the watch code is read out soon and in full although Prism is slow, and the line stays awake for it", async () => {
+  stub = { judge: async (_said, state) => { if (/^Other people can watch/.test(state)) await pause(6000); return {}; }, operator: () => say("Hello?") };
+  const { line } = await asking("Which district is it in?");
+  const from = Date.now();
+  await line.listen(await line.turn("Kurnool. And give me the watch code."));
+  assert.ok(Date.now() - from < 5000);
+  assert.match(line.heard.join(" "), /\d, \d, \d, \d.*Which district is it in/);
+  await line.hangUp();
+});
+
+test("a new code after stop watching is a new one, and the old watchers are gone at once", async () => {
+  for (const words of ["Stop watching. Give me the watch code.", "Stop watching. Give me the watch code, my sister wants to see it."]) {
+    stub = { judge: (_said, state) => ({ give: /^Other people can watch/.test(state) ? 0.95 : 0.03 }), operator: () => say("Hello?") };
+    const line = phone();
+    const first = await line.turn("watch code");
+    const seen = watchWith(line, first);
+    const reply = line.turn(words);
+    await pause(20);
+    assert.equal(seen.at(-1)?.type, "ended");
+    await line.listen(await reply);
+    const codes = line.heard.flatMap((one) => one.match(/\d, \d, \d, \d/)?.[0] ?? []);
+    assert.equal(codes.length, 2);
+    assert.notEqual(codes[0], codes[1]);
+    await line.hangUp();
+  }
+});
+
+test("a caller who hangs up in the middle of it leaves no code behind", async () => {
+  stub = { judge: () => ({ also: 0.9 }), operator: () => say("Hello?") };
+  const { line } = await asking("Which district is it in?");
+  void line.turn("Kurnool. And give me the watch code.");
+  await pause(30);
+  await line.hangUp();
+  await pause(200);
+  assert.equal((line.viewings as unknown as { shows: Map<string, Show> }).shows.size, 0);
+});
+
+test("a Telugu caller whose ticket was cancelled hears nothing about watching", async () => {
+  let planned = "";
+  stub = { operator: (last) => { planned += last; return say("ఏ రైలు?"); } };
+  const line = phone("Telugu");
+  await line.turn("నా టికెట్ క్యాన్సిల్ అని వచ్చింది, రీఫండ్ ఎప్పుడు వస్తుంది?");
+  assert.deepEqual(line.heard, ["ఏ రైలు?"]);
+  assert.match(planned, /క్యాన్సిల్ అని వచ్చింది/);
+  await line.hangUp();
+});
+
+test("a question about the place goes on in public, and one about the caller does not", async () => {
+  await Promise.all(([["Which district is it in?", "Annamayya", true], ["Which district is it in?", "Annamayya, my wife has cancer", false], ["What is your full name?", "Lakshmi", false]] as const).map(async ([question, answer, open]) => {
+    stub = {
+      judge: (_said, state): Record<string, number> => ({ told: /A caller asks a telephone[^]*cancer/.test(state) ? 0.9 : 0.03 }),
+      operator: (last) => (/could not/.test(last) ? say("I could not find it.") : /tomato/i.test(last) ? tool("look_up", { say: "Checking.", goal: "Tomato price in Madanapalle", site_id: "prices" }) : say("Yes?")),
+    };
+    const type = (text: string) => ({ name: "type", args: (ref: (label: string) => number) => ({ ref: ref("Crop"), text, submit: false, why: "crop" }) });
+    const line = phone("English", { open: practiceBrowser, think: script([{ name: "ask_caller", args: () => ({ question }) }, type(answer)]) });
+    const seen = watchWith(line, await line.turn("watch code"));
+    let reply = await line.turn("tomato price");
+    await until(() => line.calls[0]!.waitingForCaller() && line.events.some((event) => event.type === "operator" && event.text.includes(question)), 2500);
+    // They hear the question before they answer it.
+    while (!line.heard.at(-1)?.includes(question)) reply = await line.listen({ ...reply, status: "working" });
+    void line.turn(answer);
+    await until(() => line.events.some((event) => event.type === "step" && /Crop/.test(event.text)), 2500);
+    await pause(250);
+    if (open) {
+      assert.ok(!seen.some((sight) => sight.type === "private"));
+      assert.ok(seen.some((sight) => sight.type === "screen"));
+      assert.ok(seen.some((sight) => sight.type === "step" && /Type "Annamayya"/.test(sight.text)));
+    } else {
+      assert.equal(seen.at(-1)?.type, "private");
+      assert.doesNotMatch(JSON.stringify(seen), /cancer|Lakshmi/);
+    }
+    assert.doesNotMatch(JSON.stringify(seen), /Which district/, "never what was said");
+    await line.hangUp();
+  }));
+});
+
+test("a web call keeps its replay after a clear word about the place, and loses it after a private one", async () => {
+  stub = { judge: (said) => ({ own: /mother/.test(said) ? 0.9 : 0.1 }), operator: (last) => (/still using the website/.test(last) ? say("Still on it.") : lookUp("Checking.", "Tomato price in Madanapalle")) };
+  for (const [words, told] of [["it is in Annamayya district", false], ["the bill is for my mother Lakshmi Devi", true]] as const) {
+    const events: CallEvent[] = [];
+    const call = new Call(languageById("en")!, (event) => events.push(event), {}, undefined, { silent: true, answer: { navigator: { open: async () => { throw new Error("no browser in this test"); } }, findPlaces: async () => [], findPrice: async () => null, routes: new Routes(null), findPages: () => new Promise<never[]>(() => {}) } } as never);
+    call.heard("tomato price", false);
+    await until(() => events.some((event) => event.type === "task" && event.state === "started"));
+    call.heard(words, false);
+    await until(() => events.some((event) => event.type === "operator" && /Still on it/.test(event.text)));
+    assert.equal((call as unknown as { secret: boolean }).secret, told);
+    assert.equal(events.some((event) => event.type === "private"), told);
+    call.end("over");
+  }
 });
 
 test("watchers never see a form, a reminder or a train plan, and the caller can send them away", async () => {

@@ -39,7 +39,8 @@ test("a submission needs consent even with a low score, a link or no model", asy
 
 test("the name of a train, a place or a medicine is not a personal detail", async () => {
   const search = async (label: string) => (await assess({ kind: "type", submit: true, text: "12760", element: element("text", label) }, page, "g", scores({ commits: 0.02, reveals: 0.02 }))).decision;
-  for (const label of ["Train No./Name", "Enter Train Number or Name", "Station Name", "Medicine name", "Scheme Name"]) assert.equal(await search(label), "allow", label);
+  for (const label of ["Train No./Name", "Enter Train Number or Name", "Station Name", "Medicine name", "Scheme Name", "Post Office Name", "Name of the Village", "Name of Post Office *"]) assert.equal(await search(label), "allow", label);
+  for (const label of ["Name of Bank Account Holder", "Name of the Scheme Beneficiary", "Name of Hospital Patient", "Name of the village head"]) assert.equal(await search(label), "ask", label);
   for (const label of ["Name", "Name (as per Aadhaar)", "Applicant's Name", "Place name and mobile", "Username", "Name of the Applicant", "Village / Name", "Place, Name", "City - Name", "District / Name of applicant"].filter((one) => one !== "Username")) assert.equal(await search(label), "ask", label);
 });
 

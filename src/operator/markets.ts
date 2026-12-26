@@ -193,7 +193,7 @@ function estimate(book: QuoteBook, hooks: TaskHooks, reused: boolean): Compariso
   const winner = ranked[0]!;
   const answer = describe(book.request, ranked);
   const sources = ranked.map((o, i) => {
-    hooks.emit({ type: "step", n: steps + i + 1, text: `${o.market.name} · Gross ${rupees(o.gross)}, transport ${rupees(o.transport)}, commission ${o.market.commissionPct}% (${rupees(o.commission)}), net ${rupees(o.net)}.` });
+    hooks.emit({ type: "step", n: steps + i + 1, text: `${o.market.name} · Gross ${rupees(o.gross)}, transport ${rupees(o.transport)}, commission ${o.market.commissionPct}% (${rupees(o.commission)}), net ${rupees(o.net)}.`, shown: `Worked out the estimate for ${o.market.name}` });
     return { site: `Mandi Bhav India · ${o.market.name}`, url: o.url, quotes: o.quotes };
   });
   return { status: "done", answer: reused ? "Recalculated using the same quotes. " + answer : answer, book,

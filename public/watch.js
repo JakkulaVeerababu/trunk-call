@@ -86,9 +86,10 @@ const show = {
     clear();
     curtain("This part is private. It stays between the caller and the operator.");
   },
-  ended() {
+  ended(sight) {
+    if (sight?.stopped) clear();
     state("Ended");
-    if (!$("shot").getAttribute("src")) curtain("The caller hung up or stopped sharing.");
+    if (!$("shot").getAttribute("src")) curtain(sight?.stopped ? sight.note ?? "The caller stopped sharing." : "The caller hung up.");
   },
 };
 
@@ -120,8 +121,8 @@ async function watch(code) {
       const response = await fetch("/phone/live", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }), signal: mine.signal });
       if (!response.ok) {
         const { problem } = await response.json().catch(() => ({}));
-        // The call ended while we were away.
-        if (watched && (response.status === 410 || response.status === 404)) show.ended();
+        // It ended while we were away, and we cannot know whether the caller wanted that.
+        if (watched && (response.status === 410 || response.status === 404)) show.ended({ stopped: true, note: "This call can no longer be watched." });
         else leave(problem ?? "The phone line does not answer. Please try again.");
         return;
       }

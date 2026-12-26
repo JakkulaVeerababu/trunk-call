@@ -82,7 +82,7 @@ The test recorded the operator’s reply **11.5 seconds** after the question end
 
 A keypad phone has no screen, so the operator can lend it somebody else’s. During a phone call, say **“watch code”** in any of the 11 languages. The operator reads out four digits. Anyone who types them on the [Watch a call](https://13-234-200-110.sslip.io/watch) page sees the real browser at work: the question, the website, each step, each permission check, the checked answer and its proof.
 
-[Watchers never get the caller’s own words](src/viewing.ts), and not the operator’s free speech either, because both can hold more than the question. Forms, reminders and personal questions are hidden. So is a page once the caller’s own details are typed into it. Nobody can watch before the caller asks for a code, the code ends with the call, and wrong tries are limited. The caller can say “stop watching” at any time.
+[Watchers never get the caller’s own words](src/viewing.ts), and not the operator’s free speech either, because both can hold more than the question. Sarvam Prism reads everything the caller says for a lookup before watchers see anything of it. One private word, such as a name or an illness, hides the whole lookup, and so does any doubt. Forms and reminders are never shown. Nobody can watch before the caller asks for a code, the code ends with the call, and wrong tries are limited. “Stop watching” works the moment it is heard, and clears the watchers’ screens.
 
 ### Try the callback in one minute
 
@@ -291,6 +291,7 @@ Set `SARVAM_API_KEY` in `.env`. Audio call evaluations require FFmpeg. Video exp
 | `node --env-file=.env scripts/check-sarvam.ts` | Check the speech, language, vision and judgment services. |
 | `npm run eval:calls -- en:train` | Run the English train question from the demo. |
 | `npm run eval:spoken` | Check 27 examples across nine languages for changes in spoken meaning. |
+| `npm run eval:private` | Check with 26 examples that personal questions stay hidden from people who watch a call. |
 | `npm run eval:calls -- all` | Start a full run. **This replaces `data/report/calls.jsonl`.** |
 | `npm run eval:calls -- rest` | Resume an interrupted run. |
 | `npm run report` | Rebuild the [report card](docs/report-card.md), [public records](public/report.json) and README summary from saved results. This step runs locally. |

@@ -3,13 +3,15 @@ import type { ServerResponse } from "node:http";
 import type { CallEvent } from "./call.ts";
 import { englishLetters } from "./operator/letters.ts";
 import type { Tool } from "./sarvam/chat.ts";
+import { yesNo } from "./sarvam/prism.ts";
 
 /**
  * Lets other people watch a phone call: they see the browser work while the caller talks.
  * Nobody can watch before the caller asks for a code. Watchers get the question as the operator looks it up,
  * the public website and the checked answer. They never get the caller's own words or the operator's free
- * speech, because both can hold more than the question. A form, a reminder, or a page that the caller's
- * details were typed into is not shown at all.
+ * speech, because both can hold more than the question. Sarvam Prism reads everything the caller says for a
+ * lookup before anything of it is shown. If one word of that is private, or if Prism cannot say, the whole
+ * lookup stays hidden. So does a form, a reminder, or a page with the caller's details.
  */
 export type Sight =
   | { type: "hello"; at: number }
@@ -23,7 +25,8 @@ export type Sight =
   | (Extract<CallEvent, { type: "proof" }> & { at: number })
   | { type: "result"; at: number; found: boolean; stopped: boolean }
   | { type: "private"; at: number }
-  | { type: "ended"; at: number };
+  /** `stopped` when the caller sent everybody away, and not when they hung up. */
+  | { type: "ended"; at: number; stopped: boolean };
 
 export interface Viewer {
   send(sight: Sight): void;
@@ -41,24 +44,66 @@ const MOST_SIGHTS = 60;
 
 /** A phone, account or card number, also with gaps or in words. */
 const LONG_NUMBER = /\p{Nd}(?:[\s,.()-]{0,3}\p{Nd}){8,}|(?:\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple)\b[\s,.-]*){7,}/iu;
+const DATE = /\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b|\b\d{4}-\d{2}-\d{2}\b/g;
+/** The number of a hall ticket, bill, booking or vehicle. Train numbers have five digits. */
+const PIN = /\b(?:pin ?code|postal code)(?: (?:number|no\.?|is))?\W{0,3}\d{6}\b/gi;
+const PAPERS = /\b(?:number|no|id|roll|ticket|service|consumer|survey|application|booking|order|complaint|reference)\b\W{0,3}[a-z]{0,6}[-/]?\d{6,}|\bpnr\b/i;
+const PLATE = /\b[A-Z]{2}[ -]?\d{1,2}[ -]?[A-Z]{1,3}[ -]?\d{4}\b/;
 /** Their own papers, people and health. */
-const OWN = /\b(?:my|his|her|their|our|(?:the )?caller['’]?s?)\s+(?:[\w-]+\s+){0,2}?(?:name|number|phone|mobile|address|birth|account|aadhaar|pan|passport|husband|wife|son|daughter|mother|father|sister|brother|child|baby|family|illness|disease|treatment|test|medicine|tablets?|pregnancy|booking|application|ticket|order|complaint|pension|salary|loan|policy|bill|certificate|case|result|marks)\b/i;
-const STATUS = /\b(?:status|details|track\w*)\b.*\b(?:booking|application|ticket|pnr|order|complaint|pension|refund|payment|loan|claim)\b|\bpnr\b/i;
+const OWN = /\b(?:my|our|(?:the )?caller['’]?s?)\s+(?:[\w-]+\s+){0,2}?(?:names?|phone|mobile|birth|accounts?|balance|aadhaar|pan|passport|ration card|husband|wife|sons?|daughters?|child|children|baby|family|illness|disease|cancer|diabetes|pregnancy|treatment|medicines?|tablets?|bookings?|applications?|tickets?|orders?|complaints?|pension|salary|loans?|polic(?:y|ies)|bills?|certificates?|case|results?|marks|installments?)\b/i;
+/** "Status of the gas booking", which only one person asks. */
+const STATUS = /\bstatus of (?:[\w-]+ ){0,3}?(?:booking|application|complaint|refund|claim|order|parcel|payment|grievance|petition|case)\b/i;
 
-export const longNumber = (text: string): boolean => LONG_NUMBER.test(text);
-/** A question about the caller and not about the world. */
-export const aboutThemselves = (goal: string): boolean => longNumber(goal) || OWN.test(goal) || STATUS.test(goal);
+export const longNumber = (text: string): boolean => LONG_NUMBER.test(text.replace(DATE, " "));
+/** Certainly about the caller and not about the world. What this misses, Prism has to catch. */
+export const aboutThemselves = (goal: string): boolean => longNumber(goal) || PAPERS.test(goal.replace(PIN, " ")) || PLATE.test(goal) || OWN.test(goal) || STATUS.test(goal);
+
+const PRIVATE = "It tells an illness, a pregnancy, an age, money or debts, an exam result, a booking, bill, application or complaint, a family matter, a name, a phone number or a home of the caller or of a person they know";
+const PUBLIC = "Anybody could say it: a price, the weather, a train, a place, an office, a hospital, a scheme, a rule, sports, news or another general fact, also when it is for their own village, crop or journey";
+
+/** Something that says no name and no age, and still is nobody else's business. */
+export const DELICATE = {
+  ask: "Could it embarrass or harm the caller if their neighbours learned that they asked this?",
+  yes: "HIV, mental illness, abortion, an unwanted pregnancy, addiction, debt, divorce, violence at home, or trouble with the police",
+  no: "Prices, weather, trains, places, offices, hospitals in general, schemes, sports, news, or a common medicine",
+};
+
+/**
+ * Asked before anybody sees a lookup, and again when the caller adds something. In doubt the answer is no.
+ * `earlier` is all that the caller said in this call, because the question can come from words of long ago.
+ */
+export async function mayBeSeen(question: string, words: string, earlier = "", judge = yesNo): Promise<boolean> {
+  if (aboutThemselves(question)) return false;
+  const found: Record<string, number> | null = await judge<string>(`${earlier ? `Earlier in the call the caller said:\n${earlier}\n\n` : ""}A caller asks a telephone operator to look something up on a public website.\nThe question: ${question}\nThe caller's own words: ${words || question}`, {
+    own: { ask: "Does the question tell something about the private life of the caller, or of a person they know?", yes: PRIVATE, no: PUBLIC },
+    told: { ask: "Do the caller's own words tell something about their private life, or about a person they know?", yes: PRIVATE, no: PUBLIC },
+    delicate: DELICATE,
+    ...(earlier ? { taken: { ask: "Does the question use something private that the caller told earlier about themselves or a person they know?", yes: "An illness, a name, money, a family matter or another private thing from before is part of the question", no: "The question holds nothing private, or only a place, crop, day or train from before" } } : {}),
+  }).catch(() => null);
+  return !!found && Object.values(found).every((score) => score < 0.5);
+}
+
+/** Which place, crop, day or train they mean is part of the question. The reply is checked as well. */
+export const asksPlainly = (question: string): boolean =>
+  /\b(?:district|state|village|town|city|mandal|area|crop|variety|vegetable|market|mandi|date|day|month|train|station)\b/i.test(question) &&
+  !/\b(?:phone|mobile|address|age|how old|birth|born|family|live|house|door|street|aadhaar|patient|pregnan\w*|illness|disease|cancer|treatment|surgery|income|salary|account|caste|died|(?:your|full|first|last|father'?s?|husband'?s?) name)\b/i.test(question) && !aboutThemselves(question);
 
 /** What the watchers of one call may see. */
 export class Show {
   code: string | null = null;
   readonly viewers = new Set<Viewer>();
-  /** The lookup that runs now, or ran last, may be seen. */
-  private shown = false;
+  /** Of the lookup that runs now, or ran last. */
+  private state: "none" | "checking" | "shown" | "hidden" = "none";
   private running = false;
+  /** The caller sent everybody away. What they ask before they give out a new code stays theirs. */
+  private sentAway = false;
+  /** A comparison with the caller's own costs. */
+  private costs = false;
   private goal = "";
   private sights: Sight[] = [];
   private screen: Sight | null = null;
+  /** What happened since the check began. It is shown, or thrown away, when Prism has answered. */
+  private held: Sight[] = [];
   private desk: Viewings;
 
   constructor(desk: Viewings) {
@@ -69,16 +114,17 @@ export class Show {
   open(): string {
     if (this.code) return this.code;
     // A lookup that is over was made while nobody could watch.
-    if (!this.running) this.wipe();
+    if (!this.running) this.wipe("none");
     return (this.code = this.desk.give(this));
   }
 
-  close(): void {
+  close(stopped = false): void {
     if (this.code) this.desk.retire(this.code);
     this.code = null;
-    this.wipe();
+    this.sentAway ||= stopped;
+    this.wipe(this.running ? "hidden" : "none");
     for (const viewer of this.viewers) {
-      viewer.send({ type: "ended", at: Date.now() });
+      viewer.send({ type: "ended", at: Date.now(), stopped });
       viewer.end();
     }
     this.viewers.clear();
@@ -86,50 +132,75 @@ export class Show {
 
   join(viewer: Viewer): void {
     this.viewers.add(viewer);
-    for (const sight of [{ type: "hello", at: Date.now() } as const, ...this.sights, ...(this.screen ? [this.screen] : [])]) viewer.send(sight);
+    viewer.send({ type: "hello", at: Date.now() });
+    for (const sight of [...this.sights, ...(this.screen ? [this.screen] : [])]) viewer.send(sight);
   }
 
   note(event: CallEvent): void {
     const at = Date.now();
     if (event.type === "ended") return this.close();
     if (event.type === "task" && event.state === "started") {
-      this.wipe();
       this.running = true;
       this.goal = event.goal;
-      this.shown = !event.private && !aboutThemselves(event.goal);
-      return this.tell(this.shown ? { type: "asked", at, goal: event.goal, site: event.site ?? "" } : { type: "private", at });
+      this.costs = !!event.costs;
+      const hidden = event.private || aboutThemselves(event.goal) || this.apart;
+      this.wipe(hidden ? "hidden" : event.checked ? "shown" : "checking");
+      return this.tell(hidden ? { type: "private", at } : { type: "asked", at, goal: event.goal, site: event.site ?? "" });
     }
+    const { running } = this;
     if (event.type === "task") this.running = false;
-    if (!this.shown) return;
+    if (this.state !== "checking" && this.state !== "shown") return;
+    if (event.type === "private") {
+      // Said about something else, after a lookup that was public.
+      if (this.state === "shown" && !running) return;
+      this.wipe("hidden");
+      return this.tell({ type: "private", at });
+    }
+    if (event.type === "checking") return void (this.state = "checking");
+    if (event.type === "checked") {
+      if (this.state !== "checking" || event.goal !== this.goal) return;
+      this.state = "shown";
+      for (const sight of this.held.splice(0)) this.tell(sight);
+      return;
+    }
     if (event.type === "task") return this.tell({ type: "result", at, found: event.state === "done", stopped: !!event.stopped });
     if (event.type === "caption") return void (event.goal === this.goal && this.tell({ type: "caption", at, part: event.part, text: event.text }));
     // The checks on the operator's spoken words come later, and can name other things that were said.
-    if (!this.running) return;
-    if (event.type === "private") {
-      this.wipe();
-      this.tell({ type: "private", at });
-    } else if (event.type === "screen") {
-      this.screen = { type: "screen", at, image: event.image, url: event.url, title: event.title };
-      for (const viewer of this.viewers) viewer.send(this.screen);
-    } else if (event.type === "step") this.tell({ type: "step", at, text: event.shown ?? event.text });
+    if (!running) return;
+    if (event.type === "screen") this.tell({ type: "screen", at, image: event.image, url: event.url, title: event.title });
+    else if (event.type === "step") this.tell({ type: "step", at, text: event.shown ?? event.text });
     else if (event.type === "gate") this.tell({ type: "gate", at, decision: event.decision, action: event.action });
     else if (event.type === "rejected") this.tell({ type: "held", at, text: event.problem });
-    else if (event.type === "proof") this.tell({ ...event, at, canReplay: false });
+    else if (event.type === "proof") this.tell(this.costs ? { type: "step", at, text: "Compared the markets. What the caller pays and earns stays on the phone" } : { ...event, at, canReplay: false });
   }
 
-  private wipe(): void {
-    this.shown = false;
+  private wipe(state: Show["state"]): void {
+    this.state = state;
     this.sights = [];
+    this.held = [];
     this.screen = null;
   }
 
+  /** What is asked now is not for those who get a code later. */
+  get apart(): boolean {
+    return this.sentAway && !this.code;
+  }
+
   private tell(sight: Sight): void {
-    this.sights.push(sight);
-    // The question stays, so somebody who comes late still knows what this is about.
-    if (this.sights.length > MOST_SIGHTS) this.sights.splice(1, 1);
+    if (this.state === "checking") {
+      // One picture is enough for later.
+      if (sight.type === "screen") this.held = this.held.filter((one) => one.type !== "screen");
+      this.held = trimmed([...this.held, sight]);
+      return;
+    }
+    if (sight.type === "screen") this.screen = sight;
+    else this.sights = trimmed([...this.sights, sight]);
     for (const viewer of this.viewers) viewer.send(sight);
   }
 }
+
+/** The question stays, so somebody who comes late still knows what this is about. */
+const trimmed = (sights: Sight[]): Sight[] => (sights.length > MOST_SIGHTS ? sights.toSpliced(sights[0]!.type === "asked" ? 1 : 0, 1) : sights);
 
 /** All calls that can be watched now, by their code. */
 export class Viewings {
@@ -164,7 +235,9 @@ export class Viewings {
 
   find(code: unknown, who: string): Show | "wrong" | "over" | "full" | "too many" {
     this.misses = this.misses.filter((miss) => this.now() - miss.at < REST_MS);
-    if (this.misses.length >= MISSES_IN_ALL || this.misses.filter((miss) => miss.who === who).length >= MISSES_EACH) return "too many";
+    const wrong = this.misses.filter((miss) => miss.who === who).length;
+    // Many wrong tries from elsewhere never lock out somebody with the right code.
+    if (wrong >= MISSES_EACH || (wrong && this.misses.length >= MISSES_IN_ALL)) return "too many";
     const typed = typeof code === "string" ? code.slice(0, 8) : "";
     const show = this.shows.get(typed);
     if (show) return show.viewers.size < MOST_VIEWERS ? show : "full";
@@ -214,18 +287,130 @@ export const shareTool: Tool = {
   },
 };
 
-/** "Watch code", as it sounds in every script: వాచ్ కోడ్, वॉच कोड, வாட்ச் கோட். Not a watch shop, and not the town of Kota. */
-const CODE = /\b(?:watch|vatch|vach(?:ch)?|voch|oyach|ach)[\s-]*(?:code|kod(?:[ue]|n[iu]|annu|t[ai])?|kot(?:u|ai)?)\b/i;
-const STOP = /\b(?:stop|stap|satap|shtap|cancel|close|remove|hide|end|off|ap(?:andi|eyandi|u|ey)|tiseyandi|raddu?|bandh?a?|hatao|hata|rok\w*|nirutt\w*|nillis\w*|nirtt\w*|thamb\w*)\b/i;
-const NOT = /\b(?:no|not|don['’]?t|never|without|vaddu|nahin?|mat|na|ventam|venta|beda|nako|nathi)\b/i;
-const STOP_WATCHING = /\b(?:stop|stap|satap|shtap|srropp)\s+(?:watching|vaching|voching|vatchin\w*|vachching|oyachin\w*|achin)\b/i;
-const FILLER = /\b(?:please|give|get|me|tell|say|read|repeat|again|once|more|my|the|a|i|want|need|can|could|you|for|this|call|now|what|is|show|it|to|stop|cancel|close|watching)\b/gi;
+/**
+ * "Watch code" and "stop watching" as they sound in every script: వాచ్ కోడ్, वॉच कोड, வாட்ச் கோட். Only a plain
+ * command is understood here, word by word. As soon as there is any other word in it, Prism is asked what they mean.
+ */
+const WATCH = "(?:watch|vatch|vach(?:ch)?|voch|oyach|ach)";
+const CODE = "(?:code|kod(?:u|e\\w*|n[iu]|annu|t[ai])?|kot(?:u|ai)?)";
+const FIRST_PART = new RegExp(`^${WATCH}$`);
+const SECOND_PART = new RegExp(`^${CODE}$`);
+const IN_ONE = new RegExp(`^${WATCH}${CODE}$`);
+/** Never "vachchindi", which is Telugu for "it came". */
+const WATCHING = /^(?:watching|va(?:ch)?ching|voching|vatching?|oyaching?|aching?|oyachin|achin)$/;
+const STOP = /^(?:stop|stap|satap|shtap|srropp|cancel|close|end|remove|delete|disable|hide|block|finish|off|oph|aph|klo[zjs]\w*|k(?:ai|e|ya)na?(?:s|ch)[aeiou]l\w*|d[ie]lit\w*|ap(?:andi|u|ey\w*)|tise\w*|muse\w*|radd?(?:u|akk\w*)?|rattu|bandh?a?|khatma?|mita\w*|hata\w*|rok(?:o|ie|na)?|nirutt\w*|nirtt\w*|nillis\w*|muchchi\w*|muchhe|mutu\w*|teged\w*|etutt\w*|ataykk\w*|tha(?:nb|mb|ma)\w*|kadhun|batila?)$/;
+const NOT = /^(?:dont|not|never|mat|vaddu|oddu|ventam|venta|beda|nako|nahin?|nathi|na|nai|nei)$/;
+/** "Do not cancel" is one word in the south. */
+const DO_NOT = /.(?:akandi|akudadu|oddu|arut|arutu|atinka|atirkal|abedi|abeda|abaradu|anta|enta)$|..(?:v?addu|aku|alle|ate)$/;
+/** In Bengali and Odia "na" after a verb means "do not". */
+const EAST = /[\u0980-\u09ff\u0b00-\u0b7f]/;
+const YES = /^(?:yes|ok|okay)$/;
+/** Not wanted. In Hindi, Bengali, Gujarati and Odia that takes two words. */
+const REFUSED = /^(?:vaddu|akkar?ledu|ventam|venta|beda|nako|without)$|^(?:nahin?|nathi|mat) (?:chah\w*|joi\w*|do|den|de)$|^(?:lagabe|chai|darakar\w*) (?:na|nahin?|nai|nei)$|^(?:dont|not) (?:want|need|give)$/;
+/** They want to hear it, for the first time or again. */
+const GIVE = /^(?:give|tell|say|send|read|repeat|again|once|need|want|have|get|what|whats|show|hear|bata\w*|dij\w*|de|do|den|dobara|dubara|phir|suna\w*|bol\w*|kya|chahi\w*|chepp\w*|cheb\w*|ivv\w*|kaval\w*|malli|inkosari|marosari|enti|emiti|vinapad\w*|choll\w*|kotu\w*|kutu\w*|marupati\w*|tirumpa|enna|venum|ventum|heli|kodi|beku|matte|innomme|enu|para\w*|taru|venan|vintun|onnukuti|entan|sanga|dya|pahije|hava|punha|parat|kay|apo|kaho|joi\w*|phari\w*|shun|balun|balo|din|dao|chai|lagabe|abar|ki|daso|dio|kuhantu|diantu|darakara?|puni|authare|kana|new|another|fresh|nay[ai]|nav\w{1,3}|kotta|putiya|hosa|natuna?|nua)$/;
+/** Small words around it, which are not a question of their own. */
+const SMALL = /^(?:please|me|my|the|a|an|i|it|is|was|can|could|you|for|to|this|that|call|now|or|of|our|ok|okay|yes|hello|tha(?:i)?n?[nk][ks]?|yu|dhanyava\w*|shukriya|nanri|se|ka|ko|ek|hai|ab|bhi|pl[ie][zjs]h?|krupa\w*|mujhe|mera|na|naku|oka|kuda|dayachesi|dayavi\w*|dayavayi|dayakari|daya|kare|karake|karine|kirapa|inka|ippudu|en|enakku|tayavucheytu|oru|nanna|nanage|enre|enikk|ahe|majha|mala|taka|chhe|maro|mane|amar|amake|mainun|mora|mote|kar|karo|kara|karun|karen|karantu|chey\w*|madi|pannu\w*)$/;
+/** Where another part of the sentence begins. */
+const JOINS = /^(?:\||and|also|then|aur|mariyu|alage|appuram|mattu|ani|ane|ar|ate|eban)$/;
 
-/** What the caller wants with the watch code. Null leaves it to the model. `more` means they said something else as well. */
-export function watchWish(words: string): { want: "open" | "close"; more: boolean } | null {
-  const letters = englishLetters(words);
-  const want = STOP_WATCHING.test(letters) || (CODE.test(letters) && STOP.test(letters)) ? "close" : CODE.test(letters) && !NOT.test(letters) ? "open" : null;
-  return want && { want, more: (letters.replace(CODE, " ").replace(FILLER, " ").match(/[\p{L}\p{N}]+/gu) ?? []).length > 3 };
+export type WatchWish = {
+  /** "ask": they speak about it, but not in a plain command. */
+  want: "open" | "close" | "ask";
+  /** The other parts of what they said, as they said them. */
+  rest: string;
+};
+
+type Piece = { heard: string; start: number; end: number; joins: boolean };
+
+/** The words with their places, and the marks between two parts of a sentence. */
+function pieces(words: string): Piece[] {
+  const found: Piece[] = [];
+  const add = (text: string, start: number) => {
+    const heard = englishLetters(text.replace(/[’'"“”]/g, "")).toLowerCase();
+    if (text) found.push({ heard, start, end: start + text.length, joins: JOINS.test(heard) });
+  };
+  const mark = (text: string, start: number) => void found.push({ heard: "|", start, end: start + text.length, joins: true });
+  for (const { 0: text, index } of words.matchAll(/[।॥;?!()]+|,(?!\d)|(?:[^\s।॥;?!(),]|,(?=\d))+/gu)) {
+    if (/^(?:[।॥;?!(),.:]+|[-–—]+)$/.test(text)) { mark(text, index); continue; }
+    const ends = /[.:]*$/.exec(text)![0];
+    const word = text.slice(0, text.length - ends.length);
+    const hyphen = /^watch[-–—](?=code$)/i.exec(word)?.[0].length ?? 0;
+    if (hyphen) add(word.slice(0, hyphen - 1), index);
+    add(word.slice(hyphen), index + hyphen);
+    if (ends) mark(ends, index + word.length);
+  }
+  return found;
+}
+
+/**
+ * What the caller wants with the watch code, if they speak about it. `open` tells whether they have one now, and
+ * `asked` whether the operator waits for an answer, so that a "yes" before it counts.
+ */
+export function watchWish(words: string, open = false, asked = false): WatchWish | null {
+  const all = pieces(words);
+  const heard = all.map((piece) => piece.heard);
+  const joins = (at: number) => all[at]?.joins ?? true;
+  const parts: [first: number, last: number][] = [];
+  for (let at = 0; at < all.length; at += 1) if (!joins(at)) { const first = at; while (!joins(at + 1)) at += 1; parts.push([first, at]); }
+
+  /** "Nahin chahie" is a refusal, and its "nahin" does not belong to a stop word. */
+  const pair = (at: number) => !joins(at) && !joins(at + 1) && REFUSED.test(`${heard[at]} ${heard[at + 1]}`);
+  const plain = (at: number) => !DO_NOT.test(heard[at]!) && [SMALL, GIVE, STOP, NOT, REFUSED].some((kind) => kind.test(heard[at]!)) || REFUSED.test(heard[at]!);
+  const each = ([first, last]: [number, number]) => Array.from({ length: last - first + 1 }, (_, step) => first + step).filter((at) => !joins(at));
+  const phrase = (part: [number, number]): { from: number; to: number; named: boolean } | null => {
+    const at = each(part).find((one) => IN_ONE.test(heard[one]!) || (FIRST_PART.test(heard[one]!) && !joins(one + 1) && SECOND_PART.test(heard[one + 1]!)));
+    if (at !== undefined) return { from: at, to: IN_ONE.test(heard[at]!) ? at : at + 1, named: true };
+    const watching = each(part).find((one) => WATCHING.test(heard[one]!));
+    return watching === undefined ? null : { from: watching, to: watching, named: false };
+  };
+  const read = (index: number): { want: WatchWish["want"]; first: number; last: number } | null => {
+    const found = phrase(parts[index]!);
+    if (!found) return null;
+    const [first, end] = parts[index]!;
+    let last = end;
+    // "Watch code, please" and "watch code. Cancel it." are one command.
+    for (const next of parts.slice(index + 1)) {
+      if (phrase(next) || !each(next).every(plain) || (asked && each(next).some((at) => YES.test(heard[at]!)))) break;
+      last = next[1];
+    }
+    const others = each([first, last]).filter((at) => at < found.from || at > found.to);
+    const stops = others.filter((at) => STOP.test(heard[at]!) && !DO_NOT.test(heard[at]!));
+    const mentioned = found.named || open ? { want: "ask" as const, first, last } : null;
+    if (!found.named && !stops.length) return null;
+    if (!others.every(plain)) return mentioned;
+    if (stops.length) {
+      /** "Do not stop it" is the opposite, but "I do not want it, stop it" is not. */
+      const against = others.some((at) => {
+        if (!NOT.test(heard[at]!) || pair(at) || pair(at - 1)) return false;
+        const after = stops.some((stop) => stop < at && each([stop, at]).length === at - stop + 1);
+        // At the end "na" is only friendly, and in Telugu it means "my".
+        if (heard[at] === "na" && !EAST.test(words)) return after && stops.includes(at - 1) && !joins(at + 1) && at + 1 !== found.from;
+        return !REFUSED.test(heard[at]!) || after;
+      });
+      return against ? mentioned : { want: "close", first, last };
+    }
+    if (others.some((at) => REFUSED.test(heard[at]!) || pair(at))) return open ? { want: "close", first, last } : null;
+    // "Batao na" is only friendly.
+    if (others.some((at) => NOT.test(heard[at]!) && heard[at] !== "na")) return mentioned;
+    return { want: "open", first, last };
+  };
+  const found = parts.map((_, index) => read(index)).filter((one) => one !== null);
+  const chosen = found.find((one) => one.want === "close") ?? found[0];
+  if (!chosen) return null;
+  const { want, first, last } = chosen;
+
+  // Only "yes" or "please" came before it.
+  const idle = each([0, first - 1]).every((at) => plain(at) && !STOP.test(heard[at]!) && !NOT.test(heard[at]!) && !REFUSED.test(heard[at]!) && !(asked && YES.test(heard[at]!)));
+  let end = first - 1;
+  while (end >= 0 && joins(end)) end -= 1;
+  // The full stop or question mark after it belongs to it.
+  if (heard[end + 1] === "|") end += 1;
+  let before = idle || end < 0 ? "" : words.slice(0, all[end]!.end).trim();
+  // Whoever says stop does not want the code that they asked for before.
+  if (want === "close" && before) before = watchWish(before, open, asked)?.rest ?? before;
+  const next = all.findIndex((_, at) => at > last && !joins(at));
+  return { want, rest: [before, next < 0 ? "" : words.slice(all[next]!.start).trim()].filter(Boolean).join(" ") };
 }
 
 const CODE_WORDS: Record<string, [tell: (code: string) => string, next: string]> = {

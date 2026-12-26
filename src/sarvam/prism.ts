@@ -4,6 +4,7 @@ import { sarvamPost } from "./http.ts";
 export async function yesNo<K extends string>(
   state: string,
   questions: Record<K, { ask: string; yes?: string; no?: string }>,
+  { timeoutMs = 12_000, retries = 2 }: { timeoutMs?: number; retries?: number } = {},
 ): Promise<Record<K, number>> {
   const response = await sarvamPost<{ answers: Record<string, { noul?: number }> }>(
     "/v2/systemone",
@@ -21,7 +22,7 @@ export async function yesNo<K extends string>(
         ]),
       ),
     },
-    { timeoutMs: 12_000 },
+    { timeoutMs, retries },
   );
   const result = {} as Record<K, number>;
   for (const id of Object.keys(questions) as K[]) {

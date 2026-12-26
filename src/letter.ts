@@ -97,7 +97,7 @@ async function explain(text: string): Promise<Explained> {
             required: ["sender", "summary", "action", "deadline", "deadline_quote", "checklist"],
             properties: {
               sender: str("Who sent it, in English letters only, without a translation in brackets, or empty"),
-              summary: str("What it says, in one or two short sentences of simple English, with the main amount if there is one. Leave out what the reader has to do"),
+              summary: str("One short English sentence on the subject and main amount, if any. Leave all instructions, documents to bring, deadlines and next steps to the other fields. Never repeat the action here."),
               action: str("What the reader has to do, in one short sentence of simple English, or empty if nothing"),
               deadline: str("The last date to act, as YYYY-MM-DD, or empty if the letter gives none. In India 05/01/2027 is 5 January"),
               checklist: { type: "array", items: str("An exact excerpt naming one required document or step in the original language"), description: "Up to six short verbatim requirements. Use [] if none." },
@@ -130,15 +130,22 @@ function repeatsAction(summary: string, action: string): boolean {
   const words = (s: string) => (flat(s).match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).join(" ");
   const spoken = " " + words(summary) + " ";
   const instruction = words(action);
-  if (!instruction || /\b(?:never|no|not|without|cannot|unless|instead|except|before|after|until)\b/.test(spoken)) return false;
+  if (!instruction || /\b(?:never|no|not|without|cannot|unless|instead|except|until)\b/.test(spoken)) return false;
   if (spoken.includes(" " + instruction + " ")) return true;
   // "To renew your membership, you must bring X" also covers "Bring X to renew your membership".
   const limit = instruction.lastIndexOf(" to ");
   if (limit <= 0) return false;
   const purpose = instruction.slice(limit + 1);
   const steps = instruction.slice(0, limit);
-  return ["", "you must ", "please ", "you should "].some(prefix =>
-    spoken.includes(" " + purpose + " " + prefix + steps + " "));
+  if (["", "you must ", "please ", "you should "].some(prefix =>
+    spoken.includes(" " + purpose + " " + prefix + steps + " "))) return true;
+  // "Renew their pass by showing their card" already conveys "Show your card to renew your pass".
+  // Require both clauses in order, with every object and quantity intact.
+  const normalize = (s: string) => s.replace(/\btheir\b/g, "your").replace(/\b([a-z]{4,})ing\b/g, "$1");
+  const wording = normalize(spoken);
+  const aim = normalize(purpose.slice(3));
+  const doing = normalize(steps);
+  return doing.split(" ").length >= 3 && wording.includes(" " + aim + " by " + doing + " ");
 }
 
 /** Turns an explanation into words to say, and leaves out whatever the paper does not prove. */

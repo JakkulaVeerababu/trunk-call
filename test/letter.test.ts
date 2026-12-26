@@ -33,6 +33,9 @@ test("a membership action already present in the summary is spoken once", () => 
   const action = "Bring your library card and return all borrowed books to renew your membership.";
   const result = checked(summary, { sender:"", summary, action, deadline:"", deadline_quote:"" }, NOW);
   assert.equal(result.english.match(/library card/gi)?.length, 1);
+  const paraphrase = "The school library is asking members of the reading club to renew their membership by bringing their library card and returning all borrowed books before the deadline.";
+  const readback = checked(paraphrase, {sender:"", summary:paraphrase, action, deadline:"", deadline_quote:""}, NOW);
+  assert.equal(readback.english.match(/library card/gi)?.length, 1);
   const separate = checked("Bring card and bag. Bring bag and card separately.", { sender:"", summary:"Bring card and bag.", action:"Bring bag and card separately.", deadline:"", deadline_quote:"" }, NOW);
   assert.match(separate.english, /separately/);
   assert.match(checked(summary, { sender:"", summary, action:"Ask for a renewal receipt.", deadline:"", deadline_quote:"" }, NOW).english, /renewal receipt/);

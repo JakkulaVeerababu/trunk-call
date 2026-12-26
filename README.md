@@ -56,7 +56,7 @@ The server does the browsing. The caller needs a voice connection. No smartphone
 
 [Telugu · 38 s](docs/media/proof-te.mp4) · [Hindi · 38 s](docs/media/proof-hi.mp4) · [English · 43 s](docs/media/proof-en.mp4) · [Download the film](docs/media/trunk-call-demo.mp4)
 
-The film uses AI voices and shortens the wait for the browser reminder. Language coverage differs by feature. The [recorded evaluation](docs/report-card.md) breaks down performance by language and task.
+The film uses synthetic voices and shortens the wait for the browser callback. The separate handset test summary shows a connected call, with the answer confirmed by the listener. The automatic receipt did not recognize the acknowledgment. No personal recording is included. Language coverage differs by feature. The [recorded evaluation](docs/report-card.md) breaks down performance by language and task.
 
 </details>
 

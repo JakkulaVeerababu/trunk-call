@@ -10,7 +10,7 @@
 <link rel="preload" as="font" href="/fonts/fraunces.woff2" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/type.css">
 <link rel="stylesheet" href="/story.css">
-<script src="/story.js?v=narrated1" defer></script>
+<script src="/story.js?v=callback2" defer></script>
 </head>
 <body>
 <a class="skip" href="#film">Skip to film</a>
@@ -36,12 +36,12 @@
   <div class="theatre">
     <div class="wrap reel">
       <div class="player">
-        <video id="film" preload="metadata" playsinline controls poster="/story-poster.jpg" aria-label="Trunk Call demonstration with English and Telugu captions">
-          <source media="(max-width: 820px), (prefers-reduced-data: reduce)" src="/film-720.mp4?v=narrated1" type="video/mp4">
-          <source src="/demo.mp4?v=narrated1" type="video/mp4">
-          <track id="english" kind="captions" src="/story-en.vtt?v=narrated1" srclang="en" label="English" default>
-          <track id="telugu" kind="captions" src="/story-te.vtt?v=narrated1" srclang="te" label="తెలుగు">
-          <a href="/demo.mp4?v=narrated1">Download the demo film</a>
+        <video id="film" preload="metadata" playsinline controls poster="/story-poster.jpg?v=callback2" aria-label="Trunk Call demonstration with English and Telugu captions">
+          <source media="(max-width: 820px), (prefers-reduced-data: reduce)" src="/film-720.mp4?v=callback2" type="video/mp4">
+          <source src="/demo.mp4?v=callback2" type="video/mp4">
+          <track id="english" kind="captions" src="/story-en.vtt?v=callback2" srclang="en" label="English" default>
+          <track id="telugu" kind="captions" src="/story-te.vtt?v=callback2" srclang="te" label="తెలుగు">
+          <a href="/demo.mp4?v=callback2">Download the demo film</a>
         </video>
         <div class="controls">
           <label for="language">Captions</label>
@@ -49,7 +49,7 @@
           <a href="#transcript" id="read">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 2h12l2 2v17H4V4zM8 8h8m-8 4h8m-8 4h5"/></svg>Transcript
           </a>
-          <a id="save-film" download="Trunk-Call-Narrated.mp4" href="/demo.mp4?v=narrated1">
+          <a id="save-film" download="Trunk-Call-Narrated.mp4" href="/demo.mp4?v=callback2">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Save film
           </a>
         </div>
@@ -62,21 +62,22 @@
         </div>
         <div id="chapters"></div>
         <p id="running-note">Watching this recording uses no Sarvam credits.</p>
-        <div id="next-step" hidden><a href="/tour.html">Try the market comparison ↗</a></div>
+        <div id="next-step" hidden><a href="/keypad.html?lang=te&amp;sample=train#tasks">Try the free callback ↗</a></div>
       </section>
     </div>
   </div>
   <div class="wrap notes">
     <section>
       <h2>About the film</h2>
-      <p>An English narrator walks you through the train answer, the market comparison and the browser reminder. All three voices, including the English operator and the Telugu caller, are AI-generated. The timetable is a saved example and the <a href="/tour.html">market comparison</a> uses sample prices. We shortened the 62.6-second wait for the browser reminder.</p>
+      <p>Hear a Telugu train question and follow a real browser timer. We shortened the wait. The voices are synthetic and the timetable is a saved example from 25 December 2026. The final test summary comes from a separate handset call. The caller confirmed hearing 5:20 PM, while the automatic receipt recorded a connection only. No personal audio or handset footage appears in the film.</p>
+      <p>Try the <a href="/keypad.html?lang=te&amp;sample=train#tasks">browser callback</a> or see how to check a <a href="/showcase.html#handset">private phone receipt</a>.</p>
     </section>
     <details id="transcript">
       <summary>Read the transcript</summary>
       <label for="trans-lang">Transcript language</label>
       <select id="trans-lang"><option value="en">English</option><option value="te" lang="te">తెలుగు</option></select>
       <div id="text"></div>
-      <noscript><a href="/story-en.vtt?v=narrated1">English</a> · <a href="/story-te.vtt?v=narrated1">తెలుగు</a></noscript>
+      <noscript><a href="/story-en.vtt?v=callback2">English</a> · <a href="/story-te.vtt?v=callback2">తెలుగు</a></noscript>
     </details>
   </div>
 </main>

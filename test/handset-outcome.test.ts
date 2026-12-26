@@ -3,6 +3,7 @@ import { test, type TestContext } from "node:test";
 import { budget } from "../src/budget.ts";
 import type { Call } from "../src/call.ts";
 import { Exchange } from "../src/exchange.ts";
+import { acknowledged } from "../src/handset.ts";
 import { ourCall, PhoneDesk } from "../src/phone.ts";
 
 const owner = { kind: "phone", id: "+919000000000" } as const;
@@ -110,6 +111,25 @@ test("a matching interaction and a connected attempt confirm a response without 
   assert.equal(state(), "sent");
   await finish();
   await checkFinal("acknowledged");
+});
+
+test("natural receipt replies and local punctuation are recognized without accepting questions or negation", () => {
+  for (const words of ["నాకు అందింది.", "అందింది అండి", "అందిందండి!", "సరే, అందింది.", "అవునండి, నాకు అందింది", "అందింది. ధన్యవాదాలు.", "Yes, I got it!", "I received the call.", "Received, thanks.", "जी, मिल गया।"])
+    assert.equal(acknowledged(words),true,words);
+  for (const words of ["It wasn't received", "I never got it", "Received?", "Yes.", "నాకు అందలేదు", "అందింది కాదు", "अभी नहीं मिला", "Say received", "yes, thank you"])
+    assert.equal(acknowledged(words),false,words);
+});
+
+test("the caller's original Telugu reply can verify a connected attempt", async t => {
+  const {finish,checkFinal}=await setup(t);
+  await finish({interaction_transcript:[{role:"user",text:"నాకు అందింది.",en_text:"I have obtained it."}]});
+  await checkFinal("acknowledged");
+});
+
+test("an agent prompt and a translation that lost a refusal cannot confirm a callback", async t => {
+  const {finish,checkFinal}=await setup(t);
+  await finish({interaction_transcript:[{role:"agent",text:"అందింది"},{role:"user",text:"నాకు అందలేదు",en_text:"I got it."}]});
+  await checkFinal("connected");
 });
 
 test("a delayed provider report can resolve a timed-out receipt without a second call", async t => {

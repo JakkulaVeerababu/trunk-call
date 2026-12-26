@@ -9,7 +9,14 @@ const demo = /^(?:(?:start|try|please|a|the|my)\s+)*(?:(?:call\s?back|phone|mobi
 // Accept only whole replies. A qualifier ("okay, but tomorrow") changes the terms.
 const yes = /^(?:(?:yes|yeah|yep|ok|okay|sure|confirm|call me back)(?: please)?|అవును|అవునండి|అవును అండి|సరే(?: ?అండి|నండి)?|ఓకే(?: అండి)?|(?:जी )?हा[ँं](?: ?जी)?|ठीक है(?: जी)?|ओके)$/iu;
 const refusal = /(?:^|[^\p{L}\p{M}])(?:no|nope|not|never|don['’]?t|cancel|stop|కాదు|కాదండి|వద్దు|వద్దండి|లేదు|లేదండి|చేయొద్దు|ఆపండి|క్యాన్సిల్|नहीं|नही|ना|मत|रद्द|रोकिए|कैंसिल)(?=$|[^\p{L}\p{M}])/iu;
-const heard = /^(?:received|i received it|got it|confirmed|అందింది|వచ్చింది|मिल गया|मिला)$/iu;
+// Voice Agents may split an honorific, mix Latin and Indic words or add a
+// polite lead-in. Match the entire statement. "Yes" alone proves nothing.
+const receiptPhrases = [
+  /^(?:(?:i(?:'ve| have)? )?received(?: it| the call| the message| the answer)?|(?:i )?got it|confirmed)$/u,
+  /^(?:నాకు )?(?:కాల్ |సమాధానం )?(?:అందింది|అందిందండి|అందినది|వచ్చింది|వచ్చిందండి|రిసీవ్ అయింది|రిసీవ్ అయ్యింది)(?: ?అండి)?$/u,
+  /^(?:naaku )?andh?indh?(?:i(?: andi)?|andi)$/u,
+  /^(?:मुझे )?(?:मिल गया|मिल गई|मिला)(?: है)?$/u,
+];
 const messages = {
   en: [
     "Shall I call this same number once in one minute with a sample train time? Say yes or no.",
@@ -33,7 +40,14 @@ const messages = {
 export const demoWords = (lang: string) => lang === "te" ? messages.te : lang === "hi" ? messages.hi : messages.en;
 export const isDemo = (words:string) => demo.test(clean(words));
 const clean = (s:string) => s.trim().replace(/[.!?।]+$/u,"").replace(/\s+/g," ");
-export const acknowledged = (text:string) => heard.test(clean(text));
+export function acknowledged(text: string): boolean {
+  if (/[?？]/u.test(text)) return false;
+  const statement = clean(text.normalize("NFC").toLowerCase().replace(/[\u200c\u200d]/gu,"")
+    .replace(/[,，।!.…]+/gu," ").replace(/’/gu,"'"))
+    .replace(/^(?:yes|yeah|ok(?:ay)?|అవును|అవునండి|సరే|ఓకే|हाँ|हां|जी) /u,"")
+    .replace(/ (?:thank you|thanks|ధన్యవాదాలు|థాంక్స్|धन्यवाद|जी)$/u,"");
+  return receiptPhrases.some(phrase => phrase.test(statement));
+}
 
 /** Handset only. The web receipt cannot request a call or supply a destination. */
 export class HandsetTrials {

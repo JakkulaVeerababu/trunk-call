@@ -226,8 +226,13 @@ export class PhoneDesk {
         // Only the outbound report for this attempt can confirm a connection.
         // Extract a yes/no result here without retaining a transcript or audio.
         const heard = this.trials.heardOn(ours.watch, ours.to, id) ||
-          (Array.isArray(body.interaction_transcript) && body.interaction_transcript.some(turn =>
-            turn?.role === "user" && typeof turn.en_text === "string" && acknowledged(turn.en_text)));
+          (Array.isArray(body.interaction_transcript) && body.interaction_transcript.some(turn => {
+            if (turn?.role !== "user") return false;
+            // Prefer the original words if present. A translation can lose a
+            // negation. Never count the operator's own closing instructions.
+            const reply = typeof turn.text === "string" && turn.text.trim() ? turn.text : turn.en_text;
+            return typeof reply === "string" && acknowledged(reply);
+          }));
         const outcome = body.status === "connected" ? (heard ? "acknowledged" : "connected")
           : body.status === "no_answer" || body.status === "busy" ? "missed" : "unavailable";
         this.exchange.keeper.finishTrial(ours.watch, owner, outcome);

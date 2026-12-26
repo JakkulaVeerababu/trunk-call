@@ -63,7 +63,7 @@ window.addEventListener("hashchange", expand);
 expand();
 
 async function chapters() {
-  const response = await fetch("/story-chapters.json");
+  const response = await fetch("/story-chapters.json?v=callback2");
   if (!response.ok) throw new Error("Chapter list unavailable");
   const entries = await response.json();
   const buttons = entries.map(entry => {
@@ -104,7 +104,7 @@ async function words() {
   const token = ++generation;
   const lang = transcript.value;
   const target = document.querySelector("#text");
-  const response = await fetch(lang === "te" ? "/story-te.vtt?v=narrated1" : "/story-en.vtt?v=narrated1");
+  const response = await fetch(lang === "te" ? "/story-te.vtt?v=callback2" : "/story-en.vtt?v=callback2");
   const data = await response.text();
   if (token !== generation) return;
   if(!response.ok || !data.startsWith("WEBVTT")) throw new Error("Captions unavailable");

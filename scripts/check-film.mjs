@@ -79,10 +79,9 @@ try{
  await page.evaluate(()=>{document.querySelector("#film").currentTime=59.5});
  await page.waitForSelector('#next-step:visible');
  await page.click("#next-step a");
- await page.waitForSelector("#change");
- assert.match(await page.innerText("#lead"),/1,370/);
- await page.click("#change");
- assert.match(await page.innerText("#lead"),/230/);
+ await page.waitForSelector("#test-ring");
+ assert.match(await page.innerText("#demo-detail"),/Godavari Express/);
+ assert.equal(new URL(page.url()).searchParams.get("sample"),"train");
  console.log('All chapters, 18 entries, 11 widths and play controls passed.',res);
  assert.deepEqual(issues,[]);
 } finally {await browser.close()}

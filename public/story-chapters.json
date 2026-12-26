@@ -1,30 +1,30 @@
 [
   {
-    "label": "Meet Trunk Call",
+    "label": "One less task",
     "at": 0
   },
   {
-    "label": "Choose a language",
-    "at": 5.85
+    "label": "A basic phone",
+    "at": 5.7
   },
   {
-    "label": "A train question in Telugu",
-    "at": 10.4
+    "label": "Ask in Telugu",
+    "at": 10.5
   },
   {
-    "label": "Compare two markets",
-    "at": 19.65
+    "label": "Confirm a callback",
+    "at": 14.6
   },
   {
-    "label": "Change the trip cost",
-    "at": 29.62
+    "label": "A browser rings",
+    "at": 30.6
   },
   {
-    "label": "A browser reminder",
-    "at": 39.97
+    "label": "The saved answer",
+    "at": 35.3
   },
   {
-    "label": "Try it yourself",
-    "at": 54.24
+    "label": "Handset test",
+    "at": 50.6
   }
 ]

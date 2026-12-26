@@ -46,7 +46,7 @@ async function availability(){
   $("ask").href="/keypad.html?lang=te#draft="+encodeURIComponent(phrases[0][0]);
 }
 availability();
-const labels={scheduled:"Scheduled with consent",sent:"Provider accepted the call",connected:"Connection reported by provider",acknowledged:"Confirmed by the caller",missed:"No confirmation before expiry",unavailable:"Call could not be confirmed",cancelled:"Cancelled"};
+const labels={scheduled:"Scheduled with consent",sent:"Provider accepted the call",unconfirmed:"Waiting for the provider’s final report",connected:"Connection reported by provider",acknowledged:"Confirmed by the caller",missed:"No answer or line busy",unavailable:"Call could not be confirmed",cancelled:"Cancelled"};
 const stamp=n=>new Date(n).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",second:"2-digit"})+" IST";
 let timer, version=0;
 function clear(){
@@ -73,7 +73,7 @@ async function look(code,v){
     const latest=report.steps.at(-1)?.state;
     const pending=["scheduled","sent"].includes(latest);
     $("result").textContent=pending?"Due at "+stamp(report.due)+" · Checking automatically":labels[latest];
-    if(pending&&Date.now()<report.expires)timer=setTimeout(()=>look(code,v),5000);
+    if((pending||latest==="unconfirmed")&&Date.now()<report.expires)timer=setTimeout(()=>look(code,v),pending?5000:15000);
   }catch(e){if(v===version)$("result").textContent=e.message}
 }
 $("clear").onclick=clear;

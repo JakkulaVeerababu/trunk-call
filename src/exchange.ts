@@ -32,7 +32,9 @@ export class Exchange {
     for (const [key, call] of this.dialled) if (Date.now() - call.at >= DIALLING_MS) this.dialled.delete(key);
     const call = { at: Date.now(), ...(watch?.news ? { news: watch.news, watchId: watch.id } : {}) };
     this.dialled.set(name(owner), call);
-    const rang = await this.place(owner.id, language, words, watch?.id).catch(() => false);
+    const rang = await (watch?.handsetTrial
+      ? this.place(owner.id, language, words, watch.id, attempt => { watch.trialAttempt = attempt; })
+      : this.place(owner.id, language, words, watch?.id)).catch(() => false);
     if (!rang && this.dialled.get(name(owner)) === call) this.dialled.delete(name(owner));
     return rang;
   }
@@ -52,14 +54,14 @@ export class Exchange {
   currentDelivery(owner: Owner): string | undefined {
     const call = this.dialled.get(name(owner));
     if (call?.watchId && Date.now() - call.at < DIALLING_MS
-      && this.keeper.of(owner).some(w => w.id === call.watchId && w.state === "ringing" && w.kind !== "daily")) return call.watchId;
+      && this.keeper.of(owner).some(w => w.id === call.watchId && !w.handsetTrial && w.state === "ringing" && w.kind !== "daily")) return call.watchId;
     return undefined;
   }
 
   newsToldTo(owner: Owner): Watch["news"] {
     const call = this.dialled.get(name(owner));
     return call?.watchId && Date.now() - call.at < DIALLING_MS
-      && this.keeper.of(owner).some(w => w.id === call.watchId && w.state === "ringing") ? call.news : undefined;
+      && this.keeper.of(owner).some(w => w.id === call.watchId && !w.handsetTrial && w.state === "ringing") ? call.news : undefined;
   }
 
   callBegan(owner: Owner): void {

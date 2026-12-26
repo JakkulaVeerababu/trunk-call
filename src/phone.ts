@@ -115,11 +115,8 @@ export class PhoneDesk {
     let line = this.open.get(id);
     const number = mobile(body.caller);
     const trialLanguage = languageOf(body.language, words, line?.language).id;
-    if (number && acknowledged(words)) {
-      const delivery = this.exchange.currentDelivery({ kind: "phone", id: number });
-      if (delivery && this.trials.acknowledge(delivery, number, this.exchange.keeper))
-        return { say: demoWords(trialLanguage)[4], status: "ended" };
-    }
+    if (number && acknowledged(words) && this.trials.noteReply(id, number, this.exchange.keeper))
+      return { say: demoWords(trialLanguage)[4], status: "ended" };
     if (this.trials.handles(id) || isDemo(words)) {
       const reply = this.trials.turn(id, number, trialLanguage, words,
         this.passes.accepts(number) && canRingPhones() && !budget.reached() && (!!line || this.open.size < this.most),
@@ -163,11 +160,14 @@ export class PhoneDesk {
   }
 
   /** Sent by Voice Agents when a phone call is over. */
-  async ended(body: { interaction_id?: unknown; user_phone_number?: unknown; duration?: unknown; interaction_transcript?: unknown; status?: unknown }): Promise<void> {
+  async ended(body: { interaction_id?: unknown; attempt_id?: unknown; user_phone_number?: unknown; duration?: unknown; interaction_transcript?: unknown; status?: unknown }): Promise<void> {
     const id = String(body.interaction_id ?? "");
     const ours = ourCall(body);
+    const attempt = typeof body.attempt_id === "string" ? body.attempt_id : "";
+    const trial = ours && this.exchange.keeper.trial(ours.watch, {kind:"phone", id:ours.to});
+    if (trial && (trial.trialOutcome || (trial.trialAttempt && trial.trialAttempt !== attempt))) return;
     // A delivery webhook may be retried. Never bill the same end event twice.
-    const finishKey = id ? (ours ? "out:" : "in:") + id : "";
+    const finishKey = trial ? "trial:" + trial.id : ours && attempt ? "attempt:" + attempt : id ? (ours ? "out:" : "in:") + id : "";
     if (finishKey && this.finishes.has(finishKey)) return;
     if (finishKey) {
       for (const [key, at] of this.finishes) if (Date.now()-at > 86_400_000 || this.finishes.size >= 5000) this.finishes.delete(key);
@@ -182,13 +182,25 @@ export class PhoneDesk {
     if (ours) {
       const owner: Owner = { kind: "phone", id: ours.to };
       this.exchange.rungOff(owner, ours.watch);
+      if (trial) {
+        // Only the outbound report for this attempt can confirm a connection.
+        // Extract a yes/no result here without retaining a transcript or audio.
+        const heard = this.trials.heardOn(ours.watch, ours.to, id) ||
+          (Array.isArray(body.interaction_transcript) && body.interaction_transcript.some(turn =>
+            turn?.role === "user" && typeof turn.en_text === "string" && acknowledged(turn.en_text)));
+        const outcome = body.status === "connected" ? (heard ? "acknowledged" : "connected")
+          : body.status === "no_answer" || body.status === "busy" ? "missed" : "unavailable";
+        this.exchange.keeper.finishTrial(ours.watch, owner, outcome);
+        return;
+      }
       // Connection duration suggests delivery only. Task completion needs explicit acknowledgment.
       const missed = /no.?answer|failed|busy|unreachable|cancel/i.test(String(body.status ?? ""));
       if (ours.watch && seconds >= HEARD_SECONDS && !missed) this.exchange.keeper.pickUp(ours.watch, owner);
       return;
     }
     const spoke = Array.isArray(body.interaction_transcript) && body.interaction_transcript.some((turn: { role?: string }) => turn?.role === "user");
-    if (!line && number && this.passes.accepts(number) && !spoke && !this.trials.handles(id) && seconds < MISSED_CALL_SECONDS) await this.returnMissedCall(number);
+    if (!line && number && this.passes.accepts(number) && !spoke && !this.trials.handles(id)
+      && !this.trials.hasDemo(number) && seconds < MISSED_CALL_SECONDS) await this.returnMissedCall(number);
   }
 
   /** A missed call is how people ask to be rung for free. Once an hour for each number. */
@@ -279,7 +291,7 @@ export const canRingPhones = (): boolean =>
 const placed = { day: "", calls: 0 };
 
 /** Places a call with Sarvam Voice Agents. Returns false when no phone line is set up, or today's limit is reached. */
-export async function ringPhone(number: string, language: string, words: string, watch = ""): Promise<boolean> {
+export async function ringPhone(number: string, language: string, words: string, watch = "", onAttempt?: (id:string)=>void): Promise<boolean> {
   const { VOICE_ORG, VOICE_WORKSPACE, VOICE_AGENT, VOICE_AGENT_VERSION, VOICE_CONNECTION, VOICE_NUMBER, VOICE_API_KEY, PUBLIC_URL } = process.env;
   const to = mobile(number);
   if (!to || !canRingPhones() || budget.reached()) return false;
@@ -302,5 +314,9 @@ export async function ringPhone(number: string, language: string, words: string,
     signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) console.error("The phone call was not placed:", response.status);
+  if (response.ok && onAttempt) {
+    const result = await response.json().catch(() => null) as {attempt_id?: unknown} | null;
+    if (typeof result?.attempt_id === "string" && result.attempt_id) onAttempt(result.attempt_id);
+  }
   return response.ok;
 }

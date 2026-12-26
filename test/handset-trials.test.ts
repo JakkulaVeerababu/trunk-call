@@ -88,7 +88,8 @@ test("one attempt, one owner, a private receipt and explicit acknowledgement in 
     assert.equal(acknowledged(heard),true);
     assert.equal(acknowledged("I never received it"),false);
     assert.equal(trials.status("00000000",keeper),null);
-    assert.equal(trials.acknowledge(job.id,owner.id,keeper),false);
+    assert.equal(trials.noteReply("spoken",owner.id,keeper),false);
+    assert.equal(keeper.finishTrial(job.id,owner,"acknowledged"),false);
     const receipt=read()!;
     assert.deepEqual(receipt,{due:start+minute,expires:start+15*minute,steps:[{state:"scheduled",at:start}]});
     for (const privateValue of [owner.id,job.id,"incoming-a"]) assert.equal(JSON.stringify(receipt).includes(privateValue),false);
@@ -105,9 +106,13 @@ test("one attempt, one owner, a private receipt and explicit acknowledgement in 
     assert.equal(attempts[0]!.owner.id,owner.id);
     assert.equal(attempts[0]!.nextAt,job.deadline);
     assert.equal(read()!.steps.at(-1)!.state,"sent");
-    assert.equal(trials.acknowledge(job.id,"another-caller",keeper),false);
-    assert.equal(trials.acknowledge(job.id,owner.id,keeper),true);
-    assert.equal(trials.acknowledge(job.id,owner.id,keeper),false);
+    assert.equal(trials.noteReply("spoken","another-caller",keeper),false);
+    assert.equal(trials.noteReply("spoken",owner.id,keeper),true);
+    assert.equal(trials.heardOn(job.id,owner.id,"different"),false);
+    assert.equal(trials.heardOn(job.id,owner.id,"spoken"),true);
+    assert.equal(read()!.steps.at(-1)!.state,"sent");
+    assert.equal(keeper.finishTrial(job.id,owner,"acknowledged"),true);
+    assert.equal(keeper.finishTrial(job.id,owner,"missed"),false);
     assert.equal(keeper.history(owner)[0]!.state,"completed");
     assert.deepEqual(read()!.steps.map(s=>s.state),["scheduled","sent","acknowledged"]);
     assert.equal(turn("demo","incoming-b")?.status,"ended");
@@ -128,16 +133,34 @@ test("an accepted ring is not an acknowledgement, missed and ambiguous dials are
     await tick(minute+90_000);
     await tick(10*minute);
     assert.equal(attempts.length,1);
-    assert.equal(read()!.steps.at(-1)!.state,outcome==="accepted"?"missed":"unavailable");
+    assert.equal(read()!.steps.at(-1)!.state,outcome==="accepted"?"unconfirmed":"unavailable");
     assert.equal(keeper.of(owner).length,0);
   }
   const {keeper,schedule,tick}=fixture();
   const {job,read}=schedule();
   await tick(minute);
-  assert.ok(keeper.pickUp(job.id,owner));
-  assert.equal(keeper.pickUp(job.id,owner),null);
+  assert.equal(keeper.pickUp(job.id,owner),null,"generic follow-up cannot close a phone demonstration");
+  assert.ok(keeper.finishTrial(job.id,owner,"connected"));
+  assert.equal(keeper.complete(job.id,owner),false);
   assert.equal(read()!.steps.at(-1)!.state,"connected");
   assert.equal(keeper.history(owner)[0]!.state,"delivered");
+});
+
+test("opening a receipt late still shows the true schedule, acceptance and completion times",async()=>{
+  const {schedule,tick,keeper}=fixture();
+  const {job,read}=schedule();
+  await tick(minute+2000);
+  await tick(minute+30000);
+  assert.equal(keeper.finishTrial(job.id,owner,"missed"),true);
+  await tick(4*minute);
+  const expected=[
+    {state:"scheduled",at:start},
+    {state:"sent",at:start+minute+2000},
+    {state:"missed",at:start+minute+30000}
+  ];
+  assert.deepEqual(read()?.steps,expected);
+  await tick(6*minute);
+  assert.deepEqual(read()?.steps,expected);
 });
 
 test("busy lines, refusal, cancellation and exhausted budgets cannot produce a late dial",async()=>{
@@ -156,7 +179,7 @@ test("busy lines, refusal, cancellation and exhausted budgets cannot produce a l
   }
 });
 
-test("the phone desk links an actual spoken acknowledgement to the one mocked outbound delivery",async t=>{
+test("the phone desk keeps a spoken acknowledgement provisional until the outbound report",async t=>{
   let now=start;
   t.mock.method(Date,"now",()=>now);
   t.mock.method(budget,"reached",()=>false);
@@ -170,15 +193,16 @@ test("the phone desk links an actual spoken acknowledgement to the one mocked ou
   assert.equal(exchange.currentDelivery(phone),undefined);
   now+=minute;
   await exchange.keeper.tick();
-  const watch=exchange.currentDelivery(phone);
+  const watch=exchange.keeper.of(phone)[0]?.id;
   assert.ok(watch);
   assert.equal(dial.mock.callCount(),1);
-  assert.deepEqual(dial.mock.calls[0]!.arguments,[caller,"te",demoWords("te")[3],watch]);
+  assert.deepEqual(dial.mock.calls[0]!.arguments.slice(0,4),[caller,"te",demoWords("te")[3],watch]);
   const confirmed=await desk.turn({interaction_id:"outbound",caller,language:"Telugu",words:"అందింది"});
   assert.deepEqual(confirmed,{say:demoWords("te")[4],status:"ended"});
   assert.equal(exchange.currentDelivery(phone),undefined);
-  assert.equal(desk.trials.status(receipt,exchange.keeper)!.steps.at(-1)!.state,"acknowledged");
-  assert.equal(exchange.keeper.history(phone)[0]!.state,"completed");
+  assert.equal(desk.trials.heardOn(watch,caller,"outbound"),true);
+  assert.equal(desk.trials.status(receipt,exchange.keeper)!.steps.at(-1)!.state,"sent");
+  assert.equal(exchange.keeper.history(phone)[0]!.state,"ringing");
 });
 
 test("replayed end notifications cannot double count a call or ring back a declined demo",async t=>{

@@ -48,6 +48,10 @@ export interface Watch {
   proof?: Evidence;
   demo?: boolean;
   handsetTrial?: boolean;
+  trialStarted?: number;
+  trialSentAt?: number;
+  trialAttempt?: string;
+  trialOutcome?: "missed" | "unavailable" | "connected" | "acknowledged";
   routine?: boolean;
   pausedUntil?: number;
   deadline?: number;
@@ -288,16 +292,35 @@ export class Keeper {
   /** A connected call is not evidence that the caller completed their task. */
   complete(id: string, owner: Owner): boolean {
     const w = this.owned(id, owner);
-    if (!w || w.state !== "delivered") return false;
+    if (!w || w.handsetTrial || w.state !== "delivered") return false;
     w.state = "completed";
     this.record(w, "Confirmed complete by caller");
     void this.save();
     return true;
   }
 
+  /** Only the handler for our outbound webhook can settle a one-shot demo.
+   * A delayed report may arrive after the 90-second dial window has closed. */
+  trial(id: string, owner: Owner): Readonly<Watch> | undefined {
+    const w = this.owned(id, owner);
+    return w?.handsetTrial ? w : undefined;
+  }
+
+  finishTrial(id: string, owner: Owner, outcome: NonNullable<Watch["trialOutcome"]>): boolean {
+    const w = this.owned(id, owner);
+    if (!w?.handsetTrial || w.trialStarted === undefined || w.trialOutcome || w.state === "cancelled") return false;
+    w.trialOutcome = outcome;
+    w.rings = 1;
+    w.state = outcome === "acknowledged" ? "completed" : outcome === "connected" ? "delivered" : "ended";
+    w.endsAt = this.deps.now() + DAY;
+    this.record(w, "Outbound demo " + outcome);
+    void this.save();
+    return true;
+  }
+
   snooze(id: string, owner: Owner, minutes: number): boolean {
     const w = this.owned(id, owner);
-    if (!w || w.state !== "delivered" || w.kind !== "reminder" || !Number.isInteger(minutes) || minutes < 5 || minutes > 1440 || this.of(owner).length >= MOST_PER_OWNER) return false;
+    if (!w || w.handsetTrial || w.state !== "delivered" || w.kind !== "reminder" || !Number.isInteger(minutes) || minutes < 5 || minutes > 1440 || this.of(owner).length >= MOST_PER_OWNER) return false;
     const next = this.deps.now() + minutes * MINUTE;
     if (w.deadline && next >= w.deadline) return false;
     w.state = "waiting";
@@ -351,7 +374,7 @@ export class Keeper {
   /** The owner picked up. Returns the news once, and only to its owner. */
   pickUp(id: string, owner: Owner): Watch | null {
     const watch = this.of(owner).find((item) => item.id === id && item.state === "ringing" && item.news);
-    if (!watch || (watch.due && watch.due > this.deps.now()) || this.expired(watch, this.deps.now())) return null;
+    if (!watch || watch.handsetTrial || (watch.due && watch.due > this.deps.now()) || this.expired(watch, this.deps.now())) return null;
     // A browser reads the news now. A phone pickup acknowledges words already delivered by a call.
     if (owner.kind === "browser" && this.refreshIfStale(watch, this.deps.now())) {
       void this.save();
@@ -568,7 +591,8 @@ export class Keeper {
     }
     if (watch.handsetTrial) {
       // Reserve the one permitted dial before I/O. An unknown provider response must never trigger a retry.
-      if(watch.rings || !watch.deadline)return;
+      if(watch.rings || watch.trialStarted !== undefined || !watch.deadline)return;
+      watch.trialStarted=this.deps.now();
       watch.nextAt=watch.deadline;
       this.record(watch,"One attempt authorized");
       await this.save();
@@ -577,7 +601,7 @@ export class Keeper {
     const rang = await this.deps.ring(watch).catch(() => false);
     if (!this.active(watch) || watch.state !== "ringing") return;
     if(watch.handsetTrial){
-      if(rang)watch.rings=1;
+      if(rang){watch.rings=1;watch.trialSentAt=this.deps.now()}
       else watch.state="ended";
       this.record(watch,rang?"Provider accepted the call":"Could not confirm dial request");
       return;

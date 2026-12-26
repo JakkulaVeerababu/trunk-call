@@ -62,7 +62,7 @@ From a Windows computer, `deploy\send-ring.ps1` asks for the same three values. 
 
 ## Watch a call
 
-When a caller says “watch code”, the operator reads out four digits. They open the call on the web page under `/watch`, which must be on: [`sudo trunk-call web on`](server.md#the-web-page). The page asks this phone line for the live view at `PUBLIC_URL/phone/live`. That is the only `/phone/` address that works without the secret, and it answers only to a code.
+When a caller says “watch code”, the operator reads out four digits. They open the call on the web page under `/watch`. [Enable the web page](server.md#the-web-page) first. The page asks this phone line for the live view at `PUBLIC_URL/phone/live` using that four-digit code. The callback receipt below uses a separate eight-digit code.
 
 - A code belongs to one call and ends with it. Up to 20 people can watch one call.
 - After 30 different wrong codes in ten minutes an address has to wait. After 120 from all addresses together, every address with a wrong try has to wait. Others can still watch. The code of a call that just ended does not count.
@@ -104,7 +104,9 @@ Ask the voice agent to forward each utterance verbatim with the provider's calle
 
 1. Call from your own Indian mobile and say “Callback demo”. Confirm only after hearing the offer. Say “no” to decline.
 2. The operator schedules one attempt for that same incoming number, reads an eight-digit code and ends the turn. Hang up. Visit `/showcase.html#handset` to check progress. Never publish the code.
-3. Say “received”, “అందింది” or “मिल गया” during the return call. A signed delivery report can confirm a connection. Only the explicit response confirms an acknowledgment.
+3. Say “received”, “అందింది” or “मिल गया” during the return call. Hang up and check the receipt. A connected call and a spoken acknowledgment appear as distinct outcomes.
 4. The receipt expires after 15 minutes or when the phone service restarts. The callback is subject to available credits, the connected voice agent, caller ID and the delivery window. A provider timeout does not trigger another attempt.
 
 The code is held temporarily in memory. The website accepts only a code for receipt lookup. It never takes a destination number to dial. A browser reminder is a separate, free experiment.
+
+The server checks the signed callback metadata and matches the [Sarvam outbound report](https://docs.sarvam.ai/api-reference/instant-outbound/webhook-payload) against the saved attempt ID when available. A busy or unanswered line closes the demo. A delayed report can still update the receipt. Acknowledgment requires a connected result plus an explicit response in the caller’s transcript or the matching interaction. A separate call from the same number cannot complete the demo.

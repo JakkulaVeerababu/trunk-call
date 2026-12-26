@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { test, type TestContext } from "node:test";
+import { budget } from "../src/budget.ts";
+import type { Call } from "../src/call.ts";
+import { Exchange } from "../src/exchange.ts";
+import { ourCall, PhoneDesk } from "../src/phone.ts";
+
+const owner = { kind: "phone", id: "+919000000000" } as const;
+const attempt = "test-handset-attempt";
+const received = [{ role: "user", en_text: "Received." }];
+
+async function setup(t: TestContext) {
+  let now = Date.parse("2026-12-25T06:00:00Z");
+  t.mock.method(Date, "now", () => now);
+  t.mock.method(budget, "reached", () => false);
+  const spend = t.mock.method(budget, "add", () => {});
+  const settings = {
+    VOICE_ORG: "org", VOICE_WORKSPACE: "workspace", VOICE_AGENT: "agent", VOICE_AGENT_VERSION: "1",
+    VOICE_CONNECTION: "line", VOICE_NUMBER: "+918000000000", VOICE_API_KEY: "test-only",
+    PUBLIC_URL: "https://phone.example", PHONE_SECRET: "local-test-secret-for-handset-outcomes", PHONE_ACCESS: "open",
+  };
+  const before = Object.keys(settings).map(key => [key, process.env[key]] as const);
+  t.after(() => {
+    for (const [key, value] of before) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  Object.assign(process.env, settings);
+  // Keep the production dial path and the signed webhook metadata. No request leaves this test.
+  let webhook_config: unknown;
+  const dial = t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.user_config.user_phone_number, owner.id);
+    webhook_config = body.webhook_config;
+    return Response.json({ attempt_id: attempt });
+  });
+  const exchange = new Exchange(null);
+  const desk = new PhoneDesk(exchange, 2, (_language, emit) => ({
+    heard() { emit({ type: "operator", text: "OK" }); },
+    waitingForCaller: () => true, delivered() {}, end() {},
+  } as unknown as Call), 0);
+  const turn = (words: string, interaction_id = "consent") =>
+    desk.turn({ interaction_id, caller: owner.id, language: "English", words });
+  assert.equal((await turn("callback demo")).status, "listening");
+  const code = (await turn("yes")).say.replace(/\D/g, "").slice(0, 8);
+  const state = () => desk.trials.status(code, exchange.keeper)?.steps.at(-1)?.state;
+  assert.equal(state(), "scheduled");
+  now += 60_000;
+  await exchange.keeper.tick();
+  assert.equal(dial.mock.callCount(), 1);
+  assert.equal(state(), "sent");
+  const job = exchange.keeper.of(owner)[0]!;
+  assert.deepEqual(ourCall({ webhook_config }), { to: owner.id, watch: job.id });
+  const finish = (overrides: Record<string, unknown> = {}) => {
+    const payload = {
+      webhook_config, attempt_id: attempt, interaction_id: "outbound", status: "connected", duration: 12,
+      ...overrides,
+    };
+    return desk.ended(payload);
+  };
+  async function advance() {
+    now += 180_000;
+    await exchange.keeper.tick();
+  }
+  async function checkFinal(expected: string) {
+    assert.equal(state(), expected);
+    await advance();
+    assert.equal(state(), expected);
+    assert.equal(dial.mock.callCount(), 1, "one consent authorizes exactly one attempt");
+  }
+  return { desk, exchange, turn, state, finish, checkFinal, spend, advance };
+}
+
+test("an unrelated inbound call cannot confirm a handset demo that rang unanswered", async t => {
+  const { desk, exchange, turn, state, finish, checkFinal } = await setup(t);
+  assert.equal(exchange.currentDelivery(owner), undefined);
+  assert.equal(exchange.newsToldTo(owner), undefined);
+  await turn("Received.", "another-inbound-call");
+  assert.equal(state(), "sent");
+  await finish({ status: "no_answer", interaction_id: null, duration: null });
+  // A second end notification without outbound metadata must not trigger a missed-call redial.
+  await desk.ended({ interaction_id: "other-ended-notification", user_phone_number: owner.id, duration: 0 });
+  await checkFinal("missed");
+});
+
+test("an outbound transcript confirms only the matching dial attempt, including across webhook replays", async t => {
+  const { state, finish, checkFinal, spend } = await setup(t);
+  await finish({ attempt_id: "different-attempt", interaction_transcript: received });
+  assert.equal(state(), "sent");
+  assert.equal(spend.mock.callCount(), 0);
+  await finish({ interaction_transcript: received });
+  assert.equal(state(), "acknowledged");
+  await finish({ interaction_transcript: received });
+  await finish({ interaction_id: "different-interaction", status: "no_answer" });
+  assert.equal(spend.mock.callCount(), 1, "the same attempt cannot be billed twice");
+  await checkFinal("acknowledged");
+});
+
+test("a reported connection without a caller acknowledgement stays connected", async t => {
+  const { turn, finish, checkFinal } = await setup(t);
+  await turn("Received.", "unrelated-inbound-call");
+  await finish({ interaction_transcript: [{role: "agent", en_text: "Received."}, {role:"user", en_text:"I never received it."}] });
+  await checkFinal("connected");
+});
+
+test("a matching interaction and a connected attempt confirm a response without storing speech", async t => {
+  const { turn, state, finish, checkFinal } = await setup(t);
+  await turn("Received.", "outbound");
+  assert.equal(state(), "sent");
+  await finish();
+  await checkFinal("acknowledged");
+});
+
+test("a delayed provider report can resolve a timed-out receipt without a second call", async t => {
+  const { finish, checkFinal, advance, state } = await setup(t);
+  await advance();
+  assert.equal(state(), "unconfirmed");
+  await finish({ interaction_transcript: received });
+  await checkFinal("acknowledged");
+});
+
+test("failed delivery cannot be confirmed through an unrelated transcript", async t => {
+  const { finish, checkFinal } = await setup(t);
+  await finish({ status: "failed", interaction_id:null, duration:null, interaction_transcript:received });
+  await checkFinal("unavailable");
+});

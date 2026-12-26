@@ -63,6 +63,18 @@ test("negotiation price rounds up to the first paisa matching net proceeds, incl
   }
 });
 
+test("Saaras codemix keeps the Telugu per-kilo unit and both amounts",()=>{
+  const heard="Pickup ధర kg-కు ₹29, మొత్తం కోతలు ₹0. పోల్చండి.";
+  for (const unit of ["kg-కు","KG కి","kg‑కు","కేజీకి","కేజి కు"]) {
+    const words=heard.replace("kg-కు",unit);
+    assert.deepEqual(pickupDraft(words),buyer);
+    assert.deepEqual(pickupDraft(words.replace("₹29","₹ 29.55").replace("₹0","₹ 50")),{perKg:29.55,deductions:50});
+  }
+  assert.equal(pickupDraft(heard.replace("kg-కు","quintal-కు")),null);
+  assert.equal(pickupDraft(heard.replace("మొత్తం కోతలు ₹0.","")),null);
+  assert.equal(pickupDraft(heard+" cancel"),null);
+});
+
 test("Telugu, Hindi and English offers preserve explicit terms, direction and IST date", () => {
   for (const text of [prompt, "A trader offered ₹29/kg with no deductions.", "పికప్ ధర కిలోకు ₹౨౯, మొత్తం కోతలు ₹౦. పోల్చండి.", "पिकअप भाव ₹२९ प्रति किलो, कुल कटौती ₹०। तुलना करें।",
     "pickup rate కిలోకి 29 రూపాయలు deductions 0 compare చేయండి", "pickup rate kilo ki 29 rupees deductions 0 compare cheyandi"])

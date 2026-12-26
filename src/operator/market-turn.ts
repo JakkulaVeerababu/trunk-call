@@ -80,7 +80,11 @@ function rupeeValue(text: string): number | null {
 
 /** Closed templates can be handled without a language model. An unstated deduction is not zero. */
 export function pickupDraft(words: string) {
-  const line = utterance(words);
+  // Saaras codemix can emit Latin units joined to a Telugu suffix, e.g.
+  // "Pickup ధర kg-కు ₹29". Keep every amount and charge explicit.
+  const line = utterance(words)
+    .replace(/(?:kg|కేజీ|కేజి)[\s\u2010\u2011-]*(?:కు|కి)(?=\s)/giu,"కిలోకు")
+    .replace(/₹\s+(?=[0-9])/gu,"₹");
   const offer = /^(?:compare pickup at|(?:a |the )?(?:buyer|trader) (?:offers|offered)(?: pickup at)?) ₹?\s*([\d,.]+)\s*(?:rupees )?(?:per kg|\/kg|per kilo)(?:,? with)? (?:₹?\s*([\d,.]+)\s*(?:rupees )?|no )(?:total )?deductions$/i.exec(line)
     ?? /^(?:పికప్|pickup) (?:ధర|రేటు|రేట్|rate) (?:కిలోకు|కిలోకి|kg కి|kiloki|kilo ki) ₹?([\d,.]+?)(?: రూపాయలు| rupees)?,? (?:మొత్తం కోతలు|కోతలు|total deductions|deductions) ₹?([\d,.]+?)(?: రూపాయలు| rupees)?[.,]? (?:పోల్చండి|compare చేయండి|compare cheyandi)$/iu.exec(line)
     ?? /^(?:पिकअप|pickup) (?:भाव|रेट|rate) ₹?([\d,.]+) (?:प्रति किलो|per kg),? (?:कुल कटौती|total deductions) ₹?([\d,.]+?)[।,]? (?:तुलना करें|compare करें)$/iu.exec(line);

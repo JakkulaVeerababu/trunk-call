@@ -1,223 +1,281 @@
-# [![Trunk Call — The whole internet, one phone call away. Watch the Charminar Express demo.](docs/media/trunk-call.svg)](docs/media/proof-en.mp4)
+<h1 align="center">
+  <a href="https://13-234-200-110.sslip.io/"><img src="docs/media/trunk-call.svg" width="100%" alt="Trunk Call — The whole internet, one phone call away. Open the web keypad."></a>
+</h1>
 
 <p align="center">
-  <a href="https://13-234-200-110.sslip.io"><strong>Try it live</strong></a> (no sign-up, small daily limit)
+  <strong>Use the web from a keypad phone in 11&nbsp;languages.</strong>
 </p>
 
 <p align="center">
-  <strong>Watch the demo</strong><br>
-  <a href="docs/media/proof-te.mp4">తెలుగు&nbsp;·&nbsp;Telugu</a> &nbsp;·&nbsp;
-  <a href="docs/media/proof-hi.mp4">हिन्दी&nbsp;·&nbsp;Hindi</a> &nbsp;·&nbsp;
-  <a href="docs/media/proof-en.mp4">English</a>
+  <a href="https://13-234-200-110.sslip.io/"><strong>Live keypad</strong></a> &nbsp;·&nbsp;
+  <a href="https://13-234-200-110.sslip.io/report.html"><strong>Call records</strong></a> &nbsp;·&nbsp;
+  <a href="#quickstart"><strong>Run locally</strong></a>
 </p>
 
-**Trunk Call lets you use the web from a keypad phone.** Ask about a crop price, a train or tomorrow’s rain in one of 11 languages. An AI operator built on Sarvam opens the website, asks for any missing details and reads the answer back. In the web app, you can also watch each step and inspect the source.
+<p align="center">
+  ▶&nbsp; <a href="docs/media/proof-te.mp4">తెలుగు · 38s</a> &nbsp;/&nbsp;
+  <a href="docs/media/proof-hi.mp4">हिन्दी · 38s</a> &nbsp;/&nbsp;
+  <a href="docs/media/proof-en.mp4">English · 43s</a>
+  <br>
+  <sub>Sarvam Year-End Hackathon 2026 · Stop Procrastinating</sub>
+</p>
 
-Built for the **Sarvam Year-End Hackathon 2026** · *Stop Procrastinating* track.
+**Trunk Call is an AI telephone operator built on Sarvam.** Call to check a mandi price, a train time or tomorrow’s weather. The operator asks for missing details, opens a website and reads back what it finds in your language. The server runs the browser, so a voice connection is enough.
 
-[Quickstart](#quickstart) · [Try a call](#try-a-call) · [How it works](#how-it-works) · [Report card](#report-card) · [Connect a phone](#connect-a-phone) · [FAQ](#faq)
+The **web demo** lets you watch the operator work and compare each answer with its source. You can try it without signing up, subject to a daily limit. The demo phone number is private.
 
-## One call, one timetable
+[Results](#report-card) · [Design](#how-it-works) · [Phone setup](#connect-a-phone) · [Tests](#tests-and-evaluations) · [FAQ](#faq)
 
-> **చార్మినార్ ఎక్స్‌ప్రెస్ హైదరాబాద్ నుంచి ఎన్ని గంటలకు బయలుదేరుతుంది?**
->
+## Try a call
+
+Open the [web keypad](https://13-234-200-110.sslip.io/), press <kbd>2</kbd> for Telugu or <kbd>0</kbd> for English, then select the train question under **Try asking**. You can also press **Call** to speak or <kbd>#</kbd> to type.
+
+> **చార్మినార్ ఎక్స్‌ప్రెస్ హైదరాబాద్ నుంచి ఎన్ని గంటలకు బయలుదేరుతుంది?**<br>
 > What time does the Charminar Express leave Hyderabad?
 
-A train name alone can match both directions. Trunk Call [checks the order of stops](src/operator/trains.ts) to find the train leaving Hyderabad.
+The same train name appears in both directions. The operator [checks the order of stops](src/operator/trains.ts) to find the service leaving Hyderabad. Here’s what the [recorded English call](https://github.com/JakkulaVeerababu/trunk-call/blob/3385f0712b79916b7a6a350037c7681ff3441ade/public/report.json#L2166-L2187) found on 25 December 2026.
 
-In the [English test call](public/report.json) on 25 December 2026, it found **12760** to Tambaram and answered **6 pm, platform 5**. The test record includes the exact text behind that answer.
+| What the caller heard | Evidence from the timetable |
+| --- | --- |
+| To Tambaram | `HYDERABAD DECAN to TAMBARAM CHARMINAR EXP (12760)` |
+| From Hyderabad Deccan | `HYDERABAD DECAN 0 kms` |
+| Six in the evening, daily | `D Source (Day 1) 18:00 (Day 1)` · `Running Days: Daily` |
+| Platform five | `Platform: 5` |
 
-| Station | Platform | Departure |
-| --- | --- | --- |
-| `HYDERABAD DECAN 0 kms` | `Platform: 5` | `D Source (Day 1) 18:00 (Day 1)` |
+The reply began **11.5 seconds** after the question ended. A new call checks the timetable again. Select **Open the page** to see the source, or **Save a replay** before hanging up to keep the browser steps, screenshots and quotes.
 
-These are excerpts from that day’s timetable. Each new lookup reads the page again.
+<details>
+<summary><strong>Choose from all 11 languages</strong></summary>
+
+<table>
+  <tr><td><kbd>1</kbd> हिन्दी · Hindi</td><td><kbd>2</kbd> తెలుగు · Telugu</td><td><kbd>3</kbd> தமிழ் · Tamil</td></tr>
+  <tr><td><kbd>4</kbd> ಕನ್ನಡ · Kannada</td><td><kbd>5</kbd> മലയാളം · Malayalam</td><td><kbd>6</kbd> मराठी · Marathi</td></tr>
+  <tr><td><kbd>7</kbd> ગુજરાતી · Gujarati</td><td><kbd>8</kbd> বাংলা · Bengali</td><td><kbd>9</kbd> ਪੰਜਾਬੀ · Punjabi</td></tr>
+  <tr><td><kbd>*</kbd> ଓଡ଼ିଆ · Odia</td><td><kbd>0</kbd> English</td><td><kbd>#</kbd> Type a question</td></tr>
+</table>
+
+</details>
+
+### What else can you ask?
+
+| Try saying | What to listen for |
+| --- | --- |
+| “Will it rain tomorrow in Kalikiri village?” | Which village the operator found and which date the forecast covers. |
+| “What’s the price of brinjal in Dommeru?” | The market, date and unit. A district or state estimate may be the closest price available. |
+| “Call me when onions in Gondal go above ₹2,000 a quintal.” | Confirmation that the alert is saved. Find it under **I will ring you when** and select **Cancel** to stop it. |
+| “Every morning at 7, tell me the price of brinjal in Dommeru.” | A scheduled call with a fresh lookup. Say “stop the daily calls” to cancel. |
+| “Help me fill out the practice complaint form.” | Give a fictional name and report a broken street light. Say **no** at the readback. The [practice form](public/practice.html) stays local to the app. |
+
+**Have a letter instead?** Select **Read my letter** on the web keypad and choose a sample JPG, PNG or PDF up to 10 MB. The operator explains the notice in your language and can offer a reminder if it verifies a future deadline.
+
+## Report card
+
+<!-- numbers -->
+**95 correct · 11 unanswered · 4 wrong** across 110 spoken test calls on 25 December 2026. The median wait was **16.2 seconds**. Estimated Sarvam usage was **₹38.08** for the run, excluding web searches.
+
+Each language covered the same ten tasks. Four examples from the [December 2026 evaluation](https://github.com/JakkulaVeerababu/trunk-call/blob/3385f0712b79916b7a6a350037c7681ff3441ade/docs/report-card.md) show how much performance varied by task.
+
+| Task | Correct | Unanswered | Wrong | Median wait |
+| --- | ---: | ---: | ---: | ---: |
+| Onion prices | 11 | 0 | 0 | 16 s |
+| Village forecasts | 9 | 1 | 1 | 23 s |
+| Train times | 6 | 3 | 2 | 33 s |
+| Nearby hospitals | 5 | 6 | 0 | 49 s |
+
+**How to read the results.** The tests used synthetic voices on a quiet line. Timing starts when the question ends and stops when the reply begins. An unanswered call means the operator lacked evidence or the search timed out after 100 seconds. For alerts, the test checks whether the request was saved. Delivery needs a separate test.
+
+Prism helped grade answers and also runs inside the operator. Regional accents, background noise and real phone connections need wider testing.
+
+[Full breakdown and missed calls](docs/report-card.md) · [Interactive report](https://13-234-200-110.sslip.io/report.html) · [Raw records](public/report.json) · [Evaluation questions](evals/questions.ts)
 
 ## Quickstart
 
-Install [Node.js 24 or newer](https://nodejs.org/) with npm. You can explore the keypad, read the test transcripts and run the test suite without a Sarvam key or phone number.
+You need [Node.js 24 or newer](https://nodejs.org/), npm and a Chromium browser. You can explore the keypad, browse the report and run local tests without a Sarvam key or phone number.
 
 ```bash
 git clone https://github.com/JakkulaVeerababu/trunk-call.git
 cd trunk-call
 npm ci
 npm run setup
-```
-
-**For live calls**, copy [`.env.example`](.env.example) to `.env` with `cp .env.example .env` in Bash or `Copy-Item .env.example .env` in PowerShell. Set `SARVAM_API_KEY` to your [Sarvam API key](https://indus.sarvam.ai/key-management). Live requests use credits. The web app needs no phone configuration.
-
-```bash
 npm start
 ```
 
-Open the [web keypad](http://localhost:8787/) or the [interactive report card](http://localhost:8787/report.html). Without a key the keypad shows **No line**. Restart the server after changing `.env`.
+Open the [local keypad](http://localhost:8787/) or [local report](http://localhost:8787/report.html). **No line** is expected until you configure a key.
 
-> [!TIP]
-> Already have Chrome or Chromium? Skip `npm run setup` and set `BROWSER_PATH` in `.env` to the browser executable. Set it in your shell too for `npm test` and `npm run eval:places`, which skip `.env`.
+### Enable live requests
 
-## Try a call
+1. Copy [`.env.example`](.env.example) to `.env` using `cp .env.example .env` in Bash or `Copy-Item .env.example .env` in PowerShell.
+2. Set `SARVAM_API_KEY` to your [Sarvam API key](https://indus.sarvam.ai/key-management). The browser works without phone credentials.
+3. Restart `npm start` and choose a question under **Try asking**.
 
-Select <kbd>2</kbd> for Telugu or <kbd>0</kbd> for English. Choose a question under **Try asking** to start immediately, or press **Call** and speak. To type, press <kbd>#</kbd>, enter your question and select **Say it**.
+> [!IMPORTANT]
+> Live requests spend credits. The first general web search can create and deploy a `trunk-call-scout` agent in your Sarvam account. Keep your key private and restrict access to port `8787`. Anyone who can reach the app can use your credits.
 
 <details>
-<summary><strong>See all 11 languages on the keypad</strong></summary>
+<summary><strong>Use an existing Chrome or Chromium installation</strong></summary>
 
-<table>
-  <tr><td><kbd>1</kbd> हिन्दी · Hindi</td><td><kbd>2</kbd> తెలుగు · Telugu</td><td><kbd>3</kbd> தமிழ் · Tamil</td></tr>
-  <tr><td><kbd>4</kbd> ಕನ್ನಡ · Kannada</td><td><kbd>5</kbd> മലയാളം · Malayalam</td><td><kbd>6</kbd> मराठी · Marathi</td></tr>
-  <tr><td><kbd>7</kbd> ગુજરાતી · Gujarati</td><td><kbd>8</kbd> বাংলা · Bengali</td><td><kbd>9</kbd> ਪੰਜਾਬੀ · Punjabi</td></tr>
-  <tr><td><kbd>*</kbd> ଓଡ଼ିଆ · Odia</td><td><kbd>0</kbd> English</td><td><kbd>#</kbd> Type</td></tr>
-</table>
+Skip `npm run setup` and set `BROWSER_PATH` in `.env` to the browser executable. Also set it in your shell for `npm test` and `npm run eval:places`, which skip `.env`.
 
 </details>
-
-| Try this | What to look for |
-| --- | --- |
-| “Will it rain tomorrow in Kalikiri village?” | Select **Open the page** to compare the quoted date and location with the forecast. |
-| “What’s the price of brinjal in Dommeru?” | Listen for the market or state, the date and the unit. A state price can differ from the price in your village. |
-| “Call me when onions in Gondal go above ₹2,000 a quintal.” | Find the alert under **I will ring you when**. Use **Cancel** to stop the checks. |
-| “Every morning at 7, tell me the price of brinjal in Dommeru.” | It rings at that time with a fresh, checked answer. It also works for a daily medicine reminder. Say “stop the daily calls” to end them. |
-| “Help me fill out the practice complaint form.” | Use a fictional name and report a broken street light. Listen to the readback and try saying **no**. The [practice form](public/practice.html) never contacts a real office. |
-| **Read my letter** | Choose a sample JPG, PNG or PDF up to 10 MB. The operator explains the notice and offers a reminder if it can verify a future deadline. |
-
-The **Call record** shows browser steps, permission checks and estimated Sarvam credits. On a completed lookup, select **Save a replay** before ending the call. **Watch the replay** opens the saved screenshots, actions and source quotes.
 
 ## How it works
 
+A web call and a phone call reach the same [TypeScript operator](src/call.ts). It asks follow-up questions, chooses a task and decides when it needs a website. For web lookups, it opens Chromium through [Playwright](src/operator/browser.ts).
+
 ```mermaid
 flowchart TD
-    Web["Web keypad · voice or text"] --> Call["Operator · Sarvam 105B"]
-    Phone["Phone · Sarvam Voice Agents"] --> Call
-    Call --> Browser["Playwright + Token Factory"]
-    Browser -->|"Click or submit"| Gate{"Action check"}
-    Gate -->|"Allowed or confirmed"| Browser
-    Gate -->|"Blocked or declined"| Skip["Stop the action"]
-    Browser -->|"Answer and quotes"| Proof{"Page check"}
-    Proof -->|"Try again"| Browser
-    Proof -->|"Pass"| Reply["Check the wording and speak"]
+    W["Web keypad"] --> C["Sarvam 105B"]
+    P["Voice Agents"] --> C
+    C --> B["Playwright"]
+    T["Scheduled lookup"] --> B
+    B -->|Action| G["Check permission"]
+    G -->|Allow| B
+    G -->|Deny| X["Stop the action"]
+    B -->|Quotes| Q["Check the source"]
+    Q -->|Retry| B
+    Q -->|Pass| R["Check wording and speak"]
+    classDef operator fill:#ffcb05,stroke:#0c2856,color:#0c2856
+    classDef answer fill:#0c2856,stroke:#ffcb05,color:#ffffff
+    class C operator
+    class R answer
 ```
 
-### Finding the right village
+### Why the operator checks twice
 
-Trunk Call [writes Indian scripts in Latin letters](src/operator/letters.ts) first, so దొమ్మేరు becomes `dommeru`. It then [matches spellings against post offices](src/operator/placenames.ts), using the district and state to narrow the search. If no place has the name it heard, it looks for [the one that sounds closest](src/operator/placenames.ts) in the caller’s own states, and says which place it used. It can [remember a useful URL](src/operator/routes.ts) and read the page afresh on the next call.
+In the [recorded tomato lookup](https://github.com/JakkulaVeerababu/trunk-call/blob/3385f0712b79916b7a6a350037c7681ff3441ade/public/report.json#L2225-L2245), the Department of Consumer Affairs listed **₹30.48 per kg** for retail and **₹2,327.61 per quintal** for wholesale. Both numbers appeared on the page. Swapping their units would have changed the answer.
 
-### Checking the answer twice
-
-A price can appear on the right page and still belong to the wrong crop. Even a correct price can change meaning if the translation swaps quintals for kilos.
-
-1. [On the page](src/operator/proof.ts), the operator matches quoted text, rejects suspicious instructions and checks proposed numbers against the page and the question. Sarvam Prism checks the surrounding rows and headings. If Prism is unavailable, the local checks can still pass with `support: null`.
-2. [Before speaking](src/operator/spoken.ts), the operator checks whether the wording changed a number, unit, place, item or date. If the wording fails twice, [the call](src/call.ts) falls back to [translating the checked answer](src/wording.ts).
-
-### Asking permission
-
-The [action rules](src/operator/gate.ts) block fields identified as passwords, one-time codes, CAPTCHAs, payment details or identity numbers. When a click or submission is flagged as consequential, the operator reads back the filled fields and asks for a clear yes. Silence or hesitation stops that action. If Prism cannot assess the risk, links and actions with lookup labels can proceed. Other clicks and submissions require permission.
+1. **Check the source.** [Page checks](src/operator/proof.ts) match quotes to the page, check numbers and reject suspicious instructions. Prism examines the surrounding context. If Prism is unavailable, local checks can still pass with `support: null`.
+2. **Check the spoken answer.** [Wording checks](src/operator/spoken.ts) look for changes to the item, number, unit, place or date. If two attempts fail, the operator falls back to [translating the checked answer](src/wording.ts).
 
 <details>
-<summary><strong>Where the operator looks first</strong></summary>
+<summary><strong>How the operator finds a village and chooses a source</strong></summary>
 
-| Question | Starting points |
+The operator [transliterates Indian scripts](src/operator/letters.ts) so దొమ్మేరు becomes `dommeru`. It [compares names with post office records](src/operator/placenames.ts) and uses the district and state to narrow the matches. If it has to choose a similar-sounding name, it tells the caller which place it used.
+
+| Question | Where the search starts |
 | --- | --- |
 | Crop and vegetable prices | Mandi Bhav India, Vegetable Market Price, VFPCK Kerala, Department of Consumer Affairs |
 | Rain and forecasts | Yr, India Meteorological Department |
+| Trains | etrain.info, Indian Railways |
 | PIN codes and village details | Postal PIN Code, VillageInfo |
-| Nearby places and government hospitals | OpenStreetMap and [hospital matching](src/operator/hospitals.ts) |
-| Train schedules and live running status | etrain.info, Indian Railways |
-| Other questions | [Sarvam Managed Agents](src/sarvam/scout.ts) for web search, followed by a visit to the source page |
+| Places and government hospitals | OpenStreetMap and [hospital matching](src/operator/hospitals.ts) |
+| Other questions | [Sarvam Managed Agents](src/sarvam/scout.ts) finds candidate pages for the operator to open. |
 
-For current prices, the [market lookup](src/operator/prices.ts) prefers the local mandi, then the district, then a state estimate from a private site. The [navigator](src/operator/navigator.ts) initially rejects dated prices older than 10 days. After a stale result it can accept one up to 30 days old. Check the date and geographic scope before using a quote.
+For a [market price](src/operator/prices.ts), the search starts with the local mandi, then broadens to the district and a state estimate. The [navigator](src/operator/navigator.ts) initially rejects dated prices older than ten days. After a stale result it can accept one up to 30 days old. Check the date and location before using the quote.
 
-The first general web search can create and deploy a search agent named `trunk-call-scout` in your Sarvam account.
+The operator can [remember a useful URL](src/operator/routes.ts) and reread it on the next call. Its [navigation rules](src/operator/web.ts) restrict private network addresses and detect sites that refuse automation.
 
-See the [source list](src/operator/sites.ts) and [public website rules](src/operator/web.ts). The operator avoids private network addresses and moves on when it detects a site refusing automation.
+[Browse the source list](src/operator/sites.ts)
 
 </details>
 
 <details>
-<summary><strong>Which Sarvam products handle each step</strong></summary>
+<summary><strong>When the operator asks permission</strong></summary>
 
-| Component | Role |
-| --- | --- |
-| [Saaras v4 and Bulbul v4 Flash](src/sarvam/speech.ts) | Transcribe the caller and speak the reply in the web app. |
-| [Sarvam 105B](src/call.ts) | Manage the conversation, ask follow-up questions and choose tasks. |
-| [Token Factory](src/sarvam/see.ts) | Read the page with GLM 5.3 Flash. Gemma 4 can join when the first model is slow or busy. |
-| [Prism](src/sarvam/prism.ts) | Assess actions, interpret consent and check proposed answers and spoken wording. |
-| [Dictate](src/sarvam/dictate.ts) and [Mayura](src/sarvam/text.ts) | Turn spoken replies into form values and translate text. |
-| [Document AI](src/sarvam/document.ts) | Extract text from a bill or notice for the [letter reader](src/letter.ts). |
-| [Voice Agents](src/phone.ts) and [Content Studio](src/sarvam/dubbing.ts) | Connect phone calls and dub saved replays, respectively. |
+The [action checks](src/operator/gate.ts) block fields identified as passwords, one-time codes, CAPTCHAs, payment details or identity numbers. When Prism flags a click or submission that could make a change or share personal details, the operator reads back the fields and asks for a clear yes. Hesitation or silence stops the action.
+
+If Prism cannot assess the risk, links and buttons with lookup labels can proceed. Other clicks and submissions require confirmation. The web app’s **Call record** shows those decisions.
 
 </details>
 
-## Report card
+<details>
+<summary><strong>Where each Sarvam service fits</strong></summary>
 
-<!-- numbers -->
-The 25 December 2026 evaluation ran 110 spoken calls, ten in each of 11 languages. **95 were correct, 11 ended without an answer and 4 were wrong.** The median wait was 16 seconds. Estimated Sarvam usage was ₹38.08, excluding web searches.
+| Step | Code and services |
+| --- | --- |
+| Listen and speak | [Saaras v4 and Bulbul v4 Flash](src/sarvam/speech.ts) handle web audio. [Voice Agents](src/phone.ts) handles phone audio. |
+| Hold a conversation | [Sarvam 105B](src/call.ts) asks follow-up questions and chooses the next task. |
+| Read a website | [Token Factory](src/sarvam/see.ts) uses GLM 5.3 Flash with Gemma 4 as a fallback. |
+| Assess a decision | [Prism](src/sarvam/prism.ts) checks actions, consent, evidence and spoken wording. |
+| Fill in or translate text | [Dictate](src/sarvam/dictate.ts) turns speech into form values. [Mayura](src/sarvam/text.ts) translates text. |
+| Explain a letter | [Document AI](src/sarvam/document.ts) extracts text for the [letter reader](src/letter.ts). |
+| Dub a saved replay | [Content Studio](src/sarvam/dubbing.ts) produces additional language tracks. |
 
-In the [December 2026 run](docs/report-card.md), all 11 onion price questions passed. Six of 11 hospital searches ended without an answer. The test callers used synthetic voices on a quiet line, and Prism helped grade the results. Real callers, regional accents and noisy connections still need wider testing.
+</details>
 
-[Results by language and task](docs/report-card.md) · [All 110 call records](public/report.json) · [Questions and expected answers](evals/questions.ts)
+## Connect a phone
+
+The web keypad works on its own. To answer calls from a telephone, follow the [phone setup guide](docs/phone.md) and configure a number in Sarvam Voice Agents.
+
+1. Set `PHONE_PORT=8788`, a random `PHONE_SECRET` of at least 20 characters and your HTTPS `PUBLIC_URL` in `.env`.
+2. Route that HTTPS address to `127.0.0.1:8788`. Keep the web app on port `8787` private.
+3. Configure the [agent instructions](docs/genie-message.md), tools and end-of-call webhook. For outbound calls, add the `VOICE_*` credentials.
+
+With the server running, test a conversation from a second terminal. This uses credits and exercises the phone endpoints without dialing a number.
+
+```bash
+npm run try:phone -- "What time does the Charminar Express leave Hyderabad?" English
+```
+
+### What happens after you hang up?
+
+Keep the server running. The [exchange](src/exchange.ts) rings the original browser when the page is open. Phone callbacks go to the Indian mobile number that made the request.
+
+| Request | Callback behaviour |
+| --- | --- |
+| Finish a slow lookup | Hang up when the operator offers to call back. It keeps looking for an answer. |
+| Watch a price or forecast | The [scheduler](src/watch.ts) normally checks every three hours for up to 14 days. Phone alerts for these conditions ring between 7 am and 9 pm IST. |
+| Call every morning | Daily lookups and reminders can run for up to 30 days. |
+
+In the first live Telugu phone test on 25 December 2026, answers took about 15–21 seconds after the request reached the server. Missed-call returns still need testing on a real handset.
+
+[Phone integration](src/phone.ts) · [Always-on server guide](docs/server.md)
 
 ## Tests and evaluations
 
-With dependencies and Chromium installed, run these checks **without a Sarvam key**.
+Run the type check and local tests after installing dependencies and Chromium. The [tests](test/) use local pages and simulated Sarvam responses. They require no API key.
 
 ```bash
 npm run check
 npm test
 ```
 
-The [test suite](test/) uses local pages and stand-ins for Sarvam. Separately, `npm run eval:places` checks live postal and weather sources for one place in each of India’s 36 states and union territories without spending Sarvam credits.
+`npm run eval:places` checks live postal and weather sources for one place in each of India’s 36 states and union territories. It uses no Sarvam credits.
 
 <details>
 <summary><strong>Run a live evaluation or export a replay</strong> · Uses Sarvam credits</summary>
 
-Set your key in `.env` first. Audio call evaluations require FFmpeg. Video export also needs `ffprobe` and the Chromium installed by `npm run setup`.
+Set `SARVAM_API_KEY` in `.env`. Audio call evaluations require FFmpeg. Video export also needs `ffprobe` and the Chromium installed by `npm run setup`.
 
-| Command | What it does |
+| Command | Purpose |
 | --- | --- |
-| `node --env-file=.env scripts/check-sarvam.ts` | Send small requests to test the speech, language, vision and judgment services. |
+| `node --env-file=.env scripts/check-sarvam.ts` | Check the speech, language, vision and judgment services. |
 | `npm run eval:calls -- en:train` | Run the English train question from the demo. |
-| `npm run eval:spoken` | Check 27 labelled examples in nine languages for changes in spoken meaning. |
-| `npm run eval:calls -- all` | Start a fresh full evaluation. This replaces the local results in `data/report/calls.jsonl`. |
-| `npm run eval:calls -- rest` | Resume a partial full evaluation. |
-| `npm run report` | After a full run, rebuild the Markdown report, web report data and README summary locally. |
+| `npm run eval:spoken` | Check 27 examples across nine languages for changes in spoken meaning. |
+| `npm run eval:calls -- all` | Start a full run. **This replaces `data/report/calls.jsonl`.** |
+| `npm run eval:calls -- rest` | Resume an interrupted run. |
+| `npm run report` | Rebuild the [report card](docs/report-card.md), [public records](public/report.json) and README summary from saved results. This step runs locally. |
 
-To make a narrated replay, copy the `id` from the **Watch the replay** URL and replace `REPLAY_ID` below. Omit `hi-IN,te-IN` for English only. Dubbing adds a charge for each target language.
+For a narrated replay, select **Watch the replay** and copy the `id` from its URL. Replace `REPLAY_ID` below. Omit `hi-IN,te-IN` for English only. Dubbing costs extra for each language.
 
 ```bash
 npm run video -- REPLAY_ID hi-IN,te-IN
 ```
 
-The [export script](scripts/make-video.ts) writes the videos to `data/video/REPLAY_ID/`.
+The [export script](scripts/make-video.ts) writes videos to `data/video/REPLAY_ID/`.
 
 </details>
 
-## Connect a phone
-
-A browser call and an incoming phone call use the [same operator](src/call.ts). Sarvam Voice Agents handles speech on the phone line. The first live Telugu test on 25 December 2026 took about 15–21 seconds per answer after the request reached the app. The demo number is private.
-
-1. Follow the [phone setup guide](docs/phone.md) to connect your number. Set a random `PHONE_SECRET` of at least 20 characters.
-2. Route your public HTTPS address to the phone listener on `127.0.0.1:8788` and set `PUBLIC_URL`. Keep the web app on port `8787` private. Anyone who can use it can spend your credits.
-3. With the server running, use `npm run try:phone -- "What time does the Charminar Express leave Hyderabad?" English` in a second terminal. This exercises the phone endpoints and uses Sarvam credits without dialing a number.
-
-**Waiting on a slow search?** When the operator offers to ring back, you can hang up. Keep the server running. The [exchange](src/exchange.ts) rings the original browser, even if it has to wait for the page to reopen. Outbound phone calls require the `VOICE_*` settings and an Indian mobile number. Missed-call returns still need testing on a real handset.
-
-[Voice Agent instructions](docs/genie-message.md) · [Always-on server guide](docs/server.md) · [Phone implementation](src/phone.ts)
-
 ## FAQ
 
-**How do I control spending?** The [daily budget](src/budget.ts) defaults to `DAILY_RUPEES=100`. Once the estimate reaches that amount, the app refuses new calls and letter uploads and pauses background lookups. An active call can finish. The counter resets at midnight in India. Setting it to `0` removes the limit.
+**How do I control spending?** The [daily budget](src/budget.ts) defaults to `DAILY_RUPEES=100`. At the estimated limit, the app stops accepting new calls and letters and pauses background lookups. An active call can finish. The counter resets at midnight in India. Setting the limit to `0` removes it.
 
-**What happens to my data?** [Document AI](src/sarvam/document.ts) receives an uploaded letter for text extraction. The [server](src/server.ts) caches the processed letter in memory for 15 minutes. [Callbacks](src/watch.ts) and [saved replays](src/replay.ts) use local files under `data/`. A replay can contain screenshots and form values. Review it before sharing its link.
+**Where does my data go?** Uploaded letters go to Document AI for text extraction. The [server](src/server.ts) keeps the processed letter in memory for 15 minutes. [Callbacks](src/watch.ts) and [saved replays](src/replay.ts) use local files under `data/`. Review screenshots and form values before sharing a replay link.
 
-**Do I need a microphone?** No. Choose a language on the [keypad](#try-a-call), then use <kbd>#</kbd> to type or select a suggested question. Live requests still need a key.
+**Can I use it without a microphone?** Yes. [Try a call](#try-a-call) with a suggested question or press <kbd>#</kbd>, type your own and select **Say it**.
 
-### Troubleshooting
+<details>
+<summary><strong>Troubleshooting</strong></summary>
 
 | Symptom | What to check |
 | --- | --- |
-| **No line** | Set `SARVAM_API_KEY` in the project root’s `.env` and restart. [Local status](http://localhost:8787/api/info) shows `ready` when a key is present. It does not validate the key. |
-| Chromium cannot start | Run `npm run setup` again or point `BROWSER_PATH` at an installed Chrome or Chromium executable. |
+| **No line** | Set `SARVAM_API_KEY` in the root `.env` and restart. [Local status](http://localhost:8787/api/info) reports whether a key is present. It cannot validate the key. |
+| Chromium fails to start | Run `npm run setup` or set `BROWSER_PATH` to an installed browser executable. |
 | The microphone stays off | Allow microphone access for `localhost` or use <kbd>#</kbd>. |
-| A phone request returns `404` | Check the POST path, the phone port and the `x-phone-secret` header. The server refuses missing, short or mismatched secrets. |
+| Phone requests return `404` | Check the endpoint, port and `x-phone-secret` header. Confirm that `PHONE_SECRET` is at least 20 characters long. |
 
-If you [report a problem](https://github.com/JakkulaVeerababu/trunk-call/issues), include the language, a sample question and the step that failed. Remove keys, phone numbers and personal documents.
+</details>
+
+---
+
+**Found a call we got wrong?** [Open an issue](https://github.com/JakkulaVeerababu/trunk-call/issues) with the language, a sample question, the answer you expected and the step that failed. Remove phone numbers, keys and personal documents before posting.

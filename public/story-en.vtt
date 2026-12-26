@@ -1,76 +1,64 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:05.475
-Imagine you have a train to catch. All you have is a keypad phone.
+00:00:00.390 --> 00:00:02.910
+Hello! I am the Trunk Call AI operator.
 
-00:00:05.500 --> 00:00:12.350
-Call Trunk Call. Speak in your language. The operator opens the web for you.
+00:00:02.990 --> 00:00:05.190
+What can I get done for
+you on the internet?
 
-00:00:12.375 --> 00:00:16.450
-A caller asked, “What time does the Charminar Express leave Hyderabad?”
+00:00:05.770 --> 00:00:09.970
+On a basic phone, choose one of
+eleven languages and just ask.
 
-00:00:16.475 --> 00:00:19.000
-This is what the operator did.
+00:00:10.500 --> 00:00:14.350
+What time does the Godavari
+Express leave Visakhapatnam?
 
-00:00:19.025 --> 00:00:21.800
-Search for Charminar Express train.
+00:00:14.730 --> 00:00:18.950
+The timetable says 5:20 this
+evening, from platform eight.
 
-00:00:21.825 --> 00:00:27.250
-Select Charminar Express 12760 to get its route.
+00:00:19.690 --> 00:00:23.420
+Now imagine you’ve got
+500 kilos of tomatoes.
 
-00:00:27.275 --> 00:00:32.700
-Get the route of Charminar Express to see its departure time from Hyderabad.
+00:00:23.890 --> 00:00:25.120
+Where should you sell them?
 
-00:00:32.725 --> 00:00:34.850
-Now the answer is on the page.
+00:00:25.480 --> 00:00:27.200
+After transport and commission,
 
-00:00:34.875 --> 00:00:39.850
-[Telugu dub] Express 12760 departs every day at 18:00.
+00:00:27.340 --> 00:00:30.200
+Chittoor pays ₹1,370 more.
 
-00:00:39.875 --> 00:00:43.850
-That’s 6 pm from Hyderabad Deccan.
+00:00:30.430 --> 00:00:33.470
+But what if the trip costs ₹3,000?
 
-00:00:43.875 --> 00:00:50.350
-Platform five, according to the timetable on etrain.info.
+00:00:34.040 --> 00:00:38.960
+Now the other market
+leaves you with ₹230 more.
 
-00:00:50.375 --> 00:00:57.850
-Sarvam turns speech into a request. The operator checks the source before speaking the answer.
+00:00:40.110 --> 00:00:43.140
+Need a reminder? Set one
+for a minute from now.
 
-00:00:57.875 --> 00:01:05.517
-Now take a farmer with five hundred kilos of tomatoes. Which market leaves more money in hand?
+00:00:43.520 --> 00:00:46.780
+Keep this tab open, and
+listen for the ring.
 
-00:01:05.542 --> 00:01:11.475
-In this test case we enter the travel costs and commissions for both markets.
+00:00:47.170 --> 00:00:48.850
+[Browser reminder rings]
 
-00:01:11.500 --> 00:01:19.475
-Check the grade, day and unit. If the quotes cannot be compared, the operator holds the result.
+00:00:48.940 --> 00:00:52.940
+Answer, mark it done, and you
+can see it in your history.
 
-00:01:19.500 --> 00:01:29.433
-Five quintals at thirty three hundred rupees each. Subtract fourteen hundred for transport and three hundred and thirty for commission.
+00:00:53.170 --> 00:00:55.650
+No app. No mobile data.
 
-00:01:29.458 --> 00:01:37.517
-In this example, choosing Chittoor leaves thirteen hundred and seventy rupees more after those two costs.
+00:00:55.720 --> 00:00:56.920
+Trunk Call.
 
-00:01:37.542 --> 00:01:45.142
-What if you have to hang up? On a connected phone line, Trunk Call can call back with the answer.
-
-00:01:45.167 --> 00:01:52.142
-Here we test the browser reminder. It stays scheduled even after we reload the page.
-
-00:01:52.167 --> 00:01:57.225
-[Browser chime] About a minute later, the browser rings.
-
-00:01:57.250 --> 00:02:03.725
-Answering marks the reminder delivered. We can snooze it, or mark it done.
-
-00:02:03.750 --> 00:02:08.558
-Now the task shows up in history, marked complete.
-
-00:02:08.583 --> 00:02:16.808
-Open the report to inspect a hundred and ten recorded tests in eleven languages, using synthetic voices.
-
-00:02:16.833 --> 00:02:25.683
-A second check flagged six market prices labelled as retail. You can compare the original answers with their sources.
-
-00:02:25.708 --> 00:02:32.975
-Trunk Call. A voice connection is enough. Try the one minute reminder on the web keypad.
+00:00:57.000 --> 00:00:59.700
+The internet, one call away.

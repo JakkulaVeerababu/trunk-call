@@ -29,7 +29,7 @@ $("unlock").addEventListener("submit", async e => {
     $("code").value="";
     if(response.ok){
       const check=await (await fetch("/api/info", {cache:"no-store"})).json();
-      if(check.invited) return location.replace("/");
+      if(check.invited) return location.replace("/keypad.html");
       return show("Session unavailable. Please allow site cookies and use HTTPS.",true);
     }
     show(response.status===429?"Too many attempts. Try again in ten minutes.":"Invitation not recognized. Please check it with the team.",true);

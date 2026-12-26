@@ -3,54 +3,87 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#ffce26">
-<title>Trunk Call in 2 minutes 33 seconds</title>
-<meta name="description" content="Watch a timetable lookup, a worked market comparison and a recorded browser callback. English and Telugu captions.">
+<meta name="theme-color" content="#fff8e8">
+<link rel="icon" href="/illustrations/mark.svg" type="image/svg+xml">
+<title>The internet, one call away · Trunk Call</title>
+<meta name="description" content="Watch the Trunk Call demo film, choose English or Telugu captions, and jump to any chapter or line in the transcript.">
+<link rel="preload" as="font" href="/fonts/fraunces.woff2" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/type.css">
 <link rel="stylesheet" href="/story.css">
-<script src="/story.js" defer></script>
+<script src="/story.js?v=narrated1" defer></script>
 </head>
 <body>
+<a class="skip" href="#film">Skip to film</a>
 <header>
-  <a class="logo" href="/">Trunk Call</a>
-  <nav aria-label="Explore Trunk Call"><a href="/report.html">Report card</a><a class="key" href="/">Open keypad ↗</a></nav>
+  <nav class="wrap" aria-label="Main">
+    <a class="brand" href="/"><img src="/illustrations/mark.svg" width="42" height="42" alt="">Trunk Call</a>
+    <a href="/tour.html">Try free demo</a>
+    <a href="/report.html">Test results</a>
+    <a class="keypad" href="/keypad.html">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path stroke-width="3.7" d="M5 5h.1M12 5h.1M19 5h.1M5 12h.1M12 12h.1M19 12h.1M5 19h.1M12 19h.1M19 19h.1"/></svg>
+      Open keypad
+    </a>
+  </nav>
 </header>
 <main>
-  <div class="intro">
-    <p class="small">The demo film &nbsp; / &nbsp; 02:33</p>
-    <h1>What can a phone call do?</h1>
-    <p>Follow a train lookup in English and Telugu, compare two markets, then watch the browser ring back.</p>
+  <div class="wrap intro">
+    <h1>The internet, <em>one call away.</em></h1>
+    <p class="label">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="2"/><path d="M7 3v18M17 3v18M2 9h5m10 0h5M2 15h5m10 0h5"/></svg>
+      Demo film <span id="runtime" hidden></span>
+    </p>
   </div>
-  <div class="reel">
-    <div class="player">
-      <video id="film" preload="metadata" playsinline controls poster="/story-poster.jpg" aria-label="Trunk Call demonstration with English and Telugu captions">
-        <source src="/demo.mp4" type="video/mp4">
-        <track id="english" kind="captions" src="/story-en.vtt" srclang="en" label="English" default>
-        <track id="telugu" kind="captions" src="/story-te.vtt" srclang="te" label="తెలుగు">
-        <a href="/demo.mp4">Download the demo film</a>
-      </video>
-      <div class="controls">
-        <label for="language">Captions</label>
-        <select id="language"><option value="en">English</option><option value="te" lang="te">తెలుగు</option><option value="">Off</option></select>
-        <a download="trunk-call-demo.mp4" href="/demo.mp4">Save film ↓</a>
+  <div class="theatre">
+    <div class="wrap reel">
+      <div class="player">
+        <video id="film" preload="metadata" playsinline controls poster="/story-poster.jpg" aria-label="Trunk Call demonstration with English and Telugu captions">
+          <source media="(max-width: 820px), (prefers-reduced-data: reduce)" src="/film-720.mp4?v=narrated1" type="video/mp4">
+          <source src="/demo.mp4?v=narrated1" type="video/mp4">
+          <track id="english" kind="captions" src="/story-en.vtt?v=narrated1" srclang="en" label="English" default>
+          <track id="telugu" kind="captions" src="/story-te.vtt?v=narrated1" srclang="te" label="తెలుగు">
+          <a href="/demo.mp4?v=narrated1">Download the demo film</a>
+        </video>
+        <div class="controls">
+          <label for="language">Captions</label>
+          <select id="language"><option value="en">English</option><option value="te" lang="te">తెలుగు</option><option value="">Off</option></select>
+          <a href="#transcript" id="read">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 2h12l2 2v17H4V4zM8 8h8m-8 4h8m-8 4h5"/></svg>Transcript
+          </a>
+          <a id="save-film" download="Trunk-Call-Narrated.mp4" href="/demo.mp4?v=narrated1">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Save film
+          </a>
+        </div>
+        <p id="notice" role="status" hidden></p>
       </div>
-      <p id="notice" role="status" hidden></p>
+      <section class="guide" aria-labelledby="guide-title">
+        <div class="guide-head">
+          <h2 id="guide-title">Chapters</h2>
+          <span id="position" hidden></span>
+        </div>
+        <div id="chapters"></div>
+        <p id="running-note">Watching this recording uses no Sarvam credits.</p>
+        <div id="next-step" hidden><a href="/tour.html">Try the market comparison ↗</a></div>
+      </section>
     </div>
-    <section class="ticket" aria-label="Film chapters">
-      <div class="small">Jump to a chapter</div>
-      <div id="chapters"></div>
-      <p>Watching the recording uses no Sarvam credits.</p>
-    </section>
   </div>
-  <section class="notes">
-    <h2>What you’re seeing</h2>
-    <p>The train replay uses a saved timetable and synthetic voices, including a Telugu dub by Sarvam. The <a href="https://github.com/JakkulaVeerababu/trunk-call/blob/main/test/markets.test.ts">market example</a> uses test prices. The reminder is a recorded browser test with the wait shortened. No handset callback was filmed.</p>
-    <details><summary>Read the transcript</summary>
+  <div class="wrap notes">
+    <section>
+      <h2>About the film</h2>
+      <p>An English narrator walks you through the train answer, the market comparison and the browser reminder. All three voices, including the English operator and the Telugu caller, are AI-generated. The timetable is a saved example and the <a href="/tour.html">market comparison</a> uses sample prices. We shortened the 62.6-second wait for the browser reminder.</p>
+    </section>
+    <details id="transcript">
+      <summary>Read the transcript</summary>
       <label for="trans-lang">Transcript language</label>
       <select id="trans-lang"><option value="en">English</option><option value="te" lang="te">తెలుగు</option></select>
       <div id="text"></div>
-      <noscript><a href="/story-en.vtt">English</a> · <a href="/story-te.vtt">తెలుగు</a></noscript>
+      <noscript><a href="/story-en.vtt?v=narrated1">English</a> · <a href="/story-te.vtt?v=narrated1">తెలుగు</a></noscript>
     </details>
-  </section>
+  </div>
 </main>
+<footer class="wrap">
+  <a href="/">Trunk Call home</a>
+  <a href="/tour.html">Try free demo</a>
+  <a href="/report.html">Test results</a>
+</footer>
 </body>
 </html>

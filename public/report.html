@@ -3,20 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fff8e8">
+<link rel="icon" href="/illustrations/mark.svg" type="image/svg+xml">
 <title>Trunk Call report card</title>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/report.css">
+<link rel="stylesheet" href="/secondary.css">
 </head>
-<body>
-<header class="top">
-  <a class="wordmark" href="/">Trunk Call</a>
-  <nav aria-label="Pages">
-    <a href="/">Open the keypad</a>
+<body class="secondary report-page">
+<header class="secondary-head">
+  <nav aria-label="Main">
+    <a class="logo" href="/"><img src="/illustrations/mark.svg" width="34" height="34" alt="">Trunk Call</a>
     <a href="/tour.html">Try free demo</a>
-    <a href="/field.html">Log a field test ↗</a>
+    <a href="/field.html">Log a field test</a>
+    <a class="keypad" href="/keypad.html">Open keypad <span aria-hidden="true">↗</span></a>
   </nav>
 </header>
-<div class="heading"><h1>Report card</h1><p id="lead" role="status">Loading saved results…</p></div>
+<div class="heading"><p class="kicker">Archived evaluation</p><h1>Report card</h1><p id="lead" role="status">Loading saved results…</p></div>
 <main class="report" id="report" hidden>
   <section class="snapshot wide" aria-label="Archived evaluation">
     <div class="intro">

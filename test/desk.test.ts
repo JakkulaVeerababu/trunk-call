@@ -30,7 +30,11 @@ async function desk(ready = true, lateAnswer = false) {
     if (url.pathname === "/api/letter") return route.fulfill({ json:{ id:"letter", deadline,
       checklist:["Bring the form"], deadlineQuote:"Apply on time", suggestedAt:deadline-86400000, english:"Practice notice" } });
     const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
-    if (!["index.html","app.js","style.css","desk.css","desk.js","mic-worklet.js"].includes(file)) return route.abort();
+    if (/^(?:illustrations\/mark\.svg|fonts\/(?:dm-sans|fraunces|fraunces-i)\.woff2)$/.test(file)) {
+      return route.fulfill({body:await readFile(new URL("../public/" + file, import.meta.url)),
+        contentType:file.endsWith(".svg") ? "image/svg+xml" : "font/woff2"});
+    }
+    if (!["index.html","keypad.html","console.css","type.css","app.js","style.css","desk.css","desk.js","mic-worklet.js"].includes(file)) return route.abort();
     const contentType = file.endsWith("css") ? "text/css" : file.endsWith("js") ? "application/javascript" : "text/html";
     return route.fulfill({ body:await readFile(new URL("../public/" + file, import.meta.url)), contentType:contentType+"; charset=utf-8" });
   });
@@ -65,7 +69,7 @@ async function desk(ready = true, lateAnswer = false) {
     line.send(JSON.stringify({type:"watches",watches:[{ ...watch,state:"ringing",rings:1 }]}));
     line.send(JSON.stringify({type:"ring",...watch}));
   };
-  await page.goto(origin);
+  await page.goto(origin + "/keypad.html");
   await page.waitForSelector("#test-ring:enabled");
   return {page,sent,ring,standby:(d:object)=>line.send(JSON.stringify(d)),disconnect:()=>line.close(),send:(d:object)=>call.send(JSON.stringify(d)),deadline,
     async close(){await page.close();assert.deepEqual(failures,[]);} };

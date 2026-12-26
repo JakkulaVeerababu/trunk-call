@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
-import { demoFilm } from "./demo-film.ts";
+import { demoFilm, streamMedia } from "./demo-film.ts";
 import { Invitations } from "./invitations.ts";
 import { budget } from "./budget.ts";
 import { Call, type CallExtras, newsNote } from "./call.ts";
@@ -30,6 +30,8 @@ const TYPES: Record<string, string> = {
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml",
+  ".mp3": "audio/mpeg",
+  ".woff2": "font/woff2",
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".vtt": "text/vtt; charset=utf-8",
@@ -228,6 +230,8 @@ async function answer(request: IncomingMessage, response: ServerResponse): Promi
     return void response.writeHead(400).end();
   }
   if (!path.startsWith(PUBLIC + sep)) return void response.writeHead(403).end();
+  if (pathname === "/film-720.mp4") return streamMedia(request, response, path, "video/mp4");
+  if (extname(path) === ".mp3") return streamMedia(request, response, path, "audio/mpeg");
   const file = await stat(path).catch(() => null);
   if (!file?.isFile()) return void response.writeHead(404, { "content-type": "text/plain" }).end("Not found");
   response.writeHead(200, {

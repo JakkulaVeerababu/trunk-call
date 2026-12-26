@@ -13,19 +13,23 @@ export function mediaRange(value: string | undefined, size: number): [number, nu
 }
 
 export async function demoFilm(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const file = await stat(demo).catch(() => null);
-  if (!file?.size) return void res.writeHead(404).end();
+  return streamMedia(req, res, demo, "video/mp4");
+}
+
+export async function streamMedia(req: IncomingMessage, res: ServerResponse, source: URL | string, mime: "audio/mpeg" | "video/mp4"): Promise<void> {
+  const file = await stat(source).catch(() => null);
+  if (!file?.isFile() || !file.size) return void res.writeHead(404).end();
   const range = mediaRange(req.headers.range,file.size);
   if (!range) return void res.writeHead(416, { "Content-Range": "bytes */" + file.size }).end();
   const [start,end] = range;
   const partial = req.headers.range !== undefined;
   res.writeHead(partial ? 206 : 200, {
-    "Content-Type": "video/mp4", "Accept-Ranges": "bytes", "Content-Length": end - start + 1,
+    "Content-Type": mime, "Referrer-Policy": "no-referrer", "Accept-Ranges": "bytes", "Content-Length": end - start + 1,
     "Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff",
     ...(partial ? {"Content-Range": "bytes " + start + "-" + end + "/" + file.size} : {})
   });
   if (req.method === "HEAD") return void res.end();
-  const stream = createReadStream(demo, {start,end});
+  const stream = createReadStream(source, {start,end});
   res.on("close", () => stream.destroy());
   stream.on("error", () => res.destroy()).pipe(res);
 }

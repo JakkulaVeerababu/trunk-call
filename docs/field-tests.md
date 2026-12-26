@@ -4,7 +4,7 @@ A useful demo starts with a task the caller can finish. Show the source, leave t
 
 ## Three minutes at the keypad
 
-Use the [local setup](../README.md#quickstart) for the current build. Start with a fresh browser profile. The callback and recorded call review work without a Sarvam key. Live conversation, web lookups and document reading use credits.
+Use the [local setup](../README.md#quickstart) for the current build. Start with a fresh browser profile and select **Open keypad** on the home page. The callback and recorded call review work without a Sarvam key. Live conversation, web lookups and document reading use credits.
 
 | Time | Presenter | What the audience can verify |
 | --- | --- | --- |

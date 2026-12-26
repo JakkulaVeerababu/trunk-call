@@ -33,7 +33,7 @@ try {
   const find = (selector: string) => page.locator(selector);
   const home = async (width: number) => {
     await page.setViewportSize({ width, height: 850 });
-    await page.goto(url.href);
+    await page.goto(url.origin + "/keypad.html");
     await find("#test-ring:enabled").waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Overflow at " + width);
   };

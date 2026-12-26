@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="168" height="148" viewBox="0 0 168 148">
+<title>Tomatoes at the morning market</title>
+<defs>
+ <g id="tomato" stroke-linejoin="round">
+  <path fill="#bd3423" stroke="#443529" stroke-width="1.6" d="M-2 -17Q13 -22 20 -10C30 7 16 23 2 23C-17 23 -26 10 -23 -4Q-20 -21 -2 -17Z"/>
+  <path fill="#ee4824" d="M-1 -15Q13 -21 19 -7C22 2 13 15 4 16Q-16 23 -22 2C-24 -6 -16 -21 -1 -15Z"/>
+  <path fill="#ff752c" d="M-20 2Q-22 -13 -6 -14Q-14 -10 -15 2L-16 8Z"/>
+  <path fill="#ffdf95" d="M-19 -2Q-19 -10 -10 -11Q-15 -8 -16 -3ZM-14 -2L-15 2L-17 2L-17 -1Z"/>
+  <path fill="#173d2d" d="M-2 -15Q-12 -22 -19 -18L-9 -14L-15 -7L-3 -11L2 -2L5 -11L16 -7L10 -15L15 -20L4 -18Q0 -25 5 -29L0 -30Q-5 -27 -2 -15Z"/>
+  <path fill="#78a536" d="M-3 -15L-13 -19L-6 -15L-12 -10L-2 -14L1 -7L2 -14L12 -10L6 -15L12 -19L2 -17L-1 -22Z"/>
+  <path fill="none" stroke="#9c3925" stroke-width="1.1" d="M13 13l5 -6M15 15l5 -6M8 17l3 -3"/>
+ </g>
+</defs>
+<path fill="#574026" d="M5 115Q75 105 159 108L113 143L64 135Z" opacity=".25"/>
+<path fill="#955327" stroke="#433422" stroke-width="2.1" stroke-linejoin="round" d="M4 63L56 22L163 46L156 109L107 140L12 119Z"/>
+<path fill="#ffbf5b" d="M6 63L56 23L159 46L156 50L57 29L10 67Z"/>
+<path fill="#522e21" d="M9 66L57 33L151 57L102 102L12 99Z"/>
+<use xlink:href="#tomato" transform="translate(56 37) rotate(-10) scale(.83)"/>
+<use xlink:href="#tomato" transform="translate(95 31) rotate(26) scale(.9)"/>
+<use xlink:href="#tomato" transform="translate(132 44) rotate(-12) scale(.84)"/>
+<use xlink:href="#tomato" transform="translate(34 60) rotate(-42) scale(1.09)"/>
+<use xlink:href="#tomato" transform="translate(101 53) rotate(-16) scale(.85)"/>
+<use xlink:href="#tomato" transform="translate(72 58) rotate(18) scale(1.04)"/>
+<use xlink:href="#tomato" transform="translate(139 63) rotate(34) scale(.81)"/>
+<use xlink:href="#tomato" transform="translate(111 70) rotate(12) scale(.99)"/>
+<path fill="#673c25" stroke="#3a3324" stroke-width="2.4" stroke-linejoin="round" d="M4 59L110 83L164 50L157 110L108 141L10 119Z"/>
+<path fill="#e69847" d="M6 62L109 85V101L8 78ZM8 83L109 105L108 119L10 98ZM10 103L108 123V139L11 118Z"/>
+<path fill="#b7682d" d="M111 85L162 54L160 69L111 100ZM111 105L160 74L158 89L110 119ZM110 123L158 94L156 109L110 139Z"/>
+<path fill="#ffcc74" d="M5 60L110 83L163 51L162 55L110 88L6 65ZM9 82L109 104V107L9 85ZM10 102L108 123V126L10 105Z"/>
+<path fill="#783f27" d="M18 71l24 4l-10 -3ZM44 79Q61 77 83 91L70 86ZM19 91l11 1q6 -3 12 2l15 5l-15 -3q-6 2 -13 -2ZM53 101l36 9l-16 -6ZM30 113l13 1l20 7ZM53 115l42 14l-14 -6ZM124 102l19 -12l-6 6ZM122 124l23 -16l-10 9Z"/>
+<g stroke="#603720" stroke-width="1.7" stroke-linejoin="round">
+ <path fill="#f3af58" d="M6 61L17 64L23 121L11 119ZM97 82L110 84L108 141L95 138Z"/>
+ <path fill="#ca7c35" d="M110 84L118 79L117 134L108 141ZM156 57L164 51L157 110L150 114Z"/>
+</g>
+<path stroke="#413727" stroke-width="3.2" stroke-linecap="round" d="M12 70h.1M14 92h.1M16 113h.1M104 92h.1M103 111h.1M102 131h.1M159 63h.1M155 104h.1"/>
+</svg>

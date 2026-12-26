@@ -41,7 +41,11 @@ async function preview(inviteRequired = true, dailyLimitReached = false) {
         languages:[{name:"Hindi",...all}],kinds:[{name:"Market",...all}]}});
     }
     const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
-    if (!/^(?:index\.html|app\.js|desk\.(css|js)|style\.css|report\.(js|css|html))$/.test(file)) return route.abort();
+    if (/^(?:illustrations\/mark\.svg|fonts\/(?:dm-sans|fraunces|fraunces-i)\.woff2)$/.test(file)) {
+      return route.fulfill({body:await readFile(new URL("../public/" + file, import.meta.url)),
+        contentType:file.endsWith(".svg") ? "image/svg+xml" : "font/woff2"});
+    }
+    if (!/^(?:(index|keypad)\.html|(type|secondary|console)\.css|app\.js|desk\.(css|js)|style\.css|report\.(js|css|html))$/.test(file)) return route.abort();
     const type = file.endsWith("css") ? "text/css" : file.endsWith("js") ? "application/javascript" : "text/html";
     return route.fulfill({body:await readFile(new URL("../public/" + file, import.meta.url)),contentType:type + ";charset=utf-8"});
   });
@@ -56,7 +60,7 @@ async function preview(inviteRequired = true, dailyLimitReached = false) {
       if (path === "/call" && input.device) socket.send(JSON.stringify({type:"ready",language:"hi"}));
     });
   });
-  await page.goto(origin);
+  await page.goto(origin + "/keypad.html");
   await page.waitForSelector("#test-ring:enabled");
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   return {page, sockets, sent, send:(data:object)=>call.send(JSON.stringify(data)),

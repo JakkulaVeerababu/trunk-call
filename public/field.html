@@ -2,9 +2,15 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Field trials · Trunk Call</title><link rel="stylesheet" href="/visit.css">
-</head><body><header><nav><a href="/" class="logo">Trunk Call</a><a href="/tour.html">Free demo</a><a href="/report.html">Report card</a></nav></header>
-<main class="shell"><div class="intro"><div><p class="kicker">Research desk / Field trials</p><h1>Can someone finish the task?</h1>
-<p class="sub">Use one device to record consented human trials. Keep the browser open. Export before leaving. Nothing you enter here is sent to a server or stored after reload.</p></div><div class="stamp">PRIVATE <br>LOCAL ONLY</div></div>
+</head><body><header>
+  <nav aria-label="Main">
+    <a class="logo" href="/">Trunk Call</a>
+    <a href="/tour.html">Free demo</a>
+    <a class="keypad" href="/keypad.html">Live keypad <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main class="shell"><div class="intro"><div><p class="kicker">Field trials &nbsp; / &nbsp; This device only</p><h1>Can someone finish the task?</h1>
+<p class="sub">Record one attempt per participant with their consent. Results stay in this tab. Export a copy before closing or reloading.</p></div><div class="stamp">PRIVATE <br>LOCAL ONLY</div></div>
 <div class="layout"><section class="card"><div class="cap serial">One observation</div>
 <form class="pad stack" id="trial">
 <label class="check"><input type="checkbox" id="consent" required> The participant agreed to this anonymous test and understood the task.</label>
@@ -27,4 +33,6 @@
 <div class="row"><button id="download" class="loud" disabled>Export CSV</button><button id="undo" disabled>Undo last</button></div>
 <p id="message" role="status" class="notice">No observations yet. A simulated run does not count as a human field trial.</p>
 <details><summary>Trial procedure</summary><p>Give a volunteer a goal in their preferred language, such as “Find which market leaves you more for 500 kg of tomatoes after these charges.” Ask them to try unaided. Record any help and include unsuccessful attempts.</p><p>For callbacks, record the furthest step observed. Choose Acknowledged when the recipient confirms completion. The answered fraction includes only callbacks that rang. A browser chime only verifies the browser. Export each channel separately.</p></details>
-</div></section></div></main><script src="/field.js" type="module"></script></body></html>
+</div></section></div>
+<div class="row after"><p class="thin">Export your observations before closing this tab.</p><a href="/report.html">View the test report →</a></div>
+</main><script src="/field.js" type="module"></script></body></html>

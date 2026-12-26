@@ -1,31 +1,123 @@
 <!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Try the mandi comparison · Trunk Call</title><link rel="stylesheet" href="/visit.css">
-</head><body><header><nav><a href="/" class="logo">Trunk Call</a><a href="/story.html">Watch film</a><a href="/">Live calls</a></nav></header>
-<main class="shell"><div class="intro"><div><p class="kicker">Free demo / Telugu · English</p>
-<h1>Where should I sell my tomatoes?</h1>
-<p class="sub">Change the load, transport cost or commission. The receipt updates instantly, using sample prices from our tests.</p></div>
-<span class="stamp">SAMPLE DATA <br>₹0 TO TRY</span></div>
-<div class="layout">
-<section class="card"><div class="cap serial"><span><i class="dot"></i>The caller</span>Andhra Pradesh</div>
-<div class="pad stack">
-<div><blockquote lang="te">రవాణా ఖర్చులు, కమీషన్ తీసేస్తే ఏ మార్కెట్‌లో ఎక్కువ డబ్బులు వస్తాయి?</blockquote><p class="thin">Which market leaves me with more after transport and commission?</p></div>
-<form id="inputs" class="stack">
-<label>Tomatoes in the truck (kg)<input id="kg" value="500" type="number" min="0.001" step="0.001" max="1000000" required></label>
-<div class="row"><strong>Madanapalle</strong><span class="price">₹2,800 / quintal</span></div>
-<div class="pair"><label>Trip cost (₹)<input id="trip-a" value="600" type="number" step="0.01" min="0" max="10000000" required></label><label>Commission (%)<input id="fee-a" value="0" type="number" min="0" max="100" step="0.01" required></label></div>
-<div class="row"><strong>Chittoor</strong><span class="price">₹3,300 / quintal</span></div>
-<div class="pair"><label>Trip cost (₹)<input id="trip-b" value="1400" type="number" step="0.01" min="0" max="10000000" required></label><label>Commission (%)<input id="fee-b" value="2" type="number" min="0" max="100" step="0.01" required></label></div>
-<div class="row"><button type="button" class="loud" id="change">What if Chittoor costs ₹3,000?</button><button type="reset" class="link">Reset</button></div>
-</form>
-<p class="thin">One quintal is 100 kg. Both sample quotes use the same date and grade. Live comparisons require matching evidence from both markets.</p>
-</div></section>
-<section class="card"><div class="cap serial"><span><i class="dot"></i>Operator receipt</span>Example 01</div>
-<div class="outcome" aria-live="polite" aria-atomic="true"><h2 id="lead" class="big">Comparing…</h2><p id="explainer"></p></div>
-<div class="pad stack">
-<div class="receipt" id="receipt"></div>
-<div class="notice thin">This estimate covers the two charges you entered. It excludes other costs and uses fictional prices. Buyers may pay a different rate.</div>
-<details><summary>Can the operator call me later?</summary><p>On a connected live line, ask the operator to call when the best estimate for this load exceeds your target. The operator asks you to confirm the costs and threshold. This practice page never schedules a call.</p></details>
-<div class="row"><a class="btn loud" href="/story.html">Watch Trunk Call in action</a><a href="/report.html">Test results</a></div>
-</div></section></div></main><script type="module" src="/tour.js"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fff8e8">
+  <title>Try the mandi comparison · Trunk Call</title>
+  <link rel="stylesheet" href="/visit.css">
+</head>
+<body>
+<header>
+  <nav aria-label="Main">
+    <a class="logo" href="/">Trunk Call</a>
+    <a href="/story.html">Watch film</a>
+    <a class="keypad" href="/keypad.html">Live keypad <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main class="shell tour">
+  <div class="intro">
+    <div>
+      <p class="kicker">Free demo &nbsp; / &nbsp; Andhra Pradesh</p>
+      <h1>Where should I sell my <em>tomatoes?</em></h1>
+      <p class="sub">Two mandis, one truck. Change the trip cost to see how much you’ll take home.</p>
+    </div>
+    <svg aria-hidden="true" class="truck" viewBox="0 0 300 142" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+      <circle cx="186" cy="67" r="60" fill="#ffbf36" stroke="none"/>
+      <path d="M10 87Q64 43 128 76T230 62L246 48L259 56L283 34M11 122H289M4 130H73M96 130H151M227 130H272"/>
+      <g fill="#fff8e8"><path d="M185 98V42H225L248 75V103H191Z"/><path d="M56 65H183V103H56z" fill="#e85b2a"/>
+      <path d="M191 51H220L236 73H191Z" fill="#103b30"/><path d="M215 54L202 69M223 59L216 69" stroke="#fff8e8"/>
+      <path d="M196 82H205M250 86H244V93H250M180 42H233L227 35H182Z"/>
+      <path d="M53 98H255V109H53Z" fill="#ffbf36"/></g>
+      <g fill="#103b30"><circle cx="93" cy="106" r="16"/><circle cx="215" cy="106" r="16"/></g>
+      <g stroke="#fff8e8"><circle cx="93" cy="106" r="7"/><circle cx="215" cy="106" r="7"/>
+      <path d="M66 73H174M66 90H174M79 78L84 82L79 86M160 78L155 82L160 86M92 82H147"/></g>
+      <g id="crate">
+        <path fill="#ffbf36" d="M64 44H112V65H64Z"/><path d="M74 50V59M88 50V59M102 50V59"/>
+        <path d="M68 44C65 33 80 28 87 38C91 26 110 31 108 44Z" fill="#e85b2a"/>
+        <path d="M76 31L80 36L84 30M95 31L99 36L103 29"/>
+      </g>
+      <use href="#crate" x="57"/>
+      <path d="M26 104H40M12 96H34M249 25Q258 25 260 32Q265 23 275 24M79 9Q87 8 90 16Q93 11 99 11"/>
+    </svg>
+  </div>
+  <div class="demo">
+    <section class="card settings" aria-labelledby="input-title">
+      <div class="cap serial"><span id="input-title">Your load</span><span>Sample prices</span></div>
+      <form id="inputs" class="pad stack">
+        <div class="row try">
+          <button type="button" class="loud" id="change" aria-controls="trip-b lead receipt">Try a ₹3,000 trip to Chittoor <span aria-hidden="true">→</span></button>
+          <button type="reset" class="link">Reset</button>
+        </div>
+        <label class="load">Tomatoes in the truck (kg)
+          <input id="kg" value="500" type="number" inputmode="decimal" min="0.001" step="0.001" max="1000000" required>
+        </label>
+        <fieldset>
+          <legend><span>Madanapalle</span><span class="price">₹2,800 / quintal</span></legend>
+          <div class="pair">
+            <label>Trip cost (₹)<input id="trip-a" value="600" type="number" inputmode="decimal" step="0.01" min="0" max="10000000" required></label>
+            <label>Commission (%)<input id="fee-a" value="0" type="number" inputmode="decimal" min="0" max="100" step="0.01" required></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend><span>Chittoor</span><span class="price">₹3,300 / quintal</span></legend>
+          <div class="pair">
+            <label>Trip cost (₹)<input id="trip-b" value="1400" type="number" inputmode="decimal" step="0.01" min="0" max="10000000" required></label>
+            <label>Commission (%)<input id="fee-b" value="2" type="number" inputmode="decimal" min="0" max="100" step="0.01" required></label>
+          </div>
+        </fieldset>
+        <p class="thin">1 quintal = 100 kg. Both sample prices are for the same grade on the same day.</p>
+      </form>
+    </section>
+    <div class="outcome" aria-live="polite" aria-atomic="true">
+      <h2 id="lead">Comparing…</h2>
+      <div id="comparison" hidden>
+        <div class="market-net" id="market-a">
+          <span>Madanapalle</span>
+          <span class="track" aria-hidden="true"><span id="bar-a"></span></span>
+          <strong id="net-a"></strong>
+        </div>
+        <div class="market-net" id="market-b">
+          <span>Chittoor</span>
+          <span class="track" aria-hidden="true"><span id="bar-b"></span></span>
+          <strong id="net-b"></strong>
+        </div>
+      </div>
+      <p id="explainer"></p>
+    </div>
+    <section class="receipt-paper pad" aria-label="Itemised receipt">
+      <div class="row serial">Operator receipt <span id="ticket-weight">500 kg</span></div>
+      <table class="receipt" id="receipt" aria-label="Estimates for the whole load" hidden>
+        <thead>
+          <tr><th scope="col">Whole load</th><th scope="col">Madanapalle</th><th scope="col">Chittoor</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Gross</th><td id="gross-a"></td><td id="gross-b"></td></tr>
+          <tr><th scope="row">Transport</th><td id="trip-total-a"></td><td id="trip-total-b"></td></tr>
+          <tr><th scope="row">Commission</th><td id="commission-a"></td><td id="commission-b"></td></tr>
+        </tbody>
+        <tfoot>
+          <tr><th scope="row">Estimated net</th><td id="total-a"></td><td id="total-b"></td></tr>
+        </tfoot>
+      </table>
+      <p class="thin">This example uses fictional prices and deducts only transport and commission. Actual offers may differ.</p>
+    </section>
+  </div>
+  <div class="after">
+    <div>
+      <p class="kicker">On a live call</p>
+      <blockquote lang="te">రవాణా ఖర్చులు, కమీషన్ తీసేస్తే ఏ మార్కెట్‌లో ఎక్కువ డబ్బులు వస్తాయి?</blockquote>
+      <p class="thin">Which market leaves me with more after transport and commission?</p>
+    </div>
+    <div class="stack">
+      <details>
+        <summary>Can the operator call me later?</summary>
+        <p>On a live line, ask for a call when your best net estimate exceeds a target. Confirm the load, costs and target. The operator checks for matching prices from the same day and grade. This demo never places a call.</p>
+      </details>
+      <div class="row"><a class="btn loud" href="/story.html">Watch the film →</a><a href="/report.html">Test results</a></div>
+    </div>
+  </div>
+</main>
+<script type="module" src="/tour.js"></script>
+</body>
+</html>

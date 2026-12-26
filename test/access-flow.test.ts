@@ -37,6 +37,16 @@ test("a guest can try the free demo but only invited people can enter the paid p
   assert.equal((await post("/api/logout",{},cookie)).status,200);
   assert.equal((await info(cookie)).inviteRequired,true);
 
+  const speech = await fetch(base+"/samples/te.mp3",{headers:{range:"bytes=8-47"}});
+  assert.equal(speech.status,206);
+  assert.equal(speech.headers.get("content-type"),"audio/mpeg");
+  assert.match(speech.headers.get("content-range") ?? "",/^bytes 8-47\/[0-9]+$/);
+  assert.equal((await speech.arrayBuffer()).byteLength,40);
+  assert.equal((await fetch(base+"/samples/te.mp3",{headers:{range:"bytes=50-2"}})).status,416);
+  const smallFilm = await fetch(base+"/film-720.mp4",{method:"HEAD",headers:{range:"bytes=10-39"}});
+  assert.equal(smallFilm.status,206);
+  assert.equal(smallFilm.headers.get("content-type"),"video/mp4");
+  assert.equal(smallFilm.headers.get("content-length"),"30");
   const film = await fetch(base+"/demo.mp4",{headers:{range:"bytes=0-7"}});
   assert.equal(film.status,206);
   assert.equal((await film.arrayBuffer()).byteLength,8);

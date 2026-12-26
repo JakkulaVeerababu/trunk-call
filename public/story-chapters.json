@@ -1,22 +1,30 @@
 [
   {
-    "label": "A phone call",
+    "label": "Meet Trunk Call",
     "at": 0
   },
   {
-    "label": "A train from Hyderabad",
-    "at": 12.38
+    "label": "Choose a language",
+    "at": 5.85
   },
   {
-    "label": "Two markets",
-    "at": 57.88
+    "label": "A train question in Telugu",
+    "at": 10.4
   },
   {
-    "label": "A return call",
-    "at": 97.54
+    "label": "Compare two markets",
+    "at": 19.65
   },
   {
-    "label": "See the evidence",
-    "at": 128.58
+    "label": "Change the trip cost",
+    "at": 29.62
+  },
+  {
+    "label": "A browser reminder",
+    "at": 39.97
+  },
+  {
+    "label": "Try it yourself",
+    "at": 54.24
   }
 ]

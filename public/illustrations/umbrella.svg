@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="168" height="148" viewBox="0 0 168 148">
+<title>Striped umbrella in monsoon rain</title>
+<!-- Rain cloud, with a broken edge of light. -->
+<path fill="#79aaa4" d="M4 39Q-1 27 12 24Q10 14 21 14C22 0 46 -3 52 14Q68 9 73 25Q86 22 88 36L61 43Z"/>
+<path fill="#eaf8e3" d="M6 32Q4 28 15 25Q14 17 24 17Q31 -5 49 13Q34 6 29 21L24 22Q18 23 17 29Z"/>
+<path fill="#447d80" d="M4 39Q13 34 24 35Q26 24 39 28Q43 16 54 18Q63 18 67 29Q82 23 90 38L81 44H17Q9 43 4 39"/>
+<g fill="none" stroke="#317584" stroke-linecap="round">
+ <path stroke-width="2.6" d="M15 53L9 63M5 71L3 75M34 50L21 71M21 97L9 117M40 90L31 106M111 6L107 13M128 15L122 26M146 24L138 37M160 41L150 58M165 68L151 91M161 100L152 115M140 85L132 98M69 100L62 111M118 100L112 111"/>
+ <path stroke-width="1.3" d="M5 49L3 53M23 54L17 65M112 23L108 29M125 4L119 13M148 11L144 18M164 26L153 43M148 66L144 73M133 70L124 84M163 86L156 96M145 95L138 106M26 109L21 118M35 112L31 118M5 99L3 103"/>
+</g>
+<path fill="#78bab8" d="M18 133Q7 126 40 126Q56 118 79 125Q128 118 132 128C158 127 155 135 128 136Q120 146 79 141Q36 146 35 135Z"/>
+<path fill="#2d737a" d="M22 130Q36 126 56 130ZM60 132Q87 124 122 132L84 136ZM128 133Q115 140 102 136L115 135Z"/>
+<path fill="none" stroke="#fff4c5" stroke-width="1.75" stroke-linecap="round" d="M17 131H33M38 134H65M68 138H96M119 130L134 130M141 124Q153 121 160 124M43 122L57 122"/>
+<g transform="rotate(-17 80 75)">
+ <path stroke="#1f3636" stroke-width="4.5" d="M80 12V113"/>
+ <path stroke="#f7c770" stroke-width="1.3" d="M79 17V108"/>
+ <path d="M80 104V119Q80 136 63 134Q51 132 53 119" fill="none" stroke="#1b3636" stroke-width="10" stroke-linecap="round"/>
+ <path d="M80 104V119Q80 136 63 134Q51 132 53 119" fill="none" stroke="#af4223" stroke-width="5" stroke-linecap="round"/>
+ <path d="M80 103V110" stroke="#ffb136" stroke-width="7"/>
+ <path d="M77 116V122Q75 130 67 131" fill="none" stroke="#f49a4b" stroke-width="1.8" stroke-linecap="round"/>
+ <path fill="#783125" stroke="#263531" stroke-linejoin="round" stroke-width="2" d="M5 79Q32 44 80 43Q127 44 155 79Q143 71 130 79Q119 74 102 81Q82 74 60 81Q38 74 26 81Q15 74 5 79Z"/>
+ <path fill="none" stroke="#e89042" stroke-width="1.4" d="M23 77L80 62L137 75M43 79L80 62L121 78M60 79L80 62L101 79"/>
+ <path fill="#eb4525" d="M5 79Q9 32 76 20H84Q149 30 155 79Q143 61 124 78Q111 58 80 79Q60 60 38 78Q25 58 5 79Z"/>
+ <path fill="#ff9227" d="M17 70Q30 29 80 20Q49 33 38 78Q30 65 17 70ZM80 20Q107 33 124 78Q102 60 80 79Z"/>
+ <path fill="#ffc04a" d="M23 65Q35 35 67 26Q46 37 36 61ZM85 26Q108 37 114 60L104 58Q98 40 85 26Z"/>
+ <path fill="#a72e22" d="M6 76Q14 49 31 39Q19 55 17 70ZM37 77Q48 39 73 25Q51 46 51 67ZM75 22L80 20V79L71 72Q69 47 75 22ZM87 22Q123 34 142 69Q131 64 124 78Q117 39 87 22Z"/>
+ <path fill="#ff7440" d="M49 59Q60 35 70 30L59 55ZM100 28Q133 38 145 63Q114 34 100 28Z"/>
+ <path fill="none" stroke="#32332b" stroke-width="2.15" stroke-linejoin="round" d="M5 79Q9 32 76 20H84Q149 30 155 79Q143 61 124 78Q111 58 80 79Q60 60 38 78Q25 58 5 79Z"/>
+ <path fill="none" stroke="#843124" stroke-width="1.5" d="M38 77Q50 30 79 21Q109 25 124 78M80 79V20"/>
+ <path stroke="#27332a" stroke-width="3.7" stroke-linecap="round" d="M5 79L5 81M37 77V80M80 78V81M124 78V81M155 79V81M77 19H83"/>
+ <path fill="none" stroke="#f5c467" stroke-width="2.3" stroke-linecap="round" d="M65 26Q54 28 48 33M40 38L44 35M107 29L117 34"/>
+</g>
+<path d="M11 109Q13 114 15 117Q18 123 13 123Q8 123 11 109ZM156 50Q158 59 156 61Q148 62 156 50ZM68 93Q69 101 66 102Q60 102 68 93Z" fill="#257180"/>
+</svg>

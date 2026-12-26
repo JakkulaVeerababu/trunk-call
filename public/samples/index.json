@@ -1,0 +1,137 @@
+{
+  "date": "25 December 2026",
+  "examples": [
+    {
+      "id": "hi",
+      "language": "Hindi",
+      "native": "हिन्दी",
+      "ix": 3,
+      "says": "बाराबंकी में प्याज का भाव बताइए।",
+      "want": "The current price of onion in Barabanki, or at the nearest market, or the usual price in Uttar Pradesh",
+      "answer": "Onion at Barabanki Mandi, Uttar Pradesh, is ₹2,200 per quintal (modal price, min and max both ₹2,200), as recorded on 22 December 2026. That is about ₹22 per kg.",
+      "site": "Mandi Bhav India",
+      "url": "https://mandibhavindia.in/en/mandi/uttar-pradesh/barabanki/barabanki",
+      "spoken": "बाईस दिसंबर को बारबंकी मंडी में प्याज़ दो हज़ार दो सौ रुपये प्रति क्विंटल मिल रहा है। यह लगभग बाईस रुपये प्रति किलो है। यह जानकारी मंडी भाव इंडिया वेबसाइट से मिली है, जो सरकारी वेबसाइट नहीं है। क्या मैं आपकी कोई और मदद करूँ?"
+    },
+    {
+      "id": "te",
+      "language": "Telugu",
+      "native": "తెలుగు",
+      "ix": 14,
+      "says": "గోదావరి ఎక్స్‌ప్రెస్ విశాఖపట్నం నుంచి ఎన్ని గంటలకు బయలుదేరుతుంది?",
+      "want": "What time does the Godavari train leave Visakhapatnam?",
+      "answer": "The Godavari Express (12727) leaves Visakhapatnam at 17:20 (5:20 pm), daily, from platform 8.",
+      "site": "etrain.info",
+      "url": "https://etrain.info/train/Godavari-Exp-12727/schedule",
+      "spoken": "నమస్కారం అండి, నేను మీకు సమాచారం చెప్తాను వినండి. గోదావరి ఎక్స్‌ప్రెస్, నెంబర్ 12727, విశాఖపట్నం నుంచి రోజూ సాయంత్రం 17:20 కి, అంటే 5:20 pm కి బయలుదేరుతుంది. ఇది ప్లాట్‌ఫారమ్ 8 నుంచి వెళ్తుంది."
+    },
+    {
+      "id": "ta",
+      "language": "Tamil",
+      "native": "தமிழ்",
+      "ix": 21,
+      "says": "கழுகுமலையில் நாளைக்கு மழை வருமா?",
+      "want": "Will it rain tomorrow in Kalugumalai, Tamil Nadu?",
+      "answer": "No rain is expected in Kalugumalai (Tuticorin, Tamil Nadu) tomorrow, Saturday 26 December. The forecast shows no precipitation for that day, with a temperature of 31°/24°.",
+      "site": "Yr, the Norwegian weather service",
+      "url": "https://www.yr.no/en/forecast/daily-table/2-1268310/India/Tamil%20Nadu/Tuticorin/Kalugumalai",
+      "spoken": "நாளை இருபத்தி ஆறு டிசம்பர் அன்று கழுகுமலையில் மழை வராது. வெப்பநிலை முப்பத்தி ஒன்று டிகிரிக்கு இருபத்தி நான்கு டிகிரி இருக்கும். இது நார்வே நாட்டின் வானிலை இணையதளத்தில் இருந்து வந்தது, அரசு இணையதளம் இல்லை. வேறு ஏதேனும் தகவல் வேண்டுமா?"
+    },
+    {
+      "id": "kn",
+      "language": "Kannada",
+      "native": "ಕನ್ನಡ",
+      "ix": 31,
+      "says": "ಮುಳಬಾಗಿಲಿನಲ್ಲಿ ನಾಳೆ ಮಳೆ ಬರುತ್ತಾ?",
+      "want": "Will it rain tomorrow in Mulbagal, Karnataka?",
+      "answer": "No rain is expected tomorrow, Saturday 26 December, in Mulabagilu (Mulbāgal, Kolar district, Karnataka). The forecast shows no precipitation for that day, with temperatures of 25°/16°.",
+      "site": "Yr, the Norwegian weather service",
+      "url": "https://www.yr.no/en/forecast/daily-table/2-1262562/India/Karnataka/Kolar%20district/Mulb%C4%81gal",
+      "spoken": "ಶನಿವಾರ ಇಪ್ಪತ್ತಾರು ಡಿಸೆಂಬರ್ ದಿನ ಮೂಳಬಾಗಿಲಿನಲ್ಲಿ ಮಳೆ ಬರುವುದಿಲ್ಲ. ತಾಪಮಾನ ಇಪ್ಪತ್ತೈದು ಡಿಗ್ರಿ ಮತ್ತು ಹದಿನಾರು ಡಿಗ್ರಿ ಇರುತ್ತೆ. ನಾರ್ವೇ ದೇಶದ ಹವಾಮಾನ ಸೇವೆಯಿಂದ ಈ ಮಾಹಿತಿ ಸಿಕ್ಕಿದೆ, ಇದು ಸರ್ಕಾರಿ ವೆಬ್‌ಸೈಟ್ ಅಲ್ಲ. ಬೇರೆ ಏನಾದರೂ ಸಹಾಯ ಬೇಕಾ?"
+    },
+    {
+      "id": "ml",
+      "language": "Malayalam",
+      "native": "മലയാളം",
+      "ix": 44,
+      "says": "വഞ്ചിനാട് എക്സ്പ്രസ് എറണാകുളത്തുനിന്ന് എത്ര മണിക്ക് പുറപ്പെടും?",
+      "want": "What time does the Vanchinad train leave Ernakulam?",
+      "answer": "The Vanchinad Express (16303) leaves Ernakulam Junction at 05:10, daily, from platform 5.",
+      "site": "etrain.info",
+      "url": "https://etrain.info/train/Vanchinad-Exp-16303/schedule",
+      "spoken": "ഇരുപത്തിയഞ്ചാം ഡിസംബർ രാവിലെ അഞ്ച് പത്ത് സമയത്താണ് വാഞ്ചിനാട് എക്സ്പ്രസ് എറണാകുളം ജംഗ്ഷനിൽ നിന്ന് പുറപ്പെടുന്നത്. പ്ലാറ്റ്ഫോം അഞ്ച് വഴിയാണ് ഇത് പോകുന്നത്. ഇതൊരു സർക്കാർ വെബ്സൈറ്റ് അല്ലാത്ത എറ്റ്രെയിൻ സൈറ്റിൽ നിന്നാണ് കിട്ടിയത്. മറ്റെന്തെങ്കിലും അറിയണോ?"
+    },
+    {
+      "id": "mr",
+      "language": "Marathi",
+      "native": "मराठी",
+      "ix": 53,
+      "says": "लासलगावला कांद्याचा भाव काय चालू आहे?",
+      "want": "The current price of onion in Lasalgaon, or at the nearest market, or the usual price in Maharashtra",
+      "answer": "At Lasalgaon mandi in Nashik, Maharashtra, the newest onion price (23 December 2026) is a modal rate of ₹1,700 per quintal, with a range of ₹600 to ₹2,052 for Red Local onion. That is about ₹17 per kg.",
+      "site": "Mandi Bhav India",
+      "url": "https://mandibhavindia.in/en/mandi/maharashtra/nashik/lasalgaon",
+      "spoken": "वीस डिसेंबर दोन हजार सव्वीस रोजी लासलगाव मंडीत लाल स्थानिक कांद्याचा भाव एक हजार सातशे रुपये प्रति क्विंटल आहे.\nयाची किंमत साठशे रुपये ते दोन हजार बावन रुपये प्रति क्विंटलच्या दरम्यान आहे.\nहे साधारण सतरा रुपये प्रति किलो इतके आहे.\nही माहिती मंडी भाव इंडिया या संकेतस्थळावरून मिळाली आहे, ती सरकारी संकेतस्थळ नाही.\nआणखी काही माहिती हवी आहे का?"
+    },
+    {
+      "id": "gu",
+      "language": "Gujarati",
+      "native": "ગુજરાતી",
+      "ix": 64,
+      "says": "ગુજરાત મેલ અમદાવાદથી કેટલા વાગ્યે ઊપડે છે?",
+      "want": "What time does the Gujarat Mail train leave Ahmedabad?",
+      "answer": "The Gujarat Mail (12902) leaves Ahmedabad Junction daily at 22:50 (10:50 pm) from platform 7, and reaches Dadar the next morning at 06:15.",
+      "site": "etrain.info",
+      "url": "https://etrain.info/train/Gujarat-Mail-12902/schedule",
+      "spoken": "શુક્રવાર, પચીસ ડિસેમ્બર બે હજાર છવ્વીસ ના રોજ ગુજરાત મેઈલ બાર નવ ઝીરો બે અમદાવાદ જંકશનથી રાતના દસ વાગીને પચાસ મિનિટે પ્લેટફોર્મ સાત પરથી ઉપડે છે અને બીજા દિવસે સવારે છ વાગીને પંદર મિનિટે દાદર પહોંચે છે. આ માહિતી ઈ ટ્રેઈન વેબસાઈટ પરથી મળી છે, પણ તે સરકારી વેબસાઈટ નથી. બીજું કંઈ જાણવું છે?"
+    },
+    {
+      "id": "bn",
+      "language": "Bengali",
+      "native": "বাংলা",
+      "ix": 71,
+      "says": "নদীয়ার করিমপুরে কাল কি বৃষ্টি হবে?",
+      "want": "Will it rain tomorrow in Karimpur, West Bengal?",
+      "answer": "No rain is expected tomorrow, Saturday 26 December, in Karimpur, Nadia, West Bengal. The forecast shows temperatures of 24°/13° with no precipitation listed for that day.",
+      "site": "Yr, the Norwegian weather service",
+      "url": "https://www.yr.no/en/forecast/daily-table/2-1267754/India/West%20Bengal/Nadia/Kar%C4%ABmpur",
+      "spoken": "২৬শে ডিসেম্বর শনিবার করিমপুরে বৃষ্টি হবে না। তাপমাত্রা থাকবে চব্বিশ ডিগ্রি আর তেরো ডিগ্রি। এই তথ্য নরওয়েজিয়ান আবহাওয়া ওয়েবসাইট থেকে পাওয়া গেছে, এটি সরকারি ওয়েবসাইট নয়। আর কিছু জানতে চান?"
+    },
+    {
+      "id": "pa",
+      "language": "Punjabi",
+      "native": "ਪੰਜਾਬੀ",
+      "ix": 84,
+      "says": "ਸ਼ਾਨ-ਏ-ਪੰਜਾਬ ਅੰਮ੍ਰਿਤਸਰ ਤੋਂ ਕਿੰਨੇ ਵਜੇ ਚੱਲਦੀ ਹੈ?",
+      "want": "What time does the Shane Punjab train leave Amritsar?",
+      "answer": "The Shan-e-Punjab Express (12498) leaves Amritsar Junction at 15:10 (3:10 pm) daily, and reaches New Delhi at 22:30.",
+      "site": "etrain.info",
+      "url": "https://etrain.info/train/Shane-Punjab-12498/schedule",
+      "spoken": "ਵੀਰ ਜੀ, ਸ਼ਾਹ-ਏ-ਪੰਜਾਬ ਐਕਸਪ੍ਰੈਸ ਅੰਮ੍ਰਿਤਸਰ ਜੰਕਸ਼ਨ ਤੋਂ ਪੰਦਰਾਂ ਵੱਜ ਕੇ ਦਸ ਮਿੰਟ 'ਤੇ ਚੱਲਦੀ ਹੈ। ਇਹ ਦਿੱਲੀ ਰਾਤ ਦੇ ਦਸ ਵੱਜ ਕੇ ਤੀਹ ਮਿੰਟ 'ਤੇ ਪਹੁੰਚਦੀ ਹੈ। ਇਹ ਜਾਣਕਾਰੀ ਇੱਕ ਗੈਰ ਸਰਕਾਰੀ ਵੈੱਬਸਾਈਟ ਤੋਂ ਮਿਲੀ ਹੈ। ਕੀ ਮੈਂ ਹੋਰ ਕੋਈ ਮਦਦ ਕਰ ਸਕਦਾ ਹਾਂ?"
+    },
+    {
+      "id": "od",
+      "language": "Odia",
+      "native": "ଓଡ଼ିଆ",
+      "ix": 94,
+      "says": "କୋଣାର୍କ ଏକ୍ସପ୍ରେସ ଭୁବନେଶ୍ୱରରୁ କେତେଟାରେ ଛାଡ଼େ?",
+      "want": "What time does the Konark train leave Bhubaneswar?",
+      "answer": "The Konark Express (11019, Mumbai CSMT to Bhubaneswar New) arrives at Bhubaneswar at 23:35 and leaves at 23:55 at night (Day 2 of its run), from platform 3.",
+      "site": "etrain.info",
+      "url": "https://etrain.info/train/Konark-Express-11019/schedule",
+      "spoken": "କୋଣାର୍କ ଏକ୍ସପ୍ରେସ ଭୁବନେଶ୍ୱରରେ ରାତି ତେଇଶିଟା ପଞ୍ଚତିରିଶିରେ ପହଞ୍ଚେ। ତାପରେ ରାତି ତେଇଶିଟା ପଞ୍ଚାବନରେ ପ୍ଲାଟଫର୍ମ ତିନିରୁ ଛାଡ଼େ। ଏହା ଦ୍ଵିତୀୟ ଦିନର କଥା। ଏହା ସରକାରୀ ୱେବସାଇଟ ନୁହେଁ। ଆଉ କିଛି ଦରକାର କି?"
+    },
+    {
+      "id": "en",
+      "language": "English",
+      "native": "English",
+      "ix": 104,
+      "says": "What time does the Charminar Express leave Hyderabad?",
+      "want": "What time does the Charminar train leave Hyderabad?",
+      "answer": "The Charminar Express (12760) leaves Hyderabad Deccan at 18:00 (6 pm) daily, from platform 5. It is the Hyderabad Deccan to Tambaram (Chennai) train.",
+      "site": "etrain.info",
+      "url": "https://etrain.info/train/Charminar-Exp-12760/schedule",
+      "spoken": "The Charminar Express leaves Hyderabad Deccan at six in the evening daily, from platform five. It goes to Tambaram, which is Chennai. This came from etrain dot info, which is not a government website. Do you need anything else?"
+    }
+  ]
+}

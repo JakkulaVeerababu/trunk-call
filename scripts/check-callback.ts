@@ -34,7 +34,7 @@ try {
       const errors: string[] = [];
       page.on("pageerror", err => errors.push(err.message));
       await page.route("**/*", route => route.request().url().startsWith(url + "/") ? route.continue() : route.abort());
-      await page.goto(url);
+      await page.goto(url + "/keypad.html");
       const began = Date.now();
       await page.locator("#test-ring").click();
       const status = page.locator("#watches .status");

@@ -3,32 +3,36 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fff8e8">
+<link rel="icon" href="/illustrations/mark.svg" type="image/svg+xml">
 <title>Watch a call: Trunk Call</title>
 <meta name="description" content="See the operator use a real browser while somebody talks to it on an ordinary phone.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23ffcb05'/><path d='M8 7l5-1 2 6-3 2c1 3 3 5 6 6l2-3 6 2-1 5c-9 2-19-8-17-17z' fill='%23161410'/></svg>">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;600&family=Anek+Devanagari:wght@400;600&family=Anek+Gujarati:wght@400;600&family=Anek+Gurmukhi:wght@400;600&family=Anek+Kannada:wght@400;600&family=Anek+Latin:wdth,wght@75..125,400..800&family=Anek+Malayalam:wght@400;600&family=Anek+Odia:wght@400;600&family=Anek+Tamil:wght@400;600&family=Anek+Telugu:wght@400;600&family=Martian+Mono:wdth,wght@87.5,400;87.5,600&display=swap">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/desk.css">
 <link rel="stylesheet" href="/watch.css">
+<link rel="stylesheet" href="/secondary.css">
 </head>
-<body class="exchange">
-<header class="mast">
-  <div class="identity">
-    <h1>Trunk Call</h1>
-    <p>Watch a phone call<br>as it happens.</p>
-  </div>
-  <nav aria-label="Pages"><a href="/">Open the keypad</a></nav>
+<body class="secondary watch-page exchange">
+<header class="secondary-head">
+  <nav aria-label="Main">
+    <a class="logo" href="/"><img src="/illustrations/mark.svg" width="34" height="34" alt="">Trunk Call</a>
+    <a href="/story.html">Watch film</a>
+    <a href="/tour.html">Try free demo</a>
+    <a class="keypad" href="/keypad.html">Open keypad <span aria-hidden="true">↗</span></a>
+  </nav>
 </header>
+<div class="heading">
+  <p class="kicker">Live viewer</p>
+  <h1>Watch a phone call</h1>
+</div>
 
 <main class="gate" id="gate">
   <form id="join" class="paper">
     <h2>Type the watch code</h2>
-    <p>Somebody is on an ordinary phone, talking to the operator. Their code lets you see the browser it uses for them.</p>
+    <p>Enter the code the caller shares with you to follow the operator’s browser on this device.</p>
     <label for="code">4-digit code from the caller</label>
     <div class="code-row">
-      <input id="code" name="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" title="4 digits" required autofocus>
+      <input id="code" name="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" title="4 digits" required>
       <button class="primary" type="submit" id="watch">Watch</button>
     </div>
     <p class="error" id="problem" role="alert"></p>
@@ -36,11 +40,11 @@
   <section class="paper" aria-labelledby="how">
     <h2 id="how">How the caller gets a code</h2>
     <ol>
-      <li>Call Trunk Call from any phone. It needs no internet.</li>
-      <li>Say “watch code”. It works in all 11 languages.</li>
-      <li>The operator reads out 4 digits. They work until the call ends.</li>
+      <li>Call the private Trunk Call number from an approved phone. A voice connection is enough.</li>
+      <li>Ask for a “watch code” in any of the 11 supported languages.</li>
+      <li>Share the four digits with a trusted viewer. Say “stop watching” to end sharing.</li>
     </ol>
-    <p>You see the question, the website and the proof. Forms, reminders and the caller’s own words stay on the phone line.</p>
+    <p>The viewer can see public lookups and source excerpts. Forms and reminders stay private.</p>
   </section>
 </main>
 
@@ -76,7 +80,7 @@
 
 <footer class="foot">
   <strong>Trunk Call · Sarvam AI</strong>
-  <span>The caller chose to share this call. They can say “stop watching” at any time.</span>
+  <span>A watch code expires when the caller stops sharing or hangs up.</span>
 </footer>
 <script type="module" src="/watch.js"></script>
 </body>

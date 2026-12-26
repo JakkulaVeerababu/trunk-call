@@ -3,11 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fff8e8">
+<link rel="icon" href="/illustrations/mark.svg" type="image/svg+xml">
 <title>Trunk Call replay</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/secondary.css">
 </head>
-<body>
-<header class="board"><h1>Trunk Call</h1><p id="question">Loading the replay…</p><a href="/">Open the keypad</a></header>
+<body class="secondary replay-page">
+<header class="secondary-head">
+  <nav aria-label="Main">
+    <a class="logo" href="/"><img src="/illustrations/mark.svg" width="34" height="34" alt="">Trunk Call</a>
+    <a href="/story.html">Watch film</a>
+    <a href="/report.html">Report card</a>
+    <a class="keypad" href="/keypad.html">Open keypad <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<div class="heading">
+  <p class="kicker">Saved lookup</p>
+  <h1>Call replay</h1>
+  <p id="question" role="status">Loading the replay…</p>
+</div>
 <main class="replay" id="replay" hidden>
   <section class="window" aria-label="What the operator saw">
     <div class="bar"><span id="site"></span><span id="url"></span></div>

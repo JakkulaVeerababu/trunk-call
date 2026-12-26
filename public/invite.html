@@ -1,6 +1,12 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Live access · Trunk Call</title><link rel="stylesheet" href="/visit.css"></head>
-<body><header><nav><a href="/" class="logo">Trunk Call</a><a href="/tour.html">Free demo</a><a href="/story.html">Watch film</a></nav></header>
+<body><header>
+  <nav aria-label="Main">
+    <a class="logo" href="/">Trunk Call</a>
+    <a href="/tour.html">Free demo</a>
+    <a class="keypad" href="/keypad.html">Live keypad <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
 <main class="shell narrow">
   <article class="card"><div class="cap serial"><span><i class="dot"></i>Operator desk</span>Live access</div>
   <div class="pad stack"><h1 id="title">Your invitation</h1>
@@ -8,7 +14,7 @@
   <form class="stack" id="unlock" method="post" action="/api/invite" hidden>
     <label>Private invitation<input type="password" id="code" maxlength="128" required autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="Paste your invitation"></label>
     <button type="submit" class="loud">Open the live keypad →</button>
-    <p class="thin">Your browser stays signed in for up to two hours. Use the invitation from the project team, never a password, API key or four-digit watch code.</p>
+    <p class="thin">Your browser stays signed in for up to two hours. Use only the invitation from the project team. Keep passwords, API keys and four-digit watch codes private.</p>
   </form>
   <details id="phone"><summary>Calling from your own mobile?</summary>
     <form class="stack" id="enrol" method="post" action="/phone/invite">
@@ -18,8 +24,8 @@
       <button type="submit">Enable incoming calls</button>
     </form>
   </details>
-  <div id="controls" class="row" hidden><a class="btn loud" href="/">Open the keypad</a><button id="logout">End access</button></div>
+  <div id="controls" class="row" hidden><a class="btn loud" href="/keypad.html">Open the keypad</a><button id="logout">End access</button></div>
   <p id="status" role="status" class="notice">Checking this browser…</p>
-  <a href="/tour.html" class="btn">Try the free demo</a>
+  <div class="row"><a href="/tour.html" class="btn">Try the free demo</a><a href="/story.html">Watch the film</a></div>
   </div></article>
 </main><script type="module" src="/invite.js"></script></body></html>

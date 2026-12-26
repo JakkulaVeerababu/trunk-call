@@ -724,7 +724,9 @@ async function init() {
   const preferred = preferences(info.languages, () => language, (id) => {
     if (!line && !uploading && !bell) pickLanguage(id);
   });
-  if (preferred) language = preferred;
+  const selected = new URLSearchParams(location.search).get("lang");
+  if (selected && info.languages.some(entry => entry.id === selected)) language = selected;
+  else if (preferred) language = preferred;
   buildPad();
   $("sites").textContent = "The operator can open public websites, including " + info.sites.map(site => site.name).join(", ") + ".";
   standBy();

@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://13-234-200-110.sslip.io/"><img src="docs/media/trunk-call.svg" width="100%" alt="Trunk Call — The whole internet, one phone call away. Open the web keypad."></a>
+  <a href="https://13-234-200-110.sslip.io/"><img src="docs/media/trunk-call.svg" width="100%" alt="Trunk Call — The whole internet, one phone call away. Hear a sample question in your language."></a>
 </h1>
 
 <p align="center">
@@ -7,9 +7,9 @@
 </p>
 
 <p align="center">
-  <a href="https://13-234-200-110.sslip.io/story.html"><strong>Watch the film · 2m 33s</strong></a> &nbsp;·&nbsp;
+  <a href="https://13-234-200-110.sslip.io/story.html"><strong>Watch the film · 1 min</strong></a> &nbsp;·&nbsp;
   <a href="https://13-234-200-110.sslip.io/tour.html"><strong>Try the free demo</strong></a> &nbsp;·&nbsp;
-  <a href="https://13-234-200-110.sslip.io/"><strong>Open the keypad</strong></a> &nbsp;·&nbsp;
+  <a href="https://13-234-200-110.sslip.io/keypad.html"><strong>Open the keypad</strong></a> &nbsp;·&nbsp;
   <a href="https://13-234-200-110.sslip.io/report.html"><strong>Report card</strong></a> &nbsp;·&nbsp;
   <a href="#quickstart"><strong>Run locally</strong></a>
 </p>
@@ -28,17 +28,18 @@
 
 | Start here | What to look for |
 | --- | --- |
-| [Watch the 153-second film](https://13-234-200-110.sslip.io/story.html) | English narration with English and Telugu captions. Follow a saved train lookup, a worked market example and a recorded browser reminder with the wait shortened. |
+| [Hear a sample](https://13-234-200-110.sslip.io/) | Pick one of 11 languages and press the green phone key. Listen to a synthetic question, read the saved reply and check its source. |
+| [Watch the one-minute film](https://13-234-200-110.sslip.io/story.html) | Hear a caller ask a question in Telugu. An English narrator walks through the saved train answer, compares two markets and explains the browser reminder. The voices are AI-generated and the wait is shortened. English and Telugu captions are available. |
 | [Compare two markets](https://13-234-200-110.sslip.io/tour.html) | With sample prices for 500 kg of tomatoes, Chittoor leads by ₹1,370 after transport and commission. Raise its trip cost to ₹3,000 and Madanapalle leads by ₹230. Change the weight or charges to see why. |
-| [Make the browser ring](https://13-234-200-110.sslip.io/#tasks) | Choose **Ring me in 1 min** and leave the tab open. Answer on the keypad and mark the reminder done. No phone number or microphone required. |
+| [Make the browser ring](https://13-234-200-110.sslip.io/keypad.html#tasks) | Choose **Ring me in 1 min** and leave the tab open. Answer on the keypad and mark the reminder done. No phone number or microphone required. |
 
-All three work without Sarvam credits. **[Live calls](https://13-234-200-110.sslip.io/) and letter reading are open to everyone too**, within a daily limit. The demo phone number is private.
+All four demos work without Sarvam credits. For a live call or a letter lookup on the hosted keypad, [enter your invitation](https://13-234-200-110.sslip.io/invite.html). The demo phone number is private.
 
 [Results](#report-card) · [Design](#how-it-works) · [Phone setup](#connect-a-phone) · [Tests](#tests-and-evaluations) · [FAQ](#faq)
 
 ## Try a call
 
-Use the hosted keypad or [run locally](#quickstart) with your own key. All visitors share about ₹30 of credits a day. On the [web keypad](https://13-234-200-110.sslip.io/), press <kbd>2</kbd> for Telugu or <kbd>0</kbd> for English, then select the train question under **Try asking**. You can also press **Call** to speak or <kbd>#</kbd> to type.
+Use an invitation on the hosted keypad or [run locally](#quickstart) with your own key. On the [web keypad](https://13-234-200-110.sslip.io/keypad.html), press <kbd>2</kbd> for Telugu or <kbd>0</kbd> for English, then select the train question under **Try asking**. You can also press **Call** to speak or <kbd>#</kbd> to type.
 
 > **చార్మినార్ ఎక్స్‌ప్రెస్ హైదరాబాద్ నుంచి ఎన్ని గంటలకు బయలుదేరుతుంది?**<br>
 > What time does the Charminar Express leave Hyderabad?
@@ -86,7 +87,7 @@ A keypad phone has no screen, so the operator can lend it somebody else’s. Dur
 
 ### Try the callback in one minute
 
-On the [public keypad](https://13-234-200-110.sslip.io/#tasks) or a [local instance](#quickstart), select **My tasks → Ring me in 1 min**. Leave the tab open. You can reload it while you wait. When the keypad rings, select **Answer** and check that the task says **Delivered**. Select **Snooze** to try again or **Mark done** to move the task into **History**. The timeline shows the scheduled time, attempts and acknowledgment. The demo uses the server scheduler and a browser chime. It requires no API key, microphone or phone number.
+On the [public keypad](https://13-234-200-110.sslip.io/keypad.html#tasks) or a [local instance](#quickstart), select **My tasks → Ring me in 1 min**. Leave the tab open. You can reload it while you wait. When the keypad rings, select **Answer** and check that the task says **Delivered**. Select **Snooze** to try again or **Mark done** to move the task into **History**. The timeline shows the scheduled time, attempts and acknowledgment. The demo uses the server scheduler and a browser chime. It requires no API key, microphone or phone number.
 
 ### From a question to a decision
 
@@ -138,7 +139,7 @@ npm run setup
 npm start
 ```
 
-Open the [local keypad](http://localhost:8787/) or [local report](http://localhost:8787/report.html). **No line** is expected until you configure a key. The one-minute browser callback and report work immediately.
+Open the [local keypad](http://localhost:8787/keypad.html) or [local report](http://localhost:8787/report.html). **No line** is expected until you configure a key. The one-minute browser callback and report work immediately.
 
 ### Enable live requests
 

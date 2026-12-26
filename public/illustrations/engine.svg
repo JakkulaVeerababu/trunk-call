@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="168" height="148" viewBox="0 0 168 148">
+<title>Electric locomotive with blue passenger coaches</title>
+<g fill="none" stroke="#624531" stroke-linejoin="round">
+ <path stroke-width="5" d="M3 114L56 144M19 106L79 138M45 103L100 129M66 100L113 121M90 98L124 112M111 95L132 103"/>
+ <path stroke-width="2" d="M123 96L140 98M136 91L149 93M146 88H157M156 84H165"/>
+</g>
+<path fill="#1a383b" d="M2 126Q35 112 55 94L66 95Q42 116 4 132ZM24 144Q100 118 119 97Q132 85 165 82V86Q134 89 125 100Q92 129 31 146Z"/>
+<path fill="none" stroke="#bb8d5c" stroke-width="1.8" d="M3 125Q28 115 46 100M25 143Q99 118 121 96Q132 86 165 82"/>
+<!-- A curve of blue coaches beyond the engine. -->
+<path fill="#1b4350" stroke="#193736" stroke-width="1.5" d="M99 53Q128 68 165 69V82Q132 86 112 99L90 87Z"/>
+<path fill="#2f87ac" d="M104 57Q122 69 165 71V79Q133 82 107 92Z"/>
+<path fill="#ffe8b8" d="M104 62Q123 70 165 71V76Q133 77 108 82Z"/>
+<path stroke="#123646" stroke-width="5" d="M111 72H134" stroke-dasharray="3.5 2"/>
+<path stroke="#123646" stroke-width="3.5" d="M135 73H163" stroke-dasharray="2 1.6"/>
+<path fill="#d3c099" d="M101 54Q105 47 120 57Q135 66 164 67L166 70Q128 70 101 58Z"/>
+<path fill="#214250" d="M127 61L131 63V91L127 93ZM145 66L148 67V86H145ZM157 68L159 69V84H157Z"/>
+<g fill="none" stroke-linejoin="round" stroke="#283d39">
+ <path stroke-width="2.5" d="M26 3H81M35 4L78 14L55 29H68L89 13L51 4ZM60 22H85M84 38L106 31L94 24H111M88 41L110 32L101 24"/>
+ <path stroke="#b04c26" stroke-width="2.5" d="M35 5L78 14L59 27M85 36L104 31L94 25"/>
+</g>
+<path fill="#132e36" d="M15 95L64 98L113 83L111 99L66 127L17 112Z"/>
+<g fill="#202d2e" stroke="#af9d75" stroke-width="2.5">
+ <ellipse cx="79" cy="112" rx="6.5" ry="9"/>
+ <ellipse cx="92" cy="106" rx="5.5" ry="7.5"/>
+ <ellipse cx="105" cy="99" rx="4.8" ry="6.6"/>
+</g>
+<path fill="#8c6e4d" stroke="#253b35" stroke-width="2.2" stroke-linejoin="round" d="M11 44Q12 34 20 33L58 26Q69 25 77 30L109 51L114 60L62 60Z"/>
+<path fill="#f2c584" d="M13 41L18 35L66 28L72 29L64 34Z"/>
+<path fill="#f6bd78" stroke="#1a3535" stroke-width="2.4" stroke-linejoin="round" d="M7 49Q8 42 16 40L64 33Q68 32 74 37L113 58L114 96L67 116L8 104Z"/>
+<path fill="#fff4cf" d="M8 48Q10 42 16 42L64 35Q70 36 69 44L68 111L9 101Z"/>
+<path fill="#b63d2a" d="M8 72L69 72L113 77V84L68 85L8 82Z"/>
+<path fill="#e75229" d="M8 72H68V84L9 82Z"/>
+<g stroke="#162c2b" stroke-width="2.4" stroke-linejoin="round">
+ <path fill="#285562" d="M13 50L33 47V65L12 66ZM41 46L63 43V64L41 65Z"/>
+ <path fill="#123a47" d="M75 45L86 52V69L75 67ZM93 57L101 60V72L93 70ZM105 63L110 65V74L105 73Z"/>
+</g>
+<path fill="#92c4c1" d="M15 51L24 50L14 64ZM44 47L53 46L43 62ZM55 45L59 45L48 63H45Z"/>
+<path stroke="#112f31" stroke-width="1.3" fill="none" d="M13 54L32 52M13 59L32 57M13 63L32 62M43 51L62 48M43 55L62 53M43 60L62 58M91 60L110 68M91 65L110 71M74 71V103L87 99V70M95 88L108 86M95 91L108 89M95 94L108 92"/>
+<path fill="#223e3c" d="M9 94L68 99L113 91V97L68 113L9 105Z"/>
+<path fill="#192b2a" stroke="#192b2a" stroke-width="2.4" stroke-linejoin="round" d="M13 104L64 110L67 127L8 116Z"/>
+<path fill="none" stroke="#b68a56" stroke-width="1.7" d="M14 110L60 117M12 114L63 122M17 108L16 116M25 109L24 118M49 113V121M57 115L58 123"/>
+<g fill="#ffcf62" stroke="#203833" stroke-width="2">
+ <circle cx="17" cy="88" r="4"/><circle cx="59" cy="91" r="4"/>
+ <circle cx="36" cy="40" r="4.8"/>
+</g>
+<path fill="#142e32" d="M30 74L45 74L45 90H30Z"/>
+<path stroke="#e3ac59" stroke-width="1.6" d="M32 78H43M32 82H43M32 86H43"/>
+<g fill="#1a2929" stroke="#786145" stroke-width="1.5">
+ <circle cx="14" cy="102" r="6"/><circle cx="57" cy="107" r="7"/>
+ <path d="M29 102L42 104V115L30 113Z"/>
+</g>
+</svg>

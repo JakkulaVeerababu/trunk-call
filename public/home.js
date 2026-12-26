@@ -1,0 +1,146 @@
+import levels from "./levels.js";
+import {setupTape} from "./listen.js";
+const byId = id => document.getElementById(id);
+const menu = byId("menu"), toggle = byId("menu-toggle"), modal = byId("demo"), audio = byId("audio");
+const tape=setupTape(audio);
+const greetings = {hi:"नमस्ते!", te:"నమస్తే!", ta:"வணக்கம்!", kn:"ನಮಸ್ಕಾರ!", ml:"നമസ്കാരം!", mr:"नमस्कार!", gu:"નમસ્તે!", bn:"নমস্কার!", pa:"ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ!", od:"ନମସ୍କାର!", en:"Hello!"};
+const ids = ["1","2","3","4","5","6","7","8","9","*","0"];
+const htmlLang = id => id === "od" ? "or" : id;
+function menuOpen(open) {
+  menu.classList.toggle("expanded",open);
+  toggle.setAttribute("aria-expanded",String(open));
+}
+toggle.onclick = () => menuOpen(!menu.classList.contains("expanded"));
+document.addEventListener("click",e => {if (!toggle.contains(e.target)) menuOpen(false)});
+document.addEventListener("keydown",e => {
+  if(e.key==="Escape" && menu.classList.contains("expanded")) {menuOpen(false); toggle.focus()}
+});
+const wave = byId("wave");
+for(const [i,h] of [3,4,6,9,4,8,14,20,13,7,11,23,31,25,12,8,15,22,14,8,12,27,33,20,13,8,16,18,9,5,8,4,3].entries()) {
+  const bar=document.createElement("i");
+  bar.style.setProperty("--h",h/34*100+"%");
+  bar.style.setProperty("--d",-i*.076+"s");
+  wave.append(bar);
+}
+let calls=[],current=1,english=false;
+function choose(index, explicit=true) {
+  if (!calls.length) return;
+  current=index;
+  const item=calls[index];
+  byId("hello").lang=htmlLang(item.id);
+  byId("hello").textContent=greetings[item.id];
+  byId("chosen").textContent=item.language;
+  byId("listen-label").textContent="Hear "+item.language;
+  if(explicit && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    byId("hello").animate([{transform:"translateY(3px)",opacity:.55},{transform:"none",opacity:1}],{duration:210});
+  }
+  const target="/keypad.html?lang="+encodeURIComponent(item.id);
+  byId("use-language").href=target;
+  if(explicit) {
+    document.querySelector(".headrow .open").href=target;
+    document.querySelector(".try-row a").href=target+"#tasks";
+  }
+  byId("languages").querySelectorAll("button[data-index]").forEach((el,i) => el.setAttribute("aria-pressed",String(index===i)));
+}
+function openSheet(title,list) {
+  menuOpen(false);
+  byId("demo-title").textContent=title;
+  byId("choices").hidden=!list;
+  byId("playback").hidden=list;
+  if(!modal.open) modal.showModal();
+  modal.scrollTop=0;
+}
+function pickAny(){
+  if(!calls.length) return;
+  audio.pause();
+  openSheet("Choose a language",true);
+  byId("language-list").children[current]?.focus({preventScroll:true});
+}
+function translate() {
+  const item=calls[current];
+  byId("reply").lang=english ? "en" : htmlLang(item.id);
+  byId("reply").textContent=english ? item.answer : item.spoken;
+  byId("toggle-translation").hidden=item.id==="en";
+  byId("toggle-translation").textContent=english ? "Read in "+item.language : "Read in English";
+}
+function show(index) {
+  if(!calls.length) return;
+  audio.pause();
+  choose(index);
+  const item=calls[current];
+  byId("asked").textContent=item.says;
+  byId("asked").lang=htmlLang(item.id);
+  byId("translation").hidden=item.id==="en";
+  byId("translation").textContent=item.id==="hi" ? "What is the price of onions in Barabanki?" : item.id==="mr" ? "What is the price of onions in Lasalgaon?" : item.want;
+  byId("current").textContent=item.language;
+  byId("source").textContent=item.site+" ↗";
+  byId("source").href=item.url;
+  byId("audio-error").hidden=true;
+  english=false;
+  translate();
+  tape.render(levels[item.id]);
+  const topic=({hi:"Market prices",mr:"Market prices",ta:"Local weather",kn:"Local weather",bn:"Local weather"})[item.id]||"Train times";
+  modal.dataset.topic=topic.toLowerCase().split(" ")[0];
+  openSheet(topic,false);
+  byId("change-language").focus({preventScroll:true});
+  audio.src="/samples/"+item.id+".mp3";
+  audio.play().catch(error=>{
+    if(error.name!=="AbortError" && error.name!=="NotAllowedError") byId("audio-error").hidden=false;
+  });
+}
+modal.querySelector("[data-close]").onclick=()=>modal.close();
+modal.onclose=()=>{audio.pause();audio.removeAttribute("src");audio.load()};
+modal.addEventListener("click",e=>{
+  const rect=modal.getBoundingClientRect();
+  if(e.target===modal && (e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom))modal.close();
+});
+byId("toggle-translation").onclick=()=>{english=!english;translate()};
+byId("change-language").onclick=byId("all").onclick=byId("choose").onclick=pickAny;
+byId("hear").onclick=byId("play-key").onclick=()=>show(current);
+byId("next-key").onclick=()=>choose((current+1)%calls.length);
+byId("clear-key").onclick=()=>choose(1);
+byId("another").onclick=()=>show((current+1)%calls.length);
+function key(char,name){
+  const el=document.createElement("button");
+  el.type="button";
+  const bold=document.createElement("b"), label=document.createElement("span");
+  bold.textContent=char; label.textContent=name;
+  el.append(bold,label);
+  return el;
+}
+const tiles=[...document.querySelectorAll("[data-sample]")];
+try {
+  const response=await fetch("/samples/index.json");
+  if(!response.ok)throw Error();
+  const data=await response.json();
+  calls=data.examples;
+  byId("date").textContent=data.date;
+  for(const [index,item] of calls.entries()){
+    const button=key(ids[index],item.native);
+    button.lastChild.lang=htmlLang(item.id);
+    button.dataset.index=index;
+    button.setAttribute("aria-label",ids[index]+" · "+item.language);
+    button.onclick=()=>choose(index);
+    byId("languages").append(button);
+    const option=key(item.native,item.language);
+    option.firstChild.lang=htmlLang(item.id);
+    option.onclick=()=>show(index);
+    byId("language-list").append(option);
+  }
+  const hash=key("#","All");
+  hash.onclick=pickAny;
+  byId("languages").append(hash);
+  for(const tile of tiles) tile.onclick=()=>show(calls.findIndex(item=>item.id===tile.dataset.sample));
+  choose(current,false);
+  for(const id of ["hear","choose","next-key","clear-key","play-key"])byId(id).disabled=false;
+  byId("languages").addEventListener("keydown",event=>{
+    const i=ids.indexOf(event.key);
+    if(event.key==="#") pickAny();
+    else if(i>=0){choose(i);byId("languages").children[i].focus()}
+  });
+} catch {
+  byId("offline").hidden=false;
+  byId("all").hidden=true;
+  document.querySelector(".listen").hidden=true;
+  for(const tile of tiles)tile.disabled=true;
+}

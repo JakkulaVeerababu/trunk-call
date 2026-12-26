@@ -39,7 +39,7 @@ try {
         await wait(300);
         await element.screenshot({path:join(folder, name+".png"), animations:"disabled"});
       };
-      await page.goto(url);
+      await page.goto(url+"/keypad.html");
       await page.locator("#test-ring:enabled").waitFor();
       await shoot("home");
       const start = Date.now();

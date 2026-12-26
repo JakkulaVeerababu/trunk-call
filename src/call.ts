@@ -11,6 +11,7 @@ import { type NavigatorDeps, type Task, type TaskEvent, type TaskResult } from "
 import { clearly } from "./clearly.ts";
 import { placesNamed } from "./operator/placenames.ts";
 import { misspoken } from "./operator/spoken.ts";
+import { asksLeader, contestName, contestPage, rankingWords, readLeader } from "./operator/leaderboard.ts";
 import { englishLetters } from "./operator/letters.ts";
 import { ANY_SITE, findSite, SITES } from "./operator/sites.ts";
 import { type Replay, saveReplay, Tape } from "./replay.ts";
@@ -314,8 +315,7 @@ export class Call {
     else if (opening.url && opening.answer) this.emitProof({ answer: opening.answer, quotes: opening.quotes ?? [], url: opening.url, site: opening.site ?? "", checkedAt: Date.now() }, 0);
   }
 
-  private emitProof(proof: Evidence, steps: number): void {
-    const quality = assessEvidence(proof);
+  private emitProof(proof: Evidence, steps: number, quality: Assessment = assessEvidence(proof)): void {
     this.emit({ type: "proof", ...proof, ...quality, steps, canReplay: !!this.replay, official: proof.official ?? null, support: proof.support ?? null });
   }
 
@@ -434,6 +434,12 @@ export class Call {
       this.interrupt();
       this.emit({type: "task", state: "failed", goal: "Previous lookup stopped for a correction"});
     }
+    // The live podium is public and structured. No need to translate, plan or pay for a search.
+    if (!this.task && !this.extras.letter && asksLeader(words)) {
+      this.history.push({ role: "user", content: words });
+      void this.leaderboard().catch(error => this.trouble(error));
+      return;
+    }
     const letters = englishLetters(words);
     this.letters = [...this.letters, letters].slice(-4);
     const meaning = letters === words ? "" : await toEnglish(words, this.language).catch(() => "");
@@ -495,6 +501,10 @@ export class Call {
     const request = String(call.args.goal ?? words).slice(0, 500);
     const goal = await toEnglish(request, this.language).catch(() => request);
     if (this.ended) return;
+    if (call.name === "look_up" && !this.extras.letter && asksLeader(goal)) {
+      void this.leaderboard().catch(error => this.trouble(error));
+      return;
+    }
     void this.lookUp(this.taskFrom(call.args, goal), { form: call.name === "fill_form" });
   }
 
@@ -530,8 +540,49 @@ export class Call {
     return this.respond(scheduleJourney(plan, owner, this.language.id, keeper) ?? "I could not add a delay alert. Please check your other reminders.");
   }
 
+  private async leaderboard(): Promise<void> {
+    const task = new AbortController();
+    this.task = task;
+    this.asked = null;
+    this.replay = null;
+    this.letters = [];
+    this.said = [];
+    this.asides = [];
+    this.lastStep = "Reading Sarvam’s live leaderboard";
+    const goal = "Who is first on the live Sarvam Year-End Hackathon leaderboard?";
+    this.emit({ type: "task", state: "started", goal, site: contestName });
+    this.emit({ type: "step", n: 1, text: this.lastStep });
+    try {
+      const rank = await readLeader(task.signal, this.answer.navigator?.open);
+      if (task.signal.aborted || this.ended) return;
+      const answer = rankingWords(rank, "en");
+      if (rank) {
+        this.emitProof({
+          answer, quotes: rank.quotes, url: contestPage, site: contestName,
+          checkedAt: Date.now(), official: true, support: null,
+        }, 1, { quality: "verified", reason: "First place and points read from Sarvam’s published podium. " + rank.updated + " IST." });
+      }
+      const line = ["en", "te", "hi"].includes(this.language.id)
+        ? rankingWords(rank, this.language.id)
+        : await toCaller(answer, this.language).catch(() => answer);
+      if (task.signal.aborted || this.ended) return;
+      this.emit({ type: "task", state: rank ? "done" : "failed", goal });
+      this.history.push({ role: "assistant", content: line });
+      void this.say(line);
+    } catch (error) {
+      if (task.signal.aborted || this.ended) return;
+      this.emit({ type: "task", state: "failed", goal });
+      throw error;
+    } finally {
+      if (this.task === task) this.task = null;
+    }
+  }
+
   private async lookUp(asked: Task, options: { comparison?: Comparison; journey?: TrainPlan; form?: boolean } = {}): Promise<void> {
     const { goal, siteId } = asked;
+    if (siteId === ANY_SITE && !asked.train && !options.form && !options.journey && !this.extras.letter) {
+      asked.readOnlyWeb = true;
+    }
     const task = new AbortController();
     this.task = task;
     this.asked = options.form || options.journey || this.extras.letter ? null : asked;

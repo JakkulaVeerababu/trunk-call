@@ -164,8 +164,8 @@ const evaluate: KeeperDeps["met"] = async (watch, answer, result, at) => {
 
 /** Persist just the search parameters. Browser handles, conversation fragments and closures belong to the call. */
 function lookupDetails(task: Task): Task {
-  const { goal, siteId, search, state, item, local, train, home } = task;
-  return { goal, siteId, search, state, item, local, train, home };
+  const { goal, siteId, search, state, item, local, train, home, readOnlyWeb } = task;
+  return { goal, siteId, search, state, item, local, train, home, readOnlyWeb };
 }
 
 /** Keeps every promise to call back: checks websites on a schedule and rings when there is news. */

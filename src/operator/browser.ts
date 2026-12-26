@@ -268,6 +268,11 @@ export class OperatorBrowser {
     });
   }
 
+  /** Read the final URL and visible page in the same document, without screenshots or field values. */
+  async visibleDocument(): Promise<{url: string; text: string}> {
+    return this.page.evaluate(() => ({url: location.href, text: document.body?.innerText ?? ""}));
+  }
+
   async observe(): Promise<Observation> {
     for (let attempt = 0; ; attempt += 1) {
       try {

@@ -1,5 +1,5 @@
 import { searchWeb } from "../sarvam/scout.ts";
-import { bounded, runTask, type NavigatorDeps, type Task, type TaskHooks, type TaskResult } from "./navigator.ts";
+import { bounded, runTask, WEB_LOOKUP_MS, type NavigatorDeps, type Task, type TaskHooks, type TaskResult } from "./navigator.ts";
 import { distance } from "./letters.ts";
 import { closestPlace, placesNamed, sound } from "./placenames.ts";
 import { currentPricePage } from "./prices.ts";
@@ -130,7 +130,10 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
     ready.leads = await deps.findPages(`${task.goal}${place ? ` The place is ${place.name}, ${place.district}, ${place.state}.` : ""}`).catch(() => []);
     if (ready.leads.length) ready.siteId = ANY_SITE;
   }
-  if (ready.siteId === ANY_SITE && !ready.leads) ready.leads = await deps.findPages(task.goal).catch(() => []);
+  if (ready.siteId === ANY_SITE && !ready.leads) {
+    ready.leads = await deps.findPages(task.goal, undefined, task.readOnlyWeb ? signal : undefined).catch(() => []);
+    signal?.throwIfAborted();
+  }
   return ready;
 }
 
@@ -142,8 +145,11 @@ export async function answerTask(task: Task, hooks: TaskHooks, overrides: Partia
     hooks.signal.throwIfAborted();
   }
   const began = Date.now();
-  const budget = task.train || asksForHospital(task.goal) ? 75_000 : 150_000;
-  const duration = Math.max(1, Math.min(Number.isFinite(task.timeoutMs) ? task.timeoutMs! : budget, 150_000));
+  const specialized = task.train || asksForHospital(task.goal);
+  const web = !!task.readOnlyWeb && task.siteId === ANY_SITE && !specialized;
+  if (task.readOnlyWeb && !web) task = { ...task, readOnlyWeb: false };
+  const budget = specialized ? 75_000 : 150_000;
+  const duration = Math.max(1, Math.min(Number.isFinite(task.timeoutMs) ? task.timeoutMs! : budget, web ? WEB_LOOKUP_MS : 150_000));
   const setup = AbortSignal.any([hooks.signal, AbortSignal.timeout(Math.floor(Math.min(20_000, duration)))]);
   let ready: Task;
   try {
@@ -151,10 +157,15 @@ export async function answerTask(task: Task, hooks: TaskHooks, overrides: Partia
   } catch (error) {
     hooks.signal.throwIfAborted();
     if (!setup.aborted) throw error;
+    if (web) return { status: "failed", reason: "The web search took too long to return a source I can check.", steps: 0 };
     // A slow directory must not consume the time reserved for reading the actual page.
     ready = { ...task };
   }
   ready.timeoutMs = duration - (Date.now() - began);
+  if (web && !ready.start && !ready.leads?.length) {
+    await ready.page?.close();
+    return { status: "failed", reason: "The search found no public page I can verify. Could you give me a more specific name or a website?", steps: 0 };
+  }
   if (ready.timeoutMs <= 0) {
     await ready.page?.close();
     return { status: "failed", reason: "The lookup timed out before a page was ready.", steps: 0 };
@@ -173,7 +184,7 @@ export async function answerTask(task: Task, hooks: TaskHooks, overrides: Partia
         return hooks.confirm(...details);
       },
     },
-    { search: deps.findPages, ...deps.navigator },
+    { search: (query, signal) => deps.findPages(query, undefined, signal), ...deps.navigator },
   );
   if (result.status === "done" && !ready.hint && worthKeeping(ready, asked)) await deps.routes.learn(ready, result.url);
   else if (result.status === "failed" && ready.start) await deps.routes.forget(ready);

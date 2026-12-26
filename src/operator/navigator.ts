@@ -24,6 +24,8 @@ export type TaskEvent =
   | { type: "rejected"; problem: string };
 
 export interface Task {
+  /** Opt in for one short public fact lookup. Forms and specialist routes keep their own budgets. */
+  readOnlyWeb?: boolean;
   /** Upper bound on active lookup time, excluding questions to the caller. */
   timeoutMs?: number;
   /** The request in plain English, with names in English letters. */
@@ -72,9 +74,10 @@ export interface NavigatorDeps {
   think: (request: ChatRequest) => Promise<ChatReply>;
   judge: Judge;
   open: () => Promise<OperatorBrowser>;
-  search: (question: string) => Promise<Lead[]>;
+  search: (question: string, signal?: AbortSignal) => Promise<Lead[]>;
 }
 
+export const WEB_LOOKUP_MS = 35_000;
 const MAX_STEPS = 24;
 const MAX_MS = 150_000;
 
@@ -117,7 +120,9 @@ const TOOLS: Tool[] = [
   tool("give_up", "Stop because the answer cannot be found on any website you can open.", { reason: text("One short, honest sentence in simple English") }, ["reason"]),
 ];
 
-function systemPrompt(): string {
+const WEB_TOOLS = TOOLS.filter(tool => tool.function.name !== "search_web");
+
+function systemPrompt(shortWeb = false): string {
   const today = new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "long", year: "numeric", weekday: "long" });
   return `You operate a web browser for someone on a phone call who cannot see it. Today is ${today}.
 
@@ -130,7 +135,7 @@ How to work:
 - Callers live in villages, towns and cities all over India. Many places share a name. If the site lists the same name in different districts and the caller did not say which, use ask_caller and name the districts you see.
 - If a small place is not listed, use the nearest listed town or its district, and say in the answer which place it is for.
 - Spellings of places differ. Pick the closest match the site offers. If a name is not found, try it as it may be written elsewhere: zh or l, v or w, th or t, one letter or two, with or without a last u or a. Kazhugumalai is also Kalugumalai. Do this before trying another website.
-- If no website you know fits, use search_web, then open_url with one of the pages it found. Prefer official websites (.gov.in, .nic.in) and well-known ones.
+- ${shortWeb ? "The search is complete. Read the current page or open another listed result. Give up promptly if the pages do not prove the answer. Do not submit forms." : "If no website you know fits, use search_web, then open_url with one of the pages it found."} Prefer official websites (.gov.in, .nic.in) and well-known ones.
 - If a website refuses automated visitors, leave it and use another.
 - If something did not work, do not repeat it. Try another way.
 - If the site shows an error or no data, use open_site to try another one, or an earlier date.
@@ -200,19 +205,21 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
     think: see,
     judge: yesNo,
     open: () => OperatorBrowser.open(),
-    search: searchWeb,
+    search: (query, signal) => searchWeb(query, undefined, signal),
     ...overrides,
   };
   const session = crypto.randomUUID();
+  const web = !!task.readOnlyWeb && task.siteId === ANY_SITE && !task.train;
+  const maxSteps = web ? 6 : MAX_STEPS;
   const duration = Number.isFinite(task.timeoutMs) ? task.timeoutMs! : MAX_MS;
-  let deadline = Date.now() + Math.min(MAX_MS, Math.max(1, duration));
+  let deadline = Date.now() + Math.min(web ? WEB_LOOKUP_MS : MAX_MS, Math.max(1, duration));
   const departure = task.train?.from && !asksWhereNow(task.goal) && /\b(leaves?|leaving|departs?|departure|schedule[ds]?|timetable)\b/i.test(task.goal) ? task.train : undefined;
   const until = () => AbortSignal.any([hooks.signal, AbortSignal.timeout(Math.max(1, Math.floor(deadline - Date.now())))]);
   const during = <T>(work: Promise<T>) => bounded(work, until());
   const timeout = () => ({ status: "failed" as const, reason: "It took too long to find.", steps });
   let leads = task.leads ?? [];
-  /** A web search costs more than all the rest of a question, so there are two at most. */
-  let searches = leads.length ? 1 : 0;
+  /** The short path gets one attempt. The ordinary operator gets at most two. */
+  let searches = (leads.length > 0 || (web && task.leads !== undefined)) ? 1 : 0;
   /** Time spent waiting for the caller to speak does not count against the search. */
   const whileCallerTalks = async <T>(wait: Promise<T>): Promise<T> => {
     const began = Date.now();
@@ -237,6 +244,11 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
   if (hooks.signal.aborted) {
     await task.page?.close();
     hooks.signal.throwIfAborted();
+  }
+  const noSource = () => ({ status: "failed" as const, reason: "I could not open a public page that verifies this answer.", steps });
+  if (web && !task.start && !leads.length) {
+    await task.page?.close();
+    return noSource();
   }
   const browser = task.page ?? (await bounded(deps.open(), until(), (page) => void page.close()).catch((e: Error) => {
     hooks.signal.throwIfAborted();
@@ -270,9 +282,27 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
     try {
       await browser.goto(address, 9000);
       log(`Opened ${host}`);
+      return true;
     } catch {
       log(`${host} did not open. The address may be wrong. Try another website.`);
     }
+  };
+  const tried = new Set<string>();
+  const nextLead = async (): Promise<boolean> => {
+    // If a previously successful URL went stale there may be no search yet.
+    // Empty results count as an attempt, even if the search service failed.
+    if (!searches && Date.now() < deadline) {
+      searches++;
+      const signal = until();
+      leads = await bounded(deps.search(task.goal, signal).catch(() => []), signal);
+    }
+    for (const lead of leads) {
+      if (Date.now() >= deadline || steps >= maxSteps) break;
+      if (tried.has(lead.url)) continue;
+      tried.add(lead.url);
+      if (await during(visitAddress(lead.url))) return true;
+    }
+    return false;
   };
   /** A page we expect to have the answer. If it is about something else, the normal way is used. */
   const openStart = async (address: string): Promise<boolean> => {
@@ -318,10 +348,12 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
   try {
     hooks.signal.throwIfAborted();
     if (task.start && (task.page || (await during(openStart(task.start))))) log(`Went straight to the page on ${new URL(task.start).hostname.replace(/^www\./, "")}`);
-    else if (task.siteId !== ANY_SITE) await during(visit(task.siteId, task.search));
+    else if (web) {
+      if (!(await nextLead())) return noSource();
+    } else if (task.siteId !== ANY_SITE) await during(visit(task.siteId, task.search));
     else if (leads[0]) await during(visitAddress(leads[0].url));
     else log("Choosing a website");
-    while (steps < MAX_STEPS && Date.now() < deadline) {
+    while (steps < maxSteps && Date.now() < deadline) {
       hooks.signal.throwIfAborted();
       const page = await during(browser.observe().catch(() => null));
       if (!page) {
@@ -329,9 +361,13 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
         if (unreadable >= 3) return { status: "failed", reason: "The websites could not be read just now.", steps };
         await during(browser.blank());
         log("That page could not be read. Use another website.");
+        if (web && !(await nextLead())) return noSource();
         continue;
       }
-      if (!(await during(mayUse(page)))) continue;
+      if ((web && page.url === "about:blank") || !(await during(mayUse(page)))) {
+        if (web && !(await nextLead())) return noSource();
+        continue;
+      }
       hooks.signal.throwIfAborted();
       if (page.screenshot) hooks.emit({ type: "screen", image: page.screenshot, url: page.url, title: page.title });
 
@@ -355,10 +391,10 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
         reasoning: "low",
         maxTokens: 3000,
         session,
-        tools: TOOLS,
+        tools: web ? WEB_TOOLS : TOOLS,
         toolChoice: "required",
         messages: [
-          { role: "system", content: systemPrompt() },
+          { role: "system", content: systemPrompt(web) },
           {
             role: "user",
             content: [
@@ -413,6 +449,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
       }
       if (call.name === "give_up") {
         const reason = String(args.reason ?? "I could not find it.");
+        if (web) return { status: "failed", reason, steps };
         if (triedAgain || steps > 12) return { status: "failed", reason, steps };
         triedAgain = true;
         log(`Wanted to give up: ${reason} Try one different way first, such as the other suggestion, the other train number or another website. If that fails too, give up.`);
@@ -431,6 +468,10 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
         continue;
       }
       if (call.name === "search_web") {
+        if (web) {
+          if (!(await nextLead())) return noSource();
+          continue;
+        }
         const query = String(args.query ?? "").trim() || task.goal;
         if (searches >= 2) {
           log("No more web searches for this question. Use the pages already found, or a website you know.");
@@ -480,6 +521,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
 
       const verdict = await during(assess(action, page, task.goal, deps.judge));
       hooks.emit({ type: "gate", decision: verdict.decision, risk: verdict.risk, action: summary, reason: verdict.reason });
+      if (web && verdict.decision === "ask") return { status: "failed", reason: "This page requires an action beyond reading public information.", steps };
       if (verdict.decision === "block") {
         log(`Not allowed: ${summary}, because ${verdict.reason}. Find another way or give up.`);
         continue;

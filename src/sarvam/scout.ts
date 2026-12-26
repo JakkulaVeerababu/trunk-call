@@ -1,4 +1,5 @@
 import { spend } from "../meter.ts";
+import { setTimeout as wait } from "node:timers/promises";
 import { JsonFile } from "../store.ts";
 import { apiKey } from "./http.ts";
 
@@ -34,33 +35,70 @@ const SETTINGS = {
   },
 };
 
-async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function api<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  signal?.throwIfAborted();
   const response = await fetch(BASE + path, {
     method,
     headers: { authorization: `Bearer ${apiKey()}`, "X-Panja-Origin": "managed_agents", "content-type": "application/json" },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    signal: AbortSignal.timeout(15_000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000),
   });
   if (!response.ok) throw new Error(`Web search returned ${response.status}`);
   return (await response.json()) as T;
 }
 
-let agent: Promise<string> | null = null;
+interface Pending<T> {
+  controller: AbortController;
+  work: Promise<T>;
+  users: number;
+}
+
+/** One source request can serve several simultaneous callers. Stop polling
+ * when the last caller leaves, without breaking the other callers' search. */
+async function join<T>(pending: Map<string, Pending<T>>, key: string, run: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T> {
+  signal?.throwIfAborted();
+  let job = pending.get(key);
+  if (!job) {
+    const controller = new AbortController();
+    const work = run(controller.signal).finally(() => {
+      if (pending.get(key)?.controller === controller) pending.delete(key);
+    });
+    job = { work, controller, users: 0 };
+    pending.set(key, job);
+  }
+  job.users++;
+  const cancelled = Promise.withResolvers<never>();
+  const stop = () => cancelled.reject(signal?.reason);
+  signal?.addEventListener("abort", stop, { once: true });
+  try {
+    return await Promise.race([job.work, cancelled.promise]);
+  } finally {
+    signal?.removeEventListener("abort", stop);
+    if (--job.users === 0 && pending.get(key) === job) {
+      pending.delete(key);
+      job.controller.abort();
+    }
+  }
+}
+
+const starting = new Map<string, Pending<string>>();
+const searches = new Map<string, Pending<Lead[]>>();
+let agent: string | undefined;
 
 /** Uses the search agent in this Sarvam account, or makes it the first time. */
-function scoutId(): Promise<string> {
-  agent ??= (async () => {
-    const { data } = await api<{ data: { id: string; name: string; versionState?: string }[] }>("GET", "/v2/agents");
+async function scoutId(signal: AbortSignal): Promise<string> {
+  if (agent) return agent;
+  agent = await join(starting, NAME, async active => {
+    const { data } = await api<{ data: { id: string; name: string; versionState?: string }[] }>("GET", "/v2/agents", undefined, active);
     const known = data.find((item) => item.name === NAME);
     if (known) return known.id;
+    // Once started, finish the one-time deployment to avoid a half-created agent.
+    active.throwIfAborted();
     const { id } = await api<{ id: string }>("POST", "/v2/agents", { name: NAME, instructions: INSTRUCTIONS, settings: SETTINGS });
     await api("POST", `/v2/agents/${id}/versions`, { note: "First version" });
     await api("POST", `/v2/agents/${id}/deploy`, { version: 1 });
     return id;
-  })().catch((error) => {
-    agent = null;
-    throw error;
-  });
+  }, signal);
   return agent;
 }
 
@@ -95,37 +133,41 @@ const saved = new JsonFile<[string, { at: number; leads: Lead[] }][]>(process.en
 const loaded = saved.load([]).then((list) => new Map(list));
 
 /** The same question within a week uses the pages found before. They are still opened fresh. */
-export async function searchWeb(question: string, search = searchNow): Promise<Lead[]> {
+export async function searchWeb(question: string, search = searchNow, signal?: AbortSignal): Promise<Lead[]> {
   const known = await loaded;
+  signal?.throwIfAborted();
   const key = question.toLowerCase().replace(/\s+/g, " ").trim();
   const before = known.get(key);
   if (before && Date.now() - before.at < KEEP_MS) return before.leads;
-  spend("Managed Agents", SEARCH_RUPEES);
-  const leads = await search(question);
-  if (leads.length) {
-    known.delete(key);
-    known.set(key, { at: Date.now(), leads });
-    void saved.save([...known].slice(-500));
-  }
-  return leads;
+  return join(searches, key, async active => {
+    spend("Managed Agents", SEARCH_RUPEES);
+    const leads = await search(question, active);
+    active.throwIfAborted();
+    if (leads.length) {
+      known.delete(key);
+      known.set(key, { at: Date.now(), leads });
+      void saved.save([...known].slice(-500));
+    }
+    return leads;
+  }, signal);
 }
 
-async function searchNow(question: string): Promise<Lead[]> {
-  const agentId = await scoutId();
-  const { id } = await api<{ id: string }>("POST", "/v1/conversations", { agentId });
+async function searchNow(question: string, signal: AbortSignal): Promise<Lead[]> {
+  const agentId = await scoutId(signal);
+  const { id } = await api<{ id: string }>("POST", "/v1/conversations", { agentId }, signal);
   const { responseId } = await api<{ responseId: string }>("POST", "/v1/responses", {
     id,
     agentId,
     stream: false,
     message: { id: crypto.randomUUID(), role: "user", parts: [{ type: "text", text: question.slice(0, 500) }] },
-  });
+  }, signal);
   const path = `/v1/conversations/${id}/responses/${responseId}`;
   const deadline = Date.now() + 25_000;
   while (Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 800));
-    const { status } = await api<{ status: string }>("GET", `${path}/status`);
+    await wait(800, undefined, { signal });
+    const { status } = await api<{ status: string }>("GET", `${path}/status`, undefined, signal);
     if (status !== "in_progress") break;
   }
-  const { output } = await api<{ output: { role: string; parts: Part[] }[] }>("GET", path);
+  const { output } = await api<{ output: { role: string; parts: Part[] }[] }>("GET", path, undefined, signal);
   return leadsFrom(output.filter((message) => message.role === "assistant").flatMap((message) => message.parts));
 }

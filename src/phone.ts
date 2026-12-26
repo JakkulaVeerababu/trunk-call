@@ -7,8 +7,24 @@ import type { Exchange } from "./exchange.ts";
 import { spend } from "./meter.ts";
 import { type Show, Viewings } from "./viewing.ts";
 import type { Owner } from "./watch.ts";
-import { isoDay } from "./when.ts";
+import { dailyDials } from "./dial-limit.ts";
 import { acknowledged, demoWords, HandsetTrials, isDemo } from "./handset.ts";
+import { FarmMemory, isFarmCommand } from "./farm-memory.ts";
+import { cooperativeVoice } from "./cooperative.ts";
+
+async function bulletin(words:string, lang:string):Promise<string|null> {
+  if (!/^(?:co-?operative|సహకార(?: సంఘం|ి)?|सहकारी(?: समिति)?)\s+(?:offers?|trucks?|ధరలు|లారీలు|भाव|ट्रक)[ 0-9०-९౦-౯.,?!।-]{0,30}$/iu.test(words)) return null;
+  if (process.env.TRUNK_BULLETIN_WEB !== "1") return cooperativeVoice("",words,lang);
+  try {
+    const response=await fetch("http://127.0.0.1:8080/internal/bulletin", {
+      method:"POST", redirect:"error", signal:AbortSignal.timeout(1500),
+      headers:{"content-type":"application/json"}, body:JSON.stringify({words,lang:lang==="te"||lang==="hi"?lang:"en"})
+    });
+    const data=await response.json() as {say?:unknown};
+    if(response.ok && typeof data.say==="string" && data.say.length<1000) return data.say;
+  } catch {}
+  return "The cooperative desk is currently unavailable.";
+}
 
 /**
  * Connects a real phone number to the operator. A Sarvam Voice Agent answers
@@ -86,6 +102,7 @@ export function ourCall(body: unknown): { to: string; watch: string } | null {
 const signature = (to: string, watch: string): string => createHmac("sha256", process.env.PHONE_SECRET ?? "").update(`${to} ${watch}`).digest("hex");
 
 export class PhoneDesk {
+  private farms = new FarmMemory(process.env.PHONE_SECRET ?? "");
   readonly trials = new HandsetTrials();
   private finishes = new Map<string, number>();
   readonly viewings = new Viewings();
@@ -145,6 +162,29 @@ export class PhoneDesk {
       line.usedAt = Date.now();
       line.call.delivered();
       return { say: unread, status: "listening" };
+    }
+    if (isFarmCommand(words)) {
+      line.show.close(true);
+      line.usedAt=Date.now();
+      if (unread || line.busy || line.call.waitingForCaller() || line.call.working() ||
+          !number || line.owner.id!==number) {
+        this.farms.forgetTurn(id);
+        return {say: unread || "Please finish the current question first, then try the farm profile on your own mobile.",status:"listening"};
+      }
+      try {
+        const reply=this.farms.turn(number,id,words,line.language.id,f=>line!.call.useFarmDefaults(f));
+        if (reply) return {say:reply,status:"listening"};
+      } catch {}
+      return {say:"The farm profile is unavailable. You can continue without it.",status:"listening"};
+    }
+    this.farms.forgetTurn(id);
+    if (!unread && !line.busy && !line.call.waitingForCaller() && !line.call.working() &&
+        /^(?:co-?operative|సహకార|सहकारी)/iu.test(words)) {
+      const reply=await bulletin(words,line.language.id);
+      if (reply) {
+        line.usedAt=Date.now();
+        return {say:reply,status:"listening"};
+      }
     }
     line.call.heard(command ?? words, false);
     if (!unread) return this.next(line, FIRST_WAIT_MS);
@@ -234,6 +274,7 @@ export class PhoneDesk {
     if (event.type === "operator") line.lines.push({ text: event.text, passing: !!event.passing });
     else if (event.type === "task") line.busy = event.state === "started";
     else if (event.type === "ended") {
+      this.farms.forgetTurn(id);
       line.ended = true;
       this.open.delete(id);
       this.exchange.callEnded(line.owner);
@@ -271,6 +312,7 @@ export class PhoneDesk {
   }
 
   private sweep(): void {
+    try { this.farms.sweep(); } catch { console.error("Farm profile cleanup unavailable"); }
     for (const line of this.open.values()) if (Date.now() - line.usedAt > 120_000) line.call.end("The line went quiet.");
   }
 }
@@ -288,16 +330,17 @@ const VOICE_AGENTS = "https://apps.sarvam.ai/api/outbounds/v1";
 export const canRingPhones = (): boolean =>
   ["VOICE_ORG", "VOICE_WORKSPACE", "VOICE_AGENT", "VOICE_CONNECTION", "VOICE_NUMBER", "VOICE_API_KEY", "PUBLIC_URL", "PHONE_SECRET"].every((name) => process.env[name]);
 
-const placed = { day: "", calls: 0 };
-
 /** Places a call with Sarvam Voice Agents. Returns false when no phone line is set up, or today's limit is reached. */
 export async function ringPhone(number: string, language: string, words: string, watch = "", onAttempt?: (id:string)=>void): Promise<boolean> {
   const { VOICE_ORG, VOICE_WORKSPACE, VOICE_AGENT, VOICE_AGENT_VERSION, VOICE_CONNECTION, VOICE_NUMBER, VOICE_API_KEY, PUBLIC_URL } = process.env;
   const to = mobile(number);
   if (!to || !canRingPhones() || budget.reached()) return false;
-  if (placed.day !== isoDay()) Object.assign(placed, { day: isoDay(), calls: 0 });
-  if (placed.calls >= MAX_RINGS_PER_DAY) return false;
-  placed.calls += 1;
+  try {
+    if (!dailyDials.take(MAX_RINGS_PER_DAY)) return false;
+  } catch {
+    console.error("Could not reserve a daily dial slot.");
+    return false;
+  }
   const response = await fetch(`${VOICE_AGENTS}/orgs/${VOICE_ORG}/workspaces/${VOICE_WORKSPACE}/outbounds`, {
     method: "POST",
     headers: { "x-api-key": VOICE_API_KEY!, "content-type": "application/json" },

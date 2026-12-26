@@ -87,6 +87,15 @@ const fake = (a: string, b: string, redirect = false) => {
   return { run: (request = input) => compareMarkets(request, hooks, { navigator: { open } }, now), events, closed: () => closed };
 };
 
+test("the Annamayya spelling alias identifies one mandi and cannot enter the same comparison twice",async()=>{
+  const a=input.markets[0]!;
+  assert.ok(!validComparison({...input,markets:[a,{...a,name:"Madanapalli"}]}));
+  const checked=await fake(first.replace("Madanapalle","Madanapalli"),second).run();
+  assert.equal(checked.status,"done");
+  assert.match(checked.sources![1]!.url,/annamayya\/madanapalli$/);
+  assert.equal((await fake(first.replace("Madanapalle","Madanapuram"),second).run()).status,"failed");
+});
+
 test("validates all model input before opening a source", async () => {
   assert.ok(validComparison(input));
   const one = input.markets[0]!;
@@ -109,7 +118,7 @@ test("compare after freight and commission with the source for each destination"
   assert.match(result.answer, /leads by ₹1,370/);
   assert.match(result.url, /\/chittoor\/chittoor$/);
   assert.equal(result.sources?.length, 2);
-  assert.match(result.sources![1]!.url, /annamayya\/madanapalle$/);
+    assert.match(result.sources![1]!.url, /annamayya\/madanapalli$/);
   assert.ok(result.sources![1]!.quotes.some((line) => line.includes("₹2,800")));
   assert.equal(service.closed(), 2);
   assert.equal(service.events.filter(e => e.type === "screen").length, 2);

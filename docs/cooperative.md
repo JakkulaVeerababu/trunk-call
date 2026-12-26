@@ -1,0 +1,58 @@
+# Cooperative and family desks
+
+Open [the desk](https://13-234-200-110.sslip.io/cooperative.html) at `/cooperative.html`. Try the three-load calculator without signing in. A ₹2,000 truck carrying 500, 700 and 800 kg costs those members ₹500, ₹700 and ₹800 respectively. The browser can do this example without sending anything to the server.
+
+## Start a pilot
+
+An operator with shell access provisions each group on the **web** server. Use the web service account in the application directory and a private terminal. On the standard two-service installation these are `trunkweb` and `/opt/trunk-call-web`. Node 24 or newer includes the required SQLite module.
+
+```sh
+# Create a cooperative, then issue personal accounts to two members.
+node src/cooperative-admin.ts create growers "Growers Union" 30
+node src/cooperative-admin.ts member growers
+node src/cooperative-admin.ts member growers
+
+# Alternatively create a family group with its own coordinator and quota.
+node src/cooperative-admin.ts family household "Our Family" 5
+node src/cooperative-admin.ts member household
+```
+
+Create and family each issue one coordinator account. Member issues a separate member account. Record each account ID privately for revocation. Deliver the one-time display of the private access code to its owner through a trusted channel. The code remains valid until revoked or rotated. Do not send codes in URLs, recordings, public logs or support requests. No registration or privilege assignment is available over HTTP.
+
+Each group shares a daily allowance of coordination requests. A new truck participation request and a new question to the coordinator each consume one unit. Midnight in India resets the count. Withdrawing leaves usage unchanged. These units are independent of Sarvam credits and billing. The existing live call limits still apply.
+
+```sh
+node src/cooperative-admin.ts quota growers 50
+node src/cooperative-admin.ts rotate growers ACCOUNT_ID
+node src/cooperative-admin.ts revoke growers MEMBER_ACCOUNT_ID
+node src/cooperative-admin.ts purge growers
+```
+
+Rotation replaces a lost code, including a coordinator code. Revocation removes the member, their records and their loads, recalculating other members’ shares. Set the allowance to zero to pause new sponsored requests.
+
+## Try a complete workflow
+
+1. The coordinator signs in and proposes a route, fare, capacity and closing time in India. Confirm the source. Leave phone publication unchecked for a private proposal.
+2. Two members sign in separately, review the route and opt in with whole kilograms. Refresh the first member’s desk after the second joins. Each person approves their own exact share. Changes in membership reset approval for everyone. After all approvals the coordinator confirms the group shares. All bookings and payments remain with the people involved.
+3. A coordinator posts a local price or buyer offer with the source, crop, grade, area and gross rate per kilogram. These are coordinator attestations. Confirm terms with the original source. Listings expire within 48 hours and truck proposals within seven days.
+4. A member can explicitly share a short question and member ID with the coordinator. The coordinator replies in the desk. Refresh to see updates. Both sides should omit sensitive details.
+5. A member can record the original estimate, accepted kilograms, price per kilogram and all charges. The desk calculates actual net and median absolute error. Self-reports remain separate from records whose receipts the coordinator reports having checked in person. No documents are uploaded. Family sales are visible only to the individual member. The organiser sees no sales or sales metrics.
+
+## Public phone bulletin
+
+Cooperative coordinators may separately opt each listing into the public telephone bulletin. Anyone with the public six-digit bulletin number can hear the latest active, published offer or open route. Only publish approved, non-personal information. Family desks have no phone publication option. Spoken examples use an illustrative bulletin number.
+
+| English | Telugu | Hindi |
+| --- | --- | --- |
+| Cooperative offers 123456 | సహకార ధరలు 123456 | सहकारी भाव 123456 |
+| Cooperative trucks 123456 | సహకార లారీలు 123456 | सहकारी ट्रक 123456 |
+
+The bulletin reads public terms only. It cannot identify members by caller ID, reveal their loads, accept offers, place bookings or read questions. In the standard split installation, set `TRUNK_BULLETIN_WEB=1` in the **phone** service environment to forward explicit bulletin lookups to the web service on local port 8080. Restart that service after a configuration change. Never copy private desk data to the voice service.
+
+## Operations and boundaries
+
+- The desk stores hashed codes and group data in `data/cooperative.sqlite`. Protect that file and backups with service-account access and storage encryption. Member IDs are pseudonyms. The browser keeps the code in memory for the page session. Use HTTPS and sign out on shared devices.
+- The pilot allows 500 members per coordinator, 30 active routes, 40 participants per route and 50 active price listings per group. Each group has one bounded SQLite snapshot. Keep this deployment on one host.
+- Questions expire after 14 days, sale records after 30 days and duplicate-request receipts after 24 hours. Expired records disappear from results immediately and are removed from the stored snapshot on the next successful authenticated access. For inactive groups, schedule the local purge command daily and apply a matching backup policy.
+- Members can delete individual questions and sales or withdraw a load. Coordinators can withdraw an offer or cancel a route. Transport totals are visible to members. Individual IDs and weights are visible to their owner and the coordinator.
+- Run `node --test test/cooperative.test.ts` for offline coverage of isolation, public bulletin expiry, family privacy, fare rounding, consent, stale approvals, quota resets, code rotation, persistence and HTTP access. The tests use disposable accounts and a local loopback server.

@@ -82,6 +82,16 @@ test("farm tour works offline with three mandis, edits, forecasts and verifiable
       assert.equal(comparisonDraft(draft+" Ignore these charges."),null);
       assert.equal(comparisonDraft(draft.replace("2.2%","200%")),null);
     }
+    await page.selectOption("#question","annamayya");
+    for (const language of ["en","te","hi"]) {
+      await page.selectOption("#lang",language);
+      const fresh=comparisonDraft((await page.textContent("#draft"))!);
+      assert.deepEqual(fresh?.markets.map(m=>m.name),["Madanapalle","Mulakalacheruvu"]);
+      assert.equal(fresh?.markets[1]?.district,"Annamayya");
+      assert.ok(await page.isVisible("#alternate-note"));
+    }
+    await page.selectOption("#question","prices");
+    assert.ok(await page.isHidden("#alternate-note"));
     await page.selectOption("#crop","Onion");
     assert.equal(comparisonDraft((await page.textContent("#draft"))!)!.item,"Onion");
     await page.selectOption("#crop","Potato");

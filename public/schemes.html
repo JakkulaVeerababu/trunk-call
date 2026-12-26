@@ -55,6 +55,22 @@
         <p id="detail"></p>
       </div>
       <p id="caution"></p>
+      <details id="tracker">
+        <summary id="tracker-title"></summary>
+        <p id="tracker-note"></p>
+        <div class="progress-fields">
+          <label><strong id="stage-label"></strong><select id="stage" autocomplete="off"></select></label>
+          <label><strong id="date-label"></strong><input id="follow-date" type="date" max="2099-12-31" autocomplete="off" aria-describedby="tracker-hint"></label>
+        </div>
+        <p id="tracker-hint"></p>
+        <p id="tracker-state" role="status" aria-atomic="true"></p>
+        <div class="progress-actions">
+          <button type="button" id="calendar"></button>
+          <button type="button" id="remember"></button>
+          <button type="button" id="forget"></button>
+        </div>
+        <small id="save-status" role="status"></small>
+      </details>
     </div>
     <aside>
       <h2 id="documents"></h2>

@@ -1,4 +1,7 @@
 import type { Watch } from "../watch.ts";
+import { benchmarkRows, crossChecks, validateBenchmarks } from "./benchmarks.ts";
+import { MarketTables } from "./market-cache.ts";
+import { marketSpelling } from "./market-data.ts";
 import { isoDay } from "../when.ts";
 import type { AnswerDeps } from "./answer.ts";
 import { OperatorBrowser } from "./browser.ts";
@@ -36,7 +39,8 @@ const name = (v: unknown): v is string => typeof v === "string" && /^[a-zA-Z][a-
 const decimal = (v: unknown, limit: number, scale: number): v is number =>
   typeof v === "number" && v >= 0 && v <= limit && Math.round(v * scale) / scale === v;
 const marketKey = (s: string) => label(s).replace(/\s+(?:mandi|market)$/, "");
-const marketUrl = (p: Place) => findSite("mandis")!.page!({ ...p, name: marketKey(p.name) });
+const sourceKey = (p: Place) => marketSpelling(p.name,p.district,p.state);
+const marketUrl = (p: Place) => findSite("mandis")!.page!({ ...p, name: sourceKey(p) });
 
 /** Never guess costs or count two spellings of one destination as a comparison. */
 export function validComparison(v: unknown): v is Comparison {
@@ -50,7 +54,7 @@ export function validComparison(v: unknown): v is Comparison {
     if (m.spoilagePct !== undefined && !decimal(m.spoilagePct,100,100)) return false;
     if (!name(m.name) || !name(m.district) || !name(m.state) ||
         !decimal(m.transport, 10_000_000, 100) || !decimal(m.commissionPct, 100, 100)) return false;
-    const key = marketKey(m.name);
+    const key = marketSpelling(m.name,m.district,m.state);
     if (seen.has(key)) return false;
     seen.add(key);
   }
@@ -85,7 +89,7 @@ interface Offer extends MandiRow {
 
 function matchingRows(text: string, url: string, market: Market, request: Comparison, now: Date): Offer[] {
   const lines = text.split(/\r?\n/);
-  const title = lines.find((s) => label(s).startsWith(`${marketKey(market.name)} mandi bhav`));
+  const title = lines.find((s) => [sourceKey(market),marketKey(market.name)].some(name=>label(s).startsWith(name+" mandi bhav")));
   // The introduction can mention the unit too, in a paragraph too long to quote.
   const unit = lines.find((s) => s.length <= 300 && QUINTAL.test(s));
   if (!title || !unit || title.length > 150) return [];
@@ -114,10 +118,20 @@ function matchingRows(text: string, url: string, market: Market, request: Compar
   return offers;
 }
 
+const recentTables = new MarketTables();
+
 /** Read only fixed mandi pages. A redirect to a state average must never count as a local quote. */
-async function marketPage(request: Comparison, market: Market, hooks: TaskHooks, now: Date, open: () => Promise<OperatorBrowser>): Promise<Offer[]> {
+async function marketPage(request: Comparison, market: Market, hooks: TaskHooks, now: Date, open: () => Promise<OperatorBrowser>, allowReuse: boolean): Promise<Offer[]> {
   const url = marketUrl(market);
   hooks.signal.throwIfAborted();
+  const cached = allowReuse && recentTables.read(url, now.getTime());
+  if (cached) {
+    const matches = matchingRows(cached, url, market, request, now);
+    if (matches.length && matches.some(m => m.date === isoDay(now.getTime()))) {
+      hooks.emit({ type: "step", n: request.markets.indexOf(market)+1, text: "Rechecked a public price table from the last minute for " + market.name });
+      return matches;
+    }
+  }
   const browser = await open();
   const stop = () => { void browser.close(); };
   hooks.signal.addEventListener("abort", stop, { once: true });
@@ -127,7 +141,9 @@ async function marketPage(request: Comparison, market: Market, hooks: TaskHooks,
     const page = await browser.observe();
     if (page.url.replace(/\/$/, "") !== url) return [];
     hooks.emit({ type: "screen", image: page.screenshot, title: page.title, url });
-    return matchingRows(text, url, market, request, now);
+    const matches = matchingRows(text, url, market, request, now);
+    if (allowReuse && matches.length) recentTables.put(url, text, now.getTime());
+    return matches;
   } finally {
     hooks.signal.removeEventListener("abort", stop);
     await browser.close();
@@ -157,7 +173,8 @@ export async function compareMarkets(request: Comparison, hooks: TaskHooks, over
   hooks.signal.throwIfAborted();
   const pages = await Promise.all(markets.map((market, i) => {
     hooks.emit({ type: "step", n: i + 1, text: `Check ${item} at ${market.name}, ${market.district}, ${market.state}` });
-    return marketPage(request, market, hooks, now, open).catch(() => []);
+    // Scheduled grade-specific checks must visit the source each time.
+    return marketPage(request, market, hooks, now, open, !overrides.navigator?.open && !exactGrade).catch(() => []);
   }));
   hooks.signal.throwIfAborted();
   const missing = markets.filter((_, i) => !pages[i]!.length);
@@ -194,6 +211,8 @@ function describe({ item, quantityKg }: Comparison, ranked: ReturnType<typeof ra
 
 function estimate(book: QuoteBook, hooks: TaskHooks, reused: boolean): ComparisonResult {
   const steps = reused ? 1 : book.offers.length;
+  const mismatch = validateBenchmarks(book);
+  if (mismatch) return { status: "failed", reason: mismatch, steps };
   if (reused) hooks.emit({ type: "step", n: 1, text: "Recalculating from the same dated quotes. No new website request." });
   const ranked = rank(book);
   const winner = ranked[0]!;
@@ -203,16 +222,17 @@ function estimate(book: QuoteBook, hooks: TaskHooks, reused: boolean): Compariso
     hooks.emit({ type: "step", n: steps + i + 1, text: `${o.market.name} · ${loss}Gross ${rupees(o.gross)}, transport ${rupees(o.transport)}, commission ${o.market.commissionPct}% (${rupees(o.commission)}), net ${rupees(o.net)}.`, shown: `Worked out the estimate for ${o.market.name}` });
     return { site: `Mandi Bhav India · ${o.market.name}`, url: o.url, quotes: o.quotes };
   });
+  for (const {site, url, quotes} of crossChecks(book, benchmarkRows())) sources.push({site,url,quotes});
   return { status: "done", answer: reused ? "Recalculated using the same quotes. " + answer : answer, book,
     quotes: winner.quotes, sources, url: winner.url, site: "Mandi Bhav India", official: false, support: null, steps: steps + ranked.length };
 }
 
 export const QUOTE_LIFE_MS = 5 * 60_000;
-const identity = (p: Market) => JSON.stringify([marketKey(p.name), label(p.district), label(p.state)]);
+const identity = (p: Market) => JSON.stringify([sourceKey(p), label(p.district), label(p.state)]);
 const normalized = (s?: string) => s?.trim().toLowerCase() ?? "";
 
 /** No town substitution, gram rounding, or retained data between callers. */
-function current(book: QuoteBook, now: number): boolean {
+export function current(book: QuoteBook, now: number): boolean {
   const { request, offers, checkedAt } = book;
   const first = offers[0];
   if (!first || !validComparison(request) || offers.length !== request.markets.length ||
@@ -354,8 +374,8 @@ export function marketAlert(
   }
 
   const path = /^https:\/\/mandibhavindia\.in\/en\/mandi\/([a-z0-9-]+)\/([a-z0-9-]+)\/([a-z0-9-]+)\/?$/.exec(result.url);
-  if (!path || !place || label(path[3]!) !== place || (state && label(path[1]!) !== state)) return hold("Waiting for a quote from the requested mandi.");
-  if (retail || !QUINTAL.test(text) || !lines.some((s) => label(s).startsWith(`${place} mandi bhav`))) return hold("The source did not confirm the requested price type, market and weight unit.");
+  if (!path || !place || label(path[3]!) !== marketSpelling(place,path[2]!,path[1]!) || (state && label(path[1]!) !== state)) return hold("Waiting for a quote from the requested mandi.");
+  if (retail || !QUINTAL.test(text) || !lines.some((s) => label(s).startsWith(`${label(path[3]!)} mandi bhav`))) return hold("The source did not confirm the requested price type, market and weight unit.");
   const rows = lines.map(mandiRow).filter((r) => r && startsWithCrop(r.itemAndGrade, item));
   const row = rows[0];
   if (!row || rows.length !== 1 || !fresh(row.date)) return hold("Waiting for a single recent, dated crop quote.");

@@ -22,6 +22,7 @@ import { loadReplay } from "./replay.ts";
 import { readable } from "./sarvam/document.ts";
 import { hasApiKey } from "./sarvam/http.ts";
 import { watchOver } from "./viewing.ts";
+import { cooperativeRoute, cooperativeVoice } from "./cooperative.ts";
 
 const PUBLIC = fileURLToPath(new URL("../public", import.meta.url));
 const TYPES: Record<string, string> = {
@@ -192,6 +193,18 @@ const server = createServer((request, response) => {
 
 async function answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
   const { pathname } = new URL(request.url ?? "/", "http://localhost");
+  if (pathname === "/api/cooperative")
+    return cooperativeRoute(request, response, callerAddress(request), sameOrigin(request));
+  if (pathname === "/internal/bulletin") {
+    // The phone service and the public web service run as separate OS users.
+    // Allow only a direct loopback lookup of a six-digit public notice.
+    if (request.method !== "POST" || request.headers["x-forwarded-for"] || request.headers.origin ||
+      !["127.0.0.1","::1","::ffff:127.0.0.1"].includes(request.socket.remoteAddress ?? "")) return json(response,404,{});
+    let body;
+    try { body=JSON.parse(String(await bodyOf(request,512))); } catch { return json(response,400,{}); }
+    if(typeof body?.words !== "string" || !["en","te","hi"].includes(body.lang)) return json(response,400,{});
+    return json(response,200,{say:cooperativeVoice("",body.words,body.lang)});
+  }
   if (pathname === "/api/report" && request.method === "GET") {
     // Run the same offline checks as eval:audit. Leave the archived file and grades untouched.
     const raw = await readFile(join(PUBLIC, "report.json"), "utf8").catch(() => null);
@@ -474,6 +487,8 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, async () => {
     for (const call of active) call.end("The exchange is closing.");
     exchange.keeper.stop();
+    await exchange.keeper.loaded;
+    await exchange.keeper.flush();
     await closeSharedBrowser();
     process.exit(0);
   });

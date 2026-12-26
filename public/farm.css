@@ -51,3 +51,28 @@
   .tour #inputs :is(input,button,select) { scroll-margin-top:260px }
 }
 @media(max-height:620px) { .tour .outcome { position:static } }
+
+/* The optional pickup worksheet follows the same paper, type and controls as the tour. */
+#pickup { margin-top:20px; overflow-wrap:anywhere }
+#pickup > summary { padding:15px 22px; font-size:clamp(16px,1.5vw,19px) }
+#pickup[open] > summary { border-bottom:1px dashed var(--edge); background:#f3f5e9 }
+#pickup summary:focus-visible { outline-offset:-4px }
+#pickup :is(form,#offer-options)>details, #saved-sale { border-top:1px dashed var(--edge); padding-block:6px }
+#pickup .stats { font-size:14px }
+#pickup .stat strong { font-size:clamp(22px,2vw,28px) }
+#pickup .stat:last-child { background:var(--gold) }
+#pickup :is(#quote-note,#offer-audio,#sale-status,#copy-status):empty { display:none }
+#pickup .layout > * { min-width:0 }
+#pickup .pair, #pickup .fields { align-items:end }
+#pickup .readout { margin-top:12px }
+#pickup #follow-up { margin-block:12px }
+#pickup .notice { font-weight:600 }
+#pickup .row { justify-content:flex-start }
+#pickup form > button { font-size:15px }
+#pickup form > p { margin-bottom:0 }
+#pickup #preview, #pickup #sale { padding-bottom:12px }
+@media(max-width:560px){
+  #pickup > summary { padding:12px 14px }
+  #pickup .stat:last-child { grid-column:1/-1 }
+  #pickup .pair { grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr)) }
+}

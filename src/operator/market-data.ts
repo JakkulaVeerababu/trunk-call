@@ -1,5 +1,11 @@
 /** Parse the source columns once. Amounts are in paise and dates are Indian civil dates. */
 export const label = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+/** Mandi Bhav indexes the Annamayya market under this spelling. Keep the
+ * caller's display name and never generalise this to a fuzzy town match. */
+export function marketSpelling(name:string,district:string,state:string):string {
+  const base=label(name).replace(/\s+(?:mandi|market)$/,"");
+  return base==="madanapalle" && label(district)==="annamayya" && label(state)==="andhra pradesh" ? "madanapalli" : base;
+}
 const trim = (s: string) => s.replace(/\s+/g, " ").trim();
 const money = (s: string) => Math.round(Number(s.replaceAll(",", "")) * 100);
 // Keep the largest allowed shipment and the difference between two estimates within safe integers.

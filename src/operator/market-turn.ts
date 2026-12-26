@@ -1,10 +1,12 @@
 import { validComparison, type Comparison, type NetCondition } from "./markets.ts";
 import { label, rupees } from "./market-data.ts";
+import { isoDay } from "../when.ts";
 
 // Only the closed, editable Telugu/Hindi form templates may supply these place hints.
 // A free-form request, an extra clause or a changed market goes through the regular planner.
 const farmPlaces: Record<string, [string, string]> = {
   "మదనపల్లె":["Madanapalle","Annamayya"], "मदनपल्ली":["Madanapalle","Annamayya"],
+  "ములకలచెరువు":["Mulakalacheruvu","Annamayya"], "मुलकलचेरुवु":["Mulakalacheruvu","Annamayya"],
   "చిత్తూరు":["Chittoor","Chittoor"], "चित्तूर":["Chittoor","Chittoor"],
   "తిరుపతి":["Tirupati","Tirupati"], "तिरुपति":["Tirupati","Tirupati"],
 };
@@ -74,6 +76,38 @@ function utterance(text: string): string {
 
 function rupeeValue(text: string): number | null {
   return /^(?:\d+|\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text) ? Number(text.replaceAll(",", "")) : null;
+}
+
+/** Closed templates can be handled without a language model. An unstated deduction is not zero. */
+export function pickupDraft(words: string) {
+  const line = utterance(words);
+  const offer = /^(?:compare pickup at|(?:a |the )?(?:buyer|trader) (?:offers|offered)(?: pickup at)?) ₹?\s*([\d,.]+)\s*(?:rupees )?(?:per kg|\/kg|per kilo)(?:,? with)? (?:₹?\s*([\d,.]+)\s*(?:rupees )?|no )(?:total )?deductions$/i.exec(line)
+    ?? /^(?:పికప్|pickup) (?:ధర|రేటు|రేట్|rate) (?:కిలోకు|కిలోకి|kg కి|kiloki|kilo ki) ₹?([\d,.]+?)(?: రూపాయలు| rupees)?,? (?:మొత్తం కోతలు|కోతలు|total deductions|deductions) ₹?([\d,.]+?)(?: రూపాయలు| rupees)?[.,]? (?:పోల్చండి|compare చేయండి|compare cheyandi)$/iu.exec(line)
+    ?? /^(?:पिकअप|pickup) (?:भाव|रेट|rate) ₹?([\d,.]+) (?:प्रति किलो|per kg),? (?:कुल कटौती|total deductions) ₹?([\d,.]+?)[।,]? (?:तुलना करें|compare करें)$/iu.exec(line);
+  if (!offer) return null;
+  return { perKg: rupeeValue(offer[1]!), deductions: rupeeValue(offer[2] ?? "0") };
+}
+
+const locationName = (s: string) => /^(pickup|పికప్|पिकअप)$/iu.test(s) ? "pickup" :
+  Object.hasOwn(farmPlaces, s) ? farmPlaces[s]![0] : s;
+
+export function advantageDraft(words: string, now = Date.now()) {
+  const line = utterance(words);
+  const request = /^(today|tomorrow),? before (\d{1,2}(?::[0-5]\d)?\s*(?:am|pm)),? call me (?:only )?if (?:travel(?:l)?ing|going) to ([a-z][a-z .'-]{0,62}?) (?:will |would )?(?:earn|pay) me at least ₹?\s*([\d,.]+)(?: rupees)? more than (?:selling locally|the local offer|pickup)$/i.exec(line);
+  if (request) {
+    return advantageDraft("Call me " + request[1] + " before " + request[2] + " if " + request[3] + " beats pickup by at least ₹" + request[4], now);
+  }
+  const en = /^call me (today|tomorrow) before (\d{1,2})(?::([0-5]\d))?\s*(am|pm) if ([a-z][a-z .'-]{0,62}) beats ([a-z][a-z .'-]{0,62}) by at least ₹?\s*([\d,.]+)(?: rupees)?$/i.exec(line);
+  const local = /^(రేపు|ఈ రోజు|repu|reepu|tomorrow|today) (?:ఉదయం|morning) (\d{1,2}) (?:గంటల ముందు|lopu|loope|lopala|లోపు) (\S+) (?:కంటే|kante) (\S+?)(?:లో| లో| lo) (?:కనీసం|at least|kaneesam) ₹?([\d,.]+)(?: రూపాయలు| rupees)? (?:ఎక్కువ వస్తే|ekkuva vaste|ekkuva vasthe) (?:కాల్|ఫోన్|call) (?:చేయండి|చేయి|cheyandi|cheyi)$/iu.exec(line)
+    ?? /^(कल|आज) सुबह (\d{1,2}) बजे से पहले (\S+) से (\S+) में कम से कम ₹?([\d,.]+) (?:ज़्यादा|ज्यादा) मिले तो कॉल करें$/u.exec(line);
+  const match = en ?? local;
+  if (!match) return null;
+  const hour = Number(match[2]);
+  if (hour < 1 || hour > 12) return null;
+  const date = isoDay(now + (/^(?:tomorrow|రేపు|repu|reepu|कल)$/iu.test(match[1]!) ? 86_400_000 : 0));
+  const before = String(hour % 12 + (en?.[4]?.toLowerCase() === "pm" ? 12 : 0)).padStart(2, "0") + ":" + (en?.[3] ?? "00");
+  return { date, before, target: locationName(match[en ? 5 : 4]!), baseline: locationName(match[en ? 6 : 3]!),
+    minimum: rupeeValue(match[en ? 7 : 5]!) };
 }
 
 /** Explicit corrections are local. Every clause must be understood before we apply any of them. */

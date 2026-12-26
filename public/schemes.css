@@ -55,6 +55,19 @@ input:checked+span{background:var(--pine);color:white;border-color:var(--pine)}
 footer{border-top:1px solid var(--pine);margin:26px 0 42px;padding-top:16px;flex-wrap:wrap}
 #offline{display:block;color:var(--muted)}
 .refs{flex-wrap:wrap;justify-content:flex-start}
+#tracker{margin-top:18px;border-top:1px solid #c3cbbc;padding-top:8px;font-size:14px}
+#tracker summary{font-weight:700;font-size:17px;padding:8px 0;cursor:pointer}
+#tracker .progress-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px;margin-top:16px}
+#tracker label{display:grid;gap:6px;align-content:end;min-width:0}
+#tracker input,#tracker select{position:static;opacity:1;width:100%;min-width:0;padding:8px 10px;min-height:44px;border-radius:10px;background:#fffef9;color:var(--pine);font:500 16px/1.5 var(--sans);border:1px solid #8a9e8b}
+#tracker-state{padding:12px;color:var(--pine);font-weight:650;background:#edf2e6;border-radius:12px}
+#tracker-state[data-due=true]{background:#fff0db}
+#tracker .progress-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+#tracker button{padding:6px 13px;max-width:100%}
+#calendar:enabled{background:var(--sun)}
+#tracker button:disabled,#tracker input:disabled{opacity:.58;cursor:default}
+#forget{border:none;text-decoration:underline}
+#save-status{display:block;margin-top:9px;font-size:14px}
 :lang(te),:lang(hi){letter-spacing:normal;line-height:1.6}
 @media(max-width:760px){
   #guide{grid-template-columns:1fr}
@@ -72,7 +85,7 @@ footer{border-top:1px solid var(--pine);margin:26px 0 42px;padding-top:16px;flex
 }
 @media print{
   body{background:white;color:black;font-size:11pt}
-  header,.papers,#picker,#clear,#print,#ask,#handoff,#offline{display:none}
+  header,.papers,#picker,#clear,#print,#ask,#handoff,#offline,#tracker{display:none}
   .main-card,aside,aside p,.apply{background:white;color:black}
   #guide{display:block}
   fieldset,aside{break-inside:avoid}

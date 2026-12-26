@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Cooperative desk · Trunk Call</title>
+  <link rel="icon" href="/illustrations/mark.svg">
+  <link rel="stylesheet" href="/visit.css">
+  <link rel="stylesheet" href="/cooperative.css">
+  <script type="module" src="/cooperative.js"></script>
+</head>
+<body>
+<header><nav aria-label="Main">
+  <a class="logo" href="/">Trunk Call</a>
+  <a href="/tour.html">Plan a sale</a>
+  <a class="keypad" href="/keypad.html">Keypad <span aria-hidden="true">↗</span></a>
+</nav></header>
+<main class="shell">
+  <div class="intro">
+    <div><p class="kicker">Market day &nbsp; / &nbsp; Cooperative desk</p>
+    <h1 id="title">Share the trip to market.</h1>
+    <p class="sub" id="intro">Split a truck fare by weight, compare local offers and ask your coordinator for help. Everyone gets to approve their own share.</p></div>
+    <div class="stamp">TRUNK CALL<br>COOPERATIVES</div>
+  </div>
+  <noscript>Enable JavaScript to open this desk.</noscript>
+  <p id="message" role="status" class="notice" hidden></p>
+  <div class="layout" id="welcome">
+    <section class="card"><div class="cap serial">Member or coordinator access</div>
+      <form id="login" method="post" class="pad stack" autocomplete="off">
+        <label>Private access code<input id="code" type="password" autocomplete="off" required maxlength="64" spellcheck="false"></label>
+        <p class="thin">Your cooperative or family organiser provides a personal code. Keep it private. The six-digit phone bulletin number is separate.</p>
+        <button class="loud">Open my desk →</button>
+        <p class="thin">Access lasts until you sign out, leave or reload. Sign out before sharing your device.</p>
+      </form>
+    </section>
+    <section class="card"><div class="cap serial"><span>Try a shared trip</span><span>Free example</span></div>
+      <div class="pad stack" id="example">
+        <label>Total truck fare (₹)<input id="fare" type="number" step=".01" min=".01" max="1000000" required value="2000"></label>
+        <div class="weights">
+          <label>Your kg<input id="first" type="number" min="1" max="100000" required value="500"></label>
+          <label>2nd load (kg)<input id="second" type="number" min="1" max="100000" required value="700"></label>
+          <label>3rd load (kg)<input id="third" type="number" min="1" max="100000" required value="800"></label>
+        </div>
+        <div class="stats" id="preview" role="status"></div>
+        <p class="thin">Change the weights to see each share. These numbers stay on your device. No truck is booked.</p>
+      </div>
+    </section>
+  </div>
+  <div id="desk" hidden>
+    <div class="row bar">
+      <p id="budget" class="thin"></p>
+      <div class="row"><button id="refresh">Refresh</button><button id="logout">Sign out</button></div>
+    </div>
+    <div class="row menu" aria-label="Sections">
+      <button data-page="trips">Shared trucks</button><button data-page="offers">Price board</button>
+      <button data-page="requests">Help desk</button><button data-page="sales">Sale records</button>
+    </div>
+    <div id="content" class="layout"></div>
+    <p class="thin afterword">All times use India Standard Time. Keep phone numbers, identity details, passwords and account numbers off this desk. A proposal never books a truck, accepts a buyer’s offer or sends money.</p>
+  </div>
+</main>
+</body>
+</html>

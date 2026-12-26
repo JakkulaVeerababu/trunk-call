@@ -33,6 +33,8 @@ The server does the browsing. The caller needs a voice connection. No smartphone
 | --- | --- |
 | [Hear a question in your language](https://13-234-200-110.sslip.io/) | Choose a keypad language and press the green phone key. Inspect the saved answer and source. |
 | [Compare two markets](https://13-234-200-110.sslip.io/tour.html) | Change the freight charge. Watch the estimated proceeds and the winning market change. |
+| [Check a buyer’s offer](https://13-234-200-110.sslip.io/tour.html#pickup) | Confirm the pickup terms, find the price that matches a trip to the mandi and simulate a deadline. |
+| [Share a truck](https://13-234-200-110.sslip.io/cooperative.html) | Split a fare between three loads by weight. The example works without a member account. |
 | [Get a reminder in one minute](https://13-234-200-110.sslip.io/keypad.html#tasks) | Select **Ring me in 1 min**, keep the tab open, answer the browser chime and select **Mark done**. Check the timeline in History. |
 | [Check a public scheme](https://13-234-200-110.sslip.io/schemes.html) | Review PM-KISAN, PMFBY or Ujjwala in Telugu, Hindi or English. The guide works offline after the first successful cache. |
 
@@ -69,7 +71,11 @@ In the [sample calculator](https://13-234-200-110.sslip.io/tour.html), Chittoor 
 
 Change just one number and **Madanapalle comes out ahead by ₹230**. This illustration assumes the full load sells at the sample price. Actual weight, grade, spoilage, charges and the buyer’s offer can change the result.
 
-For a live comparison, the [market calculator](src/operator/markets.ts) looks for the same grade and a common recent date across the requested markets. It calculates charges in paise. If it cannot establish a fair comparison, it explains the gap. A caller can then ask, “Call me when the best estimate for this load goes above ₹15,000.”
+Now suppose a buyer will collect all 500 kg at ₹29/kg with no deductions. That leaves ₹14,500. **₹29.54/kg at the farm would match Chittoor’s ₹14,770.** The [pickup calculator](src/operator/offer.ts) finds that price to the nearest qualifying paisa.
+
+For a fresh lookup, select **Try two Annamayya markets**. The [market calculator](src/operator/markets.ts) checks for a common grade and date. Live pickup comparisons require today's quotes. The caller can then set a deadline, for example “Call me tomorrow before 10 AM if Madanapalle beats pickup by at least ₹500.” The operator reads back the terms and asks for separate permission to monitor the difference.
+
+[Run the three-minute pilot](docs/pilot.md) · [Set up a cooperative or family desk](docs/cooperative.md) · [Review price checks](docs/pilot.md#independent-price-checks)
 
 ## What can the operator finish?
 
@@ -163,16 +169,17 @@ Run these checks locally without Sarvam credentials.
 npm run check
 npm test
 npm run eval:offline
+npm run eval:pilot
 npm run eval:audit
 npm run test:callback
 ```
 
-The [offline suite](evals/offline.ts) checks 110 recorded prompts and 550 derived or synthetic cases. The [callback test](scripts/check-callback.ts) waits for a real one-minute browser timer and checks acknowledgment and history. For live evaluations, replay export and troubleshooting, see the [engineering guide](docs/engineering.md#tests-and-evaluations).
+The [offline suite](evals/offline.ts) checks 110 recorded prompts and 550 derived or synthetic cases. Another [793 pilot cases](evals/pilot.ts) cover price calculations, deadlines, consent, source conflicts and cache expiry. The [callback test](scripts/check-callback.ts) waits for a real one-minute browser timer and checks acknowledgment and history. For live evaluations, replay export and troubleshooting, see the [engineering guide](docs/engineering.md#tests-and-evaluations).
 
 ## Privacy and operating limits
 
 - **Permissions.** The operator requests confirmation before sensitive actions. Never share passwords, banking credentials, Aadhaar numbers or one-time codes.
-- **Shared phones and browsers.** Preferences are optional. Other users of the same browser profile can see its callback history. Review screenshots before sharing a replay.
+- **Shared phones and browsers.** Optional [farm profiles](docs/pilot.md#voice-shortcuts-for-a-personal-mobile) expire after 30 days. Use a personal mobile and keep the spoken code private. Other users of the same browser profile can see its callback history. Review screenshots before sharing a replay.
 - **Call viewing.** A caller can request a short-lived watch code. The [viewing layer](src/viewing.ts) filters private content. Say “stop watching” to end access.
 - **Storage.** Uploaded documents go to Document AI. The application keeps the processed letter in memory for 15 minutes. Scheduled jobs and saved replays use local files under `data/`.
 - **Spending.** Daily limits use estimated costs. In-flight requests can finish after a limit is reached. See the [budget controls](src/budget.ts) before opening a public line.

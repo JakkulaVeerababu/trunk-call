@@ -109,15 +109,107 @@
       <p id="audio-state" class="thin" role="status"></p>
     </section>
   </div>
+  <details id="pickup" class="card">
+    <summary>What if a buyer collects the crop at my farm?</summary>
+    <div class="pad stack">
+      <div class="layout">
+        <form id="terms" class="stack" autocomplete="off">
+          <p class="kicker">Sample buyer offer</p>
+          <div class="pair">
+            <label>Offer (₹ / kg)<input id="rate" value="29" type="number" required min="0.01" max="1000000" step="0.01" inputmode="decimal"></label>
+            <label>Total deductions (₹)<input id="cuts" value="0" type="number" required min="0" max="10000000" step="0.01" inputmode="decimal"></label>
+          </div>
+          <label class="check"><input type="checkbox" id="agreed"><span id="check-terms"></span></label>
+          <p class="thin">Compare the same grade on the same day. Include all pickup charges. Change the load and market costs above to try another offer.</p>
+        </form>
+        <div id="proposal">
+          <p class="kicker">Price to ask for</p>
+          <p id="quote-note" role="status"></p>
+          <div id="offer-result" hidden>
+            <div class="stats">
+              <div class="stat">Pickup net<strong id="pickup-net"></strong></div>
+              <div class="stat">Best mandi<strong id="mandi-net"></strong></div>
+              <div class="stat">Match per kg<strong id="match-rate"></strong></div>
+            </div>
+            <p id="negotiation" aria-live="polite" aria-atomic="true"></p>
+            <div class="readout">
+              <label>Answer language<select id="offer-lang"><option value="en">English</option><option value="te" lang="te">తెలుగు</option><option value="hi" lang="hi">हिन्दी</option></select></label>
+              <button type="button" id="hear-offer" aria-controls="negotiation">Hear comparison</button>
+            </div>
+            <p class="thin" id="offer-audio" role="status"></p>
+          </div>
+        </div>
+      </div>
+      <div id="offer-options" hidden>
+        <details id="simulate">
+          <summary>Would a later market price be worth the trip?</summary>
+          <form class="stack" id="preview" autocomplete="off">
+            <p class="thin">Start at 8 am IST with the prices above. Test one later quote for <strong id="watched-market"></strong> of the same grade and date. No calls, saved alerts or live prices.</p>
+            <div class="pair">
+              <label>Extra over pickup (₹)<input id="minimum" value="500" type="number" min="0.01" max="10000000" step="0.01" inputmode="decimal" required></label>
+              <label>Before (IST)<input id="before" value="10:00" min="08:01" max="21:00" type="time" required></label>
+            </div>
+            <button id="start-preview" type="submit">Start practice watch</button>
+            <div hidden id="next-quote" class="stack">
+              <div class="pair">
+                <label><span id="rate-label"></span><input id="later-rate" type="number" min="0.01" max="10000000" step="0.01" inputmode="decimal" required disabled></label>
+                <label>Arrives at (IST)<input id="arrives" type="time" value="09:00" min="08:01" required disabled></label>
+              </div>
+              <button type="submit" class="loud">Test new quote</button>
+            </div>
+            <p id="preview-result" class="notice" hidden role="status"></p>
+          </form>
+        </details>
+        <details id="settlement">
+          <summary>How much did I actually receive?</summary>
+          <form id="sale" class="stack" autocomplete="off">
+            <p class="thin">Compare a self-reported sale with the current estimate for that route. Enter the accepted weight from this load and every charge, including transport.</p>
+            <div class="fields">
+              <label>Sold to<select id="sold-to"><option value="pickup">Farm buyer</option><option value="a">Madanapalle</option><option value="b">Chittoor</option><option value="c">Tirupati</option></select></label>
+              <label>Accepted kg<input id="accepted" type="number" min="0.001" step="0.001" inputmode="decimal" required></label>
+              <label>Actual ₹ / kg<input id="actual" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" required></label>
+              <label>Total charges (₹)<input id="charges" type="number" min="0" max="10000000" step="0.01" inputmode="decimal" required></label>
+            </div>
+            <label class="check"><input type="checkbox" id="private-copy">Keep this result on this device. It will replace any previous result and be visible to others using this browser.</label>
+            <button class="loud" type="submit">Compare sale</button>
+            <p id="sale-result" role="status" class="notice" hidden></p>
+            <button id="export-sale" type="button" hidden>Download anonymous CSV</button>
+            <p class="thin">The optional CSV includes the sale channel, estimate, reported net and difference. It leaves out your name, location, phone number and date.</p>
+          </form>
+        </details>
+        <details id="handover">
+          <summary>Try it on the live keypad</summary>
+          <p>Review the market question on the keypad. After getting comparable quotes, say the follow-up below and check the operator’s readback.</p>
+          <blockquote id="follow-up"></blockquote>
+          <div class="row"><button id="copy-offer" type="button">Copy follow-up</button><a class="btn loud" target="_blank" rel="noopener" id="ask-offer">Review market question ↗</a></div>
+          <p id="copy-status" role="status"></p>
+          <div id="watch-draft" hidden>
+            <p>After confirming the pickup offer, you can request tomorrow’s alert. Check that the buyer’s offer will still apply. Approve only a correct readback. Browser alerts ring in the open keypad tab.</p>
+            <blockquote id="watch-words"></blockquote>
+            <button id="copy-watch" type="button">Copy alert request</button>
+            <p id="watch-status" role="status"></p>
+          </div>
+          <p class="thin">The draft opens in a new tab. Only the load, routes and costs go into it. Starting a live call uses credits.</p>
+        </details>
+      </div>
+      <div id="saved-sale" hidden>
+        <p class="serial">Saved on this device</p>
+        <p id="last-sale"></p>
+        <div class="row"><button id="export-saved" type="button">Download saved CSV</button><button id="clear-sale" type="button" class="link">Delete saved result</button></div>
+      </div>
+      <p class="thin" role="status" id="sale-status"></p>
+    </div>
+  </details>
   <div class="after">
     <div>
       <p class="kicker">Take it to a live call</p>
       <h2>Check before you travel</h2>
       <p class="thin">Review the question in your chosen language. For market comparisons the operator looks up fresh prices using your route and cost assumptions.</p>
       <div id="handoff">
-        <label>Ask the operator<select id="question"><option value="prices">Compare market prices</option><option value="forecast">Check tomorrow’s weather</option></select></label>
+        <label>Ask the operator<select id="question"><option value="prices">Compare market prices</option><option value="annamayya">Try two Annamayya markets</option><option value="forecast">Check tomorrow’s weather</option></select></label>
         <label id="destination" hidden>Destination<select id="place"><option value="a">Madanapalle</option><option value="b">Chittoor</option><option value="c">Tirupati</option></select></label>
       </div>
+      <p id="alternate-note" class="thin" hidden>This draft compares Madanapalle and Mulakalacheruvu using the first two trips’ costs above. Confirm the costs for these routes before sending. The sample calculator stays unchanged.</p>
       <blockquote id="draft"></blockquote>
       <a id="ask" class="btn loud" hidden>Review on keypad →</a>
       <p class="thin">Opening a draft is free. A live lookup uses credits only when you start the call.</p>

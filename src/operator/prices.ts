@@ -1,4 +1,5 @@
 import { OperatorBrowser } from "./browser.ts";
+import { marketSpelling } from "./market-data.ts";
 import type { Place } from "./placenames.ts";
 import { ageInDays } from "./spoken.ts";
 
@@ -106,7 +107,7 @@ export async function currentPricePage(place: Place, item: string, open: Open = 
     return age !== null && age <= CURRENT_DAYS;
   };
   const choices: { url: string; note: string; good: (text: string) => boolean }[] = [
-    { url: `${district}/${slug(place.name)}`, note: `This is the mandi of ${place.name}. Give the newest modal price for ${item} with the grade, date and unit. Quote the complete row, the mandi heading, the Min Max Modal Date headings and the line saying ₹ per quintal.`, good: fresh },
+    { url: `${district}/${slug(marketSpelling(place.name,place.district,place.state))}`, note: `This is the mandi of ${place.name}. Give the newest modal price for ${item} with the grade, date and unit. Quote the complete row, the mandi heading, the Min Max Modal Date headings and the line saying ₹ per quintal.`, good: fresh },
     { url: district, note: `${place.name} has no current price of its own for ${item}. This page has ${place.district} district. Give the newest price for ${item} and name the mandi it is from.`, good: fresh },
     {
       url: statePage(place.state),

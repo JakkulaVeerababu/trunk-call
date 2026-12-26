@@ -21,19 +21,26 @@ export class JsonFile<T> {
     }
   }
 
-  save(value: T): Promise<void> {
+  async save(value: T): Promise<void> {
+    await this.saveChecked(value);
+  }
+
+  /** A dial reservation must be persisted before the provider can be contacted. */
+  saveChecked(value: T): Promise<boolean> {
     const path = this.path;
-    if (!path) return Promise.resolve();
+    if (!path) return Promise.resolve(true);
     const text = JSON.stringify(value);
-    this.queue = this.queue
+    const saved = this.queue
       .then(async () => {
         await mkdir(new URL(".", path), { recursive: true });
         // Write beside it first, so a crash never leaves half a file.
         const draft = new URL(`${path.href}.new`);
-        await writeFile(draft, text);
+        await writeFile(draft, text, { mode: 0o600, flush: true });
         await rename(draft, path);
+        return true;
       })
-      .catch((error: Error) => console.error("Could not save:", error.message));
-    return this.queue;
+      .catch((error: Error) => { console.error("Could not save:", error.name); return false; });
+    this.queue = saved.then(() => {});
+    return saved;
   }
 }

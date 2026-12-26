@@ -12,6 +12,7 @@ import { JsonFile } from "./store.ts";
 import { isoDay, nextAtTime } from "./when.ts";
 import { inWords } from "./wording.ts";
 import { demoWords } from "./handset.ts";
+import { advantageAlert, advantageKey, validAdvantage, type Advantage } from "./operator/offer.ts";
 
 /** Who gets the call: a browser that is open on our page, or a phone number. */
 export interface Owner {
@@ -19,7 +20,10 @@ export interface Owner {
   id: string;
 }
 
-export type Condition = NetCondition | { test: "above" | "below"; number: number; per: Per } | { test: "happens"; what: string };
+export type Condition = NetCondition | Advantage | { test: "above" | "below"; number: number; per: Per } | { test: "happens"; what: string };
+function byMarket(condition?: Condition): condition is NetCondition | Advantage {
+  return condition?.test === "net_above" || condition?.test === "advantage";
+}
 export type Per = "kg" | "quintal" | "tonne" | "other";
 
 export interface News {
@@ -131,7 +135,7 @@ const readNumber: Reader = async (about, answer) => {
 export async function conditionMet(watch: Pick<Watch, "about" | "condition">, answer: string, { judge = yesNo as Judge, read = readNumber as Reader } = {}): Promise<{ met: boolean; note: string }> {
   const { condition, about } = watch;
   if (!condition) return { met: true, note: answer };
-  if (condition.test === "net_above") return { met: false, note: "A net alert needs fresh comparable source rows." };
+  if (byMarket(condition)) return { met: false, note: "A net alert needs fresh comparable source rows." };
   if (condition.test === "happens") {
     const { happened } = await judge(`The caller asked to be told when: ${condition.what}\nChecked just now on the website: ${answer}`, {
       happened: { ask: "Does the checked answer show that this is now true?", yes: "It clearly shows it is true now, or on the day the caller asked about", no: "It shows the opposite, something else, or does not say" },
@@ -226,6 +230,12 @@ export class Keeper {
           typeof condition.grade !== "string" || !condition.grade.trim()) return null;
       const key = netKey(comparison, condition);
       if (active.some(w => w.condition?.test === "net_above" && w.comparison && netKey(w.comparison, w.condition) === key)) return null;
+    } else if (request.condition?.test === "advantage") {
+      const { condition, comparison } = request;
+      if (request.kind !== "condition" || !request.task || !comparison || !validAdvantage(comparison, condition) ||
+          condition.deadline <= now + 8000 || ![isoDay(now), isoDay(now + DAY)].includes(isoDay(condition.starts))) return null;
+      const key = advantageKey(comparison, condition);
+      if (active.some(w => w.condition?.test === "advantage" && w.comparison && advantageKey(w.comparison, w.condition) === key)) return null;
     } else if (request.comparison && request.kind !== "answer") return null;
     const due = request.kind === "daily" ? nextAtTime(request.time ?? "", now) : undefined;
     if (due === null || (due && active.filter(w => w.kind === "daily").length >= MOST_DAILY)) return null;
@@ -248,6 +258,10 @@ export class Keeper {
       ...(request.task ? { task: lookupDetails(request.task) } : {}),
       ...(request.comparison ? { comparison: structuredClone(request.comparison) } : {}),
       ...(request.condition?.test === "net_above" ? { condition: { ...request.condition }, deadline: now + 14 * DAY, endsAt: now + 14 * DAY } : {}),
+      ...(request.condition?.test === "advantage" ? {
+        condition: structuredClone(request.condition), deadline: request.condition.deadline, endsAt: request.condition.deadline,
+        nextAt: Math.max(now + 8000, request.condition.starts), everyMs: 30 * MINUTE,
+      } : {}),
       ...(due ? { due, missed: 0, nextAt: request.task ? due - HEAD_START_MS : due, endsAt: request.routine ? due + 6*DAY + TOO_LATE_MS : now + DAILY_FOR_MS } : {}),
       id: crypto.randomUUID(),
     };
@@ -463,7 +477,7 @@ export class Keeper {
     const now = this.deps.now();
     if (!this.active(watch)) return;
     if (this.expired(watch, now)) return;
-    if (watch.condition?.test === "net_above" && watch.owner.kind === "phone" && !politeHour(now)) {
+    if (byMarket(watch.condition) && watch.owner.kind === "phone" && !politeHour(now)) {
       watch.nextAt = now + 10 * MINUTE;
       return;
     }
@@ -477,7 +491,7 @@ export class Keeper {
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(170_000)]) : AbortSignal.timeout(170_000), emit: () => {},
       ask: async () => "(the caller is away, do not guess missing details)", confirm: async () => false,
     };
-    const grade = watch.condition?.test === "net_above" ? watch.condition.grade : undefined;
+    const grade = byMarket(watch.condition) ? watch.condition.grade : undefined;
     const job = watch.comparison ? this.deps.compare(watch.comparison, hooks, {}, new Date(now), grade) : this.deps.answer(watch.task!, hooks);
     const result: ComparisonResult = await job.catch((): TaskResult => ({ status: "failed", reason: "The source was unavailable.", steps: 0 }));
     // Cancelled while we were looking.
@@ -497,10 +511,11 @@ export class Keeper {
       if (watch.kind === "answer" && watch.checks.length >= 2) await this.tell(watch, `You asked: ${watch.about}. I looked twice but could not find an answer I can prove, so I will not guess.`);
       return;
     }
-    const checked = watch.condition?.test === "net_above"
+    const advantage = watch.condition?.test === "advantage" && advantageAlert(watch.comparison, watch.condition, result, after);
+    const checked: { met: boolean; note: string; answer?: string } = advantage || (watch.condition?.test === "net_above"
       ? netAlert(watch.comparison, watch.condition, result, after)
       : await this.deps.met(watch, result.answer, result, after)
-          .catch(() => ({ met: false, note: "Could not compare the answer.", answer: undefined }));
+          .catch(() => ({ met: false, note: "Could not compare the answer.", answer: undefined })));
     const { met, note: seen } = checked;
     if (!this.active(watch) || this.expired(watch, this.deps.now())) return;
     const answer = checked.answer ?? result.answer;
@@ -512,18 +527,20 @@ export class Keeper {
     }
     const source = `This is from ${result.site}${result.official === false ? ", which is not a government website" : ""}.`;
     const opening = watch.kind === "daily" ? "This is your daily call." : watch.kind === "answer" ? `You asked: ${watch.about}.` : `You asked me to ring you when ${watch.about}.`;
-    await this.tell(watch, `${opening} ${answer} ${source}`, { url: result.url, site: result.site, quotes: result.quotes, proof: watch.proof });
+    const localized = advantage && "margin" in advantage && watch.condition?.test === "advantage" && watch.language === "te"
+      ? `మీరు అడిగిన ధరల సమాచారం. ${watch.comparison!.quantityKg} కిలోల ${watch.comparison!.item}, గ్రేడ్ ${watch.condition.grade}. ఈరోజు ఖర్చుల తర్వాత ${watch.condition.target}లో అంచనా ${advantage.target / 100} రూపాయలు. ${watch.condition.pickup ? "పికప్" : watch.condition.baseline} అంచనా ${advantage.baseline / 100} రూపాయలు. తేడా ${advantage.margin / 100} రూపాయలు. మండీ భావ్ ఇండియా ప్రైవేట్ వెబ్‌సైట్ నుంచి ధరలు. అమ్మే ముందు ధరను నిర్ధారించుకోండి.` : undefined;
+    await this.tell(watch, `${opening} ${answer} ${source}`, { url: result.url, site: result.site, quotes: result.quotes, proof: watch.proof }, localized);
   }
 
-  private async tell(watch: Watch, news: string, proof: Partial<News> = {}): Promise<void> {
+  private async tell(watch: Watch, news: string, proof: Partial<News> = {}, localized?: string): Promise<void> {
     const language: Language = languageById(watch.language);
     const last = watch.kind === "daily" && nextAtTime(watch.time!, watch.due)! > watch.endsAt;
     const english = watch.kind !== "daily" ? news : `${news} ${last ? "This was the last of these daily calls. Ask me again if you want more." : "If you do not want these daily calls, just tell me to stop."}`;
-    const spoken = watch.handsetTrial ? demoWords(watch.language)[3] : watch.demo || watch.routine ? english : await this.deps.words(english, language, watch.task?.local);
+    const spoken = localized ?? (watch.handsetTrial ? demoWords(watch.language)[3] : watch.demo || watch.routine ? english : await this.deps.words(english, language, watch.task?.local));
     if (!this.active(watch) || this.expired(watch, this.deps.now())) return;
     watch.news = { ...proof, english, spoken };
     watch.state = "ringing";
-    if (watch.condition?.test !== "net_above") watch.rings = 0;
+    if (!byMarket(watch.condition)) watch.rings = 0;
     if (watch.kind === "daily" && watch.due! > this.deps.now()) {
       // Ready early. The bell rings at the time they chose.
       watch.nextAt = watch.due!;
@@ -555,7 +572,7 @@ export class Keeper {
 
   /** A busy caller or missed call must not turn yesterday's quote into today's advice. */
   private refreshIfStale(watch: Watch, now: number): boolean {
-    if (watch.condition?.test !== "net_above") return false;
+    if (!byMarket(watch.condition)) return false;
     const at = watch.proof?.checkedAt;
     if (at !== undefined && now >= at && now - at <= QUOTE_LIFE_MS && isoDay(at) === isoDay(now)) return false;
     watch.state = "waiting";
@@ -589,14 +606,27 @@ export class Keeper {
       watch.nextAt=now+MINUTE;
       return;
     }
+    const phone = watch.owner.kind === "phone";
+    const oneShot = phone && watch.condition?.test === "advantage";
     if (watch.handsetTrial) {
       // Reserve the one permitted dial before I/O. An unknown provider response must never trigger a retry.
       if(watch.rings || watch.trialStarted !== undefined || !watch.deadline)return;
       watch.trialStarted=this.deps.now();
       watch.nextAt=watch.deadline;
       this.record(watch,"One attempt authorized");
-      await this.save();
-      if(!this.active(watch) || this.expired(watch,this.deps.now()))return;
+    } else if (phone) {
+      if (oneShot && watch.rings) return;
+      // Persist the attempt and the quiet period before the provider sees it.
+      watch.rings++;
+      watch.nextAt = oneShot ? watch.deadline! : now + REST_MS;
+    }
+    if (phone) {
+      if (!await this.flush()) {
+        watch.state = "ended";
+        this.record(watch,"Dial skipped because the reservation could not be saved");
+        return;
+      }
+      if (watch.state !== "ringing" || this.expired(watch, this.deps.now())) return;
     }
     const rang = await this.deps.ring(watch).catch(() => false);
     if (!this.active(watch) || watch.state !== "ringing") return;
@@ -607,11 +637,22 @@ export class Keeper {
       return;
     }
     if (rang) {
-      watch.rings += 1;
+      if (!phone) watch.rings += 1;
       this.record(watch, "Ring attempt " + watch.rings);
     }
+    if (phone) {
+      if (!rang) {
+        this.record(watch, "Could not confirm dial request");
+        if (oneShot) watch.state = "ended";
+      }
+      return;
+    }
     // Three rings, then a rest. A closed page is tried again as soon as it opens.
-    watch.nextAt = this.deps.now() + (!rang ? 5 * MINUTE : watch.owner.kind === "phone" || watch.rings % 3 === 0 ? REST_MS : RING_AGAIN_MS);
+    watch.nextAt = this.deps.now() + (!rang ? 5 * MINUTE : watch.rings % 3 === 0 ? REST_MS : RING_AGAIN_MS);
+  }
+
+  flush(): Promise<boolean> {
+    return this.file.saveChecked([...this.watches.values()]);
   }
 
   private save(): Promise<void> {

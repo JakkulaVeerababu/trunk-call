@@ -38,6 +38,19 @@ export const reviseMarketsTool = task("revise_markets",
     }) },
   });
 
+export const pickupTool = task("compare_pickup",
+  "Compare a buyer collecting the entire same-grade load with the last verified mandi comparison. Ask the price per kg and total deductions if missing. Never infer deductions, including zero. Readback is required.",
+  { perKg: { type: "number", description: "Buyer's explicit rupees per kilogram" },
+    deductions: { type: "number", description: "Total rupees withheld from the entire payment including any other seller costs. Zero only when explicit." } });
+
+export const advantageTool = task("advantage_alert",
+  "Request a single callback on the stated day before a cutoff if a specific mandi's net estimate beats a confirmed pickup or another named mandi by AT LEAST a whole-load rupee amount. Ask for day, time, both options and required difference. Never use for per-unit prices.",
+  { target: text("Name of the destination market in the last comparison"),
+    baseline: text("The word pickup for a confirmed buyer offer, otherwise the exact other market name"),
+    date: text("Specific monitoring date YYYY-MM-DD in India"),
+    before: text("Exclusive cutoff HH:MM in 24 hour India time"),
+    minimum: { type: "number", description: "Minimum advantage in rupees across the whole load" } });
+
 export const netAlertTool = task("net_alert",
   "Ask permission to ring once when the BEST WHOLE LOAD proceeds after transport and commission at the last compared markets exceed a total number of rupees. Never use for unit prices or a specific market. The previous quantity and charges will be read back.",
   { above: { type: "number", description: "The strict lower bound in total rupees given by the caller" } });
@@ -63,6 +76,7 @@ export const followUpTool = task("follow_up",
 export function alertCondition(args: Record<string, unknown>, about: string, goal: string): Condition | null {
   const { test, number, per } = args;
   // No generic extraction or free-text condition can establish proceeds after costs.
+  if (/\b(?:pickup|farm[ -]?gate|beats?|better than|(?:earn|pay)s? more|(?:more|less) than (?:the )?(?:trader|buyer|local))\b/i.test(about + " " + goal)) return null;
   if (/\b(?:net (?:amount|return|income|earnings|proceeds|profit)|proceeds|after (?:commission|transport|freight|costs))\b/i.test(about + " " + goal)) return null;
   const crop = typeof args.item === "string" && soldAtMandi(args.item);
   const location = typeof args.search === "string" && !!args.search.trim();

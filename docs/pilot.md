@@ -1,0 +1,73 @@
+# Trunk Call field pilot
+
+[Try the pickup example](https://13-234-200-110.sslip.io/tour.html#pickup) · [Split a truck fare](https://13-234-200-110.sslip.io/cooperative.html) · [Review an application](https://13-234-200-110.sslip.io/schemes.html) · [Operator setup](cooperative.md)
+
+## A three-minute walkthrough without a key
+
+1. Open **What if a buyer collects the crop at my farm?** in the [sample sale](https://13-234-200-110.sslip.io/tour.html#pickup). Review the entire 500 kg load, a ₹29/kg offer and zero deductions. Tick the confirmation. Pickup leaves ₹14,500. Chittoor leaves ₹14,770. At ₹29.54/kg the buyer matches the better estimate.
+2. Open **Would a later market price be worth the trip?** Set a ₹500 difference and 10 am cutoff. Start the simulation. The initial ₹270 gap falls short. Try ₹3,400 per quintal in Chittoor before the deadline. The gap becomes ₹760. Move that quote to 10 am and the window has closed. No live task is created.
+3. Record a hypothetical settlement after pickup. If the buyer accepted 499 kg at ₹30 and deducted ₹100, the reported net would be ₹14,870. The ₹370 difference measures estimation error. Demonstrating a saving would require knowing what the other route actually paid.
+4. Open **Shared transport**. Divide a ₹2,000 fare between 500, 700 and 800 kg. Compare the three shares. With a [privately provisioned group](cooperative.md), members can join a proposed route and approve their shares. Changing the load cancels old approvals. A coordinator must arrange the actual vehicle.
+
+## Try a fresh comparison
+
+A hosted live call uses credits. In the market calculator, select **Try two Annamayya markets**, review the routes and costs, and open the draft on the keypad. Start a call and send the draft. The keyboard and phone operator use the same calculation.
+
+A caller can ask in stages. The following wording is also accepted directly in the English text keypad.
+
+> Compare net proceeds for 500 kg of Tomato at Madanapalle, Annamayya, Andhra Pradesh (₹600 per trip, 0% commission) and Mulakalacheruvu, Annamayya, Andhra Pradesh (₹1400 per trip, 2% commission). Use comparable mandi prices.
+
+Wait for a result from the current Indian day. Confirm the crop and grade. Actual quotations and reporting dates vary. If the data is missing, the operator should explain why it cannot compare the markets.
+
+> Compare pickup at ₹29 per kg with ₹0 deductions.
+
+Review the readback. Confirm only if the same buyer accepts the entire load at that price and all deductions are included. The price needed to match the best market is rounded up to the first paisa that covers the estimate. To monitor a change, make a separate request.
+
+> Call me tomorrow before 10 AM if Madanapalle beats pickup by at least ₹500.
+
+This requires separate confirmation. The scheduler checks from 7 am IST or the current time, whichever is later, every 30 minutes under normal conditions. The deadline must be today or tomorrow, after 7 am and no later than 9 pm. For an alert, the market quotes must match the day and grade. The local offer is a caller-supplied assumption. Confirm it again with the buyer before travelling. A phone alert reserves one dial attempt. A browser alert requires an open tab. No qualifying verified quote means no alert.
+
+## Voice shortcuts for a personal mobile
+
+Say **“remember farm Kalikiri tomato 1400”**, **“నా పొలం కలికిరి టమాటా 1400”** or **“मेरा खेत कलिकिरी टमाटर 1400”**. The operator reads back the village, crop and whole-trip charge. To save, say **“save farm”**, **“పొలం సేవ్”** or **“खेत सहेजें”** on the next turn within a minute. Otherwise the draft expires.
+
+- Keep the spoken six-digit profile code private. On the same mobile, use **“use farm”** followed by the code. The operator asks which journey the charge covers. The hints apply during this call only.
+- Say **“forget farm”** followed by the code to erase a profile. End the call to clear conversation context. Cancel any existing alerts separately.
+- This shortcut covers tomatoes, onions, potatoes and brinjal. Five profiles per phone are allowed. Profiles expire after 30 days. The operator limits repeated failed guesses and closes shared viewing before handling profile commands.
+- The SQLite file stores village, crop and trip cost alongside keyed digests. The voice provider handles speech and may retain transcripts. A profile code is a convenience on a shared phone. Avoid saving private details if anyone else can hear or review your calls. Rotating the phone secret makes previous codes unusable.
+
+## Independent price checks
+
+The main comparison uses public mandi pages. For extra checks, an operator can import a reviewed export from AGMARKNET or eNAM. There is no automatic official feed. Verify the original publication, including the source URL, district, date, unit and grade, before importing. The origin checks validate structure and allowed hosts, not the authenticity of a file. A buyer's offer is never an official market observation.
+
+Use a JSON array in the following shape. This row illustrates the format with fictional values. It must not be loaded as live evidence.
+
+```json
+[{
+  "source": "eNAM",
+  "url": "https://enam.gov.in/",
+  "market": "Example Yard",
+  "district": "Example District",
+  "state": "Example State",
+  "crop": "Tomato",
+  "grade": "Local FAQ",
+  "date": "2025-01-01",
+  "modalRupeesPerQuintal": 1000
+}]
+```
+
+Run `npm run import:prices -- /path/to/reviewed.json` as the service user in each installation. An accepted file replaces the previous snapshot. A matching independent record appears with the source evidence. Conflicting modal prices block the ranking. An unmatched record adds no corroboration. Interactive visits can reuse the same public price table for less than one minute within the Indian day. Scheduled grade-specific checks fetch the source again.
+
+## Run and measure
+
+| Check | Method |
+| --- | --- |
+| Offline pricing, deadlines, consent, units and cache behavior | `npm run eval:pilot` |
+| Original language and task regression suite | `npm run eval:offline` |
+| Private, aggregate operational report for today | `npm run operations` in each installation |
+| Dated operations report | `npm run operations -- YYYY-MM-DD` |
+| One short, synthetic Telugu speech round trip, billed by Sarvam | `node --env-file=.env scripts/check-pickup-speech.ts --live` |
+
+The operations report uses retained queue events and local cost logs. Its cost per completion divides installation-wide spending by observed completions. It cannot assign an exact invoice amount to a particular farmer. No provider call or payment is triggered by the report.
+
+For field trials, recruit willing participants through a coordinator. Record the attempts including refusals and missed calls. Track whether the person could explain the choice, whether the result arrived in time, and the absolute difference between estimated and reported net. Keep self-reported outcomes separate from those reviewed against receipts. [Field-test protocol](field-tests.md)

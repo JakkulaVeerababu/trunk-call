@@ -9,7 +9,7 @@ const valid = (list: Buffer[], candidate: string) => {
 };
 const parse = (s = "") => s.split(",").map(x => x.trim()).filter(h => /^[a-f0-9]{64}$/i.test(h)).map(h => Buffer.from(h,"hex"));
 
-/** Local development stays open. A public deployment opts into the gate even before a key is installed. */
+/** Local development stays open. A public deployment must say "open", or it is closed. "open" wins, so codes can stay stored for later. */
 export class Invitations {
   readonly restricted: boolean;
   private hashes: Buffer[];
@@ -19,8 +19,8 @@ export class Invitations {
   private secure: boolean;
   private now: () => number;
   constructor(env: NodeJS.ProcessEnv = process.env, now = Date.now) {
-    this.restricted = env.WEB_ACCESS === "invite" || env.WEB_INVITE_HASHES !== undefined ||
-      (env.TRUST_PROXY === "1" && env.WEB_ACCESS !== "open");
+    this.restricted = env.WEB_ACCESS !== "open" &&
+      (env.WEB_ACCESS === "invite" || env.WEB_INVITE_HASHES !== undefined || env.TRUST_PROXY === "1");
     this.hashes = parse(env.WEB_INVITE_HASHES);
     this.secure = env.TRUST_PROXY === "1" || env.WEB_SECURE_COOKIE === "1";
     this.cookie = this.secure ? "__Host-trunk_live" : "trunk_live";
@@ -73,7 +73,7 @@ export class PhonePasses {
   readonly restricted: boolean;
   constructor(env: NodeJS.ProcessEnv = process.env, now = Date.now) {
     this.fixed = parse(env.PHONE_INVITE_HASHES);
-    this.restricted = env.PHONE_ACCESS === "invite" || env.PHONE_INVITE_HASHES !== undefined;
+    this.restricted = env.PHONE_ACCESS !== "open" && (env.PHONE_ACCESS === "invite" || env.PHONE_INVITE_HASHES !== undefined);
     this.now = now;
   }
   add(mobile: string) {

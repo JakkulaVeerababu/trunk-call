@@ -32,13 +32,13 @@
 | [Compare two markets](https://13-234-200-110.sslip.io/tour.html) | With sample prices for 500 kg of tomatoes, Chittoor leads by ₹1,370 after transport and commission. Raise its trip cost to ₹3,000 and Madanapalle leads by ₹230. Change the weight or charges to see why. |
 | [Make the browser ring](https://13-234-200-110.sslip.io/#tasks) | Choose **Ring me in 1 min** and leave the tab open. Answer on the keypad and mark the reminder done. No phone number or microphone required. |
 
-All three work without an invitation or Sarvam credits. **Live calls and letter reading on the hosted keypad require a [private invitation](https://13-234-200-110.sslip.io/invite.html).** The demo phone number is private.
+All three work without Sarvam credits. **[Live calls](https://13-234-200-110.sslip.io/) and letter reading are open to everyone too**, within a daily limit. The demo phone number is private.
 
 [Results](#report-card) · [Design](#how-it-works) · [Phone setup](#connect-a-phone) · [Tests](#tests-and-evaluations) · [FAQ](#faq)
 
 ## Try a call
 
-[Enter your invitation](https://13-234-200-110.sslip.io/invite.html) for up to two hours of access or [run locally](#quickstart) with your own key. On the [web keypad](https://13-234-200-110.sslip.io/), press <kbd>2</kbd> for Telugu or <kbd>0</kbd> for English, then select the train question under **Try asking**. You can also press **Call** to speak or <kbd>#</kbd> to type.
+Use the hosted keypad or [run locally](#quickstart) with your own key. All visitors share about ₹30 of credits a day. On the [web keypad](https://13-234-200-110.sslip.io/), press <kbd>2</kbd> for Telugu or <kbd>0</kbd> for English, then select the train question under **Try asking**. You can also press **Call** to speak or <kbd>#</kbd> to type.
 
 > **చార్మినార్ ఎక్స్‌ప్రెస్ హైదరాబాద్ నుంచి ఎన్ని గంటలకు బయలుదేరుతుంది?**<br>
 > What time does the Charminar Express leave Hyderabad?
@@ -147,7 +147,7 @@ Open the [local keypad](http://localhost:8787/) or [local report](http://localho
 3. Restart `npm start` and choose a question under **Try asking**.
 
 > [!IMPORTANT]
-> Live requests spend credits. The first general web search can create and deploy a `trunk-call-scout` agent in your Sarvam account. Keep your key private. Local development allows live access by default. Before exposing the app, follow the [server guide](docs/server.md) to enable invitation checks and restrict access to port `8787`.
+> Live requests spend credits. The first general web search can create and deploy a `trunk-call-scout` agent in your Sarvam account. Keep your key private. Local development allows live access by default. Before exposing the app, follow the [server guide](docs/server.md) to choose who may call, set the daily limit and restrict access to port `8787`.
 
 <details>
 <summary><strong>Use an existing Chrome or Chromium installation</strong></summary>
@@ -307,7 +307,7 @@ The [export script](scripts/make-video.ts) writes videos to `data/video/REPLAY_I
 
 ## FAQ
 
-**How do I control spending?** The [daily budget](src/budget.ts) defaults to `DAILY_RUPEES=100`. At the estimated limit, the app pauses new calls, letters and background lookups until midnight in India. An active call can finish. The [web call budget](src/meter.ts) defaults to `WEB_CALL_RUPEES=3` in invitation mode and `0` in open development. Zero disables the corresponding limit. Some costs arrive after a request completes, so actual spend can exceed an estimate.
+**How do I control spending?** The [daily budget](src/budget.ts) defaults to `DAILY_RUPEES=100`. At the estimated limit, the app pauses new calls, letters and background lookups until midnight in India. An active call can finish. The [web call budget](src/meter.ts) is ₹3 on the hosted page and off by default in local development (`WEB_CALL_RUPEES`). Zero disables the corresponding limit. Some costs arrive after a request completes, so actual spend can exceed an estimate.
 
 **Where does my data go?** Uploaded letters go to Document AI for text extraction. The [server](src/server.ts) keeps the processed letter in memory for 15 minutes. [Callbacks](src/watch.ts) and [saved replays](src/replay.ts) use local files under `data/`. The dashboard uses a random browser ID. Anyone using the same browser profile may see its callback history. Saved preferences live in that browser and go to the operator when you call. Forgetting preferences leaves existing reminders in place. Review screenshots before sharing a replay link. A phone call can be [watched](#watch-a-phone-call-live) only after the caller asks for a code, and nothing of it is stored.
 

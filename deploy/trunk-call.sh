@@ -66,8 +66,8 @@ web_browser() { runuser -u trunkweb -- env HOME=/home/trunkweb npx playwright in
 
 # A second program with its own user, spending limit and memory limit, so visitors can never use up the phone line.
 web_on() {
-  local url key
-  url=$(setting PUBLIC_URL); key=$(setting SARVAM_API_KEY)
+  local url key access
+  url=$(setting PUBLIC_URL); key=$(setting SARVAM_API_KEY); access=$(setting WEB_ACCESS || true)
   [ -n "$url" ] && [ -n "$key" ] || { echo "First run: sudo trunk-call keys"; exit 1; }
   id trunkweb >/dev/null 2>&1 || useradd --system --create-home --shell /usr/sbin/nologin trunkweb
   [ -d "$WEB/.git" ] || git clone -q --depth 1 "$(git -C "$APP" remote get-url origin)" "$WEB"
@@ -80,11 +80,10 @@ PORT=8080
 PUBLIC_URL=$url
 TRUST_PROXY=1
 TRUNK_BIND_HOST=127.0.0.1
-WEB_ACCESS=invite
+WEB_ACCESS=${access:-open}
 WEB_INVITE_HASHES=$(setting WEB_INVITE_HASHES || true)
 WEB_SECURE_COOKIE=1
 WEB_CALL_RUPEES=3
-PHONE_ACCESS=invite
 DAILY_RUPEES=$WEB_RUPEES
 MAX_ACTIVE_CALLS=2
 MAX_CALL_MINUTES=4
@@ -124,7 +123,7 @@ UNIT
   systemctl restart trunk-call-web
   write_caddy "${url#https://}"
   for _ in $(seq 1 20); do
-    curl -fsS -m 10 "$url/api/info" 2>/dev/null | grep -q '"inviteRequired":true' && { echo "The web page is open: $url"; echo "Free public demo. Invited calls share an estimated ₹$WEB_RUPEES daily allowance. To close it: sudo trunk-call web off"; return; }
+    curl -fsS -m 10 "$url/api/info" 2>/dev/null | grep -q '"inviteRequired"' && { echo "The web page is open: $url"; echo "Live calls share an estimated ₹$WEB_RUPEES a day. To close it: sudo trunk-call web off"; return; }
     sleep 3
   done
   echo "The web page does not answer yet. Look here: sudo journalctl -u trunk-call-web -n 40"; exit 1
@@ -146,6 +145,8 @@ case "${1:-}" in
     voice=$(grep '^VOICE_' "$ENV_FILE" 2>/dev/null || true)
     hashes=$(setting WEB_INVITE_HASHES || true)
     callers=$(setting PHONE_INVITE_HASHES || true)
+    web_access=$(setting WEB_ACCESS || true)
+    phone_access=$(setting PHONE_ACCESS || true)
     umask 077
     cat > "$ENV_FILE" <<SETTINGS
 SARVAM_API_KEY=$key
@@ -153,9 +154,9 @@ PHONE_SECRET=$secret
 PHONE_PORT=8788
 PHONE_LANGUAGE=te
 TRUNK_BIND_HOST=127.0.0.1
-PHONE_ACCESS=invite
+PHONE_ACCESS=${phone_access:-open}
 PHONE_INVITE_HASHES=$callers
-WEB_ACCESS=invite
+WEB_ACCESS=${web_access:-open}
 WEB_INVITE_HASHES=$hashes
 WEB_SECURE_COOKIE=1
 PUBLIC_URL=https://$name

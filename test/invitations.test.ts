@@ -20,6 +20,9 @@ const session = (header?: string) => {
 test("local development can stay open while missing or invalid invitation settings fail closed", () => {
   assert.ok(new Invitations({}).access(request()));
   assert.ok(new Invitations({ TRUST_PROXY: "1", WEB_ACCESS: "open" }).access(request()));
+  // Codes that are kept for later do not close a page or a phone line that was opened on purpose.
+  assert.ok(new Invitations({ TRUST_PROXY: "1", WEB_ACCESS: "open", ...web }).access(request()));
+  assert.ok(new PhonePasses({ PHONE_ACCESS: "open", PHONE_INVITE_HASHES: "" }).accepts(null));
   for (const config of [
     { WEB_ACCESS:"invite" }, { WEB_INVITE_HASHES:"" },
     { WEB_INVITE_HASHES:"malformed" }, { TRUST_PROXY:"1" },

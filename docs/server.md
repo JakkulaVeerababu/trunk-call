@@ -43,15 +43,15 @@ Allow port 22 only from your own addresses. Some internet providers switch betwe
 
 At first only the phone line is public. `sudo trunk-call web on` also opens the web page at the same address, and `sudo trunk-call web off` closes it.
 
-Visitors can watch the short film, try the market comparison, inspect saved results, and schedule a browser reminder without a live session. The web service has its own user and budget.
+Visitors can make live calls, have a letter explained, watch the short film, try the market comparison, inspect saved results and schedule a browser reminder. Live calls spend your Sarvam credits, so the web service has its own user and its own limits.
 
-- Invited calls and document readings each have a ₹3 estimated ceiling. The web program stops admitting new paid requests at about ₹30 per day. Text is checked before dispatch. Speech, token usage and page costs can arrive later, so these are estimates. Background tasks also consume the daily allowance.
+- Calls and document readings each have a ₹3 estimated ceiling. The web program stops admitting new paid requests at about ₹30 per day. Text is checked before dispatch. Speech, token usage and page costs can arrive later, so these are estimates. Background tasks also consume the daily allowance.
 - The web service allows two simultaneous calls, four minutes each and five new calls per address per hour.
 - It cannot read the phone line's files, and it may use 1000 MB of memory at most.
 
 ## Invitations
 
-The installer sets `WEB_ACCESS=invite` and `PHONE_ACCESS=invite`. An empty list keeps live use closed. For local development the example binds to localhost and leaves paid access open only to people who can reach that machine. Keep the internal ports private.
+The web page and the phone line are open unless you lock them. To let only invited people make live calls, set `WEB_ACCESS=invite` in both `/opt/trunk-call/.env` and `/opt/trunk-call-web/.env`, and `PHONE_ACCESS=invite` in `/opt/trunk-call/.env`. Set them back to `open` to unlock. Stored codes stay in place for the next time. An empty list of codes keeps live use closed. For local development the example binds to localhost and leaves paid access open only to people who can reach that machine. Keep the internal ports private.
 
 1. On your own computer generate one high-entropy invitation per reviewer. This command prints a private code and its digest. Run it in a private terminal and store the code securely.
 
@@ -63,4 +63,4 @@ The installer sets `WEB_ACCESS=invite` and `PHONE_ACCESS=invite`. An empty list 
 3. Share a code privately. The reviewer opens `/invite.html` to start a two-hour browser session. The separate phone form registers an incoming number for two hours. The phone process stores a digest in memory. Caller ID is supplied by the provider. The app cannot verify handset ownership.
 4. To revoke a code, remove its digest from both files and restart both services. A restart ends every temporary session and phone pass. Codes remain reusable until removed. Browser sign-out revokes that browser session only. Previously requested callback jobs have their own lifecycle and must be cancelled separately.
 
-`GET /api/info` should report `inviteRequired: true` and `ready: false` to an anonymous visitor. In an invited browser, verify `invited: true`, `ready: true` and the daily budget status before a real call. Keep invitation codes out of URLs, analytics, commit history and support screenshots.
+With the lock on, `GET /api/info` should report `inviteRequired: true` and `ready: false` to an anonymous visitor. In an invited browser, verify `invited: true`, `ready: true` and the daily budget status before a real call. Keep invitation codes out of URLs, analytics, commit history and support screenshots.

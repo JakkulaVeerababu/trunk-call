@@ -53,7 +53,7 @@ function openSheet(title,list) {
 }
 function pickAny(){
   if(!calls.length) return;
-  audio.pause();
+  tape.stop();
   openSheet("Choose a language",true);
   byId("language-list").children[current]?.focus({preventScroll:true});
 }
@@ -66,7 +66,6 @@ function translate() {
 }
 function show(index) {
   if(!calls.length) return;
-  audio.pause();
   choose(index);
   const item=calls[current];
   byId("asked").textContent=item.says;
@@ -76,21 +75,22 @@ function show(index) {
   byId("current").textContent=item.language;
   byId("source").textContent=item.site+" ↗";
   byId("source").href=item.url;
-  byId("audio-error").hidden=true;
   english=false;
   translate();
-  tape.render(levels[item.id]);
   const topic=({hi:"Market prices",mr:"Market prices",ta:"Local weather",kn:"Local weather",bn:"Local weather"})[item.id]||"Train times";
   modal.dataset.topic=topic.toLowerCase().split(" ")[0];
   openSheet(topic,false);
   byId("change-language").focus({preventScroll:true});
-  audio.src="/samples/"+item.id+".mp3";
-  audio.play().catch(error=>{
-    if(error.name!=="AbortError" && error.name!=="NotAllowedError") byId("audio-error").hidden=false;
-  });
+  const clips=[{id:item.id,levels:levels[item.id]}];
+  // The saved reply belongs only to this Telugu train example.
+  if(item.id==="te" && item.ix===14) clips.push({id:"train-reply",levels:replyLevels});
+  tape.start(clips);
 }
+// RMS amplitude of the saved operator reply, measured in 60 intervals.
+const replyLevels=[69,90,90,85,78,90,74,64,21,33,98,97,100,86,37,84,67,30,20,60,90,73,69,79,76,66,71,85,79,63,77,76,71,76,83,79,71,68,68,85,77,58,62,30,8,88,95,93,67,80,82,70,83,80,80,66,61,70,61,8];
 modal.querySelector("[data-close]").onclick=()=>modal.close();
-modal.onclose=()=>{audio.pause();audio.removeAttribute("src");audio.load()};
+modal.onclose=()=>{if(!modal.open)tape.stop()};
+window.addEventListener("pagehide",()=>audio.pause());
 modal.addEventListener("click",e=>{
   const rect=modal.getBoundingClientRect();
   if(e.target===modal && (e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom))modal.close();

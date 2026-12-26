@@ -49,6 +49,8 @@ Visitors can make live calls, have a letter explained, watch the short film, try
 - The web service allows two simultaneous calls, four minutes each and five new calls per address per hour.
 - It cannot read the phone line's files, and it may use 1000 MB of memory at most.
 
+For a one-day judging window, only the web process may be configured with `TRUNK_WEB_DAY_LIMITS=YYYY-MM-DD,requestsPerIPPerHour,estimatedDailyRupees`. Use positive integers. The ledger checks the India date at each request and automatically uses the normal limits on other dates. The per-call and simultaneous call limits stay in place. Keep this setting out of the phone service.
+
 ## Invitations
 
 The web page and the phone line are open unless you lock them. To let only invited people make live calls, set `WEB_ACCESS=invite` in both `/opt/trunk-call/.env` and `/opt/trunk-call-web/.env`, and `PHONE_ACCESS=invite` in `/opt/trunk-call/.env`. Set them back to `open` to unlock. Stored codes stay in place for the next time. An empty list of codes keeps live use closed. For local development the example binds to localhost and leaves paid access open only to people who can reach that machine. Keep the internal ports private.

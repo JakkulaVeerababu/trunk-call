@@ -11,6 +11,7 @@ export interface LineAction {
   at?: unknown;
   language?: unknown;
   routine?: unknown;
+  sample?: unknown;
   time?: unknown;
   consent?: unknown;
 }
@@ -38,13 +39,16 @@ export function taskAction(keeper: Keeper, owner: Owner, cmd: LineAction, letter
     case "resume": return keeper.pause(id,owner,true) ? status(true,"Monitoring resumed.") : failed;
     case "demo_reminder": {
       const at = now + 60_000;
-      const added = keeper.add({ owner, language, about: "One-minute browser callback", kind: "reminder", demo: true, nextAt: at, endsAt: at + 10 * 60_000 });
+      const train = cmd.sample === "train";
+      const added = keeper.add({ owner, language: train ? "te" : language, about: train ? "Godavari Express · saved Telugu answer" : "One-minute browser callback", kind: "reminder", demo: true, ...(train ? {sample:"train"} : {}), nextAt: at, endsAt: at + 10 * 60_000 });
       return added ? status(true, "Scheduled for one minute from now. Stay on this page and end any active call.") : status(false, "A test is already waiting or your task list is full.");
     }
     case "answer_demo": {
       const test = keeper.of(owner).find(w => w.id === id && (w.demo || w.routine));
       if(test?.routine && keeper.pickUp(test.id,owner))return status(true,test.about+". Your reminder was delivered.");
-      return test && keeper.pickUp(test.id, owner) ? status(true, "Your scheduled browser callback arrived. Mark it done or remind yourself later.") : failed;
+      if (!test || !keeper.pickUp(test.id, owner)) return failed;
+      if (test.sample === "train") return { ...status(true,"Sample • Godavari Express leaves Visakhapatnam at 5:20 PM. Recheck before travelling."), sample:"train" };
+      return status(true, "Your scheduled browser callback arrived. Have you done it? Choose Mark done or Snooze.");
     }
     case "letter_reminder": {
       const letter = letters.get(id);

@@ -1,6 +1,7 @@
 import { compareMarkets, comparisonWords, validComparison, netCondition, recalculate, type Comparison, type QuoteBook, type ComparisonResult } from "./operator/markets.ts";
 import { namedLanguage, writtenLanguage, stopRequest, returnChoice, quickTask, quickWords } from "./operator/quick-turn.ts";
 import { schemeAnswer } from "./operator/schemes.ts";
+import { SchemeReminders } from "./operator/scheme-reminder.ts";
 import { advantageDraft, pickupDraft, comparisonDraft, confirmedAlert, requestedThreshold, revisionDraft, reviseMarkets, thresholdSummary } from "./operator/market-turn.ts";
 import { advantageCondition, evaluateOffer, validPickup, type Pickup } from "./operator/offer.ts";
 import { offerQuestion, offerAnswer } from "./operator/offer-words.ts";
@@ -28,6 +29,7 @@ import { Listener, speak, speakFixed } from "./sarvam/speech.ts";
 import { toCaller, toEnglish } from "./sarvam/text.ts";
 import { asksPlainly, codeWords, DELICATE, mayBeSeen, shareTool, type Show, type WatchWish, watchWish } from "./viewing.ts";
 import { type Keeper, MOST_DAILY, MOST_PER_OWNER, type Owner, type Watch } from "./watch.ts";
+import { CHECK_AGAIN_MINUTES, reminderReply } from "./reminder-reply.ts";
 import { clock, hourOf, inIndia, isoDay, nextAtTime } from "./when.ts";
 import { inWords } from "./wording.ts";
 
@@ -51,7 +53,7 @@ export type CallEvent =
   | { type: "caption"; goal: string; part: "question" | "answer"; text: string }
   | ({ type: "proof"; official: boolean | null; support: number | null; steps: number; canReplay: boolean } & Evidence & Assessment)
   | { type: "meter"; rupees: number; byProduct: Record<string, number> }
-  | { type: "problem"; message: string }
+  | { type: "problem"; code: "voice" | "mic" | "lookup" | "turn"; message: string }
   | { type: "watches"; watches: ReturnType<Keeper["history"]> }
   | { type: "replay"; id: string }
   | { type: "ended"; reason: string };
@@ -308,6 +310,7 @@ export class Call {
   private quotes?: QuoteBook;
   private pickup?: Pickup;
   private farmDefaults?: { village: string; crop: string; transport: number };
+  private schemeReminders = new SchemeReminders();
 
   useFarmDefaults(defaults?: { village: string; crop: string; transport: number }): void {
     this.farmDefaults = defaults && { ...defaults };
@@ -352,6 +355,9 @@ export class Call {
 
   private answer: Partial<AnswerDeps>;
   private extras: CallExtras;
+  // A brief reply like "not yet" belongs only to the immediately preceding
+  // completion question. Never let it snooze an older task mid-conversation.
+  private askingCompletion = false;
 
   constructor(language: Language, emit: (event: CallEvent) => void, navigator: Partial<NavigatorDeps> = {}, findPlaces = placesNamed, extras: CallExtras = {}) {
     this.extras = extras;
@@ -383,6 +389,7 @@ export class Call {
 
   /** They picked up a call that we made, and something else has already read them the news. */
   openedWith(news: { english: string; spoken: string }): void {
+    this.askingCompletion = !!this.extras.deliveryId;
     this.history.push(note(newsNote(news.english)), { role: "assistant", content: news.spoken });
   }
 
@@ -391,6 +398,7 @@ export class Call {
     this.reportWatches();
     const { opening } = this.extras;
     if (!opening) return this.inCall(() => this.say(this.language.greeting, true));
+    this.askingCompletion = !!this.extras.deliveryId;
     this.history.push(note(opening.background), { role: "assistant", content: opening.spoken });
     this.inCall(() => this.say(opening.spoken));
     if (opening.proof) this.emitProof(opening.proof, 0);
@@ -419,6 +427,8 @@ export class Call {
     if (!words || this.ended) return;
     // Noise and the operator's own voice in the room can come back as our name or a single sound.
     if (spoken && isNoise(words)) return;
+    const answeringCompletion = this.askingCompletion;
+    this.askingCompletion = false;
     if (this.playing || this.voiceJobs) this.interrupt();
     this.emit({ type: "caller", text: words });
     const audio = spoken && this.clip.length ? Buffer.concat(this.clip) : null;
@@ -438,6 +448,30 @@ export class Call {
         this.inCall(() => void this.say(line, true));
         return;
       }
+      const { keeper, owner, deliveryId } = this.extras;
+      if (answeringCompletion && !this.task && !this.deferred && !this.extras.letter && keeper && owner && deliveryId && keeper.reminderDelivery(deliveryId, owner)) {
+        const reply = reminderReply(words);
+        if (reply) {
+          this.askingCompletion = reply === "clarify";
+          this.inCall(() => {
+            if (owner.kind === "phone") keeper.pickUp(deliveryId, owner);
+            if (reply === "clarify") return this.shortReply(
+              "Say done to mark it complete. Otherwise I’ll leave it as delivered.",
+              "పూర్తయితే అయింది అని చెప్పండి. లేదంటే పూర్తయినట్లు నమోదు చేయను.",
+              "काम हो गया तो कहें हो गया। वरना मैं इसे पूरा नहीं मानूँगी।");
+            this.extras.deliveryId = undefined;
+            if (reply === "decline") return this.shortReply(
+              "I won’t ring again for this reminder.", "దీని కోసం మళ్లీ కాల్ చేయను.", "इस काम के लिए फिर कॉल नहीं करूँगी।");
+            if (reply === "done" && keeper.complete(deliveryId, owner)) return this.shortReply(
+              "Marked complete.", "పూర్తయినట్లు నమోదు చేశాను.", "काम पूरा दर्ज कर दिया है।");
+            if (reply === "later" && keeper.snooze(deliveryId, owner, CHECK_AGAIN_MINUTES)) return this.shortReply(
+              "I’ll ring once in fifteen minutes.", "పదిహేను నిమిషాల తర్వాత ఒక్కసారి కాల్ చేస్తాను.", "पंद्रह मिनट बाद एक बार फिर कॉल करूँगी।");
+            this.shortReply("No change. Check your deadline or the two follow-up limit.",
+              "మార్పు లేదు. గడువు లేదా రెండు కాల్స్ పరిమితి చూడండి.", "कोई बदलाव नहीं। समय सीमा या दो बार की सीमा जाँचें।");
+          });
+          return;
+        }
+      }
       if (stopRequest(words)) {
         this.stopSearch();
         return;
@@ -452,7 +486,7 @@ export class Call {
     // At once, also while the operator is busy with the words before.
     if (watching?.want === "close") this.extras.show?.close(true);
     this.inCall(() => {
-      if (this.pending) void this.answerPending(words, audio, watching);
+      if (this.pending) void this.answerPending(words, audio, watching).catch(error => this.trouble(error));
       else {
         this.unanswered += 1;
         const generation = this.stoppedAt;
@@ -484,6 +518,7 @@ export class Call {
   /** An explicit stop preempts a planner, browser or speech job. It never
    * grants permission to submit a form or dial a phone. */
   private stopSearch(announce = true): void {
+    this.schemeReminders.clear();
     this.stoppedAt++;
     this.planAbort.abort();
     this.planAbort = new AbortController();
@@ -505,6 +540,7 @@ export class Call {
   }
 
   private returnDecision(choice: "accept" | "decline"): void {
+    this.schemeReminders.clear();
     const offer = this.deferred;
     if (choice === "decline") {
       if (!offer) {
@@ -587,7 +623,7 @@ export class Call {
       },
       onFinal: (text) => this.heard(text, true),
       onSpeechStart: () => {},
-      onError: (message) => this.emit({ type: "problem", message: `Speech recognition: ${message}` }),
+      onError: () => this.emit({ type: "problem", code: "mic", message: "I couldn’t hear you. You can type your question or try the microphone again." }),
       onClose: () => (this.listener = null),
     });
   }
@@ -608,13 +644,15 @@ export class Call {
     if (this.extras.silent) return this.speech;
     const round = this.speechRound;
     // One clip per sentence, all started now and played in order, so the first words come sooner.
+    let reported = false;
     for (const part of fixed ? [text] : sentences(text)) {
       const signal = this.speechAbort.signal;
       this.voiceJobs++;
-      const audio = (fixed ? speakFixed : speak)(part, this.language, signal).catch((error: Error) => {
-        if (signal.aborted) return null;
-        console.error("Voice failed:", error.message);
-        this.emit({ type: "problem", message: "The voice is not working just now. The words are on the screen." });
+      const audio = (fixed ? speakFixed : speak)(part, this.language, signal).catch((error: unknown) => {
+        if (signal.aborted || reported || this.meter.signal.aborted) return null;
+        reported = true;
+        console.error("Voice failed:", error instanceof Error ? error.name : "unknown");
+        this.emit({ type: "problem", code: "voice", message: "Some audio is unavailable. The full reply is in the call record." });
         return null;
       });
       this.speech = this.speech.then(async () => {
@@ -718,6 +756,19 @@ export class Call {
     }
     if (!this.task && !this.extras.letter) {
       this.clearDeferred();
+      // A scheme name can be the subject of a reminder rather than a lookup.
+      // Only the validated response, never the caller's details, enters history.
+      const reminder = this.schemeReminders.reply(words, this.language.id, this.extras.keeper, this.extras.owner);
+      if (reminder) {
+        this.said = []; this.letters = [];
+        this.replay = null;
+        this.begun(null);
+        this.emit({ type: "private" });
+        this.history.push({ role: "assistant", content: reminder });
+        this.reportWatches();
+        void this.say(reminder);
+        return;
+      }
       const last = this.history.at(-1);
       const evidence = schemeAnswer(words, this.language.id, last?.role === "assistant" ? last.content : undefined);
       if (evidence) {
@@ -848,6 +899,7 @@ export class Call {
     }
     if (this.ended) return;
     const call = reply.calls[0];
+    if (!call && !reply.text) return this.trouble(new Error("Empty planner turn"));
     this.history.push(reply.raw);
     if (!call) {
       void this.say(reply.text);
@@ -1046,7 +1098,7 @@ export class Call {
     if (owner.kind === "phone") keeper.pickUp(deliveryId, owner);
     const ok = args.action === "complete" ? keeper.complete(deliveryId, owner)
       : args.action === "snooze" && typeof minutes === "number" && keeper.snooze(deliveryId, owner, minutes);
-    if (!ok) return this.respond("That change is unavailable. Reminders can be postponed by 5 minutes to 24 hours, before the deadline.");
+    if (!ok) return this.respond("That change is unavailable. You can postpone a reminder twice, by 5 minutes to 24 hours, before the deadline.");
     this.extras.deliveryId = undefined;
     return this.respond(args.action === "complete" ? "I marked this task complete." : "I will remind you again in " + minutes + " minutes.");
   }
@@ -1289,8 +1341,8 @@ export class Call {
     } catch (error) {
       if (task.signal.aborted) result = { status: "failed", reason: "The caller stopped the search.", steps: 0 };
       else {
-        console.error("Search failed:", (error as Error).message);
-        this.emit({ type: "problem", message: "The operator could not use the website just now." });
+        console.error("Search failed:", error instanceof Error ? error.name : "unknown");
+        this.emit({ type: "problem", code: "lookup", message: "The operator could not use the website just now." });
         result = { status: "failed", reason: "Something went wrong while using the website.", steps: 0 };
       }
     } finally {
@@ -1612,11 +1664,31 @@ export class Call {
   }
 
   private trouble(error: unknown): void {
-    this.emit({ type: "problem", message: error instanceof Error ? error.message.slice(0, 240) : "Something went wrong" });
-    void this.sayEnglish("Sorry, the line was not clear. Please say that again.");
+    if (this.ended || this.meter.signal.aborted) return;
+    console.error("Call interrupted:", error instanceof Error ? error.name : "unknown");
+    this.emit({ type: "problem", code: "turn", message: "There was a brief interruption. You can keep using this call." });
+    // Avoid asking an unavailable model to translate its own failure. On
+    // handset calls the operator text itself is the reply to Voice Agents.
+    const retry = TRY_AGAIN[this.language.id] ?? TRY_AGAIN.en!;
+    if (this.history.at(-1)?.role === "user") this.history.push({ role: "assistant", content: retry });
+    void this.say(retry, true);
   }
 
   private reportCost(): void {
     this.emit({ type: "meter", rupees: this.meter.rupees, byProduct: Object.fromEntries(this.meter.byProduct) });
   }
 }
+
+const TRY_AGAIN: Record<string, string> = {
+  en: "Sorry, I had trouble answering. Could you say that again?",
+  hi: "माफ़ कीजिए, जवाब देने में दिक्कत हुई। कृपया फिर से बताइए।",
+  te: "క్షమించండి, సమాధానం ఇవ్వడంలో ఇబ్బంది వచ్చింది. దయచేసి మళ్లీ చెప్పండి.",
+  ta: "மன்னிக்கவும், பதில் சொல்வதில் சிக்கல் ஏற்பட்டது. மீண்டும் சொல்லுங்கள்.",
+  kn: "ಕ್ಷಮಿಸಿ, ಉತ್ತರಿಸಲು ತೊಂದರೆಯಾಯಿತು. ದಯವಿಟ್ಟು ಮತ್ತೆ ಹೇಳಿ.",
+  ml: "ക്ഷമിക്കണം, മറുപടി പറയാൻ കഴിഞ്ഞില്ല. ഒന്നുകൂടി പറയാമോ?",
+  mr: "माफ करा, उत्तर देताना अडचण आली. कृपया पुन्हा सांगा.",
+  gu: "માફ કરશો, જવાબ આપવામાં મુશ્કેલી પડી. કૃપા કરીને ફરી કહો.",
+  bn: "দুঃখিত, উত্তর দিতে সমস্যা হয়েছে। আরেকবার বলবেন?",
+  pa: "ਮਾਫ਼ ਕਰਨਾ, ਜਵਾਬ ਦੇਣ ਵਿੱਚ ਮੁਸ਼ਕਲ ਆਈ। ਕਿਰਪਾ ਕਰਕੇ ਫਿਰ ਦੱਸੋ।",
+  od: "କ୍ଷମା କରିବେ, ଉତ୍ତର ଦେବାରେ ଅସୁବିଧା ହେଲା। ଦୟାକରି ପୁଣି କୁହନ୍ତୁ।",
+};

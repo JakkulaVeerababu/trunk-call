@@ -147,7 +147,7 @@ Keep the server running. The [exchange](../src/exchange.ts) rings the original b
 | Call every morning | Daily lookups and reminders can run for up to 30 days. |
 | Watch a train | Checks reported delays every 15 minutes when the service is available. Stops four days after the origin date. Check the current status yourself before travelling. |
 
-Answering a one-time callback records delivery. Only an explicit acknowledgment marks it complete. The recipient can snooze a one-time reminder for 5 minutes to 24 hours, subject to any deadline. Browser users can cancel a pending callback or forget a finished one.
+Answering a one-time callback records delivery. Only an explicit acknowledgment marks it complete. Say **“Done”** or select **Mark done**. **“Not yet”** requests one more reminder in 15 minutes. Manual snooze supports 5 minutes to 24 hours. Both options share a limit of two postponements and respect the original deadline. Each postponement allows one new ring. Silence after delivery schedules nothing. Browser users can cancel a pending callback or forget a finished one. The separate handset demonstration always permits just one attempt.
 
 In the first live Telugu phone test on 25 December 2026, answers took about 15–21 seconds after the request reached the server. Missed-call returns still need testing on a real handset.
 

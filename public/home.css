@@ -103,6 +103,10 @@ h2{font-weight:560;letter-spacing:-.055em;line-height:1.13;font-size:clamp(34px,
 .scene-card:hover img{transform:scale(1.04) rotate(-2deg)}
 .note{margin-top:20px;font-size:14px;color:var(--muted)}
 .how{background:#f2efda;border-block:1px solid var(--line);padding-block:58px}
+.how .track{font-size:12px;font-weight:700;letter-spacing:.08em;color:#ffd26f;margin-bottom:10px}
+.sample-player{margin-top:auto}
+#audio-stage{font-size:13px;font-weight:600;line-height:1.35;color:#ffdc8f;margin-bottom:7px}
+#audio-error{font-size:14px;color:#fff4cf}
 .steps{list-style:none;padding:16px 0 32px}
 .steps li{display:flex;align-items:start;gap:16px}
 .steps b{color:var(--orange);font:italic 600 24px/1.1 var(--serif)}

@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+
+test("a saved Telugu question plays its answer, supports keyboard replay and recovers without a live call",async t=>{
+  const browser=await chromium.launch({executablePath:process.env.BROWSER_PATH || undefined});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({serviceWorkers:"block",reducedMotion:"reduce",viewport:{width:320,height:760}});
+  page.setDefaultTimeout(12_000);
+  const errors:string[]=[];
+  const origin="http://localhost:8857";
+  let failAnswer=false;
+  page.on("pageerror",e=>errors.push(e.message));
+  await page.routeWebSocket("**/*",socket=>{errors.push("Unexpected socket");void socket.close()});
+  // Serve only local files, including the real MP3s. Never request a live service.
+  await page.route("**/*",route=>{
+    const req=route.request(),url=new URL(req.url());
+    if(req.method()!=="GET"||url.origin!==origin){
+      errors.push("Unexpected request "+url.pathname);
+      return route.abort();
+    }
+    if(url.pathname==="/api/info")return route.fulfill({json:{ready:false}});
+    if(failAnswer && url.pathname==="/samples/train-reply.mp3")return route.fulfill({status:503,body:""});
+    const file=url.pathname==="/"?"index.html":url.pathname.slice(1);
+    if(!/^(?:[\w-]+\/)*[\w-]+\.(?:css|js|html|json|woff2|svg|mp3)$/.test(file)){
+      errors.push("Unexpected resource "+url.pathname);
+      return route.abort();
+    }
+    return route.fulfill({path:fileURLToPath(new URL("../public/"+file,import.meta.url))});
+  });
+  const audio=page.locator("#audio");
+  const control=page.locator("#listen-toggle");
+  const playing=(file:string)=>page.waitForFunction(name=>{
+    const a=document.querySelector<HTMLAudioElement>("#audio")!;
+    return a.currentSrc.endsWith("/"+name+".mp3") && !a.paused && a.currentTime>0;
+  },file);
+  const finish=()=>audio.evaluate((a:HTMLAudioElement)=>{a.currentTime=a.duration-.12;});
+  await page.goto(origin);
+  assert.match(await page.innerText(".intro p"),/confirm a callback/i);
+  await page.locator("#hear").press("Enter");
+  await playing("te");
+  assert.match(await page.innerText("#audio-stage"),/1 of 2/);
+  await finish();
+  await playing("train-reply");
+  assert.match(await page.innerText("#audio-stage"),/2 of 2/);
+  await control.press("Space");
+  assert.ok(await audio.evaluate((a:HTMLAudioElement)=>a.paused));
+  await page.locator("#scrub").press("Home");
+  await control.press("Enter");
+  await playing("train-reply");
+  await finish();
+  await page.waitForSelector('[aria-label="Replay call"]');
+  await control.press("Enter");
+  await playing("te");
+  await page.locator("#another").click();
+  await playing("ta");
+  assert.match(await page.innerText("#audio-stage"),/Written reply/);
+  await finish();
+  await page.waitForSelector('[aria-label="Replay question"]');
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(()=>!document.querySelector("#audio")!.hasAttribute("src"));
+  failAnswer=true;
+  await page.locator(".railway").click();
+  await playing("te");
+  await finish();
+  await page.locator("#audio-error").waitFor();
+  assert.match(await page.innerText("#reply"),/గోదావరి/);
+  failAnswer=false;
+  await control.press("Enter");
+  await playing("train-reply");
+  assert.ok(await page.isHidden("#audio-error"));
+  await page.locator("#change-language").click();
+  assert.ok(await audio.evaluate((a:HTMLAudioElement)=>a.paused && !a.hasAttribute("src")));
+  await page.locator("#language-list button").first().click();
+  await playing("hi");
+  assert.ok(await page.locator("#demo").evaluate(d=>d.clientWidth>=d.scrollWidth-1));
+  assert.deepEqual(errors,[]);
+});

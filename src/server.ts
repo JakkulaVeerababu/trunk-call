@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
 import { demoFilm, streamMedia } from "./demo-film.ts";
 import { Invitations } from "./invitations.ts";
+import { dayLimits } from "./day-limits.ts";
 import { budget } from "./budget.ts";
 import { Call, type CallExtras, newsNote } from "./call.ts";
 import { languageById, LANGUAGES, MAX_ACTIVE_CALLS, MAX_CALLS_PER_IP_PER_HOUR, PORT } from "./config.ts";
@@ -83,8 +84,9 @@ async function takeLetter(request: IncomingMessage, response: ServerResponse): P
     json(response, 200, { id: letter.id, english: letter.english, deadline: letter.deadline, deadlineQuote: letter.deadlineQuote,
       action: letter.action, checklist: letter.checklist, suggestedAt: suggestedReminder(letter.deadline), rupees: meter.rupees });
   } catch (error) {
-    console.error("Letter:", (error as Error).name);
-    json(response, 422, { problem: (error as Error).message.slice(0, 200) });
+    console.error("Letter:", error instanceof Error ? error.name : "unknown");
+    if (meter.signal.aborted) return json(response, 429, { problem: "The reading limit was reached. Please try a shorter document." });
+    json(response, 422, { problem: "I couldn’t read the letter. Try a clearer photo or try again later." });
   }
 }
 
@@ -178,15 +180,15 @@ async function fromPhone(path: string, request: IncomingMessage, response: Serve
     const outcome = body.status ? `, ${String(body.status).slice(0, 20)}${body.failure_reason ? `: ${String(body.failure_reason).replace(/\d/g, "#").slice(0, 120)}` : ""}` : "";
     console.log(`${new Date().toISOString()} /phone/ended ${ourCall(body) ? "our" : "their"} call ${String(body.interaction_id ?? "none").slice(-6)} after ${Number(body.duration) || 0} s${outcome}`);
     json(response, 200, { ok: true });
-    return phones.ended(body).catch((error: Error) => console.error("Phone:", error.message));
+    return phones.ended(body).catch((error: unknown) => console.error("Phone:", error instanceof Error ? error.name : "unknown"));
   }
   json(response, 404, {});
 }
 
 const server = createServer((request, response) => {
-  void answer(request, response).catch((error: Error) => {
-    console.error("Request failed:", error.message);
-    if (!response.headersSent) response.writeHead(500);
+  void answer(request, response).catch((error: unknown) => {
+    console.error("Request failed:", error instanceof Error ? error.name : "unknown");
+    if (!response.headersSent) return json(response, 500, { problem: "The service is unavailable. Please try again later." });
     response.end();
   });
 });
@@ -288,7 +290,7 @@ function callerAddress(request: IncomingMessage): string {
 function tooMany(address: string): boolean {
   const hourAgo = Date.now() - 3_600_000;
   const times = (recent.get(address) ?? []).filter((time) => time > hourAgo);
-  if (times.length >= MAX_CALLS_PER_IP_PER_HOUR) return true;
+  if (times.length >= (dayLimits()?.perHour ?? MAX_CALLS_PER_IP_PER_HOUR)) return true;
   recent.set(address, [...times, Date.now()]);
   return false;
 }
@@ -337,7 +339,7 @@ function standBy(client: WebSocket, request: IncomingMessage): void {
       void exchange.keeper.loaded.then(() => {
         if (client.readyState !== client.OPEN) return;
         if (!invitations.access(request) && !["demo_reminder","daily_routine","answer_demo","cancel","complete","forget","pause","resume"].includes(message.type ?? "")) {
-          const ownDemo = message.type === "snooze" && exchange.keeper.of(user).some(w => w.id === message.id && w.demo);
+          const ownDemo = message.type === "snooze" && exchange.keeper.history(user).some(w => w.id === message.id && w.demo && w.state === "delivered");
           if (!ownDemo) return client.send(JSON.stringify({ type:"task_status", ok:false, message:INVITE }));
         }
         const reply = taskAction(exchange.keeper, user, message, letters);
@@ -413,12 +415,12 @@ function begin(client: WebSocket, request: IncomingMessage, hello: Hello, lang: 
     if (client.readyState === client.OPEN) client.send(JSON.stringify(event));
   };
   const refuse = (message: string) => {
-    send({ type: "problem", message });
+    send({ type: "problem", code: "refused", message });
     send({ type: "ended", reason: message });
     client.close();
   };
   if (!invitations.access(request)) return refuse(INVITE);
-  if (!hasApiKey()) return refuse("The operator is not connected yet. Add SARVAM_API_KEY to .env and restart.");
+  if (!hasApiKey()) return refuse("The operator is not connected yet. You can still try the free demo.");
   if (active.size >= MAX_ACTIVE_CALLS) return refuse("All lines are busy. Please try again in a few minutes.");
   if (budget.reached()) return refuse(LIMIT_WORDS);
   const { extras, language: chosen, expected } = extrasFor(hello);
@@ -453,7 +455,9 @@ function begin(client: WebSocket, request: IncomingMessage, hello: Hello, lang: 
     if (message.type === "interrupt") call.interrupt();
     else if (message.type === "text" && typeof message.text === "string") call.heard(message.text, false);
     else if (message.type === "playback") call.playback(message.playing === true);
-    else if (message.type === "save_replay") void call.saveReplay();
+    else if (message.type === "save_replay") void call.saveReplay().catch(() => {
+      send({ type: "problem", code: "replay", message: "I couldn’t save this replay. Please try again." });
+    });
     else if (message.type === "hangup") call.end("You hung up.");
   });
   client.on("close", () => call.end("The line dropped."));
@@ -477,7 +481,7 @@ if (PHONE_PORT) {
     // Only our own proxy reaches this port, and it writes the visitor's address last.
     const visitor = String(request.headers["x-forwarded-for"] ?? "").split(",").at(-1)!.trim();
     void fromPhone(pathname, request, response, visitor || undefined).catch((error: Error) => {
-      console.error("Phone:", error.message);
+      console.error("Phone:", error instanceof Error ? error.name : "unknown");
       if (!response.headersSent) response.writeHead(500);
       response.end();
     });

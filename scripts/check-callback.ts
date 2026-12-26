@@ -34,7 +34,8 @@ try {
       const errors: string[] = [];
       page.on("pageerror", err => errors.push(err.message));
       await page.route("**/*", route => route.request().url().startsWith(url + "/") ? route.continue() : route.abort());
-      await page.goto(url + "/keypad.html");
+      await page.goto(url + "/keypad.html?lang=te&sample=train#tasks");
+      await page.locator('[data-id="te"][aria-checked="true"]').waitFor();
       const began = Date.now();
       await page.locator("#test-ring").click();
       const status = page.locator("#watches .status");
@@ -48,6 +49,21 @@ try {
       assert.ok(elapsed >= 59000, "Unexpected early callback");
       await answer.click();
       await status.filter({hasText:"Delivered"}).waitFor();
+      await page.locator("#lcd-text").filter({hasText:"5:20 PM"}).waitFor();
+      const delivered = page.locator('#watches > li:has(.status[data-state="delivered"])');
+      assert.match(await delivered.innerText(), /Godavari Express.*5:20 PM/);
+      await delivered.getByRole("button", {name:/^Not yet · 15 min/}).waitFor();
+      const audio = delivered.locator('audio[aria-label="Replay the Telugu answer"]');
+      await audio.waitFor();
+      assert.equal(await audio.getAttribute("src"), "/samples/train-reply.mp3");
+      // No extra click. The Answer gesture must actually start decoding and
+      // playing the saved reply, even after the original page was reloaded.
+      await page.waitForFunction(expected => {
+        const player = document.querySelector<HTMLAudioElement>('#watches > li:has(.status[data-state="delivered"]) audio');
+        return player && player.currentSrc === expected && !player.error && player.duration > 1
+          && player.played.length > 0 && player.currentTime > 0.25;
+      }, url + "/samples/train-reply.mp3", {timeout:10_000});
+      console.log("Verified 5:20 PM, playback of the saved Telugu train answer and the 15-minute follow-up option.");
       await page.getByRole("button",{name:/Mark done/}).click();
       await page.locator("#history").click();
       await status.filter({hasText:"Completed"}).waitFor();

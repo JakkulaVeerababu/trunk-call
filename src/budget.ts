@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { isoDay } from "./when.ts";
+import { dayLimits } from "./day-limits.ts";
 
 /**
  * Everything the app spends in one day, from every program that uses it, with a limit.
@@ -7,11 +8,11 @@ import { isoDay } from "./when.ts";
  */
 export class Budget {
   private folder: URL | null;
-  private limit: number;
+  private limit: number | ((day: string) => number);
   private today: () => string;
   private memory = new Map<string, number>();
 
-  constructor({ folder = null, limit, today = isoDay }: { folder?: URL | null; limit: number; today?: () => string }) {
+  constructor({ folder = null, limit, today = isoDay }: { folder?: URL | null; limit: number | ((day: string) => number); today?: () => string }) {
     this.folder = folder;
     this.limit = limit;
     this.today = today;
@@ -26,8 +27,7 @@ export class Budget {
     appendFileSync(new URL(`${day}.log`, this.folder), `${rupees.toFixed(6)} ${product}\n`);
   }
 
-  spent(): number {
-    const day = this.today();
+  spent(day = this.today()): number {
     if (!this.folder) return this.memory.get(day) ?? 0;
     try {
       return readFileSync(new URL(`${day}.log`, this.folder), "utf8").split("\n").reduce((sum, line) => sum + (Number.parseFloat(line) || 0), 0);
@@ -38,10 +38,13 @@ export class Budget {
 
   /** No new call, letter or price check starts after this. A call that is already open may finish. */
   reached(): boolean {
-    return this.limit > 0 && this.spent() >= this.limit;
+    const day = this.today();
+    const limit = typeof this.limit === "number" ? this.limit : this.limit(day);
+    return limit > 0 && this.spent(day) >= limit;
   }
 }
 
 /** Tests never touch the real numbers. */
 const testing = Boolean(process.env.NODE_TEST_CONTEXT);
-export const budget = new Budget({ folder: testing ? null : new URL("../data/spend/", import.meta.url), limit: Number(process.env.DAILY_RUPEES ?? 100) });
+const baseLimit = Number(process.env.DAILY_RUPEES ?? 100);
+export const budget = new Budget({ folder: testing ? null : new URL("../data/spend/", import.meta.url), limit: day => dayLimits(day)?.rupees ?? baseLimit });

@@ -3,15 +3,32 @@ import type { Keeper } from "./watch.ts";
 import type { PhoneReply } from "./phone.ts";
 
 type Stage = "confirm" | "scheduled" | "sent" | "unconfirmed" | "connected" | "acknowledged" | "missed" | "cancelled" | "unavailable";
-type Trial = { interaction: string; caller: string; expires: number; code: string; watch?: string; due?: number; heardOn?: Set<string>; steps: {state: Stage; at: number}[] };
+type Trial = { interaction: string; caller: string; expires: number; code: string; clarified?: boolean; watch?: string; due?: number; heardOn?: Set<string>; steps: {state: Stage; at: number}[] };
 const minute = 60_000;
 const demo = /^(?:(?:start|try|please|a|the|my)\s+)*(?:(?:call\s?back|phone|mobile|handset|కాల్\s?బ్యాక్|కాల్‌బ్యాక్|कॉल\s?बैक)\s+)?(?:demo|డెమో|डेमो)(?:\s+(?:please|start|చేయండి|करो))?$/iu;
-const yes = /^(?:yes(?: please)?|confirm|call me back|అవును|సరే|हाँ|हां|ठीक है)$/iu;
+// Accept only whole replies. A qualifier ("okay, but tomorrow") changes the terms.
+const yes = /^(?:(?:yes|yeah|yep|ok|okay|sure|confirm|call me back)(?: please)?|అవును|అవునండి|అవును అండి|సరే(?: ?అండి|నండి)?|ఓకే(?: అండి)?|(?:जी )?हा[ँं](?: ?जी)?|ठीक है(?: जी)?|ओके)$/iu;
+const refusal = /(?:^|[^\p{L}\p{M}])(?:no|nope|not|never|don['’]?t|cancel|stop|కాదు|కాదండి|వద్దు|వద్దండి|లేదు|లేదండి|చేయొద్దు|ఆపండి|క్యాన్సిల్|नहीं|नही|ना|मत|रद्द|रोकिए|कैंसिल)(?=$|[^\p{L}\p{M}])/iu;
 const heard = /^(?:received|i received it|got it|confirmed|అందింది|వచ్చింది|मिल गया|मिला)$/iu;
 const messages = {
-  en: ["Shall I call this same number once in one minute? Say yes or no.", "Hang up now. I will try once in a minute. Your private demo code is", "Nothing scheduled.", "This is your requested Trunk Call reminder. Say received to acknowledge.", "Thank you. Check the receipt after you hang up."],
-  te: ["ఒక నిమిషం తర్వాత ఇదే నంబరుకు ఒక్కసారి కాల్ చేయనా? అవును లేదా కాదు అనండి.", "ఇప్పుడు పెట్టేయండి. ఒక నిమిషం తర్వాత ఒక్కసారి కాల్ చేస్తాను. మీ డెమో కోడ్", "కాల్ ఏర్పాటు చేయలేదు.", "మీరు కోరిన ట్రంక్ కాల్ రిమైండర్. అందింది అని చెప్పండి.", "ధన్యవాదాలు. కాల్ ముగిసిన తర్వాత రసీదు చూడండి."],
-  hi: ["एक मिनट बाद इसी नंबर पर एक बार कॉल करूँ? हाँ या ना कहें।", "अब फ़ोन रख दें। एक मिनट बाद एक बार कॉल करूँगा। आपका डेमो कोड है", "कॉल तय नहीं हुई।", "यह आपका ट्रंक कॉल रिमाइंडर है। मिल गया कहें।", "धन्यवाद। कॉल के बाद रसीद देखें।"]
+  en: [
+    "Shall I call this same number once in one minute with a sample train time? Say yes or no.",
+    "Hang up now. I will try once in a minute. Your private demo code is", "Nothing scheduled.",
+    "Trunk Call demo. Our December twenty-fifth sample shows the Godavari Express leaving Visakhapatnam at five twenty PM. Recheck before travelling. Say received to acknowledge.",
+    "Thank you. Check the receipt after you hang up."
+  ],
+  te: [
+    "రైలు సమయం నమూనాగా చెప్పడానికి ఒక నిమిషం తర్వాత ఇదే నంబరుకు ఒక్కసారి కాల్ చేయనా? అవును లేదా కాదు అనండి.",
+    "ఇప్పుడు పెట్టేయండి. ఒక నిమిషం తర్వాత ఒక్కసారి కాల్ చేస్తాను. మీ డెమో కోడ్", "కాల్ ఏర్పాటు చేయలేదు.",
+    "ట్రంక్ కాల్ డెమో. డిసెంబర్ ఇరవై ఐదు నాటి నమూనా ప్రకారం గోదావరి ఎక్స్‌ప్రెస్ విశాఖపట్నం నుంచి సాయంత్రం ఐదు గంటల ఇరవై నిమిషాలకు బయలుదేరుతుంది. ప్రయాణానికి ముందు సమయం మళ్లీ చూసుకోండి. అందింది అని చెప్పండి.",
+    "ధన్యవాదాలు. కాల్ ముగిసిన తర్వాత రసీదు చూడండి."
+  ],
+  hi: [
+    "ट्रेन के समय का उदाहरण सुनाने के लिए एक मिनट बाद इसी नंबर पर एक बार कॉल करूँ? हाँ या ना कहें।",
+    "अब फ़ोन रख दें। एक मिनट बाद एक बार कॉल करूँगा। आपका डेमो कोड है", "कॉल तय नहीं हुई।",
+    "ट्रंक कॉल डेमो। पच्चीस दिसंबर के उदाहरण में गोदावरी एक्सप्रेस विशाखापट्टनम से शाम पाँच बजकर बीस मिनट पर चलती है। यात्रा से पहले समय फिर जाँचें। मिल गया कहें।",
+    "धन्यवाद। कॉल के बाद रसीद देखें।"
+  ]
 } as const;
 export const demoWords = (lang: string) => lang === "te" ? messages.te : lang === "hi" ? messages.hi : messages.en;
 export const isDemo = (words:string) => demo.test(clean(words));
@@ -54,7 +71,17 @@ export class HandsetTrials {
       return {say:phrases[0],status:"listening"};
     }
     if(t.watch || t.steps.at(-1)?.state!=="confirm") return end(t.watch?"Your demo is already scheduled.":phrases[2]);
-    if(!yes.test(text)){this.mark(t,"cancelled");return end(phrases[2])}
+    const consent = text.replace(/[,，]\s*/gu," ");
+    if(words.includes("?") || !yes.test(consent)){
+      // Repeat the exact offer once. Neither extend the deadline nor accept a
+      // later yes after a refusal or a second unclear reply.
+      if(!t.clarified && !refusal.test(text)){
+        t.clarified=true;
+        return {say:phrases[0],status:"listening"};
+      }
+      this.mark(t,"cancelled");
+      return end(phrases[2]);
+    }
     const due=this.now()+minute;
     const job=keeper.add({owner:{kind:"phone",id:caller},language,kind:"reminder",about:"One-time handset demonstration",nextAt:due,endsAt:due+90_000,deadline:due+90_000,handsetTrial:true});
     if(!job){this.mark(t,"unavailable");return end(phrases[2])}

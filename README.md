@@ -15,6 +15,10 @@
   <sub>TypeScript &nbsp; · &nbsp; Node.js &nbsp; · &nbsp; Playwright &nbsp; · &nbsp; Sarvam Voice Agents</sub>
 </p>
 
+**Ask once. Confirm a callback. Get on with your day.** When a search takes time, Trunk Call can keep working after you hang up and ring back with the result. That’s our entry for **Stop Procrastinating**.
+
+[Hear both sides of a Telugu call](https://13-234-200-110.sslip.io/) or [try a one-minute callback](https://13-234-200-110.sslip.io/keypad.html?lang=te&sample=train#tasks). Choose **Ring me in 1 min**, keep the tab open and answer. The server runs the timer. The browser plays a saved train answer without a microphone, phone number or API credits.
+
 A farmer has 500 kg of tomatoes, two markets to choose from and a truck to pay for. **Which trip leaves more money in hand?**
 
 With Trunk Call, the farmer can ask in Telugu from a basic phone. The operator checks published prices, asks about transport and commission, and reads back the estimated proceeds. The farmer can change a cost mid-call or ask for a callback when the estimate crosses a target.
@@ -88,11 +92,15 @@ For a fresh lookup, select **Try two Annamayya markets**. The [market calculator
 
 ### What counts as a completed callback?
 
+**Try “Remind me tomorrow to submit my PM-KISAN form.”** Give a time when asked, such as “9 AM.” The operator saves a reminder in India time. It leaves form submission to the caller. The dedicated reminder flow handles today and tomorrow in English, Hindi and Telugu for PM-KISAN, PMFBY and Ujjwala.
+
+When a one-time reminder arrives, say **“Done”** to mark it complete or **“Not yet”** to request another ring in 15 minutes. Each postponement requires a reply, with at most two per reminder. A deadline can close the window sooner. The free browser demo offers these controls on screen.
+
 A browser reminder rings in the original open tab. A real phone callback uses a configured Sarvam number and returns to the requesting mobile.
 
 **Requested → Dial attempted → Connected → Acknowledged**
 
-The [handset demo](https://13-234-200-110.sslip.io/showcase.html#handset) lets a caller verify those stages. On a configured line, say **“callback demo”**, consent to one attempt, note the eight-digit receipt and hang up. Answer the return call and say **“received”**. The private receipt expires after 15 minutes. A missed call stays marked as missed.
+The [handset demo](https://13-234-200-110.sslip.io/showcase.html#handset) lets a caller verify those stages. On a configured line, say **“callback demo”**, consent to one attempt, note the eight-digit receipt and hang up. On the return call, listen to the saved train time and say **“received”** or **“అందింది”**. The private receipt expires after 15 minutes. A missed call stays marked as missed.
 
 [Callback implementation](src/handset.ts) · [Observe a call with permission](https://13-234-200-110.sslip.io/watch) · [Field-test protocol](docs/field-tests.md)
 

@@ -77,6 +77,56 @@ test("a demo needs explicit consent from the same caller and a current interacti
   assert.equal(keeper.add({owner:{kind:"browser",id:"web"},language:"en",kind:"reminder",about:"x",handsetTrial:true}),null);
 });
 
+test("natural demo confirmations in English, Telugu and Hindi still allow just one attempt",async()=>{
+  for(const [lang,replies] of Object.entries({
+    en:["Yes","Yeah","Okay","OK.","Yes, please!","Sure","Yep"],
+    te:["అవునండి","అవును అండి","సరేనండి","సరే అండి","ఓకే"],
+    hi:["जी हाँ","हां जी","हाँजी","ठीक है जी।","ओके"]
+  })){
+    for(const reply of replies){
+      const {schedule,turn,tick,attempts,keeper}=fixture();
+      schedule(lang,"callback demo",reply);
+      turn(reply);
+      assert.equal(keeper.of(owner).length,1,reply);
+      await tick(minute);
+      await tick(4*minute);
+      assert.equal(attempts.length,1,reply);
+    }
+  }
+});
+
+test("an unclear demo confirmation gets one clarification, a refusal ends the offer",async()=>{
+  for(const reply of ["No, thanks","Okay, don't call","Cancel","Please stop","వద్దండి","కాదు","नहीं जी","मत करो","रद्द करें"]){
+    const {turn,keeper,tick,attempts}=fixture();
+    turn("demo");
+    assert.equal(turn(reply)?.status,"ended",reply);
+    turn("yes");
+    assert.equal(keeper.of(owner).length,0);
+    await tick(minute);
+    assert.equal(attempts.length,0);
+  }
+  for(const [lang,unclear] of [["en","Okay, tomorrow"],["en","Yes?"],["te","ఏమో"],["hi","शायद"]] as const){
+    const {turn,keeper}=fixture();
+    turn("demo");
+    assert.deepEqual(turn(unclear,"incoming-a",owner.id,lang),{status:"listening",say:demoWords(lang)[0]});
+    assert.equal(keeper.of(owner).length,0);
+    assert.equal(turn(unclear)?.status,"ended");
+    turn("yes");
+    assert.equal(keeper.of(owner).length,0);
+  }
+  const {turn,keeper}=fixture();
+  turn("demo"); turn("when?");
+  turn("Yeah");
+  assert.equal(keeper.of(owner).length,1);
+  const expired=fixture();
+  expired.turn("demo");
+  await expired.tick(minute);
+  expired.turn("maybe");
+  await expired.tick(2*minute);
+  assert.equal(expired.turn("Okay"),null);
+  assert.equal(expired.keeper.of(owner).length,0);
+});
+
 test("one attempt, one owner, a private receipt and explicit acknowledgement in all demo languages",async()=>{
   for (const [lang,request,confirm,heard] of [
     ["en","handset demo!","yes please","I received it"],
@@ -103,6 +153,12 @@ test("one attempt, one owner, a private receipt and explicit acknowledgement in 
     await tick(minute+5_000);
     assert.equal(attempts.length,1);
     assert.equal(attempts[0]!.news!.spoken,demoWords(lang)[3]);
+    const expected={
+      en:/demo.*December.*sample.*Godavari.*Visakhapatnam.*five twenty PM.*Recheck.*received/,
+      te:/డెమో.*డిసెంబర్.*నమూనా.*గోదావరి.*విశాఖపట్నం.*ఐదు గంటల ఇరవై.*మళ్లీ.*అందింది/,
+      hi:/डेमो.*दिसंबर.*उदाहरण.*गोदावरी.*विशाखापट्टनम.*पाँच बजकर बीस.*फिर.*मिल गया/
+    };
+    assert.match(attempts[0]!.news!.spoken,expected[lang]);
     assert.equal(attempts[0]!.owner.id,owner.id);
     assert.equal(attempts[0]!.nextAt,job.deadline);
     assert.equal(read()!.steps.at(-1)!.state,"sent");

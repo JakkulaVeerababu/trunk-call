@@ -12,6 +12,8 @@ import { JsonFile } from "./store.ts";
 import { isoDay, nextAtTime } from "./when.ts";
 import { inWords } from "./wording.ts";
 import { demoWords } from "./handset.ts";
+import { CHECK_AGAIN_MINUTES, MAX_CHECK_BACKS, reminderQuestion } from "./reminder-reply.ts";
+import { schemeReminderMessage } from "./operator/scheme-reminder.ts";
 import { advantageAlert, advantageKey, validAdvantage, type Advantage } from "./operator/offer.ts";
 
 /** Who gets the call: a browser that is open on our page, or a phone number. */
@@ -51,6 +53,9 @@ export interface Watch {
   events?: { at: number; note: string }[];
   proof?: Evidence;
   demo?: boolean;
+  sample?: "train";
+  /** Each explicit postponement grants one additional delivery attempt. */
+  checkBacks?: number;
   handsetTrial?: boolean;
   trialStarted?: number;
   trialSentAt?: number;
@@ -217,7 +222,7 @@ export class Keeper {
     this.timer = null;
   }
 
-  add(request: Pick<Watch, "owner" | "language" | "about" | "kind"> & Partial<Pick<Watch, "task" | "condition" | "nextAt" | "everyMs" | "endsAt" | "time" | "demo" | "deadline" | "delay" | "proof" | "comparison" | "handsetTrial" | "routine">>): Watch | null {
+  add(request: Pick<Watch, "owner" | "language" | "about" | "kind"> & Partial<Pick<Watch, "task" | "condition" | "nextAt" | "everyMs" | "endsAt" | "time" | "demo" | "sample" | "deadline" | "delay" | "proof" | "comparison" | "handsetTrial" | "routine">>): Watch | null {
     const now = this.deps.now();
     const active = this.of(request.owner);
     if (request.routine && (request.kind !== "daily" || request.owner.kind !== "browser" || request.task ||
@@ -289,7 +294,7 @@ export class Keeper {
       .slice(0, 25).map(w => ({
         id: w.id, kind: w.kind, state: w.state, about: w.about, createdAt: w.createdAt ?? w.nextAt,
         rings: w.rings, events: w.events ?? [], nextAt: w.nextAt, checks: w.checks, time: w.time,
-        demo: w.demo, routine: w.routine, deadline: w.deadline, due: w.due, pausedUntil: w.pausedUntil,
+        demo: w.demo, sample: w.sample, checkBacks: w.checkBacks, routine: w.routine, deadline: w.deadline, due: w.due, pausedUntil: w.pausedUntil,
         proof: w.proof && { ...w.proof, ...assessEvidence(w.proof) },
       }));
   }
@@ -332,11 +337,19 @@ export class Keeper {
     return true;
   }
 
+  reminderDelivery(id: string, owner: Owner): boolean {
+    const w = this.owned(id, owner);
+    return !!w && w.kind === "reminder" && !w.demo && !w.handsetTrial &&
+      (w.state === "delivered" || (owner.kind === "phone" && w.state === "ringing" && !!w.news));
+  }
+
   snooze(id: string, owner: Owner, minutes: number): boolean {
     const w = this.owned(id, owner);
     if (!w || w.handsetTrial || w.state !== "delivered" || w.kind !== "reminder" || !Number.isInteger(minutes) || minutes < 5 || minutes > 1440 || this.of(owner).length >= MOST_PER_OWNER) return false;
     const next = this.deps.now() + minutes * MINUTE;
-    if (w.deadline && next >= w.deadline) return false;
+    if ((w.checkBacks ?? 0) >= MAX_CHECK_BACKS || (w.deadline && next >= w.deadline)) return false;
+    if (w.demo && this.of(owner).some(other => other.demo)) return false;
+    w.checkBacks = (w.checkBacks ?? 0) + 1;
     w.state = "waiting";
     w.nextAt = next;
     w.rings = 0;
@@ -407,7 +420,7 @@ export class Keeper {
 
   /** The owner's page has just opened, so a call they missed can ring now. */
   ringNow(owner: Owner): void {
-    for (const watch of this.of(owner)) if (watch.state === "ringing") watch.nextAt = Math.max(watch.due ?? 0, this.deps.now());
+    for (const watch of this.of(owner)) if (watch.state === "ringing" && !(watch.checkBacks && watch.rings)) watch.nextAt = Math.max(watch.due ?? 0, this.deps.now());
     void this.tick();
   }
 
@@ -481,7 +494,17 @@ export class Keeper {
       watch.nextAt = now + 10 * MINUTE;
       return;
     }
-    if (watch.kind === "reminder") return this.tell(watch, `You asked me to remind you: ${watch.about.replace(/[.]+$/, "")}.`, { proof: watch.proof });
+    if (watch.kind === "reminder") {
+      const message = `You asked me to remind you: ${watch.about.replace(/[.]+$/, "")}.`;
+      if (watch.handsetTrial || watch.demo) return this.tell(watch, message, { proof: watch.proof });
+      const again = (watch.checkBacks ?? 0) < MAX_CHECK_BACKS && (!watch.deadline || now + CHECK_AGAIN_MINUTES * MINUTE < watch.deadline);
+      const english = message + " " + reminderQuestion("en", again);
+      const shortcut = schemeReminderMessage(watch.about, watch.language);
+      const local = ["te","hi"].includes(watch.language)
+        ? (shortcut ?? (this.deps.afford() ? await this.deps.words(message, languageById(watch.language)).catch(() => message) : message)) + " " + reminderQuestion(watch.language, again)
+        : undefined;
+      return this.tell(watch, english, { proof: watch.proof }, local ?? (this.deps.afford() ? undefined : english));
+    }
     // The server was off, or the day's money was used up. Better no call than one at the wrong hour.
     if (watch.kind === "daily" && now > watch.due! + TOO_LATE_MS) return this.tomorrow(watch);
     if (watch.kind === "daily" && !watch.task) return this.tell(watch, `You asked me to remind you every day: ${watch.about}.`);
@@ -596,7 +619,7 @@ export class Keeper {
       return;
     }
     if (watch.kind === "daily" && (watch.rings >= MOST_RINGS[watch.owner.kind] || now > watch.due! + TOO_LATE_MS)) return this.tomorrow(watch, (watch.missed ?? 0) + 1);
-    if (watch.rings >= MOST_RINGS[watch.owner.kind]) {
+    if (watch.rings >= (watch.checkBacks ? 1 : MOST_RINGS[watch.owner.kind])) {
       watch.state = "ended";
       this.record(watch, "No answer after the last attempt");
       return;
@@ -607,7 +630,7 @@ export class Keeper {
       return;
     }
     const phone = watch.owner.kind === "phone";
-    const oneShot = phone && watch.condition?.test === "advantage";
+    const oneShot = phone && (watch.condition?.test === "advantage" || !!watch.checkBacks);
     if (watch.handsetTrial) {
       // Reserve the one permitted dial before I/O. An unknown provider response must never trigger a retry.
       if(watch.rings || watch.trialStarted !== undefined || !watch.deadline)return;
@@ -618,7 +641,7 @@ export class Keeper {
       if (oneShot && watch.rings) return;
       // Persist the attempt and the quiet period before the provider sees it.
       watch.rings++;
-      watch.nextAt = oneShot ? watch.deadline! : now + REST_MS;
+      watch.nextAt = watch.condition?.test === "advantage" ? watch.deadline! : now + REST_MS;
     }
     if (phone) {
       if (!await this.flush()) {

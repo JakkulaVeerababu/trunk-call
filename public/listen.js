@@ -1,10 +1,12 @@
-// The saved questions never need a microphone or an audio service.
+// A single local player keeps caller and operator mutually exclusive.
 export function setupTape(audio) {
   const control = document.getElementById("listen-toggle");
   const scrub = document.getElementById("scrub");
   const label = document.getElementById("duration");
   const graph = document.getElementById("graph");
-  let frame,active=0;
+  const stage = document.getElementById("audio-stage");
+  const error = document.getElementById("audio-error");
+  let frame,active=0,clips=[],part=0,revision=0;
   const time = value => "0:" + String(Math.floor(value)).padStart(2,"0");
   function paint() {
     const seconds = Number.isFinite(audio.duration) ? audio.duration : 0;
@@ -25,19 +27,64 @@ export function setupTape(audio) {
     if (!audio.paused) frame=requestAnimationFrame(draw);
   }
   function change() {
+    const complete=audio.ended && part===clips.length-1;
+    const name=part?"answer":"question";
     control.classList.toggle("playing", !audio.paused);
-    control.setAttribute("aria-label", audio.paused ? (audio.ended?"Replay question":"Play question"):"Pause question");
+    control.setAttribute("aria-label",complete && clips.length>1?"Replay call":(audio.paused?(complete?"Replay ":"Play "):"Pause ")+name);
     cancelAnimationFrame(frame);
     draw();
   }
+  function failed(reason) {
+    if(!clips.length)return;
+    error.textContent=reason==="NotAllowedError"?"Press play to hear this recording.":"The audio couldn’t play. Press play to retry or read the example.";
+    error.hidden=false;
+    change();
+  }
+  function play() {
+    const attempt=++revision;
+    error.hidden=true;
+    audio.play().catch(e=>{
+      if(attempt===revision && e.name!=="AbortError") failed(e.name);
+    });
+  }
+  function select(index) {
+    audio.pause();
+    part=index;
+    const clip=clips[index];
+    active=0;
+    graph.replaceChildren(...clip.levels.map(h=>{
+      const bar=document.createElement("i");
+      bar.style.height=h+"%";
+      return bar;
+    }));
+    stage.textContent=clips.length===1?"Caller audio · Written reply":part?"2 of 2 · Operator’s short answer":"1 of 2 · Caller, then operator";
+    scrub.setAttribute("aria-label",part?"Seek in answer":"Seek in question");
+    audio.src="/samples/"+clip.id+".mp3";
+    play();
+  }
+  function stop() {
+    revision++;
+    clips=[];
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+    cancelAnimationFrame(frame);
+  }
   audio.addEventListener("play",change);
   audio.addEventListener("pause",change);
-  audio.addEventListener("ended",change);
-  for(const event of ["loadedmetadata","seeked","emptied"])audio.addEventListener(event,paint);
+  audio.addEventListener("error",()=>{if(audio.error)failed()});
+  audio.addEventListener("ended",()=>{
+    if(audio.ended && part+1<clips.length && audio.closest("dialog")?.open)select(part+1);
+    else change();
+  });
+  audio.addEventListener("seeked",change);
+  for(const event of ["loadedmetadata","emptied"])audio.addEventListener(event,paint);
   control.onclick = () => {
+    if(!clips.length)return;
     if(!audio.paused) return audio.pause();
-    if (audio.ended || audio.currentTime >= audio.duration - .01) audio.currentTime=0;
-    audio.play().catch(()=>{document.getElementById("audio-error").hidden=false;});
+    if(audio.error)return select(part);
+    if(audio.ended || audio.currentTime>=audio.duration-.01)return select((part+1)%clips.length);
+    play();
   };
   scrub.oninput = () => {
     if(Number.isFinite(audio.duration)) {
@@ -45,14 +92,5 @@ export function setupTape(audio) {
       paint();
     }
   };
-  return {
-    render(levels) {
-      active=0;
-      graph.replaceChildren(...levels.map(h=>{
-        const bar=document.createElement("i");
-        bar.style.height=h+"%";
-        return bar;
-      }));
-    }
-  };
+  return {start(parts){clips=parts;select(0)},stop};
 }

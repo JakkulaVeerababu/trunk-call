@@ -153,6 +153,7 @@ class Voice {
   constructor(onChange) {
     this.queue = [];
     this.current = null;
+    this.playbackWarning = false;
     this.onChange = onChange;
   }
   add(mp3, turn) {
@@ -168,6 +169,7 @@ class Voice {
     }
     const audio = new Audio(`data:audio/mpeg;base64,${clip.mp3}`);
     audio.onplaying = () => {
+      if (this.current === audio) this.playbackWarning = false;
       if (this.current===audio && clip.turn && line?.turn===clip.turn && !clip.turn.heard) {
         clip.turn.heard = true;
         $("signal-audio").textContent = elapsedSince(clip.turn.at);
@@ -177,8 +179,14 @@ class Voice {
     this.onChange(true);
     const done = () => this.current === audio && this.next();
     audio.onended = done;
-    audio.onerror = done;
-    audio.play().catch(done);
+    const failed = () => {
+      if (this.current !== audio) return;
+      if (!this.playbackWarning) print("bad", "Audio couldn’t play. The full reply is in the call record.");
+      this.playbackWarning = true;
+      done();
+    };
+    audio.onerror = failed;
+    audio.play().catch(failed);
   }
   stop() {
     this.queue = [];
@@ -352,6 +360,10 @@ function standBy() {
       if (pendingDemo && (!event.action || event.action === "answer_demo")) {
         pendingDemo = false;
         lcd(event.ok ? "Answered" : "Unavailable",event.message);
+        if (event.ok && event.sample === "train" && !line) {
+          const player = document.querySelector('#watches audio[aria-label="Replay the Telugu answer"]');
+          if (player) player.play().catch(() => taskMessage("Press play in My tasks to hear the saved answer."));
+        }
       }
     } else if (event.type === "ring") ringing(event);
     else if (event.type === "watches") showWatches(event.watches);
@@ -389,17 +401,30 @@ async function readLetter(file) {
   try {
     const body = await smaller(file);
     const response = await fetch("/api/letter", { method: "POST", headers: { "content-type": body.type || file.type, "x-device": device, "x-language": language }, body });
+    if (!response.ok) {
+      // A proxy may respond with an HTML error page. Never put the raw
+      // response, JSON parser error or upload exception on the keypad.
+      const hint = {
+        403: "Please reopen the keypad and check access before uploading.",
+        413: "Choose a file up to 10 MB.",
+        415: "Please use a JPG or PNG photo, or a PDF.",
+        422: "I couldn’t read the letter. Try a clearer photo or try again later.",
+        429: "The reading limit was reached. Try a shorter document or try again later.",
+      }[response.status];
+      lcd("Not read", hint || "The reading service is unavailable. Please try again later.");
+      return;
+    }
     const result = await response.json();
-    if (!response.ok) throw new Error(result.problem);
+    if (!result || typeof result.id !== "string" || !result.id) throw new Error();
     uploading = false;
     letterResult(result, language, sendTask);
     await startCall(undefined, { letter: result.id });
     $("notice").scrollIntoView({ block:"nearest" });
-  } catch (error) {
-    $("call").disabled = false;
-    lcd("Not read", error.message || "I could not read that. Please try a clearer photo.");
+  } catch {
+    lcd("Not read", "I couldn’t read the letter. Check your connection and try again.");
   } finally {
     uploading = false;
+    $("call").disabled = !!line;
     $("letter-open").disabled = !!line || !info.ready;
     if (!line) for (const key of $("pad").querySelectorAll("[role=radio]")) key.disabled = false;
     $("letter").value = "";
@@ -410,6 +435,7 @@ async function readLetter(file) {
 
 async function startCall(firstQuestion, hello = {}) {
   if (line || uploading) return;
+  for (const audio of document.querySelectorAll("#watches audio")) audio.pause();
   if (bell && firstQuestion) {
     lcd("Incoming call","Answer or decline the callback first.");
     return;
@@ -432,7 +458,7 @@ async function startCall(firstQuestion, hello = {}) {
   }
   if (!info.ready) {
     if (info.dailyLimitReached) lcd("Daily limit", "Live calls are paused for today. Try the free demo or a browser reminder.");
-    else lcd("No line","Connect a Sarvam key to start a live call. You can still try a browser reminder.");
+    else lcd("No line","Live calls are unavailable. You can still try a browser reminder.");
     return;
   }
   if (rung) {
@@ -671,11 +697,23 @@ async function startCall(firstQuestion, hello = {}) {
         $("keep").hidden = true;
         break;
       }
-      case "problem": call.lastProblem = event.message; print("bad", event.message); break;
+      case "problem": {
+        const message = ["voice", "mic", "lookup", "turn", "replay", "refused"].includes(event.code)
+          ? event.message : "There was a brief interruption. Please try again.";
+        if (event.code === "refused") call.lastProblem = message;
+        if (event.code === "mic" && call.closeMic) {
+          call.closeMic();
+          call.closeMic = null;
+          $("mute").textContent = "Use mic";
+          showTyping(true);
+        }
+        print("bad", message);
+        break;
+      }
       case "ended": finish(event.reason); break;
     }
   };
-  socket.onclose = ({reason}) => finish(call.lastProblem || reason || "The line dropped. Press Call to try again.");
+  socket.onclose = () => finish(call.lastProblem || "The line dropped. Press Call to try again.");
 }
 
 // Writing a draft never sends a question, places a call or schedules an alert.
@@ -789,6 +827,6 @@ async function init() {
   $("call").disabled = false;
   $("letter-open").disabled = !info.ready;
   if (info.dailyLimitReached) lcd("Daily limit", "Live calls are paused for today. Try the free demo or a browser reminder.");
-  else if (!info.ready && !guest) lcd("No line","Live calls need a Sarvam key. You can still test a one-minute browser reminder.");
+  else if (!info.ready && !guest) lcd("No line","Live calls are unavailable. You can still test a one-minute browser reminder.");
 }
 await init();

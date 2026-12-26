@@ -15,6 +15,17 @@ const names: Record<Key, RegExp> = {
   bima: /\b(?:p\s*m\s*f\s*b\s*y|fasal\s+b[iīe]+ma|crop insurance)\b|फसल\s*बीमा|पीएमएफबीवाई|పంట\s*బీమా|ఫసల్\s*బీమా|పీఎంఎఫ్‌బీవై/iu,
   ujjwala: /\b(?:p\s*m\s*u\s*y|ujj?wa?la|ujj?va?la)\b|उज्ज्वला|उज्जवला|ఉజ్వల|ఉజ్జ్వల/iu,
 };
+export const schemeLabels = { kisan: "PM-KISAN", bima: "PMFBY", ujjwala: "Ujjwala" } as const;
+
+/** A reminder can retain a public scheme name, never the caller's free-form words. */
+export function schemeSubject(query: string) {
+  const key = (Object.keys(names) as Key[]).find(k => names[k].test(query));
+  if (!key) return;
+  // A second scheme, a credit card, or any other qualifier will remain in
+  // the text and fail the closed reminder templates.
+  return { name: schemeLabels[key], masked: query.replace(names[key], " @ ") };
+}
+
 const prompts = {
   en: {
     ask: "I have saved guides to PM-KISAN, crop insurance and Ujjwala cooking gas. Which one would you like to check?",

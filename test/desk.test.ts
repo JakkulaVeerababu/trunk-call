@@ -144,6 +144,27 @@ test("profile requires opt-in, survives reload, then stays out of calls after re
   } finally { await close(); }
 });
 
+test("a failed letter or an old call error cannot display a proxy response or provider details", async () => {
+  const {page,send,close}=await desk();
+  try {
+    await page.route("**/api/letter", route => route.fulfill({status:502,contentType:"text/html",body:"<html>private_proxy_detail</html>"}));
+    await page.click("#letter-open");
+    await page.setInputFiles("#letter",{name:"notice.pdf",mimeType:"application/pdf",buffer:Buffer.from("sample")});
+    await page.click("#upload button");
+    await page.waitForSelector("#letter-open:enabled");
+    assert.match(await page.innerText("#lcd-text"),/try again later/);
+    await page.click("#asks button");
+    await page.waitForSelector("#mute:enabled");
+    send({type:"problem",message:"/v2/chat/completions returned 400: private_model_detail"});
+    await page.waitForSelector("#log .bad");
+    assert.match(await page.innerText("#log"),/try again/);
+    assert.doesNotMatch(await page.innerText("body"),/private_proxy_detail|private_model_detail|Unexpected token|chat\/completions/);
+    send({type:"operator",text:"Your next answer is ready."});
+    await page.waitForSelector("#log .operator");
+    assert.match(await page.innerText("#log"),/next answer/);
+  } finally { await close(); }
+});
+
 test("letter schedules an IST reminder and shows the checked excerpt without treating markup as HTML",async () => {
   const {page,sent,deadline,send,close}=await desk();
   try {
@@ -216,6 +237,32 @@ test("a dropped callback connection clears the task timeline immediately",async 
     await page.waitForSelector("#watches li",{state:"detached"});
     assert.equal(await page.innerText("#task-count"),"0");
     assert.ok(await page.isDisabled("#test-ring"));
+  } finally { await close(); }
+});
+
+test("a failed audio clip keeps the transcript and allows the next clip to play", async () => {
+  const {page,send,close}=await desk();
+  try {
+    await page.evaluate(()=>{
+      let plays = 0;
+      Object.defineProperty(window,"Audio",{value:class {
+        async play() {
+          if (++plays === 1) throw new Error("internal_audio_error");
+          document.body.dataset.playing = String(plays);
+        }
+        pause() {}
+      }});
+    });
+    await page.click("#asks button");
+    await page.waitForSelector("#say:visible");
+    send({type:"operator",text:"You can still read this."});
+    send({type:"audio",mp3:"bad"});
+    send({type:"audio",mp3:"good"});
+    await page.waitForSelector('body[data-playing="2"]');
+    const text = await page.innerText("#log");
+    assert.match(text,/still read this/);
+    assert.match(text,/call record/);
+    assert.doesNotMatch(text,/internal_audio_error/);
   } finally { await close(); }
 });
 

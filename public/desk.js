@@ -345,8 +345,24 @@ function taskRow(watch, send, opened) {
   }
   if (upcoming(watch)) action("Cancel","cancel");
   if (watch.state === "delivered") {
-    action("Mark done","complete");
     if (watch.kind === "reminder") {
+      if (watch.sample === "train") {
+        li.append(el("p","Godavari Express leaves Visakhapatnam at 5:20 PM. Saved timetable from 25 Dec 2026. Check before travelling."));
+        const reply = el("audio");
+        reply.controls = true;
+        reply.preload = "none";
+        reply.src = "/samples/train-reply.mp3";
+        reply.setAttribute("aria-label","Replay the Telugu answer");
+        reply.style.maxWidth = "100%";
+        li.append(reply);
+      }
+      li.append(el("p", (watch.checkBacks || 0) >= 2 ? "Have you done it? No further rings for this reminder." : "Have you done it?"));
+    }
+    action("Mark done","complete");
+    if (watch.kind === "reminder" && (watch.checkBacks || 0) < 2) {
+      if (!watch.deadline || Date.now() + 15 * 60000 < watch.deadline) {
+        action("Not yet · 15 min","snooze",() => ({minutes:15}));
+      }
       const time = el("select");
       time.setAttribute("aria-label","Snooze time");
       for (const minutes of [5,15,30,60,120,1440]) {
@@ -395,9 +411,11 @@ export function dashboard(send, language) {
   }
   $("history").onclick = () => { history = true; render(); };
   $("active").onclick = () => { history = false; render(); };
+  const trainDemo = new URLSearchParams(location.search).get("sample") === "train";
+  if (trainDemo) $("demo-detail").textContent = "Free Telugu demo · Answer here for the saved Godavari Express time. Keep this tab open.";
   $("test-ring").onclick = () => {
     history = false;
-    if (send({type:"demo_reminder",language:language()})) $("test-ring").disabled = true;
+    if (send({type:"demo_reminder",language:language(),...(trainDemo ? {sample:"train"} : {})})) $("test-ring").disabled = true;
   };
   return {
     connection(connected) {

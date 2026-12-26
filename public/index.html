@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#fff8e8">
-  <meta name="description" content="Ask a question on a basic phone in one of 11 Indian languages. Hear a saved question, see the source, or compare what two mandis would pay.">
+  <meta name="description" content="Ask about trains, crop prices or public schemes from a basic phone. For longer searches, confirm a callback and Trunk Call can ring you with the answer.">
   <title>Trunk Call · The internet, one call away</title>
   <link rel="icon" href="/illustrations/mark.svg">
   <link rel="preload" as="font" href="/fonts/fraunces.woff2" type="font/woff2" crossorigin>
@@ -45,7 +45,7 @@
    <div class="intro">
     <div class="eyebrow"><svg aria-hidden="true"><use href="#waves"/></svg> Voice AI for India <i></i> Powered by Sarvam</div>
     <h1 id="headline">The internet,<br><em>one call away.</em></h1>
-    <p>Use a basic phone to ask about crop prices, trains or public schemes in your own language.</p>
+    <p>Ask once in your language. Confirm a callback and hang up. Trunk Call checks the details and rings you with the answer.</p>
     <div class="actions">
      <div class="listen">
       <button class="pill sample" id="hear" type="button" disabled><svg><use href="#handset"/></svg><span id="listen-label">Hear Telugu</span></button>
@@ -95,11 +95,12 @@
  </section>
  <section class="how" id="how">
   <div class="wrap">
-   <div class="section-title"><h2>How a call works</h2><a class="quiet" href="/watch">Watch with a code <svg><use href="#out"/></svg></a></div>
+   <p class="track">Sarvam Hackathon · Stop Procrastinating</p>
+   <div class="section-title"><h2>How Trunk Call gets it done</h2><a class="quiet" href="/watch">Watch with a code <svg><use href="#out"/></svg></a></div>
    <ol class="steps">
-    <li><b>01</b><div><h3>Call and ask</h3><p>Dial the service from a keypad phone or use the web keypad. Speak naturally in your language.</p></div></li>
-    <li><b>02</b><div><h3>The operator looks it up</h3><p>Trunk Call opens public websites, checks the details and asks if it needs a clearer location or date.</p></div></li>
-    <li><b>03</b><div><h3>Hear the answer</h3><p>Listen to the result on your phone. On the web keypad you can also read the source and ask a follow-up.</p></div></li>
+    <li><b>01</b><div><h3>Ask from any phone</h3><p>“When does the Godavari Express leave Visakhapatnam?” Ask in Telugu, even on a basic keypad phone.</p></div></li>
+    <li><b>02</b><div><h3>Leave the search to us</h3><p>If the lookup takes time, say “Call me back with the answer.” Wait for confirmation before you hang up.</p></div></li>
+    <li><b>03</b><div><h3>Pick up the answer</h3><p>Trunk Call checks the timetable and calls your mobile back. Using the web keypad? Keep the tab open to hear it ring.</p></div></li>
    </ol>
    <div class="try-row"><span><strong>Want to try the ringtone?</strong> Set a one-minute reminder in this browser.</span><a href="/keypad.html#tasks" class="pill">Try a reminder <svg><use href="#arrow"/></svg></a></div>
   </div>
@@ -111,7 +112,7 @@
 </footer>
 <dialog id="demo" aria-labelledby="demo-title">
  <div class="modal-head"><h2 id="demo-title">Sample calls</h2><button class="x" aria-label="Close" data-close>×</button></div>
- <div id="choices" hidden><p>Choose a language to hear a saved question.</p><div id="language-list"></div></div>
+ <div id="choices" hidden><p>Hear both voices in Telugu. Other samples pair a spoken question with a written reply.</p><div id="language-list"></div></div>
  <div id="playback">
   <div class="two-sides">
    <section class="question" aria-labelledby="asked">
@@ -119,7 +120,9 @@
      <button class="quiet" id="change-language" type="button"><svg><use href="#globe"/></svg><span id="current"></span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
     </div>
     <div class="quote"><p id="asked"></p><p id="translation"></p></div>
-    <audio id="audio" preload="none" aria-label="Recorded sample question"></audio>
+    <audio id="audio" preload="none" aria-label="Saved sample"></audio>
+    <div class="sample-player">
+    <p id="audio-stage" role="status"></p>
     <div class="tape">
      <button type="button" id="listen-toggle" aria-label="Play question">
       <svg><use href="#play"/></svg><svg viewBox="0 0 24 24"><path stroke-width="5" stroke-linecap="butt" d="M7 4v16M17 4v16"/></svg>
@@ -130,7 +133,8 @@
      </div>
      <output id="duration" aria-live="off">0:00</output>
     </div>
-    <p id="audio-error" role="status" hidden>The audio couldn’t play. You can still read this example.</p>
+    </div>
+    <p id="audio-error" role="status" hidden>The audio couldn’t play. Press play to retry or read the example.</p>
    </section>
    <section class="answer" aria-labelledby="oplabel">
     <div class="topline"><span id="oplabel" class="smallcap"><svg><use href="#waves"/></svg> Operator</span>
@@ -140,7 +144,7 @@
     <div class="source"><span>Source</span><a href="#" id="source" target="_blank" rel="noreferrer"></a></div>
    </section>
   </div>
-  <div class="meta"><span>Saved <time id="date"></time> · Synthetic caller</span><span>Check current details before you travel or sell.</span></div>
+  <div class="meta"><span>Saved <time id="date"></time> · Synthetic audio</span><span>Check current details before you travel or sell.</span></div>
   <div class="modal-foot"><button id="another" type="button" class="quiet">Next example <svg><use href="#arrow"/></svg></button><a class="pill" id="use-language" href="/keypad.html">Open keypad <svg><use href="#keypad"/></svg></a></div>
  </div>
 </dialog>

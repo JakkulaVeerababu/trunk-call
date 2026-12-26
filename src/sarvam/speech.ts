@@ -6,6 +6,9 @@ import { apiKey, sarvamPost } from "./http.ts";
 
 /** Bulbul: text in the caller's language to an MP3, base64. */
 export async function speak(text: string, language: Language, signal?: AbortSignal): Promise<string> {
+  // Keep both attempts inside the original deadline. Hang-up, interruption
+  // and budget cancellation also stop the HTTP client's backoff timer.
+  const deadline = AbortSignal.timeout(12_000);
   const response = await sarvamPost<{ audios: string[] }>(
     "/text-to-speech",
     {
@@ -17,10 +20,10 @@ export async function speak(text: string, language: Language, signal?: AbortSign
       speech_sample_rate: 24000,
       enable_preprocessing: true,
     },
-    { timeoutMs: 12_000, signal, retries: 0 },
+    { timeoutMs: 12_000, signal: signal ? AbortSignal.any([signal, deadline]) : deadline, retries: 1 },
   );
-  const audio = response.audios[0];
-  if (!audio) throw new Error("Bulbul returned no audio");
+  const audio = response?.audios?.[0];
+  if (typeof audio !== "string" || !audio) throw new Error("Bulbul returned no audio");
   return audio;
 }
 
@@ -81,12 +84,17 @@ export class Listener {
       } catch {
         return;
       }
-      if (message.event === "transcript.partial" && message.text) events.onPartial(message.text);
-      else if (message.event === "transcript.final" && message.text?.trim()) events.onFinal(message.text.trim());
+      if (!message || typeof message !== "object") return;
+      const text = typeof message.text === "string" ? message.text.trim() : "";
+      if (message.event === "transcript.partial" && text) events.onPartial(text);
+      else if (message.event === "transcript.final" && text) events.onFinal(text);
       else if (message.event === "vad.speech_start") events.onSpeechStart();
-      else if (message.event === "error") events.onError(message.message ?? "Speech recognition error");
+      else if (message.event === "error") {
+        events.onError("Speech recognition unavailable");
+        if (message.is_fatal) this.socket.terminate();
+      }
     });
-    this.socket.on("error", (error) => { if (!this.closed) events.onError(error.message); });
+    this.socket.on("error", () => { if (!this.closed) events.onError("Speech recognition unavailable"); });
     this.socket.on("close", () => {
       if (!this.closed) events.onClose();
       this.closed = true;

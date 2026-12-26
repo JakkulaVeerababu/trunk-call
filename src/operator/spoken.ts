@@ -52,8 +52,12 @@ const STATES = "andhra pradesh|arunachal pradesh|assam|bihar|chhattisgarh|goa|gu
 /** Prices, forecasts and delays belong to one day. "In office since 7 December 2023" is not such a day. */
 const OF_ONE_DAY = /₹|\brs\b|\b(?:price|rate|rupees?|quintal|kg|rain\w*|precipitation|temperature|degrees|forecast|weather|delay(?:ed)?|late|stock|level)\b|°|^(?:on|as on|as of|for)\s/i;
 /** "Since 24 February 2019" says when something began, not how old the information is. */
-const BEGAN = /\b(?:since|until|till|before|after|launched|started|effective|began)\b[^.;]{0,25}?\b(?:19|20)\d{2}\b/gi;
-const agedAnswer = (answer: string, now: Date) => OF_ONE_DAY.test(answer) && isOlder(answer.replace(BEGAN, ""), now);
+const BEGAN = /\b(?:since|until|till|launched|started|effective|began)\b[^.;]{0,25}?\b(?:19|20)\d{2}\b/gi;
+const agedAnswer = (answer: string, now: Date) => {
+  const age = ageInDays(answer.replace(BEGAN, ""), now) ?? 0;
+  // A date of the last weeks is the day of the information. One from years ago is history.
+  return age > 0 && (OF_ONE_DAY.test(answer) || age <= 60);
+};
 
 /** True when the spoken words name the same state as the answer, or all of India. */
 function namesArea(spoken: string, answer: string): boolean {

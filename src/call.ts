@@ -248,6 +248,9 @@ export function sentences(text: string): string[] {
 /** Speech recognition sometimes hears our own name, or a hum, in a silent room. */
 export const isNoise = (words: string): boolean => /^(trunk call|ट्रंक कॉल|ట్రంక్ కాల్|hmm+|hm|um+|uh+|ah+)[\s.?!।]*$/iu.test(words.trim()) || !/[\p{L}\p{N}]/u.test(words);
 
+/** Extra questions kept while a website is open. */
+const MOST_LATER = 4;
+
 export class Call {
   readonly meter = new Meter();
   private language: Language;
@@ -264,10 +267,14 @@ export class Call {
   private form = false;
   /** A lookup is chosen but has not begun. */
   private starting = false;
+  /** Words of the caller that still get a reply. */
+  private unanswered = 0;
   /** A finished result that the caller has not heard yet. */
   private untold: "no" | "wording" | "worded" = "no";
   /** Other things they asked for while a website was open. */
   private later: string[] = [];
+  /** Questions whose results have not reached the caller. */
+  private unheard: { task: Task; comparison?: Comparison; worded: boolean }[] = [];
   /** The search that is running now, so it can go on after the caller hangs up. */
   private asked: Task | null = null;
   private comparison?: Comparison;
@@ -353,7 +360,10 @@ export class Call {
     this.clipBytes = 0;
     this.inCall(() => {
       if (this.pending) void this.answerPending(words, audio);
-      else this.turns = this.turns.then(() => this.turn(words)).catch((error) => this.trouble(error));
+      else {
+        this.unanswered += 1;
+        this.turns = this.turns.then(() => this.turn(words)).catch((error) => this.trouble(error)).then(() => { this.unanswered -= 1; return this.nextAsked(); }).catch((error) => this.trouble(error));
+      }
     });
   }
 
@@ -364,12 +374,13 @@ export class Call {
 
   /** True while more words will follow without the caller saying anything. */
   working(): boolean {
-    return this.starting || !!this.task || this.untold === "wording" || this.later.length > 0;
+    return this.unanswered > 0 || this.starting || !!this.task || this.untold === "wording" || this.later.length > 0;
   }
 
   /** The words so far have been read out, for a call where something else speaks them. */
   delivered(): void {
     if (this.untold === "worded") this.untold = "no";
+    this.unheard = this.unheard.filter((one) => !one.worded);
   }
 
   playback(playing: boolean): void {
@@ -460,15 +471,19 @@ export class Call {
         no: "They wait, agree, ask something, or name what they want instead",
       },
     }).catch(() => ({ change: 0, other: 0, quit: 0 }));
-    if (quit >= 0.7 || (change >= 0.7 && change >= other)) return "change";
-    return other >= 0.7 ? "other" : "wait";
+    if (quit >= 0.7 || (!this.form && change >= 0.7 && change >= other)) return "change";
+    return other >= 0.7 && !this.form ? "other" : "wait";
   }
 
   /** Something they asked for while a website was open gets its own turn afterwards. */
   private async nextAsked(): Promise<void> {
-    if (this.task || this.ended) return;
-    const words = this.later.shift();
-    if (words) await this.turn(words);
+    // A result that is still being worded comes first.
+    while (!this.task && !this.ended && this.untold !== "wording" && this.later.length) {
+      this.unanswered += 1;
+      // One that goes wrong must not hold up the ones after it.
+      await this.turn(this.later.shift()!).catch((error) => this.trouble(error));
+      this.unanswered -= 1;
+    }
   }
 
   /** The first words of a lookup that the model gave no words for. */
@@ -493,7 +508,7 @@ export class Call {
     const running = this.task;
     const meaning = letters === words ? "" : await toEnglish(words, this.language).catch(() => "");
     // "No, I will wait" starts like a correction in many languages, so its meaning is judged and not its first word.
-    const wish = running && !this.form ? await this.wish(meaning ? `${meaning} (${words})` : words) : "wait";
+    const wish = running ? await this.wish(meaning ? `${meaning} (${words})` : words) : "wait";
     if (this.ended) return;
     const other = wish === "other";
     if (running && this.task === running && wish === "change") {
@@ -506,7 +521,18 @@ export class Call {
       this.emit({ type: "task", state: "failed", goal: "Previous lookup stopped for a correction" });
       this.history.push(note("That lookup was stopped because of what the caller says next. No result of it will come. Start a new one if they still want something."));
     }
-    if (this.task && other) this.later = [...this.later, words].slice(-2);
+    // It ended while we listened, and its result is about to be told.
+    if (running && this.task !== running && this.untold === "wording") {
+      if (wish === "change") {
+        this.untold = "no";
+        this.unheard = this.unheard.filter((one) => one.worded);
+      } else {
+        if (other) this.later = [...this.later, words].slice(-MOST_LATER);
+        else this.history.push({ role: "user", content: words });
+        return;
+      }
+    }
+    if (this.task && other) this.later = [...this.later, words].slice(-MOST_LATER);
     this.letters = [...this.letters, letters].slice(-4);
     this.said = [...this.said, letters === words ? words : `"${letters}" = ${meaning}`].slice(-4);
     if (this.task && !other) this.asides.push(this.said.at(-1)!);
@@ -676,7 +702,7 @@ export class Call {
     this.emit({ type: "task", state: "started", goal, site: findSite(siteId)?.name ?? "Any website" });
     const patience = setInterval(() => {
       if (this.pending || this.playing) return;
-      void toCaller(this.canRing() && this.waiting().length < MOST_PER_OWNER && this.asked && !personal ? "I am still checking. You can wait on the line. Or you can end this call, and I will call you back with the answer." : "I am still checking. Please stay on the line.", this.language)
+      void toCaller(this.canRing() && this.waiting().length < MOST_PER_OWNER && this.asked && !personal && !this.later.length ? "I am still checking. You can wait on the line. Or you can end this call, and I will call you back with the answer." : "I am still checking. Please stay on the line.", this.language)
         .then((line) => (this.task === task && !this.pending ? this.say(line, false, true) : undefined))
         .catch(() => {});
     }, 15_000);
@@ -737,6 +763,7 @@ export class Call {
     const told = result.status === "done" ? { answer: result.answer, site: result.site, official: result.official } : { failed: result.reason };
     this.history.push(note(`Result: ${JSON.stringify(told)}`));
     this.untold = "wording";
+    if (this.asked) this.unheard.push({ task: this.asked, comparison: this.comparison, worded: false });
     this.turns = this.turns
       .then(() => this.tellResult(result, goal))
       .catch((error) => {
@@ -840,8 +867,10 @@ export class Call {
   /** The caller hung up while we were still looking, or before they heard the result, so the answer follows by phone. */
   private finishLater(): void {
     const { keeper, owner } = this.extras;
-    if (!keeper || !owner || this.extras.letter || (!this.task && this.untold === "no") || !this.asked || this.pending || this.task?.signal.aborted) return;
-    keeper.add({ owner, language: this.language.id, about: this.asked.goal.replace(/[.?!]+$/, ""), kind: "answer", task: this.asked, comparison: this.comparison, endsAt: Date.now() + 86_400_000 });
+    if (!keeper || !owner || this.extras.letter) return;
+    const running = (this.task || this.untold !== "no") && this.asked && !this.pending && !this.task?.signal.aborted ? { task: this.asked, comparison: this.comparison } : null;
+    for (const { task, comparison } of [...this.unheard.filter((one) => one.task !== running?.task), ...(running ? [running] : [])])
+      keeper.add({ owner, language: this.language.id, about: task.goal.replace(/[.?!]+$/, ""), kind: "answer", task, comparison, endsAt: Date.now() + 86_400_000 });
   }
 
   /** Keeps the last search as a replay that can be shared. Only when the caller asks for it. */
@@ -852,6 +881,8 @@ export class Call {
   }
 
   private async tellResult(result: TaskResult, goal: string): Promise<void> {
+    // Withdrawn by a correction that came at the same moment.
+    if (this.untold !== "wording") return;
     const prompt = note(
       result.status === "done"
         ? "Tell the caller this answer now, in their language. Use only the numbers and facts in it, with every number in digits. If it is a price, a forecast or something else for one day, start with that day, spoken as day and month, and never call it today's unless it is today. Any other date stays with the fact it belongs to, such as since when someone holds an office. Keep the exact units. If it is an average for all India or the usual price in a whole state, say so and name the state, so nobody thinks it is the price in their own village. Say which website it came from in a few words, and only if official is false, that it is not a government website. " + (this.later.length ? "Then say that you will now check the other thing they asked for." : "Then ask if they need anything else.")
@@ -864,11 +895,15 @@ export class Call {
       maxTokens: 500,
       session: this.session,
       timeoutMs: 20_000,
-    });
-    const line = result.status === "done" ? await this.faithful(reply.text, result.answer, prompt, goal) : reply.text;
+    }).catch(() => null);
+    const line = result.status === "done"
+      ? reply?.text ? await this.faithful(reply.text, result.answer, prompt, goal) : await inWords(result.answer, this.language, this.asked?.local).catch(() => result.answer)
+      : reply?.text || (await toCaller(`I could not find it. ${result.reason}`, this.language).catch(() => result.reason));
     if (this.ended) return;
     this.history.push({ role: "assistant", content: line });
     this.untold = this.extras.silent ? "worded" : "no";
+    if (this.extras.silent) for (const one of this.unheard) one.worded = true;
+    else this.unheard = [];
     await this.say(line);
   }
 
@@ -945,7 +980,7 @@ export class Call {
       this.task?.abort();
       this.emit({ type: "task", state: "failed", goal: "Stopped at your request" });
       pending.resolve(null);
-      this.turns = this.turns.then(() => this.respond("I have stopped. What else can I do for you?")).catch((error) => this.trouble(error));
+      this.turns = this.turns.then(() => this.respond("I have stopped. What else can I do for you?")).then(() => this.nextAsked()).catch((error) => this.trouble(error));
     } else if (repeat >= 0.7) {
       void this.say(pending.question);
     } else {

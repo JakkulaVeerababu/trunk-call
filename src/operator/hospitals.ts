@@ -37,7 +37,7 @@ const askMap: Ask = (query, signal) => {
 };
 
 // Keep only public town centres, never the caller's coordinates. Bound both age and size.
-type Point = { lat: number; lon: number; /** Found by its state only, as districts get split and renamed. */ renamed?: true };
+type Point = { lat: number; lon: number; district?: string; /** Found by its state only, as districts get split and renamed. */ renamed?: true };
 const centres = new Map<string, { point: Point; until: number }>();
 const placeId = ({ name, district, state }: Place) => [name, district, state].map(sound).join("|");
 
@@ -78,7 +78,7 @@ export async function centreOf(place: Place, ask: Ask = askMap, signal?: AbortSi
   if (elsewhere) matches = (found.length ? found : named(await settlements(`${place.name}, ${place.state}, India`))).filter((x) => sameState(x, place));
   const [first] = matches;
   if (!first) return null;
-  const point: Point = { ...pointOf(first)!, ...(elsewhere ? { renamed: true as const } : {}) };
+  const point: Point = { ...pointOf(first)!, district: first.address?.state_district ?? first.address?.county ?? place.district, ...(elsewhere ? { renamed: true as const } : {}) };
   if (matches.some((x) => distanceKm(point, pointOf(x)!) > FARTHEST_KM)) return null;
   if (ask === askMap) storeCentre(place, point);
   return point;
@@ -120,13 +120,22 @@ export async function townCalled(local: string, state: string, ask: Ask = askMap
  * A village by the name it is said to have, for when the post office list does not answer.
  * Null if two places could be meant, because then only the caller can say.
  */
-export async function placeOnMap(names: string[], states: string[], ask: Ask = askMap, signal?: AbortSignal): Promise<Place | null> {
+export async function placeOnMap(names: string[], states: string[], ask: Ask = askMap, signal?: AbortSignal, context = ""): Promise<Place | null> {
   const [name] = names;
   if (!name || !states.length) return null;
   const found = await ask({ q: `${name}, ${states.length === 1 ? `${states[0]}, ` : ""}India`, featureType: "settlement", limit: "10", addressdetails: "1", countrycodes: "in" }, signal);
   const fits = found
     .filter((row) => row.name && names.some((one) => sound(one) === sound(row.name)) && pointOf(row) && states.some((state) => sound(state) === sound(row.address?.state ?? "")))
     .sort((a, b) => (b.importance ?? 0) - (a.importance ?? 0));
+  // The district they named decides. The name of the place itself does not count, because Rampur is also a district.
+  const districtOf = (row: Found) => (row.address?.state_district ?? row.address?.county ?? "").replace(/\bdistrict\b/gi, "").trim();
+  const rest = sound(context.split(/[^A-Za-z]+/).filter((word) => !names.some((one) => sound(one) === sound(word))).join(" "));
+  const named = fits.filter((row) => districtOf(row) && (rest.includes(sound(districtOf(row))) || sound(context).includes(sound(`${districtOf(row)} district`))));
+  // They named a district, and the map has the place only in others.
+  // Districts were split and renamed, so the only place of that name may still be the right one, unless it is a big town that gives its district its name.
+  const only = fits.length === 1 && sound(districtOf(fits[0]!)) !== sound(name);
+  if (!named.length && !only && /\b(?:district|dist|jill?[ae]|jilla|zilla)\b/i.test(context)) return null;
+  if (named.length) fits.splice(0, fits.length, ...named);
   const [first] = fits;
   const district = first?.address?.state_district ?? first?.address?.county;
   if (!first || !district) return null;

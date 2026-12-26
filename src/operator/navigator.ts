@@ -14,7 +14,7 @@ import { forecastAnswer } from "./forecast.ts";
 import { departureProblem, timetableAnswer } from "./journey.ts";
 import { excerpt } from "./excerpt.ts";
 import { type OpenPage, readPages, SIDE_BY_SIDE, SideBySide, unfitFor } from "./together.ts";
-import { cleanAddress } from "./web.ts";
+import { cleanAddress, turnsRobotsAway } from "./web.ts";
 
 export type TaskResult =
   | { status: "done"; answer: string; quotes: string[]; url: string; site: string; official: boolean | null; support: number | null; steps: number }
@@ -411,7 +411,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
     const source = sourceOf(page.url);
     if (!source.name) return true;
     const host = new URL(page.url).hostname;
-    const problem = checked.has(host) ? "" : await unfitFor(page.url, page.title, page.text, deps.judge);
+    const problem = turnsRobotsAway(page.text) ? "refuses automated visitors" : checked.has(host) ? "" : await unfitFor(page.url, page.title, page.text, deps.judge);
     if (!source.listed && !source.official && !problem) checked.add(host);
     if (!problem) return true;
     refused.add(host);

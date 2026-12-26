@@ -26,7 +26,7 @@ const BLOCK_REASONS: Record<NonNullable<PageElement["forbidden"]>, string> = {
 };
 
 /** "Train No./Name" or "Medicine name" is the name of a thing. Any other "name" may be a person's. */
-const THING = /\b(?:train|station|place|village|town|city|state|district|crop|commodity|market|mandi|medicine|product|scheme)(?:\s*(?:no|number|code)\b\.?)?\s*(?:[/,-]|or|and)?\s*name\b/gi;
+const THING = /\b(?:train|station|place|village|town|city|state|district|crop|commodity|market|mandi|medicine|product|scheme)(?:\s*(?:no|number|code)\b\.?\s*(?:[/,-]|or|and)?)?\s*name\b/gi;
 /** Clicks that only look something up. Used when Prism cannot be reached. */
 const LOOKUP = /^(?:search|find|show|view|get|go|next|previous|back|home|refresh|apply filter)(?: (?:results|prices|schedule|status|trains|more))?$/i;
 const COMMIT = /\b(?:submit|send|book now|buy|place order|apply now|register|delete|publish|pay now|sign in|confirm booking)\b/i;

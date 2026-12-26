@@ -24,7 +24,7 @@ const SAME_CROP = [
   ["brinjal", "eggplant", "aubergine"], ["bhindi", "okra", "ladies finger", "lady finger"], ["bitter gourd", "karela"], ["bottle gourd", "lauki"], ["ridge gourd", "ridgeguard", "turai", "torai"],
   ["arhar", "tur", "toor", "red gram", "pigeon pea"], ["groundnut", "peanut", "ground nut"], ["bengal gram", "chana", "chickpea"], ["green gram", "moong", "mung"], ["black gram", "urad", "urd", "urd bean"], ["arhar dal", "tur dal", "toor dal"], ["bengal gram dal", "chana dal"], ["green gram dal", "moong dal"], ["black gram dal", "urad dal"], ["maize", "corn"],
   ["bajra", "pearl millet"], ["jowar", "sorghum"], ["methi", "fenugreek"], ["cluster bean", "guar"], ["colocasia", "arbi", "taro"], ["ivy gourd", "tindora", "little gourd"], ["pumpkin", "kaddu"],
-  ["coriander", "cilantro"], ["soyabean", "soybean", "soya"], ["capsicum", "bell pepper"], ["dry chilli", "red chilli", "dried chilli", "chilli red"], ["cumin", "jeera", "cumin seed"], ["paddy", "dhan"], ["beans", "french bean"], ["mustard", "sarson"], ["cowpea", "lobia"], ["elephant yam", "suran"], ["lemon", "lime"],
+  ["coriander", "cilantro"], ["soyabean", "soybean", "soya"], ["capsicum", "bell pepper"], ["dry chilli", "red chilli", "dried chilli", "chilli red"], ["cumin", "jeera", "cumin seed"], ["paddy", "dhan"], ["beans", "french bean"], ["mustard", "sarson"], ["cowpea", "lobia"], ["elephant yam", "suran"], ["lemon", "lime"], ["castor", "castor seed"],
 ];
 export function namesOf(item: string): string[] {
   const name = stem(item);
@@ -33,7 +33,7 @@ export function namesOf(item: string): string[] {
 }
 
 /** Words a mandi adds to a crop without making it another one. */
-const NO_OTHER_CROP = new Set(["whole", "seed", "common", "fresh", "raw", "local", "other"]);
+const NO_OTHER_CROP = new Set(["whole", "common", "fresh", "local", "other"]);
 /** The page's own name for a crop: "Arhar Red Gram (Whole)" is tur, but "Sweet Potato" is not potato. */
 export function isCrop(cell: string, item: string): boolean {
   const names = namesOf(item);

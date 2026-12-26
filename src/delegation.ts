@@ -51,7 +51,7 @@ export function alertCondition(args: Record<string, unknown>, about: string, goa
   const weight = per === "kg" || per === "quintal" || per === "tonne";
   const price = crop || weight || /\b(?:mandi|per kg|quintal|tonne)\b/i.test(about + " " + goal);
   if (test === "happens") {
-    if (number !== 0 || /\b(?:exceeds?|above|below|under|over|more than|less than)\b[^.]{0,20}\d/i.test(about)) return null;
+    if (number !== 0 || (price && /\d|\b(?:exceeds?|above|below|under|over)\b/i.test(about)) || /\b(?:exceeds?|above|below|under|over|more than|less than)\b.{0,20}\d/i.test(about)) return null;
     return { test, what: about };
   }
   if (test !== "above" && test !== "below") return null;

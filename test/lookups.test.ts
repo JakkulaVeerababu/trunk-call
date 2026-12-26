@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { answerDeps, prepare } from "../src/operator/answer.ts";
-import { hospitalPage, isPublic, townCalled } from "../src/operator/hospitals.ts";
+import { hospitalPage, isPublic, placeOnMap, townCalled } from "../src/operator/hospitals.ts";
 import { Routes } from "../src/operator/routes.ts";
 import { asksWhereNow, isStation, timetablePage } from "../src/operator/trains.ts";
 
@@ -97,4 +97,26 @@ test("a village that no list knows is answered under the closest name, and says 
   assert.equal(ready.search, "Akkalkuwa");
   assert.equal(ready.state, "Maharashtra");
   assert.match(ready.goal, /No place is called Akkalkavu.*Akkalkuwa in Nandurbar district/);
+});
+test("a silent post office list never turns a village into a town of another district", async () => {
+  const at = (district: string, lat: number, importance: number) => ({ ...spot("Rampur", lat), importance, address: { state_district: district, state: "Uttar Pradesh" } });
+  const map = async () => [at("Rampur", 28, 0.5), at("Varanasi", 25, 0.1)];
+  const find = async (goal: string) => (await placeOnMap(["Rampur"], ["Uttar Pradesh"], map, undefined, goal))?.district ?? null;
+  assert.equal(await find("Will it rain tomorrow in Rampur, Varanasi district?"), "Varanasi");
+  assert.equal(await find("Will it rain tomorrow in Rampur?"), "Rampur");
+  assert.equal(await find("Will it rain tomorrow in Rampur, Rampur district?"), "Rampur");
+  assert.equal(await find("Will it rain tomorrow in Rampur, Sitapur district?"), null);
+  // Its district got a new name, and there is only one such village.
+  const dommeru = async () => [{ ...spot("Dommeru", 17), importance: 0.1, address: { state_district: "East Godavari", state: "Andhra Pradesh" } }];
+  assert.equal((await placeOnMap(["Dommeru"], ["Andhra Pradesh"], dommeru, undefined, "Rain in Dommeru, West Godavari district"))?.district, "East Godavari");
+});
+test("when villages share a name, the first one's forecast is not read without asking", async () => {
+  const gudur = (district: string) => ({ name: "Gudur", district, state: "Andhra Pradesh" });
+  const opened: string[] = [];
+  const deps = { ...answerDeps({ routes: new Routes(null) }), findPlaces: async () => [gudur("Nellore"), gudur("Kurnool"), gudur("Krishna")], findForecast: async (place: { district: string }) => { opened.push(place.district); return null; } };
+  const ask = (goal: string) => prepare({ goal, siteId: "villageweather", search: "Gudur", state: "Andhra Pradesh" }, deps);
+  await ask("Will it rain tomorrow in Gudur?");
+  assert.deepEqual(opened, []);
+  await ask("Will it rain tomorrow in Gudur, Nellore district?");
+  assert.deepEqual(opened, ["Nellore"]);
 });

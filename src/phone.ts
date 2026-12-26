@@ -115,6 +115,12 @@ export class PhoneDesk {
     if (line.owner.id !== "unknown") this.spoke.set(line.owner.id, line.language);
     // An answer they have not heard yet is read out first. The reply to these words follows.
     const unread = line.lines.splice(0).filter((one) => !one.passing).map((one) => one.text).join(" ");
+    // A question they have not heard yet cannot have been answered.
+    if (unread && line.call.waitingForCaller()) {
+      line.usedAt = Date.now();
+      line.call.delivered();
+      return { say: unread, status: "listening" };
+    }
     line.call.heard(words, false);
     if (!unread) return this.next(line, FIRST_WAIT_MS);
     line.usedAt = Date.now();
@@ -209,7 +215,7 @@ export class PhoneDesk {
     const lasting = ready.filter((one) => !one.passing);
     const say = (lasting.length ? lasting : ready).map((one) => one.text).join(" ");
     if (say) line.call.delivered();
-    return { say, status: line.ended ? "ended" : line.call.waitingForCaller() || (say && !line.busy && !line.call.working()) ? "listening" : "working" };
+    return { say, status: line.ended ? "ended" : line.call.waitingForCaller() || (!line.busy && !line.call.working()) ? "listening" : "working" };
   }
 
   private sweep(): void {

@@ -39,3 +39,7 @@ test("the caller's own spelling of their place goes into the words", () => {
   assert.ok(keepsName("దొమ్మేరులో వంకాయ", "దొమ్మేరు") && keepsName("കോട്ടയത്ത് മഴ", "കോട്ടയം"));
   assert.ok(!keepsName("கத்திரிகல்ல மட்டும்", "கழுகுமலை"));
 });
+test("a reading of the last weeks is never spoken as today's, whatever it measures", async () => {
+  for (const answer of ["The AQI in Delhi was 320 on 23 December 2026.", "The Srisailam dam gates were closed on 23 December 2026.", "The onion price in Gondal after the rain on 23 December 2026 was ₹22 per kg."])
+    assert.match((await misspoken("ok", answer, "Telugu", judge({ dated: 0.1 }), now)) ?? "", /which day/, answer);
+});

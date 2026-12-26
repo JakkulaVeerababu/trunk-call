@@ -21,7 +21,7 @@ export interface ForecastPage {
 
 /** The address holds country, state, district and name: /en/forecast/daily-table/2-1264733/India/Uttar%20Pradesh/Lucknow%20District/Lucknow */
 export function choosePlace(links: string[], name: string, place: Place): string | null {
-  const plain = (words: string) => sound(words.replace(/\b(district|division|state)\b/gi, ""));
+  const plain = (words: string) => sound(words.normalize("NFD").replace(/\p{M}/gu, "").replace(/\b(district|division|state)\b/gi, ""));
   const listed = links.flatMap((href) => {
     const parts = href.split("/daily-table/")[1]?.split(/[?#]/)[0]?.split("/").map((part) => { try { return decodeURIComponent(part); } catch { return part; } });
     if (!parts || parts[1] !== "India" || parts.length < 4) return [];
@@ -37,13 +37,13 @@ export function choosePlace(links: string[], name: string, place: Place): string
  * Towns are found by name. Most villages are not in that list, but the site has a
  * forecast for every point on the map, so theirs is opened by position.
  */
-export async function forecastPage(place: Place, signal?: AbortSignal, launch = () => OperatorBrowser.open(), locate: (place: Place) => Promise<{ lat: number; lon: number } | null> = (one) => centreOf(one, undefined, signal)): Promise<ForecastPage | null> {
+export async function forecastPage(place: Place, signal?: AbortSignal, launch = () => OperatorBrowser.open(), locate: (place: Place) => Promise<{ lat: number; lon: number; district?: string } | null> = (one) => centreOf(one, undefined, signal)): Promise<ForecastPage | null> {
   // Districts were split and renamed, so a name that is the only one in its state needs none.
   const find = async (one: Place) => {
-    const only = await locate({ ...one, district: "" }).catch(() => null);
-    if (only) return { ...only, district: "" };
     const inDistrict = one.district ? await locate(one).catch(() => null) : null;
-    return inDistrict && { ...inDistrict, district: one.district };
+    if (inDistrict) return { ...inDistrict, district: one.district };
+    const only = await locate({ ...one, district: "" }).catch(() => null);
+    return only && { ...only, district: (only.district ?? "").replace(/ district$/i, "") };
   };
   signal?.throwIfAborted();
   const name = place.name.replace(/\(.*?\)/g, "").trim();
@@ -72,22 +72,37 @@ export async function forecastPage(place: Place, signal?: AbortSignal, launch = 
 /** The day they ask about, as the page writes it, or null when it is not one single day. */
 export function dayAsked(goal: string, now = new Date()): { day: Date; label: string } | null {
   const words = goal.toLowerCase();
-  if (/\b(week|days|weekend|month|hours?|morning|afternoon|evening|night|now|current|currently|year|season|yesterday|warning|cyclone)\b/.test(words)) return null;
+  if (/\b(week|days|weekend|month|hours?|morning|afternoon|evening|night|tonight|now|current|currently|year|season|yesterday|warning|cyclone)\b/.test(words)) return null;
   const local = new Date(now.getTime() + 5.5 * 3_600_000);
   const at = (days: number) => new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + days));
-  let days: number | null = null;
-  const named = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/.exec(words) ?? null;
-  const weekday = WEEK.findIndex((day) => words.includes(day.toLowerCase()));
-  if (/\bday after tomorrow\b/.test(words)) days = 2;
-  else if (/\btomorrow\b/.test(words)) days = 1;
-  else if (/\btoday\b/.test(words)) days = 0;
-  else if (named) {
-    const found = Array.from({ length: 10 }, (_, ahead) => ahead).find((ahead) => at(ahead).getUTCDate() === Number(named[1]) && MONTHS[at(ahead).getUTCMonth()]!.toLowerCase() === named[2]);
-    days = found ?? null;
-  } else if (weekday >= 0) days = (weekday - local.getUTCDay() + 7) % 7;
-  if (days === null) return null;
+  if (/\b(last|next|fell|did it|was it|rained)\b/.test(words)) return null;
+  const asked = new Set<number>();
+  const rest = words.replace(/\bday after tomorrow\b/g, () => (asked.add(2), " "));
+  if (/\btomorrow\b/.test(rest)) asked.add(1);
+  if (/\btoday\b/.test(rest)) asked.add(0);
+  // "27 or 28 December" and "27-28 December" are two days.
+  const month = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\b";
+  if (new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s*(?:or|and|to|till|until|-|–|,|&)\\s*\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${month}`).test(rest)) return null;
+  for (const [, date, name] of rest.matchAll(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${month}`, "g"))) {
+    const found = Array.from({ length: 10 }, (_, ahead) => ahead).find((ahead) => at(ahead).getUTCDate() === Number(date) && MONTHS[at(ahead).getUTCMonth()]!.toLowerCase() === name);
+    asked.add(found ?? -1);
+  }
+  for (const [index, day] of WEEK.entries()) {
+    // "Tomorrow, Sunday 27 December" is one day.
+    const ahead = (index - local.getUTCDay() + 7) % 7;
+    if (new RegExp(`\\b${day}s?\\b`, "i").test(rest)) asked.add([...asked].find((one) => one >= 0 && one % 7 === ahead) ?? ahead);
+  }
+  const [days] = asked;
+  if (asked.size !== 1 || days === undefined || days < 0) return null;
   const day = at(days);
   return { day, label: `${days === 0 ? "Today" : WEEK[day.getUTCDay()]} ${day.getUTCDate()} ${MONTHS[day.getUTCMonth()]}.` };
+}
+
+/** "Populated place, Kistna District, Andhra Pradesh (India), ..." names the district, so it is said too, unless the town has the same name. */
+function placeLine(name: string, line: string): string {
+  const parts = line.replace(/ \(India\).*$/, "").split(", ");
+  const district = parts.length > 2 ? parts.at(-2)!.replace(/ district$/i, "") : "";
+  return [name, district && sound(district) !== sound(name) ? `${district} district` : "", parts.at(-1)!].filter(Boolean).join(", ");
 }
 
 /** Rain and temperature of one day, word for word from the page. "village" is given when the page was opened by position. Null leaves the question to the operator. */
@@ -109,7 +124,7 @@ export function forecastAnswer(goal: string, text: string, now = new Date(), vil
   const rainAt = block.indexOf("Precipitation");
   const rain = rainAt < 0 ? null : /^(\d+(?:\.\d+)?) ?mm$/.exec(block[rainAt + 1] ?? "");
   if (rainAt >= 0 && !rain) return null;
-  const place = where < 1 ? `${village!.name}, ${village!.district ? `${village!.district} district, ` : ""}${village!.state}` : `${lines[where - 1]!}, ${lines[where]!.replace(/ \(India\).*$/, "").split(", ").at(-1)!}`;
+  const place = where < 1 ? `${village!.name}, ${village!.district ? `${village!.district} district, ` : ""}${village!.state}` : placeLine(lines[where - 1]!, lines[where]!);
   const date = `${WEEK[asked.day.getUTCDay()]}, ${asked.day.getUTCDate()} ${LONG_MONTHS[asked.day.getUTCMonth()]}`;
   const amount = rain ? Number(rain[1]) : 0;
   const wet = amount > 0 ? `${rain![1]} mm of rain is expected` : "no rain is expected";

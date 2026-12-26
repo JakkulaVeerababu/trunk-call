@@ -81,10 +81,25 @@ test("a city with two stations uses the first one, and only that station's own r
   assert.ok(departureProblem(wanted, swapped, source), "the other station's time never fits this row");
 });
 
+test("a train that ends in the caller's city is not the one that leaves it", () => {
+  const link = "https://etrain.info/train/Udyan-Exp-11301/schedule";
+  const source = [
+    "UDYAN EXP (11301)", "C SHIVAJI TERM MUMBAI to KSR BENGALURU", "Running Days: Daily",
+    "1 CSMT C SHIVAJI TERM MUMBAI 0 kms Platform: 8 A D Source (Day 1) 08:10 (Day 1)",
+    "2 BNC BENGALURU CANT 1149 kms Platform: 1 A 07:58 (Day 2) D 08:00 (Day 2)",
+    "3 SBC KSR BENGALURU 1154 kms Platform: 6 A D 08:35 (Day 2) Destination (Day 2)",
+  ].join("\n");
+  const wanted = { train: "Udyan Express", from: "Bengaluru", to: "" };
+  assert.equal(timetableAnswer(wanted, source, link), null);
+  const claim = { answer: "The Udyan Express (11301) leaves Bengaluru Cantonment at 08:00 daily.", quotes: source.split("\n") };
+  assert.match(departureProblem(wanted, claim, source) ?? "", /ends in that city/);
+});
+
 test("a train name spelled another way on the timetable is still the same train", () => {
   const spelled = (name: string) => page.replace("CHARMINAR EXP (12760)", name + " (12760)");
   assert.ok(timetableAnswer({ ...train, train: "Gautami Express" }, spelled("GOUTAMI EXP"), url));
   assert.ok(timetableAnswer({ ...train, train: "Ajmer Shatabdi" }, spelled("AJMER SHTBDI"), url));
+  assert.equal(timetableAnswer({ ...train, train: "Ajanta Express" }, spelled("JANTA EXP"), url), null, "one letter less, another train");
   for (const other of ["Godavari Express", "Falaknuma Express", "Charminar Mail"]) assert.equal(timetableAnswer({ ...train, train: other }, page, url), null, other);
 });
 

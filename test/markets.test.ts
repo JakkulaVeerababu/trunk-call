@@ -147,7 +147,7 @@ test("a long introduction that names the unit does not hide a full market table"
 
 test("a crop is known by every name a mandi uses, and never mixed up with another crop", () => {
   for (const [cell, item] of [["Arhar(Tur/Red Gram)(Whole)", "tur"], ["Bengal Gram(Gram)(Whole)", "chana"], ["Black Gram(Urd Beans)(Whole)", "urad"], ["Green Gram(Moong)(Whole)", "moong dal".split(" ")[0]!], ["Dry Chillies", "dry chilli"], ["Chili Red", "red chillies"], ["Cumin Seed(Jeera)", "jeera"], ["Beans", "beans"], ["Paddy(Dhan)(Common)", "paddy"], ["Potato", "potatoes"], ["Tomato", "tomato"]] as const) assert.ok(isCrop(cell, item), `${cell} is ${item}`);
-  for (const [cell, item] of [["Sweet Potato", "potato"], ["Onion Green", "onion"], ["Tomato Hybrid", "tomato"], ["Arhar Dal(Tur)", "tur"], ["Bengal Gram Dal(Chana Dal)", "chana"], ["Green Chilli", "dry chilli"], ["Cluster beans", "beans"], ["Mustard Oil", "mustard"]] as const) assert.ok(!isCrop(cell, item), `${cell} is not ${item}`);
+  for (const [cell, item] of [["Sweet Potato", "potato"], ["Onion Green", "onion"], ["Tomato Hybrid", "tomato"], ["Arhar Dal(Tur)", "tur"], ["Bengal Gram Dal(Chana Dal)", "chana"], ["Green Chilli", "dry chilli"], ["Cluster beans", "beans"], ["Mustard Oil", "mustard"], ["Turmeric (raw)", "turmeric"], ["Tamarind Seed", "tamarind"], ["Ground Nut Seed", "groundnut"], ["Coconut Seed", "coconut"]] as const) assert.ok(!isCrop(cell, item), `${cell} is not ${item}`);
   assert.ok(startsWithCrop("Dry Chillies Teja", "dry chilli") && startsWithCrop("Arhar(Tur/Red Gram)(Whole) FAQ", "tur"));
   assert.ok(!startsWithCrop("Bengal Gram Dal(Chana Dal) FAQ", "chana") && !startsWithCrop("Onion Green FAQ", "onion"));
 });

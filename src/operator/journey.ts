@@ -28,7 +28,7 @@ function matchesService(wanted: TrainWanted, text: string, number: string): bool
   const words = context.replace(/\bSHTBDI\b/gi, "Shatabdi").replace(/\bRJDHNI\b/gi, "Rajdhani").replace(/\bEXP\b/gi, "Express").split(/[^A-Za-z]+/).filter(Boolean);
   if (sound(words.join(" ")).includes(name)) return true;
   const most = name.length < 6 ? 0 : Math.max(1, Math.floor(name.length * 0.2));
-  return words.some((_, start) => [1, 2, 3].some((count) => distance(sound(words.slice(start, start + count).join(" ")), name) <= most));
+  return words.some((_, start) => [1, 2, 3].some((count) => { const seen = sound(words.slice(start, start + count).join(" ")); return seen[0] === name[0] && distance(seen, name) <= most; }));
 }
 
 type Stop = { station: string; raw: string; km: number; time?: string; day: number };
@@ -78,6 +78,9 @@ const boarding = (rows: Stop[], from: string): Stop | undefined => {
   return all.find((row) => row.time) ?? all[0];
 };
 
+/** Without a destination, a train whose last stop is their own city is the incoming one. */
+const endsIn = (train: TrainWanted, rows: Stop[]) => !train.to && rows.length > 1 && boardings(rows, train.from).includes(rows.at(-1)!);
+
 const scheduleDays = (text: string) =>
   /\bRunning Days\s*:?\s*(?:Daily|(?:(?:Sun(?:day)?|Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?)\b[,\s]*)+)/i.exec(text)?.[0].trim();
 
@@ -110,6 +113,7 @@ export function timetableAnswer(train: TrainWanted, page: string, url: string): 
   const rows = stops(text);
   const row = boarding(rows, train.from);
   if (!row?.time || !row.station || !wayMatches(train, row, rows, text)) return null;
+  if (endsIn(train, rows)) return null;
   if (rows.length < 2 || rows[0]?.km !== 0 || rows.some((r, i) => i && r.km < rows[i - 1]!.km)) return null;
   const end = train.to ? boardings(rows, train.to).at(-1) : undefined;
   if (train.to && !end) return null;
@@ -151,6 +155,7 @@ export function departureProblem(train: TrainWanted, evidence: Evidence, pageTex
   if (claim && claim !== platform(row.raw)) return "Quote the platform in this station's own row.";
   if (pageText) {
     const pageRows = stops(pageText.replace(/[^\S\n]+/g, " "));
+    if (endsIn(train, pageRows)) return "This train ends in that city. Open the train that leaves from there.";
     // The answer may use any station of that city, as long as it is that station's own row.
     const pageRow = boardings(pageRows, train.from).find((one) => one.km === row.km);
     if (!pageRow || row.km !== pageRow.km || pageRow.time !== row.time || pageRow.day !== row.day || !wayMatches(train, pageRow, pageRows, pageText)) return "The time quoted belongs to a different row. Read the boarding station's D cell.";

@@ -165,7 +165,7 @@ flowchart TD
 In the [recorded tomato lookup](https://github.com/JakkulaVeerababu/trunk-call/blob/3385f0712b79916b7a6a350037c7681ff3441ade/public/report.json#L2225-L2245), the Department of Consumer Affairs listed **₹30.48 per kg** for retail and **₹2,327.61 per quintal** for wholesale. Both numbers appeared on the page. Swapping their units would have changed the answer.
 
 1. **Check the source.** [Page checks](src/operator/proof.ts) match quotes to the page, check numbers and reject suspicious instructions. Prism examines the surrounding context. If Prism is unavailable, local checks can still pass with `support: null`.
-2. **Check the spoken answer.** A [plain comparison](src/operator/numbers.ts) first finds any number that is not in the checked answer. [Wording checks](src/operator/spoken.ts) then look for changes to the item, unit, place or date, and for added facts. If two attempts fail, the operator falls back to [translating the checked answer](src/wording.ts).
+2. **Check the spoken answer.** A [plain comparison](src/operator/numbers.ts) first finds any number in digits that is not in the checked answer. [Wording checks](src/operator/spoken.ts) then look for changes to the item, unit, place or date, and for added facts. If two attempts fail, the operator falls back to [translating the checked answer](src/wording.ts).
 
 <details>
 <summary><strong>How the operator finds a village and chooses a source</strong></summary>

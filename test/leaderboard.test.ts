@@ -217,3 +217,15 @@ test("other questions about the hackathon are never answered with the leader's n
   for (const words of ["सर्वम हैकाथॉन में पहले स्थान पर कौन है?", "सर्वम हैकाथॉन में सबसे आगे कौन है?"]) assert.deepEqual(boardAsk(words), { kind: "place", place: 1 }, words);
   assert.deepEqual(boardAsk("सर्वम हैकाथॉन में टॉप पर कौन है?"), { kind: "top", count: 3 });
 });
+test("the word leaderboard alone gives the top three, but a person, a rank or a round is left to the planner", () => {
+  for (const words of ["Show me the Sarvam hackathon leaderboard", "సర్వం హ్యాకథాన్ లీడర్‌బోర్డ్‌లో ఎవరు ఉన్నారు?", "sarvam year end hackathon lo top positions lo evaru unnaru"])
+    assert.deepEqual(boardAsk(words), { kind: "top", count: 3 }, words);
+  for (const words of [
+    "Where is Dev Rao on the Sarvam hackathon leaderboard?", "What is the rank of Trunk Call on the Sarvam hackathon leaderboard?", "Who is in 4th place on the Sarvam hackathon leaderboard?",
+    "Who is last on the Sarvam hackathon leaderboard?", "Where am I on the Sarvam hackathon leaderboard?", "సర్వం హ్యాకథాన్ లీడర్‌బోర్డ్‌లో నాలుగో స్థానంలో ఎవరు ఉన్నారు?",
+    "సర్వం హ్యాకథాన్ లీడర్‌బోర్డ్‌లో నేను ఏ స్థానంలో ఉన్నాను?", "सर्वम हैकाथॉन लीडरबोर्ड पर वीरबाबू कहाँ है?",
+    "ఇది సర్వం మొదటి హ్యాకథానా?", "సర్వం హ్యాకథాన్ మొదటి తేదీ ఏంటి?", "సర్వం హ్యాకథాన్ మొదటి రౌండ్ ఏంటి?", "What is the second round of the Sarvam hackathon?", "Is this Sarvam's first hackathon?",
+  ]) assert.equal(boardAsk(words), null, words);
+  assert.deepEqual(boardAsk("సర్వం హ్యాకథాన్‌లో రెండో స్థానంలో ఎవరు ఉన్నారు?"), { kind: "place", place: 2 });
+  assert.deepEqual(boardAsk("Who is first in the Sarvam hackathon today?"), { kind: "place", place: 1 });
+});

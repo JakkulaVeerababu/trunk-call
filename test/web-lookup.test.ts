@@ -147,3 +147,19 @@ test("identical simultaneous searches share work until the last listener cancels
   assert.equal(signals[0]!.aborted, true);
   assert.deepEqual(await searchWeb("today's standings", async () => [lead]), [lead]);
 });
+test("a website that was fine and then refuses robots is left alone at once", async () => {
+  let url = "about:blank";
+  const wall = "Access denied. Please verify you are human. CAPTCHA required.";
+  const shown = () => (url.endsWith("/2") ? wall : "Today the city library opens at nine. ".repeat(20));
+  const site = { ...browser(), goto: async (address: string) => { url = address; }, blank: async () => { url = "about:blank"; }, back: async () => {}, fullText: async () => shown(), visibleDocument: async () => ({ url, text: shown() }), observe: async () => ({ url, text: shown(), title: "Library", screenshot: "", elements: [] }) } as unknown as OperatorBrowser;
+  let turns = 0;
+  const steps: string[] = [];
+  await runTask({ goal: "When does the library open?", siteId: "web", leads: [{ ...lead, url: "https://lib.example.com/1" }] }, { ...hooks(), emit: (event) => { if (event.type === "step") steps.push(event.text); } }, {
+    open: async () => site, judge, search: async () => [],
+    think: async (request) => {
+      assert.doesNotMatch(JSON.stringify(request.messages), /verify you are human/, "the wall is never worked on");
+      return turns++ ? action("give_up", { reason: "Not there" }) : action("open_url", { url: "https://lib.example.com/2", why: "opening hours" });
+    },
+  });
+  assert.match(steps.join("\n"), /lib\.example\.com refuses automated visitors/);
+});

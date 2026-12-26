@@ -72,6 +72,11 @@ const COUNTS: [RegExp, number][] = [
   [/\bfive\b|ఫైవ్|ఐదు|ఐదుగురు|पाँच|पांच|फाइव/, 5], [/\bten\b|టెన్|పది|दस(?=\s|$)|टेन/, 10],
 ];
 
+/** "First round" and "first hackathon" are not about a person. A place word or "who" has to come with first, second or third. */
+const WHO = /\b(?:who|whos|whose|place|position|rank|spot|number|no|lead\w*|top\w*)\b|స్థాన|ర్యాంక|ప్లేస|నంబర|నెంబర|పొజిషన|ఎవర|स्थान|नंबर|नम्बर|रैंक|पोज|जगह|पायदान|कौन|किस|सबसे आगे/;
+const WHO_IN_LETTERS = /\b(?:evar\w*|kaun|sthan\w*|place|rank)\b/;
+/** All that may stand next to "leaderboard" when they only want to hear it. */
+const PLAIN = /^(?:who|is|are|on|in|at|the|of|show|me|tell|read|now|live|current|year|end|please|iyar|end|lo|la|loni|evar\w*|unn\w*|cheppu\w*|kaun|hai|haim|hain|par|mem|men|me|ka|ke|ki|batao|bataie)$/;
 /** Common ways to ask who leads right now, understood without a language model. Null leaves it to the planner. */
 export function boardAsk(words: string): BoardAsk | null {
   const said = words.normalize("NFKC").toLowerCase().replace(/[\u200c\u200d]/g, "").replace(/[-‑–—]/g, " ").replace(/\s+/g, " ").trim();
@@ -81,7 +86,9 @@ export function boardAsk(words: string): BoardAsk | null {
   if (number.length > 1 || (number[0] ?? 1) > MOST_READ_OUT) return null;
   const rest = said.replace(BOARD, " ");
   const [first, second, third] = [FIRST, SECOND, THIRD].map((way) => way.test(rest));
-  const top = TOP.test(rest) || (!first && rest !== said) || (first && SEVERAL.test(rest));
+  const plain = englishLetters(rest).split(/[^a-z0-9]+/).filter((word) => word && !CONTEST.test(word) && !HACKATHON.test(word) && !/^s?h?ar?vam/.test(word) && word !== "2026").every((word) => PLAIN.test(word));
+  if ((first || second || third) && !TOP.test(rest) && !SEVERAL.test(rest) && !WHO.test(rest) && !WHO_IN_LETTERS.test(letters)) return null;
+  const top = TOP.test(rest) || (!first && rest !== said && plain) || (first && SEVERAL.test(rest));
   const count = number[0] && number[0] > 1 ? number[0] : COUNTS.find(([way]) => way.test(rest))?.[1];
   if (Number(first) + Number(second) + Number(third) > 1) return { kind: "top", count: third ? 3 : 2 };
   if (second || third) return { kind: "place", place: second ? 2 : 3 };
@@ -221,8 +228,10 @@ export async function readBoard(ask: BoardAsk, signal: AbortSignal, open: () => 
     if (ask.kind === "person" || (ask.kind === "place" && ask.place > 20)) {
       if (!feed.length) return { status: "unread", ask };
       const hit = ask.kind === "person" ? findOn(feed, ask.name) : { row: feed.find((row) => row.rank === ask.place) ?? null, namesakes: 1 };
-      if (!hit?.row) {
-        const waiting = ask.kind === "person" ? findOn(everyone.filter((row) => !row.rank), ask.name) : null;
+      // Somebody without points who has exactly that name comes before somebody ranked whose name only sounds like it.
+      const exactly = (row: Row) => ask.kind === "person" && [row.name, row.team].some((name) => name && key(name) === key(ask.name));
+      const waiting = ask.kind === "person" && !(hit?.row && exactly(hit.row)) ? findOn(everyone.filter((row) => !row.rank), ask.name) : null;
+      if (!hit?.row || (waiting && exactly(waiting.row))) {
         return waiting ? { status: "unranked", ask, name: waiting.row.name } : { status: "missing", ask };
       }
       found = hit.row;

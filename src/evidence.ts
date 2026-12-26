@@ -16,7 +16,7 @@ export type Assessment = { quality: "older" | "estimate" | "verified" | "limited
 /** A label describes the checks that actually ran. No invented confidence score. */
 export function assessEvidence(e: Evidence): Assessment {
   // An amount alone is no market price. Scheme money and exam fees do not change from day to day.
-  const price = /\b(?:price|quintal|mandi|retail|wholesale|modal|(?:per|a) (?:kg|kilo|gram|litre|dozen|tonne))\b/i.test(e.answer) && /₹|\brs\b|rupees/i.test(e.answer);
+  const price = /\b(?:price|quintal|mandi|retail|wholesale|modal|gold|silver|petrol|diesel|lpg)\b|(?:\b(?:per|a|for)\b|\/)\s*(?:bag of\s*)?(?:\d+(?:\.\d+)?\s*)?(?:kg|kilos?|grams?|g|litres?|dozen|tonnes?|pieces?|bags?|cylinders?)\b/i.test(e.answer) && /₹|\brs\b|rupees/i.test(e.answer);
   const checked = new Date(e.checkedAt);
   const age = price ? ageInDays(e.answer, checked) ?? ageInDays(e.quotes.join("\n"), checked) : null;
   if (age !== null && age < 0) return { quality: "limited", reason: "The price date is in the future. Check the date at the source." };

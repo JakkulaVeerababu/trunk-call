@@ -9,7 +9,7 @@ const SECRET = "a-long-shared-secret-for-tests";
 type Emit = (event: CallEvent) => void;
 
 /** A phone line whose operator says what the test tells it to. */
-function desk(most = 2) {
+function desk(most = 2, asking = () => false) {
   const placed: { to: string; language: string; words: string; watch?: string }[] = [];
   const exchange = new Exchange(null, async (to, language, words, watch) => Boolean(placed.push({ to, language, words, ...(watch ? { watch } : {}) })));
   const heard: string[] = [];
@@ -19,7 +19,7 @@ function desk(most = 2) {
   const make = ((language: { id: string }, emit: Emit) => {
     emits.push(emit);
     spoken.push(language.id);
-    return { openedWith: (news: { english: string }) => opened.push(news.english), speakIn: (next: { id: string }) => spoken.push(next.id), heard: (words: string) => heard.push(words), waitingForCaller: () => false, working: () => false, delivered: () => {}, end: () => emit({ type: "ended", reason: "x" } as CallEvent) };
+    return { openedWith: (news: { english: string }) => opened.push(news.english), speakIn: (next: { id: string }) => spoken.push(next.id), heard: (words: string) => heard.push(words), waitingForCaller: asking, working: () => false, delivered: () => {}, end: () => emit({ type: "ended", reason: "x" } as CallEvent) };
   }) as never;
   return { desk: new PhoneDesk(exchange, most, make, 0), exchange, heard, emits, spoken, placed, opened };
 }
@@ -84,6 +84,22 @@ test("an answer that was not read out yet is never lost when the caller speaks",
   const reply = phone.wait({ interaction_id: "1" });
   emits[0]!(say("Anything else?"));
   assert.deepEqual(await reply, { say: "Anything else?", status: "listening" });
+});
+test("words said before a question was read out never answer it", async () => {
+  let asking = false;
+  const { desk: phone, heard, emits } = desk(2, () => asking);
+  const first = phone.turn({ interaction_id: "1", words: "register me" });
+  emits[0]!(say("I am still checking."));
+  await first;
+  // The question comes while the caller still hears the line before it.
+  asking = true;
+  emits[0]!(say("Should I go ahead?"));
+  assert.deepEqual(await phone.turn({ interaction_id: "1", words: "okay, yes, I will wait" }), { say: "Should I go ahead?", status: "listening" });
+  assert.deepEqual(heard, ["register me"]);
+  const answer = phone.turn({ interaction_id: "1", words: "no" });
+  emits[0]!(say("I have not sent it."));
+  await answer;
+  assert.deepEqual(heard, ["register me", "no"]);
 });
 test("a wait that the phone network gave up cannot take the words of the next one", async () => {
   const { desk: phone, emits } = desk();

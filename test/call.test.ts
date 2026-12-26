@@ -17,7 +17,7 @@ let operator: ((body: Body, turn: number) => unknown)[] = [];
 let navigator: ((prompt: string) => unknown)[] = [];
 let agree = 0.95;
 /** What the stand-in Prism makes of words said while a website is open. */
-let wish = (_words: string) => ({ change: 0.03, other: 0.03, stop: 0.03 });
+let wish = (_words: string): Record<string, number> => ({ change: 0.03, other: 0.03, stop: 0.03 });
 const requests: { path: string; body: Body }[] = [];
 
 const callTool = (name: string, args: object) => ({ content: null, tool_calls: [{ id: `call_${name}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] });
@@ -186,6 +186,21 @@ test("if the spoken words change the price twice, the checked answer is read out
   call.end("done");
 });
 
+test("a proven answer is read out even when the model gives no words for it", async t => {
+  operator = [() => callTool("look_up", { say: "Checking.", goal: "Tomato price in Madanapalle", site_id: "prices" }), () => say("")];
+  navigator = [
+    (prompt) => callTool("select", { ref: refOf(prompt, "Market"), option: "Madanapalle", why: "market" }),
+    (prompt) => callTool("type", { ref: refOf(prompt, "Crop"), text: "Tomato", submit: false, why: "crop" }),
+    (prompt) => callTool("click", { ref: refOf(prompt, "Show prices"), why: "see prices" }),
+    () => callTool("finish", { answer: "Tomato is 1850 rupees a quintal.", quotes: ["Madanapalle Tomato 1,850"] }),
+  ];
+  const { call, until } = dial("en", { silent: true });
+  t.after(() => call.end("done"));
+  call.start();
+  call.heard("tomato price in Madanapalle", false);
+  await until("operator", (event) => event.text.includes("Tomato is 1850"));
+});
+
 test("a spoken follow-up acts once on the answered reminder and never on the other task", async t => {
   const owner = { kind: "browser", id: "d".repeat(36) } as const;
   const keeper = new Keeper({ file: null, words: async text => text, ring: async () => true });
@@ -310,6 +325,7 @@ test("a second question asked during a lookup is answered after the first", asyn
   call.heard("And when does the train leave?", false);
   await until("operator", e => e.text.includes("Which train do you mean?"));
   assert.deepEqual(events.filter(e => e.type === "problem"), []);
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(call.working(), false);
 });
 
@@ -328,6 +344,25 @@ test("stopping a form is said out loud, and a detail corrected between its quest
   assert.ok(!events.some(e => e.type === "task" && e.state === "failed"), "the form goes on");
   call.heard("stop, cancel it", false);
   await until("operator", e => e.text.includes("I have stopped"));
+});
+
+test("stop is obeyed between the questions of a form too, in any language", async t => {
+  const { call, events, until } = dial("te", { silent: true });
+  t.after(() => call.end("done"));
+  wish = words => ({ change: 0.05, other: 0.05, quit: /ఆపండి/.test(words) ? 0.95 : 0.03 });
+  looksForever();
+  operator = [
+    () => callTool("fill_form", { say: "తెరుస్తున్నాను.", goal: "Fill the form", site_id: "prices" }),
+    body => { assert.match(JSON.stringify(body.messages), /That lookup was stopped/); return say("సరే, ఆపాను."); },
+  ];
+  call.start();
+  call.heard("ఫారం నింపండి", false);
+  await until("task", started("Fill the form"));
+  call.heard("వద్దు, ఆపండి", false);
+  await until("operator", e => e.text.includes("ఆపాను"));
+  assert.ok(events.some(e => e.type === "task" && e.state === "failed"));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(call.working(), false);
 });
 
 test("hanging up before the result was read out still brings it by phone, and hearing it does not", async () => {

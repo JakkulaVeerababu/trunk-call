@@ -189,3 +189,17 @@ test("local preferences allow place names only, and filler is not a question", (
   for (const noise of ["hmm", "ట్రంక్ కాల్", "…"]) assert.ok(isNoise(noise));
   assert.ok(!isNoise("Gondal price ఎంత"));
 });
+test("a crop price limit in any words is asked for, never left to a yes or no guess", () => {
+  const vague = { test: "happens", number: 0, per: "quintal", item: "Tomato" };
+  for (const about of ["tomato price in Madanapalle reaches 3000 rupees a quintal", "tomato crosses 2,000", "tomato falls to 20 rupees a kg", "tomato goes above Rs. 3000", "tomato goes above last week's price"]) {
+    assert.equal(alertCondition(vague, about, "Tomato price in Madanapalle"), null, about);
+    assert.equal(alertCondition({ ...vague, item: "" }, about, "Tomato price per quintal in Madanapalle"), null, `${about}, without the crop's name`);
+  }
+});
+test("an old price keeps its label in every unit, and scheme money does not get it", () => {
+  const checkedAt = Date.parse("2026-12-26T10:00:00Z");
+  const label = (answer: string) => assessEvidence({ answer, quotes: [answer], url: "https://example.org", site: "example.org", official: null, support: null, checkedAt }).quality;
+  for (const old of ["On 12 December 2026 gold in Hyderabad was ₹1,29,160 per 10 grams.", "On 12 December 2026 onion in Gondal was ₹22/kg.", "On 1 December 2026 a 14.2 kg LPG cylinder cost ₹905.", "On 12 December 2026 eggs were ₹650 per 100 pieces."])
+    assert.equal(label(old), "older", old);
+  assert.notEqual(label("A passport costs ₹1,500 since 1 October 2012."), "older");
+});

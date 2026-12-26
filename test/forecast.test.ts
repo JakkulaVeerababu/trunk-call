@@ -43,3 +43,16 @@ test("only the place in the right state and district is chosen", () => {
   assert.equal(choosePlace(two, "Rampur", { name: "Rampur", district: "Gaya", state: "Bihar" }), two[1]);
   assert.equal(choosePlace(two, "Rampur", { name: "Rampur", district: "Siwan", state: "Bihar" }), null);
 });
+test("a question about two days, a past day or tonight is not answered from one day's row", () => {
+  for (const goal of ["Will it rain today or tomorrow?", "rain tomorrow and the day after tomorrow", "rain on Monday or Tuesday", "rain from Monday to Wednesday", "rain between today and Monday", "rain on 27 or 28 December", "rain on 27-28 December",
+    "Did it rain last Friday?", "Will it rain next Saturday?", "Will it rain tonight?"]) assert.equal(dayAsked(goal, now), null, goal);
+  assert.equal(dayAsked("rain tomorrow, Sunday 27 December", now)!.label, "Sunday 27 Dec.");
+});
+test("names are matched without their accents, and another district is said out loud", () => {
+  const link = (district: string, name: string) => `https://www.yr.no/en/forecast/daily-table/2-1/${["India", "Andhra Pradesh", district, name].map(encodeURIComponent).join("/")}`;
+  const list = [link("Tirupati", "Gūdūr"), link("Kistna District", "Gudur")];
+  assert.equal(choosePlace(list, "Gudur", { name: "Gudur", district: "Tirupati", state: "Andhra Pradesh" }), list[0]);
+  assert.equal(choosePlace(list, "Gudur", { name: "Gudur", district: "Nellore", state: "Andhra Pradesh" }), null, "neither is in the district they named");
+  const page = text.replace("Lucknow\nRegional capital, Lucknow District, Uttar Pradesh", "Gudur\nPopulated place, Kistna District, Andhra Pradesh");
+  assert.match(forecastAnswer("Will it rain tomorrow in Gudur?", page, now)!.answer, /in Gudur, Kistna district, Andhra Pradesh\./);
+});

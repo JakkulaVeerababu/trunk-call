@@ -95,7 +95,7 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
     signal?.throwIfAborted();
     // The post office service is silent now and then. The map knows villages too, so the first of the two to find it is used.
     const some = async (found: Promise<Place[]>) => ((await found).length ? found : Promise.reject());
-    let places = quick ?? (await Promise.any([some(listed), some(deps.findOnMap(names, task.state ? [task.state] : task.home ?? [], undefined, signal).then((place) => (place ? [place] : [])))]).catch((): Place[] => []));
+    let places = quick ?? (await Promise.any([some(listed), some(deps.findOnMap(names, task.state ? [task.state] : task.home ?? [], undefined, signal, context).then((place) => (place ? [place] : [])))]).catch((): Place[] => []));
     signal?.throwIfAborted();
     if (!places.length && localTown) {
       const town = await localTown;
@@ -123,7 +123,10 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
     const page = await deps.findPrice(ready.places[0], task.item).catch(() => null);
     return page ? { ...ready, start: page.url, hint: page.note, ...(page.browser ? { page: page.browser } : {}) } : ready;
   }
-  if (task.siteId === "villageweather" && ready.places?.[0]) {
+  // Two villages of one name in a state: only the caller can say which. A town that gives its district its name is the one meant.
+  const [best, ...rest] = ready.places ?? [];
+  const undecided = !!best && rest.some((one) => one.state === best.state && one.district !== best.district) && !sound(`${task.goal} ${task.words ?? ""}`).includes(sound(best.district));
+  if (task.siteId === "villageweather" && ready.places?.[0] && !undecided) {
     const page = await deps.findForecast(ready.places[0], signal).catch(() => null);
     if (page) return { ...ready, start: page.url, hint: page.note, page: page.browser, ...(page.village ? { reading: page.reading, village: page.village } : {}) };
   }

@@ -45,3 +45,33 @@ test("rupees and paise may be said apart, and wrong paise are still caught", () 
   assert.match(numbersOff("33 rupees 70 paise a kilo", answer) ?? "", /number 70/);
   assert.equal(numbersOff("33 rupees 50 paise", "It costs ₹33.5 per kg."), null);
 });
+test("words that only begin like a number word are not numbers", () => {
+  const forecast = "On Monday, 28 December, no rain is expected in Gondal, Gujarat. The temperature will be between 14 and 29 degrees.";
+  for (const [spoken, answer] of [
+    ["સોમવાર, 28 ડિસેમ્બરે ગોંડલમાં વરસાદની શક્યતા નથી. તાપમાન 14 થી 29 ડિગ્રી રહેશે.", forecast],
+    ["शेवटची तारीख 15 जानेवारी आहे. शेतकरी अर्ज करू शकतात.", "The last date is 15 January. Farmers can apply."],
+    ["వందే భారత్ 6:10కి బయలుదేరుతుంది.", "The Vande Bharat leaves at 06:10. Train number 20833."],
+    ["తల్లికి వందనం కింద ₹15,000 వస్తాయి.", "Under Talliki Vandanam ₹15,000 is paid."],
+    ["ಲಕ್ಷಣಗಳು 5 ದಿನ ಇರುತ್ತವೆ.", "The symptoms last 5 days."],
+    ["हजारीबाग में 12 डिग्री", "It is 12 degrees in Hazaribagh."],
+    ["আর্দ্রতা 80 শতাংশ", "Humidity is 80%."], ["সুদের হার ৭.১ শতাংশ", "The interest rate is 7.1%."],
+  ] as const) assert.equal(numbersOff(spoken, answer, now), null, spoken);
+  assert.ok(numbersOff("আর্দ্রতা 8 শতাংশ", "Humidity is 80%.", now), "a wrong percentage is still caught");
+  assert.ok(numbersOff("পাঁচ শত টাকা", "It costs ₹500.", now), "a long number in words is still sent back");
+});
+test("lakh crore, million, Cr and places in words keep their size", () => {
+  const budget = "India's budget is ₹50.65 lakh crore.";
+  for (const [spoken, answer] of [
+    ["భారత బడ్జెట్ 50.65 లక్షల కోట్ల రూపాయలు", budget], ["50.65 लाख करोड़ रुपये", budget], ["50.65 lakh crore rupees", budget],
+    ["6 करोड़ 80 लाख लोग", "About 68 million people live there."], ["500 करोड़ रुपये", "It cost ₹500 Cr."], ["75 हज़ार करोड़ रुपये", "It cost ₹75,000 crore."],
+    ["2-வது இடத்தில் Anil, 3-வது Jaya.", "Second is Anil. Third is Jaya."], ["ప్రతి 15 నిమిషాలకు", "A bus leaves every fifteen minutes."],
+  ] as const) assert.equal(numbersOff(spoken, answer, now), null, spoken);
+  assert.ok(numbersOff("50 लाख रुपये", "It is ₹50 lakh crore.", now));
+  assert.ok(numbersOff("5.65 लाख करोड़ रुपये", budget, now));
+});
+test("a full hour and a number read digit by digit are right, a changed digit is not", () => {
+  const helpline = "Call 1800-425-0082. The ambulance is 108. The PIN code is 533432.";
+  for (const [spoken, answer] of [["సాయంత్రం 6:00 గంటలకు", "It leaves at 6 PM."], ["1 8 0 0 4 2 5 0 0 8 2", helpline], ["1 0 8", helpline], ["533 432", helpline], ["5, 3, 3, 4, 3, 2", helpline]] as const)
+    assert.equal(numbersOff(spoken, answer, now), null, spoken);
+  for (const wrong of ["1 0 9", "533 423", "5, 3, 3, 4, 3, 7"]) assert.ok(numbersOff(wrong, helpline, now), wrong);
+});

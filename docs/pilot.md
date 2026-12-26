@@ -4,6 +4,8 @@
 
 ## A three-minute walkthrough without a key
 
+[Watch the 62-second walkthrough](media/pilot-walkthrough.mp4). It uses local screen captures, sample prices, a simulated monitoring window and synthesized English narration with captions.
+
 1. Open **What if a buyer collects the crop at my farm?** in the [sample sale](https://13-234-200-110.sslip.io/tour.html#pickup). Review the entire 500 kg load, a ₹29/kg offer and zero deductions. Tick the confirmation. Pickup leaves ₹14,500. Chittoor leaves ₹14,770. At ₹29.54/kg the buyer matches the better estimate.
 2. Open **Would a later market price be worth the trip?** Set a ₹500 difference and 10 am cutoff. Start the simulation. The initial ₹270 gap falls short. Try ₹3,400 per quintal in Chittoor before the deadline. The gap becomes ₹760. Move that quote to 10 am and the window has closed. No live task is created.
 3. Record a hypothetical settlement after pickup. If the buyer accepted 499 kg at ₹30 and deducted ₹100, the reported net would be ₹14,870. The ₹370 difference measures estimation error. Demonstrating a saving would require knowing what the other route actually paid.

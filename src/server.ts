@@ -254,6 +254,7 @@ async function answer(request: IncomingMessage, response: ServerResponse): Promi
   if (request.method !== "GET" && request.method !== "HEAD") return void response.writeHead(405).end();
 
   if (pathname === "/demo.mp4") return demoFilm(request, response);
+  if (pathname === "/pilot.mp4") return streamMedia(request, response, new URL("../docs/media/pilot-walkthrough.mp4", import.meta.url), "video/mp4");
   let path: string;
   try {
     path = normalize(join(PUBLIC, decodeURIComponent(pathname === "/" ? "/index.html" : pathname === "/watch" ? "/watch.html" : pathname)));

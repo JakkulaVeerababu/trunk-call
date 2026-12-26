@@ -75,7 +75,7 @@ Now suppose a buyer will collect all 500 kg at ₹29/kg with no deductions. That
 
 For a fresh lookup, select **Try two Annamayya markets**. The [market calculator](src/operator/markets.ts) checks for a common grade and date. Live pickup comparisons require today's quotes. The caller can then set a deadline, for example “Call me tomorrow before 10 AM if Madanapalle beats pickup by at least ₹500.” The operator reads back the terms and asks for separate permission to monitor the difference.
 
-[Run the three-minute pilot](docs/pilot.md) · [Set up a cooperative or family desk](docs/cooperative.md) · [Review price checks](docs/pilot.md#independent-price-checks)
+[Watch the narrated pilot · 62 s](https://13-234-200-110.sslip.io/pilot.mp4) · [Try the pilot](docs/pilot.md) · [Set up a cooperative or family desk](docs/cooperative.md) · [Review price checks](docs/pilot.md#independent-price-checks)
 
 ## What can the operator finish?
 

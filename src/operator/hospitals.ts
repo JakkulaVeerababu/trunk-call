@@ -37,7 +37,7 @@ const askMap: Ask = (query, signal) => {
 };
 
 // Keep only public town centres, never the caller's coordinates. Bound both age and size.
-type Point = { lat: number; lon: number };
+type Point = { lat: number; lon: number; /** Found by its state only, as districts get split and renamed. */ renamed?: true };
 const centres = new Map<string, { point: Point; until: number }>();
 const placeId = ({ name, district, state }: Place) => [name, district, state].map(sound).join("|");
 
@@ -54,6 +54,9 @@ function storeCentre(place: Place, point: Point) {
   if (centres.size > 500) centres.delete(centres.keys().next().value!);
 }
 
+/** Districts were split and renamed, so callers and lists often use the older one. The state never changes that way. */
+const sameState = (row: Found, place: Place) => sameRegion(row, { ...place, district: "" });
+
 function sameRegion(row: Found, place: Place): boolean {
   const state = row.address?.state;
   const district = row.address?.state_district ?? row.address?.county;
@@ -61,16 +64,21 @@ function sameRegion(row: Found, place: Place): boolean {
   return (!state || !place.state || region(state) === region(place.state)) && (!district || !place.district || region(district) === region(place.district));
 }
 
-async function centreOf(place: Place, ask: Ask, signal?: AbortSignal): Promise<Point | null> {
+/** Where a public place is on the map. `renamed` also takes the only town of that name in the state, for answers that name the district they found. */
+export async function centreOf(place: Place, ask: Ask = askMap, signal?: AbortSignal, renamed = false): Promise<Point | null> {
   const key = placeId(place);
   const saved = centres.get(key);
-  if (ask === askMap && saved && saved.until > Date.now()) return saved.point;
+  if (ask === askMap && saved && saved.until > Date.now() && (renamed || !saved.point.renamed)) return saved.point;
   const query = [place.name, place.district, place.state, "India"].filter(Boolean).join(", ");
-  const found = await ask({ q: query, featureType: "settlement", addressdetails: "1", countrycodes: "in", limit: "5" }, signal);
-  const matches = found.filter((x) => x.name && sound(x.name) === sound(place.name) && sameRegion(x, place) && pointOf(x));
+  const settlements = (q: string) => ask({ q, featureType: "settlement", addressdetails: "1", countrycodes: "in", limit: "5" }, signal);
+  const named = (rows: Found[]) => rows.filter((x) => x.name && sound(x.name) === sound(place.name) && pointOf(x));
+  const found = named(await settlements(query));
+  let matches = found.filter((x) => sameRegion(x, place));
+  const elsewhere = !matches.length && renamed && !!place.district && !!place.state;
+  if (elsewhere) matches = (found.length ? found : named(await settlements(`${place.name}, ${place.state}, India`))).filter((x) => sameState(x, place));
   const [first] = matches;
   if (!first) return null;
-  const point = pointOf(first)!;
+  const point: Point = { ...pointOf(first)!, ...(elsewhere ? { renamed: true as const } : {}) };
   if (matches.some((x) => distanceKm(point, pointOf(x)!) > FARTHEST_KM)) return null;
   if (ask === askMap) storeCentre(place, point);
   return point;
@@ -108,6 +116,27 @@ export async function townCalled(local: string, state: string, ask: Ask = askMap
   return place;
 }
 
+/**
+ * A village by the name it is said to have, for when the post office list does not answer.
+ * Null if two places could be meant, because then only the caller can say.
+ */
+export async function placeOnMap(names: string[], states: string[], ask: Ask = askMap, signal?: AbortSignal): Promise<Place | null> {
+  const [name] = names;
+  if (!name || !states.length) return null;
+  const found = await ask({ q: `${name}, ${states.length === 1 ? `${states[0]}, ` : ""}India`, featureType: "settlement", limit: "10", addressdetails: "1", countrycodes: "in" }, signal);
+  const fits = found
+    .filter((row) => row.name && names.some((one) => sound(one) === sound(row.name)) && pointOf(row) && states.some((state) => sound(state) === sound(row.address?.state ?? "")))
+    .sort((a, b) => (b.importance ?? 0) - (a.importance ?? 0));
+  const [first] = fits;
+  const district = first?.address?.state_district ?? first?.address?.county;
+  if (!first || !district) return null;
+  // A town that everyone knows wins over hamlets of the same name. Two equals do not.
+  if (fits.some((row) => distanceKm(pointOf(first)!, pointOf(row)!) > FARTHEST_KM && (first.importance ?? 0) - (row.importance ?? 0) < 0.1)) return null;
+  const place = { name: first.name, district, state: first.address!.state! };
+  if (ask === askMap) storeCentre(place, pointOf(first)!);
+  return place;
+}
+
 const FARTHEST_KM = 12;
 const kept = new JsonFile<[string, { at: number; page: StartPage }][]>(process.env.NODE_TEST_CONTEXT ? null : "hospitals.json");
 const known = kept.load([]).then((entries) => new Map(entries));
@@ -119,7 +148,7 @@ export async function hospitalPage(place: Place, goal: string, ask: Ask = askMap
   if (ask === askMap && saved && Date.now() - saved.at < 14 * 86_400_000) return saved.page;
 
   const search = (where: string) => ask({ q: `hospital near ${where}`, limit: "40", extratags: "1", addressdetails: "1", countrycodes: "in" }, signal);
-  const centre = await centreOf(place, ask, signal);
+  const centre = await centreOf(place, ask, signal, true);
   signal?.throwIfAborted();
   let around = await search(`${place.name}, ${place.district}, ${place.state}`);
   // Districts have been split and renamed, so try without. The answer names the district, and the caller can object.
@@ -130,7 +159,7 @@ export async function hospitalPage(place: Place, goal: string, ask: Ask = askMap
   const km = (item: Found) => centre && pointOf(item) ? distanceKm(centre, pointOf(item)!) : Infinity;
   const here = around.filter((item) =>
     item.name?.length > 2 && /^(node|way|relation)$/.test(item.osm_type) && Number.isSafeInteger(item.osm_id) && item.osm_id > 0 &&
-    sameRegion(item, place) && !OTHER.test(item.name) && (centre ? km(item) <= FARTHEST_KM : own(item)),
+    (centre?.renamed ? sameState(item, place) : sameRegion(item, place)) && !OTHER.test(item.name) && (centre ? km(item) <= FARTHEST_KM : own(item)),
   );
   const rank = (item: Found) => (centre ? km(item) : 0) - (own(item) ? 6 : 0) - (/hospital|medical college|\b(dh|sdh)\b/i.test(item.name) ? 3 : 0);
   const fits = here.filter((item) => !wantsPublic || isPublic(item)).sort((a, b) => rank(a) - rank(b));

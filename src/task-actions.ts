@@ -36,7 +36,8 @@ export function taskAction(keeper: Keeper, owner: Owner, cmd: LineAction, letter
       const letter = letters.get(id);
       const at = cmd.at;
       if (!letter || letter.device !== owner.id || !letter.deadline) return status(false, "Reopen the document and check the deadline first.");
-      if (letter.scheduled) return status(false, "A reminder for this upload was already created.");
+      // A cancelled reminder may be set again.
+      if (letter.scheduled && keeper.of(owner).some((watch) => watch.id === letter.scheduled)) return status(false, "A reminder for this upload was already created.");
       if (typeof at !== "number" || !Number.isSafeInteger(at) || at <= now || at >= letter.deadline || at > now + 370 * day) return status(false, "Choose a future time before the document deadline.");
       // Only a neutral description and times are persisted. Never retain the letter in a watch.
       const saved = keeper.add({ owner, language, kind: "reminder", about: "Review your letter and finish its required steps", nextAt: at, deadline: letter.deadline, endsAt: letter.deadline });

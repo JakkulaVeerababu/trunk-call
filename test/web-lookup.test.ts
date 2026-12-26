@@ -27,6 +27,9 @@ function browser() {
       url = address;
     },
     fullText: async () => text,
+    visibleDocument: async () => ({ url, text }),
+    screenshot: async () => "",
+    pictureOf: async () => "",
     close: async () => {},
     observe: async () => ({ url, text, title: "Results", screenshot: "", elements: [] }),
   } as unknown as OperatorBrowser;
@@ -97,6 +100,16 @@ test("a stale previously learned URL permits a single replacement search", async
   });
   assert.equal(attempts, 1);
   assert.equal(result.status, "failed");
+});
+
+test("a remembered page that lost the answer still gets one real search", async () => {
+  let attempts = 0;
+  const result = await runTask({ ...query, start: "https://example.org/old" }, hooks(), {
+    open: async () => browser(), judge, search: async () => { attempts++; return [lead]; },
+    think: async () => attempts ? action("finish", { answer: "Mira is in first place.", quotes: ["The public standings list Mira in first place."] }) : action("give_up", { reason: "Not on this page" }),
+  });
+  assert.equal(attempts, 1);
+  assert.equal(result.status, "done");
 });
 
 test("a general form still has the normal operator tools after an empty search", async () => {

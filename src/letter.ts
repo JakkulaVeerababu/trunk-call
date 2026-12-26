@@ -36,6 +36,9 @@ function digitValue(digit: string): number {
   return (point - zero) % 10;
 }
 
+/** What makes 15 into 15th, in the languages letters are written in. */
+const ORDINAL = /^(?:st|nd|rd|th|వ|వది|న|வது|ஆம்|ನೇ|ನೆಯ|ാം|ആം|वा|वी|ला|મી|મા|લી|ই|শে|লা|রা|ঠা|ਵੀਂ|ਵਾਂ|ଶ)$/u;
+const DATE_WORD = /^(?:date|dated|day|of|తేదీ|తేదీన|తేది|तारीख|तारीख़|दिनांक|தேதி|தேதியன்று|ತಾರೀಖು|ದಿನಾಂಕ|തീയതി|তারিখ|তারিখে|તારીખ|ਤਾਰੀਖ|ਤਾਰੀਖ਼|ତାରିଖ)$/u;
 /** Is this date really what the quoted words say? Reads 05/01/2027, 5-1-27 and 5 January 2027. */
 export function sameDate(iso: string, quote: string): boolean {
   if (!/^20\d{2}-\d{2}-\d{2}$/.test(iso) || !inIndia(iso, "00:00")) return false;
@@ -58,7 +61,8 @@ export function sameDate(iso: string, quote: string): boolean {
     const value = new Intl.DateTimeFormat(loc + "-IN", { month: "long", timeZone:"UTC" }).format(new Date(Date.UTC(2020, month! - 1, 1)));
     names.add(value.normalize("NFKC").toLowerCase());
   }
-  const tokens = words.match(/[\p{L}\p{M}]+|\d+/gu) ?? [];
+  // "15th", "15వ తేదీ" and "15 तारीख" are 15.
+  const tokens = (words.match(/[\p{L}\p{M}]+|\d+/gu) ?? []).filter((token, i, all) => !DATE_WORD.test(token) && !(ORDINAL.test(token) && /^\d{1,2}$/.test(all[i - 1] ?? "")));
   if (tokens.filter(t => /^20\d{2}$/.test(t)).length !== 1) return false;
   return tokens.some((t,i) => names.has(t) && (
     (Number(tokens[i-1]) === day && Number(tokens[i+1]) === year) ||

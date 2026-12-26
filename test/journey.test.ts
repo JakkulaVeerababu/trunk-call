@@ -4,7 +4,7 @@ import { inIndia } from "../src/when.ts";
 import { answerDeps, answerTask, prepare } from "../src/operator/answer.ts";
 import type { OperatorBrowser } from "../src/operator/browser.ts";
 import type { Judge } from "../src/operator/gate.ts";
-import { hospitalPage } from "../src/operator/hospitals.ts";
+import { centreOf, hospitalPage } from "../src/operator/hospitals.ts";
 import { delayAlert, departureProblem, departureReminder, timetableAnswer } from "../src/operator/journey.ts";
 import { runTask, type TaskEvent } from "../src/operator/navigator.ts";
 import { routeKey, Routes } from "../src/operator/routes.ts";
@@ -30,7 +30,8 @@ const now = inIndia(date, "06:00")!;
 test("a timetable can answer directly with evidence for the exact boarding row", () => {
   const answer = timetableAnswer(train, page, url);
   assert.ok(answer);
-  assert.match(answer.answer, /12760 leaves .*HYDERABAD DECAN at 18:00 IST/);
+  assert.equal(answer.answer, "Charminar Express, train 12760, leaves Hyderabad Decan at 18:00. It runs daily.");
+  assert.match(timetableAnswer(train, page.replace("Running Days: Daily", "Running Days: Mon, Wed, Fri"), url)!.answer, /It runs on Monday, Wednesday, Friday\.$/);
   assert.ok(answer.quotes.every((q) => page.includes(q)));
   assert.equal(departureProblem(train, answer, page), null);
   assert.equal(timetableAnswer(train, page, url.replace("12760", "12759")), null);
@@ -62,6 +63,29 @@ test("live timetable layout keeps the second time from stacked arrival and depar
   }
   assert.equal(timetableAnswer({ ...train, from: "Tambaram", to: "" }, source, url), null);
   assert.equal(timetableAnswer({ ...train, from: "Secunderabad" }, source.replace("18:25 (Day 1)", ""), url), null);
+});
+
+test("a city with two stations uses the first one, and only that station's own row proves the time", () => {
+  const link = "https://etrain.info/train/Lalbagh-Exp-12608/schedule";
+  const source = [
+    "LALBAGH EXP (12608)", "KSR BENGALURU to MGR CHENNAI CTL", "Running Days: Daily",
+    "1 SBC KSR BENGALURU 0 kms Platform: 8 A D Source (Day 1) 06:20 (Day 1)",
+    "2 BNC BENGALURU CANT 5 kms Platform: 1 A 06:28 (Day 1) D 06:30 (Day 1)",
+    "3 MAS MGR CHENNAI CTL 362 kms Platform: 6 A D 12:15 (Day 1) Destination (Day 1)",
+  ].join("\n");
+  const wanted = { train: "Lalbagh Express", from: "Bengaluru", to: "Chennai" };
+  const answer = timetableAnswer(wanted, source, link);
+  assert.match(answer?.answer ?? "", /06:20/);
+  assert.equal(departureProblem(wanted, answer!, source), null);
+  const swapped = { ...answer!, answer: answer!.answer.replace("06:20", "06:30") };
+  assert.ok(departureProblem(wanted, swapped, source), "the other station's time never fits this row");
+});
+
+test("a train name spelled another way on the timetable is still the same train", () => {
+  const spelled = (name: string) => page.replace("CHARMINAR EXP (12760)", name + " (12760)");
+  assert.ok(timetableAnswer({ ...train, train: "Gautami Express" }, spelled("GOUTAMI EXP"), url));
+  assert.ok(timetableAnswer({ ...train, train: "Ajmer Shatabdi" }, spelled("AJMER SHTBDI"), url));
+  for (const other of ["Godavari Express", "Falaknuma Express", "Charminar Mail"]) assert.equal(timetableAnswer({ ...train, train: other }, page, url), null, other);
 });
 
 test("rejects a time from a different station even when all words are on the page", () => {
@@ -193,4 +217,12 @@ test("a hospital is ranked from the town, not the first result, and wrong distri
   assert.match(best?.url ?? "", /osmid=3$/);
   const none = await hospitalPage(town, "hospital near Samana",async q => q.featureType ? [] : [spot("Random Hospital",30.15,6)]);
   assert.equal(none, null);
+});
+test("a town whose district was renamed is still found, unless two towns in the state share its name", async () => {
+  const spot = (name: string, lat: number, id: number) => ({ name, lat: String(lat), lon: "81.7", osm_type: "node", osm_id: id, display_name: name, type: "hospital", address: { state: "Andhra Pradesh", state_district: "East Godavari" } });
+  const town = { name: "Kovvur", district: "West Godavari", state: "Andhra Pradesh" };
+  const find = (towns: object[]) => hospitalPage(town, "government hospital near Kovvur", async q => (q.featureType ? towns : [spot("Government Hospital", 17.02, 7)]) as never);
+  assert.match((await find([spot("Kovvur", 17.01, 5)]))?.url ?? "", /osmid=7$/);
+  assert.equal(await centreOf(town, async () => [spot("Kovvur", 17.01, 5)] as never), null, "a forecast needs the right district");
+  assert.equal((await find([spot("Kovvur", 17.01, 5), spot("Kovvur", 14.5, 6)])), null);
 });

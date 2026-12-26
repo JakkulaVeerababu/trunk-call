@@ -8,6 +8,9 @@ test("a train heard as Main is the Mail again, and roads keep their name", () =>
   for (const words of ["Is there a bank on Anna Main Road?", "Kovvur main bazaar", "Which hospital is on the main street?"]) assert.equal(clearly(words, "en"), words);
 });
 
+test("the word main stays in ordinary sentences", () => {
+  for (const words of ["What is the main crop in Guntur?", "The Main gate", "Anna Main Road", "Who is the main minister?"]) assert.equal(clearly(words, "en"), words);
+});
 test("Bengali 'at what hour' becomes 'when', and longer words are left alone", () => {
   assert.equal(clearly("ট্রেন কটায় ছাড়ে?", "bn"), clearly("ট্রেন কখন ছাড়ে?", "bn"));
   assert.equal(clearly("ব্যাংক ক'টায় খোলে?", "bn"), clearly("ব্যাংক কখন খোলে?", "bn"));

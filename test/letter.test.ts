@@ -44,6 +44,8 @@ test("a membership action already present in the summary is spoken once", () => 
 test("reads Indian dates and Indian digits", () => {
   assert.ok(sameDate("2027-01-05", "05-01-27") && sameDate("2027-01-05", "5 January 2027") && sameDate("2027-01-05", "०५/०१/२०२७") && sameDate("2027-01-05", "౦౫/౦౧/౨౦౨౭"));
   assert.ok(!sameDate("2027-01-05", "06/01/2027"));
+  for (const words of ["on or before 15th January 2027", "15th day of January, 2027", "January 15th, 2027", "15వ తేదీ జనవరి 2027", "జనవరి 15వ తేదీ 2027", "15 तारीख जनवरी 2027", "दिनांक 15 जनवरी 2027"]) assert.ok(sameDate("2027-01-15", words), words);
+  for (const words of ["16th January 2027", "15th February 2027", "15th January 2026", "15th January 2027 or 20th January 2027 or 2028"]) assert.ok(!sameDate("2027-01-15", words), words);
   assert.equal(datesInWords("by 05/01/2027, not 45/13/2027"), "by 5 January 2027, not 45/13/2027");
 });
 test("joins the blocks of a paper in reading order", () => {

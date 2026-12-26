@@ -19,7 +19,7 @@ function desk(most = 2) {
   const make = ((language: { id: string }, emit: Emit) => {
     emits.push(emit);
     spoken.push(language.id);
-    return { openedWith: (news: { english: string }) => opened.push(news.english), speakIn: (next: { id: string }) => spoken.push(next.id), heard: (words: string) => heard.push(words), waitingForCaller: () => false, end: () => emit({ type: "ended", reason: "x" } as CallEvent) };
+    return { openedWith: (news: { english: string }) => opened.push(news.english), speakIn: (next: { id: string }) => spoken.push(next.id), heard: (words: string) => heard.push(words), waitingForCaller: () => false, working: () => false, delivered: () => {}, end: () => emit({ type: "ended", reason: "x" } as CallEvent) };
   }) as never;
   return { desk: new PhoneDesk(exchange, most, make, 0), exchange, heard, emits, spoken, placed, opened };
 }
@@ -69,6 +69,34 @@ test("a caller hears that we are looking, waits, and then hears the answer", asy
   assert.deepEqual(heard, ["onion price"]);
   await phone.ended({ interaction_id: "1", user_phone_number: "9876543210", duration: 50 });
   assert.deepEqual(await phone.wait({ interaction_id: "1" }), { say: "", status: "ended" });
+});
+test("an answer that was not read out yet is never lost when the caller speaks", async () => {
+  const { desk: phone, heard, emits } = desk();
+  const first = phone.turn({ interaction_id: "1", words: "onion price" });
+  emits[0]!(say("Let me look."));
+  emits[0]!(task("started"));
+  await first;
+  emits[0]!({ type: "operator", text: "I am still checking.", passing: true });
+  emits[0]!(task("done"));
+  emits[0]!(say("It is 20 rupees."));
+  assert.deepEqual(await phone.turn({ interaction_id: "1", words: "hello?" }), { say: "It is 20 rupees.", status: "working" });
+  assert.deepEqual(heard, ["onion price", "hello?"]);
+  const reply = phone.wait({ interaction_id: "1" });
+  emits[0]!(say("Anything else?"));
+  assert.deepEqual(await reply, { say: "Anything else?", status: "listening" });
+});
+test("a wait that the phone network gave up cannot take the words of the next one", async () => {
+  const { desk: phone, emits } = desk();
+  const first = phone.turn({ interaction_id: "1", words: "onion price" });
+  emits[0]!(say("Let me look."));
+  emits[0]!(task("started"));
+  await first;
+  const old = phone.wait({ interaction_id: "1" });
+  const current = phone.wait({ interaction_id: "1" });
+  assert.deepEqual(await old, { say: "", status: "working" });
+  emits[0]!(task("done"));
+  emits[0]!(say("It is 20 rupees."));
+  assert.deepEqual(await current, { say: "It is 20 rupees.", status: "listening" });
 });
 test("when every line is taken, the next caller is told so", async () => {
   const { desk: phone, emits } = desk(1);

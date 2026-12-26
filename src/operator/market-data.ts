@@ -86,7 +86,8 @@ export function priceColumnProblem(answer: string, quotes: string[], pageText: s
       return `State that this is the usual price in ${area}. Do not present a state estimate as a local price.`;
     }
   }
-  if (MANDI_HEADING.test(page) || QUINTAL.test(page)) {
+  // Support prices are also per quintal, but only a mandi's table has a lowest, highest and usual price for each day.
+  if (MANDI_HEADING.test(page) || pageText.split(/\r?\n/).some(mandiRow)) {
     const rows = quotes.map(mandiRow).filter((r): r is MandiRow => !!r && page.includes(r.row));
     if (!rows.length && /₹|rupees?/i.test(answer)) return "Quote a complete dated mandi row with the minimum, maximum and modal price.";
     const row = rows[0];

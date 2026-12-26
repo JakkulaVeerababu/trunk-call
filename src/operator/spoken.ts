@@ -1,6 +1,7 @@
 import { yesNo } from "../sarvam/prism.ts";
 import type { Judge } from "./gate.ts";
 import { englishLetters } from "./letters.ts";
+import { numbersOff } from "./numbers.ts";
 import { sound } from "./sound.ts";
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -48,6 +49,12 @@ export function isOlder(answer: string, now = new Date()): boolean {
 
 const STATES = "andhra pradesh|arunachal pradesh|assam|bihar|chhattisgarh|goa|gujarat|haryana|himachal pradesh|jharkhand|karnataka|kerala|madhya pradesh|maharashtra|manipur|meghalaya|mizoram|nagaland|odisha|punjab|rajasthan|sikkim|tamil nadu|telangana|tripura|uttar pradesh|uttarakhand|west bengal|delhi".split("|");
 
+/** Prices, forecasts and delays belong to one day. "In office since 7 December 2023" is not such a day. */
+const OF_ONE_DAY = /₹|\brs\b|\b(?:price|rate|rupees?|quintal|kg|rain\w*|precipitation|temperature|degrees|forecast|weather|delay(?:ed)?|late|stock|level)\b|°|^(?:on|as on|as of|for)\s/i;
+/** "Since 24 February 2019" says when something began, not how old the information is. */
+const BEGAN = /\b(?:since|until|till|before|after|launched|started|effective|began)\b[^.;]{0,25}?\b(?:19|20)\d{2}\b/gi;
+const agedAnswer = (answer: string, now: Date) => OF_ONE_DAY.test(answer) && isOlder(answer.replace(BEGAN, ""), now);
+
 /** True when the spoken words name the same state as the answer, or all of India. */
 function namesArea(spoken: string, answer: string): boolean {
   const heard = sound(englishLetters(spoken));
@@ -60,7 +67,7 @@ function namesArea(spoken: string, answer: string): boolean {
  * An answer that was proven on the page can still change while it is put into
  * words, so what is about to be spoken is checked too. Returns what is wrong, or null.
  */
-export async function misspoken(spoken: string, answer: string, language: string, judge: Judge = yesNo, now = new Date()): Promise<string | null> {
+export async function misspoken(spoken: string, answer: string, language: string, judge: Judge = yesNo, now = new Date(), asked = ""): Promise<string | null> {
   const today = now.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const facts = {
     number: {
@@ -81,7 +88,7 @@ export async function misspoken(spoken: string, answer: string, language: string
     place: {
       ask: "Does the spoken version name a city, market, state or station that the checked answer does not name?",
       yes: "It names a place that is missing from the checked answer",
-      no: "Every place it names is in the checked answer, or it names none. India, the whole country and the website's own name are not such places",
+      no: "Every place it names is in the checked answer, or is another name of one, such as Bengaluru for KSR Bangalore City station, or it names none. India, the whole country and the website's own name are not such places",
     },
     scope: {
       ask: "Is a price for a whole state or all of India told as if it were the price in one town, village or market?",
@@ -93,9 +100,21 @@ export async function misspoken(spoken: string, answer: string, language: string
       yes: "At least one price or time is given for another item, such as onion instead of brinjal, or for another train",
       no: "It is about the same thing. Leaving out a detail is fine",
     },
+    moved: {
+      ask: "Does the spoken version attach a date, month or year to a different fact from the checked answer?",
+      yes: "A date now belongs to something else, such as the start of a scheme instead of a later change to it, or a day since when someone holds an office told as the day of the information",
+      no: "Every date stays with its own fact, or dates are left out, or it only adds that this is as of today",
+    },
+    added: {
+      ask: "Does the spoken version claim a fact that the checked answer does not contain?",
+      yes: "It adds a condition, cause, detail or promise that is not in the checked answer, or turns one thing into another, such as approved hospitals into ambulances",
+      no: "Everything it claims about the subject is in the checked answer. Naming the website, saying whether it belongs to the government, today's date, politeness and offering more help are not such claims",
+    },
   };
   if (MAUND.test(spoken) && !/maund/i.test(answer)) return "A number was given with the wrong unit.";
-  const state = `Today is ${today}.\nChecked answer: ${answer}\nAbout to be spoken in ${language}: ${spoken}`;
+  const off = numbersOff(spoken, answer, now);
+  if (off) return off;
+  const state = `Today is ${today}.\n${asked ? `The caller's question: ${asked}\n` : ""}Checked answer: ${answer}\nAbout to be spoken in ${language}: ${spoken}`;
   try {
     const result = await judge(state, {
       ...facts,
@@ -106,8 +125,11 @@ export async function misspoken(spoken: string, answer: string, language: string
     if (result.priceColumn >= 0.5) return "Keep each price with its market, grade and column. State estimated proceeds after the listed costs.";
     if (result.place >= 0.5) return "It named a place that is not in the checked answer.";
     if (result.scope >= 0.6 && !namesArea(spoken, answer)) return "It did not say that the price is for the whole state or area.";
-    if (result.subject >= 0.5) return "It named a different item from the checked answer.";
-    if (isOlder(answer, now) && result.dated < 0.5) return "It did not say which day the information is from.";
+    if (result.added >= 0.8) return "It added something that is not in the checked answer. Say only what the answer says.";
+    // The same sentence scores between 0.15 and 0.55 from one time to the next. Right ones stay below 0.06.
+    if (result.subject >= 0.12) return "It named a different item from the checked answer.";
+    if (result.moved >= 0.6) return "A date was given to another fact. Keep each date with the fact it belongs to.";
+    if (agedAnswer(answer, now) && result.dated < 0.5) return "It did not say which day the information is from.";
     return null;
   } catch {
     return "The spoken words could not be checked.";

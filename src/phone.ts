@@ -23,10 +23,12 @@ interface Line {
   call: Call;
   language: Language;
   owner: Owner;
-  lines: string[];
+  /** Not read out yet. Passing words only fill a wait. */
+  lines: { text: string; passing: boolean }[];
   busy: boolean;
   ended: boolean;
   wake: (() => void) | null;
+  giveUp: (() => void) | null;
   usedAt: number;
 }
 
@@ -111,9 +113,13 @@ export class PhoneDesk {
       if (language.id !== line.language.id) line.call.speakIn((line.language = language));
     }
     if (line.owner.id !== "unknown") this.spoke.set(line.owner.id, line.language);
-    line.lines.length = 0;
+    // An answer they have not heard yet is read out first. The reply to these words follows.
+    const unread = line.lines.splice(0).filter((one) => !one.passing).map((one) => one.text).join(" ");
     line.call.heard(words, false);
-    return this.next(line, FIRST_WAIT_MS);
+    if (!unread) return this.next(line, FIRST_WAIT_MS);
+    line.usedAt = Date.now();
+    line.call.delivered();
+    return { say: unread, status: line.ended ? "ended" : "working" };
   }
 
   /** Nothing new was said: waits for the operator's next words. */
@@ -157,7 +163,7 @@ export class PhoneDesk {
 
   private connect(id: string, body: { caller?: unknown; language?: unknown }, words: string): Line {
     const owner: Owner = { kind: "phone", id: mobile(body.caller) ?? "unknown" };
-    const line: Line = { call: null as unknown as Call, language: languageOf(body.language, words), owner, lines: [], busy: false, ended: false, wake: null, usedAt: Date.now() };
+    const line: Line = { call: null as unknown as Call, language: languageOf(body.language, words), owner, lines: [], busy: false, ended: false, wake: null, giveUp: null, usedAt: Date.now() };
     line.call = this.makeCall(line.language, (event) => this.note(id, line, event), this.exchange, owner);
     const news = this.exchange.newsToldTo(owner);
     if (news) line.call.openedWith(news);
@@ -167,7 +173,7 @@ export class PhoneDesk {
   }
 
   private note(id: string, line: Line, event: CallEvent): void {
-    if (event.type === "operator") line.lines.push(event.text);
+    if (event.type === "operator") line.lines.push({ text: event.text, passing: !!event.passing });
     else if (event.type === "task") line.busy = event.state === "started";
     else if (event.type === "ended") {
       line.ended = true;
@@ -181,18 +187,29 @@ export class PhoneDesk {
   private async next(line: Line, limitMs: number): Promise<PhoneReply> {
     line.usedAt = Date.now();
     if (!line.lines.length && !line.ended) {
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, limitMs);
-        line.wake = () => {
+      // Only the newest request gets the words. An older one was given up by the phone network.
+      line.giveUp?.();
+      const current = await new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => resolve(true), limitMs);
+        const wake = () => {
           clearTimeout(timer);
           // A moment more, for a second sentence or a task that starts with the first.
-          setTimeout(resolve, 60);
+          setTimeout(() => resolve(true), 60);
+        };
+        line.wake = wake;
+        line.giveUp = () => {
+          clearTimeout(timer);
+          resolve(false);
         };
       });
-      line.wake = null;
+      if (!current) return { say: "", status: "working" };
+      line.wake = line.giveUp = null;
     }
-    const say = line.lines.splice(0).join(" ");
-    return { say, status: line.ended ? "ended" : line.call.waitingForCaller() || (say && !line.busy) ? "listening" : "working" };
+    const ready = line.lines.splice(0);
+    const lasting = ready.filter((one) => !one.passing);
+    const say = (lasting.length ? lasting : ready).map((one) => one.text).join(" ");
+    if (say) line.call.delivered();
+    return { say, status: line.ended ? "ended" : line.call.waitingForCaller() || (say && !line.busy && !line.call.working()) ? "listening" : "working" };
   }
 
   private sweep(): void {

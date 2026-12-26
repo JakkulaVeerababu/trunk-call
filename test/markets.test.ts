@@ -5,7 +5,7 @@ import type { Judge } from "../src/operator/gate.ts";
 import { mandiRow, priceColumnProblem } from "../src/operator/market-data.ts";
 import { compareMarkets, marketAlert, proceeds, validComparison, type Comparison } from "../src/operator/markets.ts";
 import type { TaskEvent, TaskHooks, TaskResult } from "../src/operator/navigator.ts";
-import { newestAge } from "../src/operator/prices.ts";
+import { isCrop, newestAge, startsWithCrop } from "../src/operator/prices.ts";
 import { checkProof } from "../src/operator/proof.ts";
 import { misspoken } from "../src/operator/spoken.ts";
 import type { Watch } from "../src/watch.ts";
@@ -139,6 +139,24 @@ test("do not invent prices or compare different days, grades, markets or units",
   assert.equal((await fake(first, second).run({ ...input, grade: "Hybrid" })).status, "failed");
 });
 
+test("a long introduction that names the unit does not hide a full market table", async () => {
+  const intro = "Rates here are in ₹/quintal. " + "Farmers bring their crops from many villages. ".repeat(8);
+  const long = (text: string) => text.replace(unit, intro + "\n" + unit);
+  assert.equal((await fake(long(first), long(second)).run()).status, "done");
+});
+
+test("a crop is known by every name a mandi uses, and never mixed up with another crop", () => {
+  for (const [cell, item] of [["Arhar(Tur/Red Gram)(Whole)", "tur"], ["Bengal Gram(Gram)(Whole)", "chana"], ["Black Gram(Urd Beans)(Whole)", "urad"], ["Green Gram(Moong)(Whole)", "moong dal".split(" ")[0]!], ["Dry Chillies", "dry chilli"], ["Chili Red", "red chillies"], ["Cumin Seed(Jeera)", "jeera"], ["Beans", "beans"], ["Paddy(Dhan)(Common)", "paddy"], ["Potato", "potatoes"], ["Tomato", "tomato"]] as const) assert.ok(isCrop(cell, item), `${cell} is ${item}`);
+  for (const [cell, item] of [["Sweet Potato", "potato"], ["Onion Green", "onion"], ["Tomato Hybrid", "tomato"], ["Arhar Dal(Tur)", "tur"], ["Bengal Gram Dal(Chana Dal)", "chana"], ["Green Chilli", "dry chilli"], ["Cluster beans", "beans"], ["Mustard Oil", "mustard"]] as const) assert.ok(!isCrop(cell, item), `${cell} is not ${item}`);
+  assert.ok(startsWithCrop("Dry Chillies Teja", "dry chilli") && startsWithCrop("Arhar(Tur/Red Gram)(Whole) FAQ", "tur"));
+  assert.ok(!startsWithCrop("Bengal Gram Dal(Chana Dal) FAQ", "chana") && !startsWithCrop("Onion Green FAQ", "onion"));
+});
+
+test("a support price per quintal is not mistaken for a mandi table", () => {
+  const line = "The MSP of common paddy for 2026-27 is ₹2,369 per quintal.";
+  assert.equal(priceColumnProblem("The support price of paddy is ₹2,369 per quintal.", [line], line), null);
+});
+
 test("a request must distinguish different grades reported on the same day", async () => {
   const another = "\n〃\tWhite · FAQ\t₹2,000\t₹4,000\t₹2,900\t2026-12-25";
   const service = fake(first + another, second + another);
@@ -180,6 +198,8 @@ test("threshold uses the exact local modal amount in matching units, never a rou
   assert.match(met!.answer!, /Gondal.+₹1,205 per quintal on 2026-12-25/);
   assert.equal(marketAlert({ ...alert, condition: { test: "below", number: 12_051, per: "tonne" } }, quote, now)?.met, true);
   assert.equal(marketAlert({ ...alert, condition: { test: "happens", what: "Rain" } }, quote, now), null);
+  const fuel = { about: "petrol price goes above ₹110", task: { goal: "Petrol price in Hyderabad", siteId: "web", item: "petrol" }, condition: { test: "above", number: 110, per: "other" } } as Alert;
+  assert.equal(marketAlert(fuel, quote, now), null, "the number itself is compared, not a mandi table");
 });
 
 test("unknown, stale, future, nonlocal or unitless observations must not cause a call", () => {

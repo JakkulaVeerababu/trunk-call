@@ -1,5 +1,6 @@
 import { inIndia } from "../when.ts";
 import { isStation, serves, trainName, type TrainWanted } from "./trains.ts";
+import { distance } from "./letters.ts";
 import { sound } from "./sound.ts";
 
 interface Evidence {
@@ -23,7 +24,11 @@ function matchesService(wanted: TrainWanted, text: string, number: string): bool
   const context = text.slice(Math.max(0, at - 75), at + 70);
   if (/\b(mail|main)\b/i.test(wanted.train) && !/\bmail\b/i.test(context)) return false;
   if (/\bexpress\b/i.test(wanted.train) && /\bmail\b/i.test(context) && !/\bexp(?:ress)?\b/i.test(context)) return false;
-  return sound(context).includes(name);
+  // Railway tables shorten and respell names: SHTBDI, GOUTAMI for Gautami.
+  const words = context.replace(/\bSHTBDI\b/gi, "Shatabdi").replace(/\bRJDHNI\b/gi, "Rajdhani").replace(/\bEXP\b/gi, "Express").split(/[^A-Za-z]+/).filter(Boolean);
+  if (sound(words.join(" ")).includes(name)) return true;
+  const most = name.length < 6 ? 0 : Math.max(1, Math.floor(name.length * 0.2));
+  return words.some((_, start) => [1, 2, 3].some((count) => distance(sound(words.slice(start, start + count).join(" ")), name) <= most));
 }
 
 type Stop = { station: string; raw: string; km: number; time?: string; day: number };
@@ -55,17 +60,23 @@ function stops(text: string): Stop[] {
   return rows;
 }
 
-function boarding(rows: Stop[], from: string): Stop | undefined {
+/** Every stop that can be meant. A big city often has two, such as KSR Bengaluru and Bengaluru Cantonment. */
+function boardings(rows: Stop[], from: string): Stop[] {
   const plain = rows.filter((row) => {
     const words = row.station.replace(/\b(JUNCTION|JN|RAILWAY|STATION)\b/gi, "").trim();
     return [words, words.replace(/^[A-Z]{2,5}\s+/, "")].some((place) => sound(place) === sound(from));
   });
-  if (plain.length) return plain.length === 1 ? plain[0] : undefined;
+  if (plain.length) return plain.length === 1 ? plain : [];
   const exact = rows.filter((row) => isStation(row.station, from));
-  if (exact.length) return exact.length === 1 ? exact[0] : undefined;
-  const byCity = rows.filter((row) => serves(row.station.replace(/^[A-Z]{2,5}\s+/, ""), from) || serves(row.station, from));
-  return byCity.length === 1 ? byCity[0] : undefined;
+  if (exact.length) return exact;
+  return rows.filter((row) => serves(row.station.replace(/^[A-Z]{2,5}\s+/, ""), from) || serves(row.station, from));
 }
+
+/** The first of them that the train leaves from. */
+const boarding = (rows: Stop[], from: string): Stop | undefined => {
+  const all = boardings(rows, from);
+  return all.find((row) => row.time) ?? all[0];
+};
 
 const scheduleDays = (text: string) =>
   /\bRunning Days\s*:?\s*(?:Daily|(?:(?:Sun(?:day)?|Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?)\b[,\s]*)+)/i.exec(text)?.[0].trim();
@@ -79,7 +90,7 @@ function runsOn(when: number, schedule: string, day: number): boolean {
 
 function wayMatches(train: TrainWanted, row: Stop, rows: Stop[], text: string) {
   if (!train.to) return true;
-  const end = boarding(rows, train.to);
+  const end = boardings(rows, train.to).at(-1);
   if (end) return end.km > row.km;
   // A saved quote may only contain the route heading and the boarding row.
   return /\bto\b/i.test(text) && serves(text.split(/\bto\b/i)[1]?.split(/(?:\(|Running Days|\d+ kms?)/i)[0]?.trim() ?? "", train.to);
@@ -100,11 +111,29 @@ export function timetableAnswer(train: TrainWanted, page: string, url: string): 
   const row = boarding(rows, train.from);
   if (!row?.time || !row.station || !wayMatches(train, row, rows, text)) return null;
   if (rows.length < 2 || rows[0]?.km !== 0 || rows.some((r, i) => i && r.km < rows[i - 1]!.km)) return null;
-  const end = train.to ? boarding(rows, train.to) : undefined;
+  const end = train.to ? boardings(rows, train.to).at(-1) : undefined;
   if (train.to && !end) return null;
   const quotes = [header, runs, row.raw];
   if (end) quotes.push(end.raw);
-  return { answer: "Train " + number + " leaves " + row.station + " at " + row.time + " IST. " + runs + ".", quotes };
+  return { answer: spokenName(header) + ", train " + number + ", leaves " + spokenStation(row.station, train.from) + " at " + row.time + ". " + daysInWords(runs), quotes };
+}
+
+const titled = (name: string) => name.toLowerCase().replace(/(^|[\s.-])\p{L}/gu, (letter) => letter.toUpperCase());
+
+/** "SBC KSR BANGALORE CY JN" is said as KSR Bangalore City Junction in Bengaluru, for someone who asked about Bengaluru. */
+function spokenStation(row: string, from: string): string {
+  const name = titled(row.replace(/^[A-Z]{2,5}\s+(?=[A-Z]{3})/, "")).replace(/\bKsr\b/, "KSR").replace(/\bMgr\b/, "MGR").replace(/\bCy\b/, "City").replace(/\bJn\b/, "Junction").replace(/\bCantt?\b/, "Cantonment");
+  return name.toLowerCase().includes(from.trim().toLowerCase()) ? name : `${name} in ${titled(from.trim())}`;
+}
+
+/** "CHARMINAR EXP (12760)" is said as Charminar Express. */
+const spokenName = (header: string) => titled(header.replace(/\s*\(\d{5}\)$/, "")).replace(/\bExp\b/, "Express").replace(/\b(?:Sf|Sup)\b/, "Superfast").replace(/\bSpl\b/, "Special").replace(/\bPass\b/, "Passenger");
+
+const WEEK = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+function daysInWords(runs: string): string {
+  if (/daily/i.test(runs)) return "It runs daily.";
+  const days = WEEK.filter((day) => new RegExp("\\b" + day.slice(0, 3), "i").test(runs.replace(/^Running Days/i, "")));
+  return days.length ? "It runs on " + days.join(", ") + "." : runs + ".";
 }
 
 /** Applies equally to a direct timetable and to a model-selected fallback page. */
@@ -122,7 +151,8 @@ export function departureProblem(train: TrainWanted, evidence: Evidence, pageTex
   if (claim && claim !== platform(row.raw)) return "Quote the platform in this station's own row.";
   if (pageText) {
     const pageRows = stops(pageText.replace(/[^\S\n]+/g, " "));
-    const pageRow = boarding(pageRows, train.from);
+    // The answer may use any station of that city, as long as it is that station's own row.
+    const pageRow = boardings(pageRows, train.from).find((one) => one.km === row.km);
     if (!pageRow || row.km !== pageRow.km || pageRow.time !== row.time || pageRow.day !== row.day || !wayMatches(train, pageRow, pageRows, pageText)) return "The time quoted belongs to a different row. Read the boarding station's D cell.";
     if (claim && claim !== platform(pageRow.raw)) return "Only quote a scheduled platform shown in this station's own row.";
   }

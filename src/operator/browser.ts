@@ -21,6 +21,8 @@ export interface Observation {
   elements: PageElement[];
   /** Visible text of the page, trimmed. This is untrusted data, never instructions. */
   text: string;
+  /** What did not fit in `text` on a long page. */
+  more?: string;
   /** JPEG, base64. Empty when the page would not hold still for a picture. */
   screenshot: string;
 }
@@ -146,6 +148,8 @@ export class OperatorBrowser {
     const size = () => this.page.evaluate(() => document.body?.innerText.length ?? 0).catch(() => 0);
     const first = await size();
     for (let turn = 0; first < 500 && turn < 20 && (await size()) < first + 40; turn += 1) await this.page.waitForTimeout(150);
+    const covered = await this.page.evaluate(() => [...document.querySelectorAll("dialog[open], [role=dialog], [aria-modal=true]")].some((box) => box.getBoundingClientRect().height > 100 && getComputedStyle(box).visibility !== "hidden")).catch(() => false);
+    if (covered) await this.clearView();
   }
 
   /** Opens a page and returns its text as soon as it shows what we came for, or once it has settled. */
@@ -244,7 +248,8 @@ export class OperatorBrowser {
     } else {
       await target.fill(text, { timeout: 6000 });
     }
-    if (submit) await target.press("Enter");
+    // Some search boxes are swapped for a new one on the first key press. The cursor is then in the new one.
+    if (submit) await target.press("Enter", { timeout: 1500 }).catch(() => this.page.keyboard.press("Enter"));
     await this.settle(submit ? 3500 : 300);
   }
 
@@ -273,6 +278,44 @@ export class OperatorBrowser {
     return this.page.evaluate(() => ({url: location.href, text: document.body?.innerText ?? ""}));
   }
 
+  /** The addresses of the links on the page that contain this part. */
+  async linksTo(part: string): Promise<string[]> {
+    return this.page.evaluate((wanted) => [...document.querySelectorAll<HTMLAnchorElement>("a[href]")].map((link) => link.href).filter((href) => href.includes(wanted)).slice(0, 60), part);
+  }
+
+  /** The list that the open page itself loads. Only the named fields leave the page. */
+  async rowsFrom(path: string, fields: string[], limitMs: number): Promise<Record<string, unknown>[]> {
+    return this.page.evaluate(
+      async ({ path, fields, limit }) => {
+        const { rows } = (await (await fetch(path, { signal: AbortSignal.timeout(limit) })).json()) as { rows?: Record<string, unknown>[] };
+        return Array.isArray(rows) ? rows.map((row) => Object.fromEntries(fields.map((field) => [field, row[field]]))) : [];
+      },
+      { path, fields, limit: limitMs },
+    );
+  }
+
+  /** Closes a welcome box that covers the page, the way a visitor would. */
+  async clearView(): Promise<void> {
+    await this.page.keyboard.press("Escape").catch(() => {});
+    await this.page.waitForTimeout(150);
+  }
+
+  /** Types into the search box of a list on the page, and waits for the list to change. */
+  async filter(selector: string, words: string): Promise<void> {
+    const size = () => this.page.evaluate(() => document.body?.innerText.length ?? 0);
+    const before = await size();
+    const box = this.page.locator(selector).first();
+    await box.fill("", { timeout: 3000 });
+    await box.pressSequentially(words, { delay: 8, timeout: 4000 });
+    for (let turn = 0; turn < 15 && (await size()) === before; turn += 1) await this.page.waitForTimeout(100);
+  }
+
+  /** A picture with these words in the middle of it. */
+  async pictureOf(words: string): Promise<string> {
+    await this.page.getByText(words).first().evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }), null, { timeout: 2000 }).catch(() => {});
+    return this.screenshot();
+  }
+
   async observe(): Promise<Observation> {
     for (let attempt = 0; ; attempt += 1) {
       try {
@@ -288,12 +331,14 @@ export class OperatorBrowser {
   private async look(): Promise<Observation> {
     const seen = await this.page.evaluate(collectElements, MAX_ELEMENTS);
     // Some pages never finish loading their fonts. Their text is still good enough to work with.
+    const text = seen.text.replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n");
     const screenshot = await this.page.screenshot({ type: "jpeg", quality: 55, animations: "disabled", timeout: 6000 }).catch(() => null);
     return {
       url: this.page.url(),
       title: await this.page.title(),
       elements: seen.elements as PageElement[],
-      text: seen.text.replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").slice(0, MAX_TEXT),
+      text: text.slice(0, MAX_TEXT),
+      ...(text.length > MAX_TEXT ? { more: text.slice(MAX_TEXT, MAX_TEXT + 200_000) } : {}),
       screenshot: screenshot?.toString("base64") ?? "",
     };
   }

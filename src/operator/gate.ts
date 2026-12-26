@@ -25,12 +25,14 @@ const BLOCK_REASONS: Record<NonNullable<PageElement["forbidden"]>, string> = {
   identity: "it asks for an identity number",
 };
 
+/** "Train No./Name" or "Medicine name" is the name of a thing. Any other "name" may be a person's. */
+const THING = /\b(?:train|station|place|village|town|city|state|district|crop|commodity|market|mandi|medicine|product|scheme)(?:\s*(?:no|number|code)\b\.?)?\s*(?:[/,-]|or|and)?\s*name\b/gi;
 /** Clicks that only look something up. Used when Prism cannot be reached. */
 const LOOKUP = /^(?:search|find|show|view|get|go|next|previous|back|home|refresh|apply filter)(?: (?:results|prices|schedule|status|trains|more))?$/i;
 const COMMIT = /\b(?:submit|send|book now|buy|place order|apply now|register|delete|publish|pay now|sign in|confirm booking)\b/i;
-const PERSONAL = /\b(?:(?:your |full |first |last |applicant )?name|mobile|telephone|phone|e-?mail|address|date of birth|dob|complaint|message)\b/i;
+const PERSONAL = /\b(?:name|mobile|telephone|phone|e-?mail|address|date of birth|dob|complaint|message)\b/i;
 const sensitive = (field: PageElement) => /^(tel|email|textarea|password)$/i.test(field.role)
-  || !!field.forbidden || (PERSONAL.test(field.label) && !/\b(?:train|station|state|district|crop|market|village|city) name\b/i.test(field.label));
+  || !!field.forbidden || PERSONAL.test(field.label.replace(THING, ""));
 
 /**
  * Decides whether the operator may do something, must ask the caller first, or

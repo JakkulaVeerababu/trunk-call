@@ -162,10 +162,10 @@ const evaluate: KeeperDeps["met"] = async (watch, answer, result, at) => {
   return marketAlert(watch, result, at) ?? conditionMet(watch, answer);
 };
 
-/** Persist just the search parameters. Browser handles, conversation fragments and closures belong to the call. */
+/** Persist just the search parameters. Browser handles, conversation fragments, closures and the short limit of a live call stay behind. */
 function lookupDetails(task: Task): Task {
-  const { goal, siteId, search, state, item, local, train, home, readOnlyWeb } = task;
-  return { goal, siteId, search, state, item, local, train, home, readOnlyWeb };
+  const { goal, siteId, topic, search, state, item, local, train, home } = task;
+  return { goal, siteId, topic, search, state, item, local, train, home };
 }
 
 /** Keeps every promise to call back: checks websites on a schedule and rings when there is news. */

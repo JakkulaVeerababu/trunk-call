@@ -20,7 +20,8 @@ button { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
 
 .board { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 36px; padding: 26px clamp(16px, 3vw, 44px) 20px; }
-.board h1 { margin: 0; font-size: clamp(54px, 8.2vw, 118px); font-weight: 800; font-stretch: 82%; line-height: .8; letter-spacing: -.02em; color: var(--red); }
+.board h1 { margin: 0; font-size: clamp(54px, 8.2vw, 118px); font-weight: 800; font-stretch: 82%; line-height: .95; letter-spacing: -.02em; color: var(--red); }
+.board a { color: var(--ink); font-weight: 700; }
 .board p { flex: 1 1 340px; margin: 0; max-width: 54ch; font-size: clamp(17px, 1.5vw, 21px); line-height: 1.32; font-weight: 500; }
 
 main { display: grid; grid-template-columns: 316px minmax(0, 1fr) 330px; gap: 22px; align-items: start; padding: 0 clamp(16px, 3vw, 44px) 26px; }

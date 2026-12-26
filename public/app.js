@@ -81,11 +81,11 @@ function buildPad() {
   pickLanguage(language);
 }
 
-function showTyping(show) {
+function showTyping(show, still = false) {
   typing = show;
   $("typing").hidden = !show;
   $("type-key").setAttribute("aria-pressed", String(show));
-  if (show) $("say").focus();
+  if (show) $("say").focus({ preventScroll: still });
   else if ($("typing").contains(document.activeElement)) $("type-key").focus();
 }
 
@@ -433,6 +433,8 @@ async function startCall(firstQuestion, hello = {}) {
   };
   call.toggleMic = async () => {
     if (call.closeMic) {
+      // The last words count as finished only after a moment of silence, so send that moment.
+      if (socket.readyState === WebSocket.OPEN) for (let i = 0; i < 10; i++) socket.send(new Int16Array(1600).buffer);
       call.closeMic();
       call.closeMic = null;
       $("mute").textContent = "Use mic";
@@ -470,7 +472,12 @@ async function startCall(firstQuestion, hello = {}) {
   call.hangUp = () => {
     send({ type: "hangup" });
     voice.stop();
-    if (socket.readyState !== WebSocket.OPEN) finish("Call ended.");
+    call.closeMic?.();
+    call.closeMic = null;
+    // On a dead connection the server never says goodbye.
+    const done = () => { finish("Call ended."); socket.close(); };
+    if (socket.readyState !== WebSocket.OPEN) done();
+    else setTimeout(done, 1500);
   };
 
   const finish = (reason) => {
@@ -486,6 +493,11 @@ async function startCall(firstQuestion, hello = {}) {
     $("end").disabled = true;
     $("letter-open").disabled = false;
     for (const key of $("pad").querySelectorAll("[role=radio]")) key.disabled = false;
+    // A question that never reached the operator goes back into the box.
+    if (!call.open && firstQuestion) {
+      $("say").value ||= firstQuestion;
+      showTyping(true);
+    }
     lcd("Ended", reason);
   };
 
@@ -502,7 +514,7 @@ async function startCall(firstQuestion, hello = {}) {
         }, 500);
         if (firstQuestion) send({ type: "text", text: firstQuestion });
         $("mute").disabled = false;
-        if (firstQuestion || hello.letter || hello.pickup) showTyping(true);
+        if (firstQuestion || hello.letter || hello.pickup) showTyping(true, !!hello.letter);
         else void call.toggleMic();
         break;
       }
@@ -602,9 +614,11 @@ $("typing").onsubmit = (event) => {
   event.preventDefault();
   const text = $("say").value.trim();
   if (!text) return;
-  $("say").value = "";
   if (line) line.say(text);
-  else startCall(text);
+  else void startCall(text);
+  // Without a line the question stays, to be sent again.
+  if (line) $("say").value = "";
+  else if (uploading) lcd("Reading", "Your letter is still being read. Ask again when it is ready.");
 };
 
 async function init() {

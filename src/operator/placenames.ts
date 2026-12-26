@@ -36,7 +36,10 @@ const fromPostOffices: Fetcher = async (names) => {
   const browser = await OperatorBrowser.open();
   try {
     const addresses = names.map((name) => `https://api.postalpincode.in/postoffice/${encodeURIComponent(name)}`);
-    const lists = (await browser.readJson(addresses, 9000)) as (PostOfficeList[] | null)[];
+    const ask = async (limitMs: number) => (await browser.readJson(addresses, limitMs).catch(() => [])) as (PostOfficeList[] | null)[];
+    // This server is sometimes silent for a while. A second try is quicker than a long wait.
+    let lists = await ask(5000);
+    if (!lists.some(Boolean)) lists = await ask(6000);
     return lists.flatMap((list) => list?.[0]?.PostOffice ?? []).map((office) => ({ name: office.Name, district: office.District, state: office.State }));
   } finally {
     await browser.close();

@@ -12,23 +12,44 @@ export const CURRENT_DAYS = 10;
 export const LAST_RESORT_DAYS = 30;
 
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-const stem = (word: string) => word.toLowerCase().replace(/[^a-z ]/g, "").trim().replace(/oes$/, "o").replace(/(?<=[a-z]{3})s$/, "");
+/** "Dry Chillies" and "dry chilly" are both "dry chilli". */
+const stem = (words: string) => words.toLowerCase().split(/[^a-z]+/).filter(Boolean).map((word) => word.replace(/^chil+(?:y|i|ie|e)?s?$/, "chilli").replace(/ies$/, "y").replace(/oes$/, "o").replace(/(?<=[a-z]{3})s$/, "")).join(" ");
 
 /** Some tables start each row with a picture, which leaves an empty cell. */
 const firstCell = (line: string) => stem(line.trim().split("\t")[0]!);
+const hasWords = (cell: string, name: string) => ` ${cell} `.includes(` ${name} `);
 
 /** One crop has several names, and every website picks another. */
 const SAME_CROP = [
-  ["brinjal", "eggplant", "aubergine"], ["bhindi", "okra", "ladies finger", "lady finger"], ["bitter gourd", "karela"], ["bottle gourd", "lauki"], ["ridge gourd", "ridgeguard", "turai"],
-  ["arhar", "tur", "toor", "red gram", "pigeon pea"], ["groundnut", "peanut"], ["bengal gram", "chana", "chickpea"], ["green gram", "moong"], ["black gram", "urad"], ["maize", "corn"],
+  ["brinjal", "eggplant", "aubergine"], ["bhindi", "okra", "ladies finger", "lady finger"], ["bitter gourd", "karela"], ["bottle gourd", "lauki"], ["ridge gourd", "ridgeguard", "turai", "torai"],
+  ["arhar", "tur", "toor", "red gram", "pigeon pea"], ["groundnut", "peanut", "ground nut"], ["bengal gram", "chana", "chickpea"], ["green gram", "moong", "mung"], ["black gram", "urad", "urd", "urd bean"], ["arhar dal", "tur dal", "toor dal"], ["bengal gram dal", "chana dal"], ["green gram dal", "moong dal"], ["black gram dal", "urad dal"], ["maize", "corn"],
   ["bajra", "pearl millet"], ["jowar", "sorghum"], ["methi", "fenugreek"], ["cluster bean", "guar"], ["colocasia", "arbi", "taro"], ["ivy gourd", "tindora", "little gourd"], ["pumpkin", "kaddu"],
-  ["coriander", "cilantro"], ["soyabean", "soybean", "soya"], ["capsicum", "bell pepper"], ["green chilli", "green chili", "green chilly"], ["elephant yam", "suran"], ["lemon", "lime"],
+  ["coriander", "cilantro"], ["soyabean", "soybean", "soya"], ["capsicum", "bell pepper"], ["dry chilli", "red chilli", "dried chilli", "chilli red"], ["cumin", "jeera", "cumin seed"], ["paddy", "dhan"], ["beans", "french bean"], ["mustard", "sarson"], ["cowpea", "lobia"], ["elephant yam", "suran"], ["lemon", "lime"],
 ];
 export function namesOf(item: string): string[] {
   const name = stem(item);
   if (name.length < 3) return [];
   return [...new Set([name, ...(SAME_CROP.find((group) => group.map(stem).includes(name)) ?? []).map(stem)])];
 }
+
+/** Words a mandi adds to a crop without making it another one. */
+const NO_OTHER_CROP = new Set(["whole", "seed", "common", "fresh", "raw", "local", "other"]);
+/** The page's own name for a crop: "Arhar Red Gram (Whole)" is tur, but "Sweet Potato" is not potato. */
+export function isCrop(cell: string, item: string): boolean {
+  const names = namesOf(item);
+  const said = stem(cell);
+  const known = new Set(names.flatMap((name) => name.split(" ")));
+  return names.some((name) => hasWords(said, name)) && said.split(" ").every((word) => known.has(word) || NO_OTHER_CROP.has(word));
+}
+
+/** The crop of a row whose crop and grade were joined: "Tomato Hybrid". Dal, oil and green onions are sold as something else. */
+export function startsWithCrop(row: string, item: string): boolean {
+  const said = `${stem(row)} `;
+  return namesOf(item).some((name) => said.startsWith(`${name} `) && !/^(?:dal|oil|cake|powder|flour|husk|green)\b/.test(said.slice(name.length + 1)));
+}
+
+/** Fuel, gold and power have prices too, but no mandi and no quintal. */
+export const soldAtMandi = (item: string): boolean => !!item.trim() && !/\b(?:petrol|diesel|gas|lpg|cng|kerosene|gold|silver|platinum|electricity|power|dollar|share|ticket|fare)\b/i.test(item);
 
 export const isPriceQuestion = (goal: string): boolean => /\b(price|prices|rate|rates|cost|costs|bhav)\b/i.test(goal);
 /** "on 5 November" asks about the past, so an old date is right there. */
@@ -41,7 +62,7 @@ export function newestAge(pageText: string, item: string, now = new Date()): num
   const names = namesOf(item);
   let newest: number | null = null;
   for (const line of pageText.split("\n")) {
-    if (!/\d/.test(line) || !names.some((name) => firstCell(line).includes(name))) continue;
+    if (!/\d/.test(line) || !names.some((name) => hasWords(firstCell(line), name))) continue;
     const age = ageInDays(line, now);
     if (age !== null && age >= 0 && (newest === null || age < newest)) newest = age;
   }
@@ -71,6 +92,9 @@ const openPage: Open = async (url, good) => {
   }
 };
 
+/** How long a nearer market may take when a price from further away is ready. */
+const NEARER_MS = 9000;
+
 /** Opens the three pages side by side and takes the nearest one that is current, without waiting for the rest. */
 export async function currentPricePage(place: Place, item: string, open: Open = openPage, now = new Date()): Promise<PricePage | null> {
   const names = namesOf(item);
@@ -87,15 +111,22 @@ export async function currentPricePage(place: Place, item: string, open: Open = 
     {
       url: statePage(place.state),
       note: `No mandi near ${place.name} has reported ${item} in the last ${CURRENT_DAYS} days. This page has today's usual price in ${place.state}. Its first column of prices, "Vegetable Price", is the market price per kg. Its second, "Retail Price", is what shops charge, from the lower to the higher number. Use only the row called ${item} and nothing more, not one for another kind such as big or small, and call it just ${item}. Give both prices, like this: market price ₹A per kg, retail ₹B to ₹C per kg. Never call the first one retail. Give the date, and say it is the usual price in ${place.state}, not only in ${place.name}. Quote the page's title, its date, the column headings and the row.`,
-      good: (text) => text.split("\n").some((line) => names.some((name) => firstCell(line).includes(name)) && /₹/.test(line)),
+      good: (text) => text.split("\n").some((line) => names.some((name) => hasWords(firstCell(line), name)) && /₹/.test(line)),
     },
   ];
   // Without a district only the state's page can be found.
   if (!place.district) choices.splice(0, 2);
   const pages = choices.map((choice) => open(choice.url, choice.good).catch((): Opened => ({ text: "" })));
+  // A nearer market is better, but not worth a long wait once a price of the state is ready.
+  const began = Date.now();
   let found = -1;
   for (const [index, choice] of choices.entries()) {
-    if (choice.good((await pages[index]!).text)) {
+    const later = Promise.any(choices.slice(index + 1).map(async (other, step) => other.good((await pages[index + 1 + step]!).text) || Promise.reject()));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tired = later.then(() => new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), Math.max(0, began + NEARER_MS - Date.now())).unref())), () => new Promise<null>(() => {}));
+    const page = await Promise.race([pages[index]!, tired]);
+    clearTimeout(timer);
+    if (page && choice.good(page.text)) {
       found = index;
       break;
     }

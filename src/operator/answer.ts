@@ -1,11 +1,14 @@
 import { searchWeb } from "../sarvam/scout.ts";
 import { bounded, runTask, WEB_LOOKUP_MS, type NavigatorDeps, type Task, type TaskHooks, type TaskResult } from "./navigator.ts";
-import { distance } from "./letters.ts";
-import { closestPlace, placesNamed, sound } from "./placenames.ts";
+import { findArticle } from "./encyclopedia.ts";
+import { distance, englishLetters } from "./letters.ts";
+import { closestPlace, placesNamed, sound, type Place } from "./placenames.ts";
 import { currentPricePage } from "./prices.ts";
 import { Routes, worthKeeping } from "./routes.ts";
-import { asksForHospital, hospitalPage, townCalled } from "./hospitals.ts";
+import { forecastPage } from "./forecast.ts";
+import { asksForHospital, hospitalPage, placeOnMap, townCalled } from "./hospitals.ts";
 import { ANY_SITE, findSite, placeName } from "./sites.ts";
+import { SIDE_BY_SIDE } from "./together.ts";
 import { asksWhereNow, timetablePage } from "./trains.ts";
 
 export interface AnswerDeps {
@@ -13,10 +16,13 @@ export interface AnswerDeps {
   findPlaces: typeof placesNamed;
   findClosest: typeof closestPlace;
   findPages: typeof searchWeb;
+  findArticle: typeof findArticle;
   findPrice: typeof currentPricePage;
+  findForecast: typeof forecastPage;
   findTimetable: typeof timetablePage;
   findHospital: typeof hospitalPage;
   findTown: typeof townCalled;
+  findOnMap: typeof placeOnMap;
   routes: Routes;
 }
 
@@ -26,14 +32,19 @@ export const answerDeps = (overrides: Partial<AnswerDeps> = {}): AnswerDeps => (
   findPlaces: placesNamed,
   findClosest: closestPlace,
   findPages: searchWeb,
+  findArticle,
   findPrice: currentPricePage,
+  findForecast: forecastPage,
   findTimetable: timetablePage,
   findHospital: hospitalPage,
   findTown: townCalled,
+  findOnMap: placeOnMap,
   ...overrides,
   routes: overrides.routes ?? (shared ??= new Routes()),
 });
 
+/** The post office list usually answers within a second. */
+const POST_OFFICE_MS = 4000;
 const PRICE_SITES = new Set(["mandis", "stateprices", "prices"]);
 const NAMED_PLACES = new Set(["villageweather", "pincodes", "places", "villages", ...PRICE_SITES]);
 
@@ -75,16 +86,23 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
     const heard = placeName(task.search.split(/\bnear\b/i).at(-1)!);
     const context = `${task.goal} ${task.words ?? ""}`;
     // The word they really said comes before the one a model wrote for it.
-    const names = [...new Set([closestSaid(heard, task.said ?? ""), heard].filter((name): name is string => Boolean(name)))];
-    const lists = await Promise.all(names.map((name) => deps.findPlaces(name, context, undefined, task.home).catch(() => [])));
+    const written = task.local ? englishLetters(task.local) : "";
+    const names = [...new Set([closestSaid(heard, task.said ?? ""), closestSaid(heard, written) && written.toLowerCase(), heard].filter((name): name is string => Boolean(name)))];
+    const listed = Promise.all(names.map((name) => deps.findPlaces(name, context, undefined, task.home).catch(() => []))).then((lists) => lists.find((list) => list.length) ?? []);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const quick = await Promise.race([listed, new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), POST_OFFICE_MS)))]);
+    clearTimeout(timer);
     signal?.throwIfAborted();
-    let places = lists.find((list) => list.length) ?? [];
+    // The post office service is silent now and then. The map knows villages too, so the first of the two to find it is used.
+    const some = async (found: Promise<Place[]>) => ((await found).length ? found : Promise.reject());
+    let places = quick ?? (await Promise.any([some(listed), some(deps.findOnMap(names, task.state ? [task.state] : task.home ?? [], undefined, signal).then((place) => (place ? [place] : [])))]).catch((): Place[] => []));
+    signal?.throwIfAborted();
     if (!places.length && localTown) {
       const town = await localTown;
       if (town) places = [town];
     }
     // A misheard village: say which one was used, so the caller can object.
-    if (!places.length) {
+    if (!places.length && quick) {
       const close = await deps.findClosest(heard, context, task.home ?? []).catch(() => null);
       signal?.throwIfAborted();
       if (close) {
@@ -104,6 +122,10 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
   if (ready.places?.[0] && task.item && PRICE_SITES.has(task.siteId)) {
     const page = await deps.findPrice(ready.places[0], task.item).catch(() => null);
     return page ? { ...ready, start: page.url, hint: page.note, ...(page.browser ? { page: page.browser } : {}) } : ready;
+  }
+  if (task.siteId === "villageweather" && ready.places?.[0]) {
+    const page = await deps.findForecast(ready.places[0], signal).catch(() => null);
+    if (page) return { ...ready, start: page.url, hint: page.note, page: page.browser, ...(page.village ? { reading: page.reading, village: page.village } : {}) };
   }
   if (hospital && ready.places?.[0]) {
     // A district the caller named has already decided which town it is.
@@ -130,9 +152,17 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
     ready.leads = await deps.findPages(`${task.goal}${place ? ` The place is ${place.name}, ${place.district}, ${place.state}.` : ""}`).catch(() => []);
     if (ready.leads.length) ready.siteId = ANY_SITE;
   }
+  const article = task.topic && [ANY_SITE, "wikipedia"].includes(ready.siteId) ? deps.findArticle(task.topic, signal).catch(() => null) : null;
+  if (ready.siteId === "wikipedia" && article) {
+    const found = await article;
+    if (found) return { ...ready, start: found.url, hint: `Wikipedia's own search chose this article for "${task.topic}". If it is about something else, search again.` };
+  }
   if (ready.siteId === ANY_SITE && !ready.leads) {
     ready.leads = await deps.findPages(task.goal, undefined, task.readOnlyWeb ? signal : undefined).catch(() => []);
     signal?.throwIfAborted();
+    // Official pages come first. The encyclopedia is there for when none of them can be read.
+    const extra = task.readOnlyWeb ? await article : null;
+    if (extra && !ready.leads.some((lead) => lead.url === extra.url)) ready.leads = [...ready.leads.slice(0, SIDE_BY_SIDE - 1), extra, ...ready.leads.slice(SIDE_BY_SIDE - 1)];
   }
   return ready;
 }
@@ -150,7 +180,7 @@ export async function answerTask(task: Task, hooks: TaskHooks, overrides: Partia
   if (task.readOnlyWeb && !web) task = { ...task, readOnlyWeb: false };
   const budget = specialized ? 75_000 : 150_000;
   const duration = Math.max(1, Math.min(Number.isFinite(task.timeoutMs) ? task.timeoutMs! : budget, web ? WEB_LOOKUP_MS : 150_000));
-  const setup = AbortSignal.any([hooks.signal, AbortSignal.timeout(Math.floor(Math.min(20_000, duration)))]);
+  const setup = AbortSignal.any([hooks.signal, AbortSignal.timeout(Math.floor(Math.min(web ? 25_000 : 20_000, duration)))]);
   let ready: Task;
   try {
     ready = await bounded(prepare(task, deps, setup), setup, (late) => void late.page?.close());

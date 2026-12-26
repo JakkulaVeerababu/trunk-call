@@ -5,7 +5,7 @@
  */
 
 /** "Darjeeling Main" is how the train Darjeeling Mail is often heard. Main Road and Main Bazaar stay. */
-const MAIL = /\b([A-Z][a-z]{2,}) Main\b(?!\s+(road|rd|street|st|market|bazaa?r|branch|gate|office|post|building|line|bus|cross|chowk)\b)/gi;
+const MAIL = /\b(?!(?:The|What|Which|Where|This|That|These|Your|Our|Are|Its|His|Her|Near|From|And)\b)([A-Z][a-z]{2,}) Main\b(?!\s+(?:[Rr]oad|[Rr]d|[Ss]treet|[Ss]t|[Mm]arket|[Bb]azaa?r|[Bb]ranch|[Gg]ate|[Oo]ffice|[Pp]ost|[Bb]uilding|[Ll]ine|[Bb]us|[Cc]ross|[Cc]howk)\b)/g;
 
 /** Bengali "at what hour" is also read as a fare, or as the town of Katwa. "When" cannot be misread. */
 const AT_WHAT_HOUR = /(^|\s)ক[’']?টায়(?=[\s?।.,!]|$)/g;

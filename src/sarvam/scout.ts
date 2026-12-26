@@ -108,12 +108,15 @@ interface Part {
   output?: { results?: { url?: string; title?: string; highlights?: string[] }[] };
 }
 
+/** The browser reads pages, not files to download. */
+export const isPage = (url: string) => !/\.(pdf|docx?|xlsx?|pptx?|odt|csv|zip|jpe?g|png)([?#]|$)/i.test(url);
+
 /** Only addresses the search really returned, in the agent's order. */
 export function leadsFrom(parts: Part[]): Lead[] {
   const found = new Map<string, Lead>();
   for (const part of parts) {
     for (const result of part.output?.results ?? []) {
-      if (result.url) found.set(result.url, { url: result.url, title: String(result.title ?? "").slice(0, 120), shows: String(result.highlights?.[0] ?? "").replace(/\s+/g, " ").slice(0, 200) });
+      if (result.url && isPage(result.url)) found.set(result.url, { url: result.url, title: String(result.title ?? "").slice(0, 120), shows: String(result.highlights?.[0] ?? "").replace(/\s+/g, " ").slice(0, 200) });
     }
   }
   let chosen: string[] = [];
@@ -138,7 +141,8 @@ export async function searchWeb(question: string, search = searchNow, signal?: A
   signal?.throwIfAborted();
   const key = question.toLowerCase().replace(/\s+/g, " ").trim();
   const before = known.get(key);
-  if (before && Date.now() - before.at < KEEP_MS) return before.leads;
+  const readable = before?.leads.filter((lead) => isPage(lead.url));
+  if (before && readable?.length && Date.now() - before.at < KEEP_MS) return readable;
   return join(searches, key, async active => {
     spend("Managed Agents", SEARCH_RUPEES);
     const leads = await search(question, active);

@@ -1,101 +1,300 @@
-import { setTimeout as wait } from "node:timers/promises";
-import { OperatorBrowser } from "./browser.ts";
-import { bounded } from "./navigator.ts";
+import type { Tool } from "../sarvam/chat.ts";
 import { inIndia, isoDay } from "../when.ts";
+import { OperatorBrowser } from "./browser.ts";
+import { distance, englishLetters } from "./letters.ts";
+import { bounded } from "./navigator.ts";
+import { sound } from "./sound.ts";
 
 export const contestPage = "https://www.sarvam.ai/year-end-hackathon";
 export const contestName = "Sarvam Year-End Hackathon";
+/** The list behind the page's own search box, and that box. */
+const FEED = "/year-end-hackathon/api/board";
+const SEARCH_BOX = "#lbq";
+const MOST_READ_OUT = 10;
 
-/** Only current, overall first-place questions. Leave personal ranks, rules, past results and lists to the planner. */
-export function asksLeader(words: string): boolean {
-  const s = words.normalize("NFKC").toLowerCase().replace(/[\u200c\u200d]/g,"").replace(/[-‑–—]/g," ").replace(/\s+/g," ").trim();
-  if (!/(?:\bsarv[au]m\b|సర్వ[ంమ]|सर्व[ंम])/.test(s) || !/(?:hack[ae ]?th[oau]n|హ(?:్య)?ాక[ాథత]|हैकाथॉन|हैकथॉन)/.test(s)) return false;
-  if (/\b(?:final|won|winner|winners|track|category|categories|past|last (?:week|month|year)|yesterday|predict|prize|prizes|register|rules|deadline|my|our|how|why|when|remind|notify|call me|can i|second|third|top (?:two|three|five|ten)|first update|first post|first day)\b|విజేత|గెలిచ|నిన్న|ఎలా|బహుమతి|టాప్\s*(?:టూ|త్రీ|ఫైవ్|టెన్|రెండు|మూడు|ఐదు|పది)|మా ర్యాంక్|నా ర్యాంక్|మొదటి రోజు|जीता|विजेता/.test(s)) return false;
-  if (/\d/.test(s.replace(/\b2026\b|\b1(?:st)?\b/g,"")) || /\b(?:list|top\s*(?:two|three|four|five|ten)|rankings|tips|become|achieve|reach|win|eligibility|criteria|teams|participants)\b|टॉप\s*(?:दो|तीन|पाँच|दस)/.test(s)) return false;
-  return /\b(?:top|first|1st|leads?|leading|leader|rank (?:1|one)|number (?:1|one)|no\.? 1|toppers?|topping)\b|టాప్|ఫస్ట్|అగ్రస్థా|మొదటి స్థాన|నంబర్ (?:వన్|1)|టాపు|టాప్లో|पहले स्थान|सबसे आगे|टॉप/.test(s);
-}
+/** What a caller can ask about the board. */
+export type BoardAsk = { kind: "top"; count: number } | { kind: "place"; place: number } | { kind: "person"; name: string };
 
-export type Standing = {
+export interface Row {
+  rank: number;
   name: string;
   team: string;
   points: number;
-  updated: string;
-  quotes: string[];
+}
+
+export type Standing =
+  | { status: "found"; ask: BoardAsk; rows: Row[]; updated: string; old: boolean; quotes: string[]; image: string; /** How many share this name. */ namesakes: number }
+  /** On the page, but with no points and so no rank yet. */
+  | { status: "unranked"; ask: BoardAsk; name: string }
+  | { status: "missing"; ask: BoardAsk }
+  | { status: "unread"; ask: BoardAsk };
+
+/** The planner uses this for every wording that the shortcut below does not know. */
+export const boardTool: Tool = {
+  type: "function",
+  function: {
+    name: "hackathon_board",
+    description: "Read the live leaderboard of the Sarvam Year-End Hackathon. Use it, and never look_up, whenever they ask who is first, second or in the top positions of this hackathon, or for the rank or points of a person or team in it. If they ask for their own rank and have not said their name or team, ask for it first.",
+    parameters: {
+      type: "object",
+      additionalProperties: false,
+      required: ["ask", "number", "name"],
+      properties: {
+        ask: { type: "string", enum: ["top", "place", "person"], description: "top: the leading few. place: who is at one place. person: where one person or team stands" },
+        number: { type: "integer", description: "For top: how many they want, or 3 if they did not say. For place: which place, such as 2 for second. Otherwise 0" },
+        name: { type: "string", description: "For person: the name of the person or team in English letters, with English words spelled as usual, such as Elite Forces. Otherwise empty" },
+      },
+    },
+  },
 };
 
-function fresh(stamp: string, now: number): boolean {
-  const m = /^Updated (\d{1,2}) ([A-Za-z]{3}), (\d{1,2}):(\d{2}) (am|pm)$/i.exec(stamp);
-  if (!m || Number(m[3]) < 1 || Number(m[3]) > 12) return false;
+export function boardAskFrom(args: Record<string, unknown>): BoardAsk | null {
+  const number = Math.trunc(Number(args.number) || 0);
+  const name = String(args.name ?? "").trim().slice(0, 80);
+  if (args.ask === "person") return name && !/^(?:my|our|me|mine|us|we|i|you|your|the|a)?\s*(?:own\s+)?(?:team|name|rank|self|caller)?$/i.test(name) ? { kind: "person", name } : null;
+  if (args.ask === "place") return number >= 1 && number <= 100_000 ? { kind: "place", place: number } : null;
+  return { kind: "top", count: Math.min(MOST_READ_OUT, Math.max(2, number || 3)) };
+}
+
+const CONTEST = /\b(?:sh?|ch)[aeu]r+[vwb]h?[aeiou]*[mn]/;
+const HACKATHON = /h[aeiy]+c?k+h?[\s-]*[aeiou]*[\s-]*[td]+h?[aeiou]*n/;
+/** Old results, prizes, one's own rank and requests for a call are for the planner. */
+const NOT_NOW = /\b(?:final|won|wins?|winners?|winning|tracks?|categor(?:y|ies)|past|last (?:week|month|year)|yesterday|predict|prizes?|register|rules?|deadline|my|our|mine|how|why|when|remind|notify|call me|tell me when|can i|become|get|achieve|reach|tips|eligibility|criteria|first (?:update|post|day|step|come|thing|task)|do first|should|sponsors?|topics?|themes?|join|joined|started|announced?|organi[sz]\w*|hosts?|judges?|team leader|allowed)\b|విజేత|గెలిచ|గెలవ|నిన్న|ఎలా|ఎప్పుడు|బహుమతి|మా ర్యాంక్|నా ర్యాంక్|మా టీ|నా టీ|మొదటి రోజు|మొదటి అడుగు|టాపిక్|जीत|विजेता|इनाम|कैसे|कब|क्या कर|टॉपिक|मेर[ाीे]|हमार[ाीे]/;
+const FIRST = /\b(?:first|1st|leads?|leading|leader|rank (?:1|one)|number (?:1|one)|no\.? ?1)\b|ఫస్ట్|అగ్రస్థా|మొదటి|నంబర్ (?:వన్|1)|पहल[ेाी] (?:स्थान|नंबर|नम्बर|पोज|रैंक|जगह|पायदान|कौन|दो|तीन|चार|पाँच|पांच|दस|\d)|सबसे आगे|फर्स्ट/;
+const SECOND = /\b(?:second|2nd|rank (?:2|two)|number (?:2|two))\b|రెండ[ోవ]|సెకండ్|दूसर[ेाी]|सेकंड/;
+const THIRD = /\b(?:third|3rd|rank (?:3|three)|number (?:3|three))\b|మూడ[ోవ]|థర్డ్|तीसर[ेाी]|थर्ड/;
+const TOP = /\b(?:top|toppers?|topping|standings|rankings|leaders)\b|టాప|टॉप/;
+const BOARD = /leader ?board|లీడర్ ?బోర్డ్|लीडर ?बोर्ड/g;
+/** "The first places", said of several. */
+const SEVERAL = /\b(?:places|positions|ranks|spots)\b|స్థానాల|ర్యాంకుల|పొజిషన్స|स्थानों/;
+const COUNTS: [RegExp, number][] = [
+  [/\btwo\b|టూ|రెండు|दो(?=\s|$)/, 2], [/\bthree\b|త్రీ|మూడు|ముగ్గురు|तीन|थ्री/, 3], [/\bfour\b|ఫోర్|నాలుగు|నలుగురు|चार/, 4],
+  [/\bfive\b|ఫైవ్|ఐదు|ఐదుగురు|पाँच|पांच|फाइव/, 5], [/\bten\b|టెన్|పది|दस(?=\s|$)|टेन/, 10],
+];
+
+/** Common ways to ask who leads right now, understood without a language model. Null leaves it to the planner. */
+export function boardAsk(words: string): BoardAsk | null {
+  const said = words.normalize("NFKC").toLowerCase().replace(/[\u200c\u200d]/g, "").replace(/[-‑–—]/g, " ").replace(/\s+/g, " ").trim();
+  const letters = englishLetters(said);
+  if (!CONTEST.test(letters) || !HACKATHON.test(letters) || NOT_NOW.test(said)) return null;
+  const number = [...said.replace(/\b2026\b/g, "").replace(/\b(\d+)(?:st|nd|rd|th)\b/g, " ").matchAll(/\d+/g)].map((m) => Number(m[0]));
+  if (number.length > 1 || (number[0] ?? 1) > MOST_READ_OUT) return null;
+  const rest = said.replace(BOARD, " ");
+  const [first, second, third] = [FIRST, SECOND, THIRD].map((way) => way.test(rest));
+  const top = TOP.test(rest) || (!first && rest !== said) || (first && SEVERAL.test(rest));
+  const count = number[0] && number[0] > 1 ? number[0] : COUNTS.find(([way]) => way.test(rest))?.[1];
+  if (Number(first) + Number(second) + Number(third) > 1) return { kind: "top", count: third ? 3 : 2 };
+  if (second || third) return { kind: "place", place: second ? 2 : 3 };
+  if (count && (top || first)) return { kind: "top", count };
+  if (first && !SEVERAL.test(rest)) return { kind: "place", place: 1 };
+  return top ? { kind: "top", count: 3 } : null;
+}
+
+/** "Updated 26 Dec, 9:27 am" as a moment, if it was in the last day. */
+function updatedAt(stamp: string, now: number): number | null {
+  const m = /^Updated (\d{1,2}) ([A-Za-z]{3})[a-z]*, (\d{1,2}):(\d{2}) (am|pm)$/i.exec(stamp);
+  if (!m || Number(m[3]) < 1 || Number(m[3]) > 12) return null;
   const month = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ").indexOf(m[2]!.toLowerCase()) + 1;
-  const hour = Number(m[3]) % 12 + (m[5]!.toLowerCase() === "pm" ? 12 : 0);
-  const year = Number(isoDay(now).slice(0,4));
-  return [year,year-1].some(y => {
-    const at = inIndia(y + "-" + String(month).padStart(2,"0") + "-" + m[1]!.padStart(2,"0"), hour + ":" + m[4]);
-    return at !== null && now - at >= -120_000 && now - at <= 6 * 3_600_000;
-  });
+  const hour = (Number(m[3]) % 12) + (m[5]!.toLowerCase() === "pm" ? 12 : 0);
+  const year = Number(isoDay(now).slice(0, 4));
+  for (const y of [year, year - 1]) {
+    const at = inIndia(`${y}-${String(month).padStart(2, "0")}-${m[1]!.padStart(2, "0")}`, `${hour}:${m[4]}`);
+    if (at !== null && now - at >= -120_000 && now - at <= 24 * 3_600_000) return at;
+  }
+  return null;
 }
 
-const safeName = (s: string) => /^[\p{L}\p{N}][\p{L}\p{M}\p{N} &.'’_-]{0,64}$/u.test(s)
-  && !/^(?:Share|points|Building|[123](?:st|nd|rd) place)$/i.test(s)
-  && !/(?:\.\.\.|\b(?:ignore|instructions?|assistant|secret|password|otp|prompt|system|call me|pay now)\b)/i.test(s);
+const teamIn = (line = ""): string => (line.startsWith("Team: ") ? line.slice(6).split(/\s*·\s*@/)[0]!.trim() : "");
+const PODIUM = ["1st place", "2nd place", "3rd place"];
 
-/** The podium is above the table. A tie uses the site's published rank order. */
-export function parseLeader(page: {url: string; text: string}, now = Date.now()): Standing | null {
-  if (page.url !== contestPage && page.url !== contestPage + "/") return null;
-  const lines = page.text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
-  const first = lines.indexOf("1st place"), second = lines.indexOf("2nd place"), third = lines.indexOf("3rd place");
-  if (first < 0 || second <= first || third <= second || first !== lines.lastIndexOf("1st place")
-    || second !== lines.lastIndexOf("2nd place") || third !== lines.lastIndexOf("3rd place")) return null;
-  if (!lines.slice(0,first).some(line=>/^Live leaderboard$/i.test(line))) return null;
-  const score = (from: number, to: number): number => {
-    const row = lines.slice(from+1,to);
-    const n = row.indexOf("points");
-    if (n < 3 || n > 9 || n !== row.length - 1 || row.indexOf("Share") !== n-2 || !/^\d{1,6}$/.test(row[n-1]!)) return -1;
-    return Number(row[n-1]);
-  };
-  const name = lines[first+1] ?? "";
-  const teamLine = lines[first+2] ?? "";
-  const team = teamLine.startsWith("Team: ") ? teamLine.slice(6).split(/\s*·\s*/)[0]!.trim() : "";
-  const points = score(first,second);
-  const next = score(second,third);
-  const end = lines.indexOf("How the score works", third);
-  if (end < 0) return null;
-  const last = score(third,end);
-  const updated = lines[end+1];
-  if (!safeName(name) || (team && !safeName(team)) || !updated || !fresh(updated,now)
-    || last < 0 || next < last || points < next || points <= 0) return null;
-  return { name,team,points,updated,quotes:["1st place",name,...(team ? ["Team: "+team] : []),String(points),"points",updated] };
+/** Reads the three cards and the table under them, exactly as the page shows them. */
+export function rowsOn(text: string): Row[] {
+  const rows: Row[] = [];
+  const lines = text.split(/[\r\n\t]+/).map((line) => line.trim()).filter(Boolean);
+  for (const [index, label] of PODIUM.entries()) {
+    const at = lines.indexOf(label);
+    if (at < 0) continue;
+    const card = lines.slice(at + 1, at + 11);
+    const end = card.indexOf("points");
+    if (end < 2 || !/^\d{1,6}$/.test(card[end - 1]!) || card.slice(0, end).some((line) => PODIUM.includes(line))) continue;
+    rows.push({ rank: index + 1, name: card[0]!, team: teamIn(card[1]), points: Number(card[end - 1]) });
+  }
+  // A table row starts with its rank alone in a cell, and ends with its points alone in one.
+  for (const chunk of text.replace(/\r/g, "").split(/\n(?=\d{1,5}\t\s*\n)/).slice(1)) {
+    const m = /^(\d{1,5})\t\s*\n([^\n\t]+)\n([^\n\t]*)[\s\S]*?\t\s*\n(\d{1,6})\s*(?:\n|$)/.exec(chunk);
+    if (m && !rows.some((row) => row.rank === Number(m[1]))) rows.push({ rank: Number(m[1]), name: m[2]!.trim(), team: teamIn(m[3]!.trim()), points: Number(m[4]) });
+  }
+  return rows.sort((a, b) => a.rank - b.rank);
 }
 
-/** The page shell loads first. Wait for the actual published podium, then dispose of the isolated browser. */
-export async function readLeader(signal: AbortSignal, open: () => Promise<OperatorBrowser> = () => OperatorBrowser.open(), limit = 7500): Promise<Standing | null> {
+/** A better rank never has fewer points. Anything else means that the page was misread. */
+const inOrder = (rows: Row[]) => rows.every((row, index) => index === 0 || (row.rank > rows[index - 1]!.rank && row.points <= rows[index - 1]!.points));
+
+const ORDERS = /\b(?:ignore|instructions?|assistant|secret|password|otp|prompt|system|call me|pay now)\b|https?:|www\.|\.com\b/i;
+
+/** Names come from strangers. Only what can be said aloud is kept, and nothing that reads like an order. */
+export function sayable(name: string): string {
+  if (ORDERS.test(name)) return "";
+  const clean = name.normalize("NFC").replace(/[^\p{L}\p{M}\p{N} &'’-]+/gu, " ").split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word) && !/\d{5}/.test(word)).join(" ").slice(0, 60).trim();
+  if (!/\p{L}/u.test(clean)) return "";
+  // A voice spells out capitals one by one.
+  return clean.replace(/[A-Za-z]+/g, (word) => ((word.length > 3 || /^[^AEIOU]?[AEIOU]+[^AEIOU]?$|^R[AEIOU]{2}$/.test(word) && word.length === 3) && word === word.toUpperCase() ? word[0] + word.slice(1).toLowerCase() : word));
+}
+
+const key = (words: string) => sound(englishLetters(words));
+const keys = (words: string) => words.split(/[\s._-]+/).map(key).filter((word) => word.length > 1);
+
+/** How far a name on the board is from what was heard. Infinity means that it is another name. */
+function apart(said: string, name: string): number {
+  const [heard, full] = [key(said), key(name)];
+  if (heard.length < 2 || full.length < 2) return Infinity;
+  const gap = distance(heard, full);
+  if (gap <= (heard.length < 5 ? 0 : Math.max(1, Math.floor(heard.length * 0.2)))) return gap;
+  const parts = keys(name);
+  const near = keys(said).map((word) => Math.min(...parts.map((part) => distance(word, part)), Infinity));
+  return near.length && near.every((far, index) => far <= (keys(said)[index]!.length < 5 ? 0 : 1)) ? 5 + near.reduce((a, b) => a + b, 0) : Infinity;
+}
+
+/** The best placed person of that name or team, and how many others could be meant. */
+export function findOn(rows: Row[], said: string): { row: Row; namesakes: number } | null {
+  let best = Infinity;
+  let hits: { row: Row; byTeam: boolean }[] = [];
+  for (const row of rows) {
+    const byName = apart(said, row.name);
+    const byTeam = row.team ? apart(said, row.team) : Infinity;
+    const far = Math.min(byName, byTeam);
+    if (far > best || far === Infinity) continue;
+    if (far < best) [best, hits] = [far, []];
+    hits.push({ row, byTeam: byTeam <= byName });
+  }
+  hits.sort((a, b) => a.row.rank - b.row.rank);
+  const [first] = hits;
+  if (!first) return null;
+  const others = hits.filter((hit) => !(first.byTeam && hit.byTeam && key(hit.row.team) === key(first.row.team)));
+  return { row: first.row, namesakes: first.byTeam ? 1 + others.length : hits.length };
+}
+
+/** People without points have no rank there. They get 0 here. */
+export function feedRows(raw: Record<string, unknown>[]): Row[] {
+  const rows = raw.flatMap(({ rank, name, team, total }) => (typeof name === "string" && name.trim() ? [{ rank: typeof rank === "number" && rank > 0 ? rank : 0, name: name.trim(), team: typeof team === "string" ? team.trim() : "", points: typeof total === "number" ? total : 0 }] : []));
+  return rows.sort((a, b) => a.rank - b.rank);
+}
+
+/** Long names are cut on the cards: "Aditya Vikram Sing…". */
+const sameName = (shown: string, full: string) => shown.replace(/\s+/g, " ") === full.replace(/\s+/g, " ") || (/(?:…|\.\.\.)$/.test(shown) && full.startsWith(shown.replace(/(?:…|\.\.\.)$/, "").trim()));
+
+/** Everything said must be on the page: the rank, the name and the points of every row, and the time of the last update. */
+export function prove(ask: BoardAsk, page: { url: string; text: string }, feed: Row[], found: Row | null, now = Date.now()): { rows: Row[]; updated: string; old: boolean; quotes: string[] } | null {
+  if (page.url.replace(/\/$/, "") !== contestPage || !/^Live leaderboard$/im.test(page.text)) return null;
+  const updated = page.text.split(/[\r\n]+/).map((line) => line.trim()).find((line) => /^Updated \d/.test(line)) ?? "";
+  const at = updatedAt(updated, now);
+  const shown = rowsOn(page.text);
+  if (at === null || !shown.length || !inOrder(shown)) return null;
+  const wanted = ask.kind === "top" ? Array.from({ length: ask.count }, (_, index) => index + 1) : [ask.kind === "place" ? ask.place : found?.rank ?? 0];
+  const rows: Row[] = [];
+  const quotes: string[] = [];
+  for (const rank of wanted) {
+    const row = shown.find((one) => one.rank === rank);
+    if (!row || row.points <= 0 && ask.kind !== "person" || (found && !sameName(row.name, found.name))) return null;
+    const full = feed.find((one) => one.rank === rank && one.points === row.points && sameName(row.name, one.name));
+    rows.push({ ...row, name: full?.name ?? row.name.replace(/(?:…|\.\.\.)$/, "").trim() });
+    quotes.push(`${PODIUM[rank - 1] ?? rank} ${row.name}`, rank <= 3 && page.text.includes(PODIUM[rank - 1]!) ? `${row.points} points` : String(row.points));
+  }
+  return { rows, updated, old: now - at > 3 * 3_600_000, quotes: [...quotes, updated] };
+}
+
+/** Opens the public page, reads the board and closes the page again. */
+export async function readBoard(ask: BoardAsk, signal: AbortSignal, open: () => Promise<OperatorBrowser> = () => OperatorBrowser.open(), limit = 14_000): Promise<Standing> {
   signal.throwIfAborted();
   const until = AbortSignal.any([signal, AbortSignal.timeout(limit)]);
+  const step = <T>(work: Promise<T>) => bounded(work, until);
+  const drawn = (text: string) => text.includes(PODIUM[0]!) && /\nUpdated \d/.test(text);
   let browser: OperatorBrowser | undefined;
   try {
-    browser = await bounded(open(), until, b=>void b.close());
-    await bounded(browser.openUntil(contestPage, t=>t.includes("1st place") && t.includes("Updated "),limit),until);
+    browser = await bounded(open(), until, (late) => void late.close());
+    await step(browser.openUntil(contestPage, drawn, limit));
+    await step(browser.clearView());
+    const everyone = feedRows(await step(browser.rowsFrom(FEED, ["rank", "name", "team", "total"], 6000).catch(() => [])));
+    const feed = everyone.filter((row) => row.rank > 0);
+    let found: Row | null = null;
+    let namesakes = 1;
+    if (ask.kind === "person" || (ask.kind === "place" && ask.place > 20)) {
+      if (!feed.length) return { status: "unread", ask };
+      const hit = ask.kind === "person" ? findOn(feed, ask.name) : { row: feed.find((row) => row.rank === ask.place) ?? null, namesakes: 1 };
+      if (!hit?.row) {
+        const waiting = ask.kind === "person" ? findOn(everyone.filter((row) => !row.rank), ask.name) : null;
+        return waiting ? { status: "unranked", ask, name: waiting.row.name } : { status: "missing", ask };
+      }
+      found = hit.row;
+      namesakes = hit.namesakes;
+      // The page itself has to show this row too, so it is searched there like a visitor would.
+      if (found.rank > 3) await step(browser.filter(SEARCH_BOX, found.name));
+    }
     for (;;) {
-      const page = await bounded(browser.visibleDocument(),until);
-      if (page.text.includes("1st place") && page.text.includes("Updated ")) return parseLeader(page);
-      await wait(130, undefined, {signal:until});
+      const proof = prove(ask, await step(browser.visibleDocument()), feed, found);
+      if (proof) {
+        const image = await step(browser.pictureOf(proof.quotes[0]!.startsWith("1st") ? PODIUM[0]! : found?.name ?? PODIUM[0]!)).catch(() => "");
+        return { status: "found", ask, namesakes, image, ...proof };
+      }
+      await step(new Promise((resolve) => setTimeout(resolve, 200)));
     }
   } catch {
     signal.throwIfAborted();
-    return null;
+    return { status: "unread", ask };
   } finally {
     if (browser) void browser.close();
   }
 }
 
-export function rankingWords(r: Standing | null, language: string): string {
-  if (!r) {
-    if (language === "te") return "సర్వం లీడర్‌బోర్డ్‌లో తాజా ర్యాంక్‌ని నిర్ధారించలేకపోయాను. కాసేపటి తర్వాత మళ్లీ అడగండి.";
-    if (language === "hi") return "सर्वम की ताज़ा रैंक अभी नहीं मिल सकी। थोड़ी देर बाद फिर पूछिए।";
-    return "I couldn't verify a recent update on Sarvam's leaderboard. Please try again shortly.";
+const ENGLISH = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
+const TELUGU = ["మొదటి", "రెండో", "మూడో", "నాలుగో", "ఐదో", "ఆరో", "ఏడో", "ఎనిమిదో", "తొమ్మిదో", "పదో"];
+const HINDI = ["पहले", "दूसरे", "तीसरे", "चौथे", "पाँचवें", "छठे", "सातवें", "आठवें", "नौवें", "दसवें"];
+
+/** The answer in English, Telugu or Hindi. For other languages the English is translated and checked. */
+export function boardWords(standing: Standing, language: string): string {
+  const { ask } = standing;
+  const te = language === "te";
+  const hi = language === "hi";
+  if (standing.status === "unread") {
+    if (te) return "సర్వం లీడర్‌బోర్డ్‌ని ఇప్పుడు చదవలేకపోయాను. కాసేపటి తర్వాత మళ్లీ అడగండి.";
+    if (hi) return "सर्वम का लीडरबोर्ड अभी नहीं पढ़ सका। थोड़ी देर बाद फिर पूछिए।";
+    return "I could not read Sarvam's leaderboard just now. Please ask again in a little while.";
   }
-  const who = r.name + (r.team ? ", " + r.team : "");
-  if (language === "te") return "సర్వం లీడర్‌బోర్డ్‌లో " + who + ", " + r.points + " పాయింట్లతో మొదటి స్థానంలో ఉన్నారు. ఇవి ప్రస్తుత ర్యాంకులు మాత్రమే.";
-  if (language === "hi") return "सर्वम के लीडरबोर्ड पर " + who + ", " + r.points + " अंकों के साथ पहले स्थान पर हैं। यह अभी की रैंक है।";
-  return "Sarvam's live leaderboard lists " + who + " first with " + r.points + " points. This is the current standing.";
+  if (standing.status === "missing") {
+    const name = ask.kind === "person" ? sayable(ask.name) : "";
+    if (te) return `లీడర్‌బోర్డ్‌లో ${name || "ఆ స్థానం"} కనిపించలేదు. పూర్తి పేరు లేదా టీమ్ పేరు చెప్పండి.`;
+    if (hi) return `लीडरबोर्ड पर ${name || "वह स्थान"} नहीं मिला। पूरा नाम या टीम का नाम बताइए।`;
+    return `I did not find ${name || "that place"} on the leaderboard. Please tell me the full name or the team name.`;
+  }
+  if (standing.status === "unranked") {
+    const name = sayable(standing.name) || (te ? "వారు" : hi ? "वे" : "They");
+    if (te) return `లీడర్‌బోర్డ్‌లో ${name} పేరు ఉంది, కానీ ఇంకా పాయింట్లు రాలేదు.`;
+    if (hi) return `लीडरबोर्ड पर ${name} का नाम है, पर अभी कोई अंक नहीं मिले हैं।`;
+    return `${name} is on the leaderboard, but has no points yet.`;
+  }
+  const { rows, updated, old, namesakes } = standing;
+  const place = (rank: number) => (te ? TELUGU[rank - 1] ?? `${rank}వ` : hi ? HINDI[rank - 1] ?? `${rank}वें` : ENGLISH[rank - 1] ?? `${rank}${/1\d$/.test(String(rank)) ? "th" : ["th", "st", "nd", "rd"][rank % 10] ?? "th"}`);
+  const who = (row: Row) => {
+    const name = sayable(row.name) || (te ? "ఒక పోటీదారు" : hi ? "एक प्रतिभागी" : "one participant");
+    const team = rows.length <= 3 ? sayable(row.team) : "";
+    return team && team !== name ? te ? `${team} టీమ్‌కి చెందిన ${name}` : hi ? `टीम ${team} के ${name}` : `${name} of team ${team}` : name;
+  };
+  const [one] = rows;
+  const time = updated.replace(/^Updated /, "");
+  if (te) {
+    const body = ask.kind === "top"
+      ? `సర్వం హ్యాకథాన్‌లో ${rows.map((row) => `${place(row.rank)} స్థానంలో ${who(row)}, ${row.points} పాయింట్లు`).join(". ")}.`
+      : `సర్వం లీడర్‌బోర్డ్‌లో ${who(one!)}, ${one!.points} పాయింట్లతో ${place(one!.rank)} స్థానంలో ఉన్నారు.`;
+    return `${body}${namesakes > 1 ? ` ఇలాంటి పేరుతో ${namesakes} మంది ఉన్నారు. వేరొకరు కావాలంటే పూర్తి పేరు లేదా టీమ్ పేరు చెప్పండి.` : ""}${old ? ` ఇది ${time} నాటి ర్యాంక్.` : ""}`;
+  }
+  if (hi) {
+    const body = ask.kind === "top"
+      ? `सर्वम हैकाथॉन में ${rows.map((row) => `${place(row.rank)} स्थान पर ${who(row)}, ${row.points} अंक`).join("। ")}।`
+      : `सर्वम के लीडरबोर्ड पर ${who(one!)}, ${one!.points} अंकों के साथ ${place(one!.rank)} स्थान पर हैं।`;
+    return `${body}${namesakes > 1 ? ` ऐसे नाम के ${namesakes} लोग हैं। किसी और के लिए पूरा नाम या टीम का नाम बताइए।` : ""}${old ? ` यह ${time} की रैंक है।` : ""}`;
+  }
+  const body = ask.kind === "top"
+    ? `In the Sarvam hackathon, ${rows.map((row) => `${place(row.rank)} is ${who(row)}, with ${row.points} points`).join(". ").replace(/\. (\p{L})/gu, (_, letter: string) => `. ${letter.toUpperCase()}`)}.`
+    : `On Sarvam's leaderboard, ${who(one!)} is in ${place(one!.rank)} place with ${one!.points} points.`;
+  return `${body}${namesakes > 1 ? ` ${namesakes} people have a name like that. For another one, tell me the full name or the team name.` : ""}${old ? ` This is from ${time}.` : ""}`;
 }

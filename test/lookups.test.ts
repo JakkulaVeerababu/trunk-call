@@ -92,7 +92,7 @@ test("a town is found by its local name, and the bigger place wins", async () =>
 
 test("a village that no list knows is answered under the closest name, and says so", async () => {
   const close = { name: "Akkalkuwa", district: "Nandurbar", state: "Maharashtra" };
-  const deps = { ...answerDeps({ routes: new Routes(null) }), findPlaces: async () => [], findClosest: async () => close };
+  const deps = { ...answerDeps({ routes: new Routes(null) }), findPlaces: async () => [], findClosest: async () => close, findForecast: async () => null };
   const ready = await prepare({ goal: "Will it rain tomorrow in Akkalkavu?", siteId: "villageweather", search: "Akkalkavu", state: "Kerala", home: ["Maharashtra"] }, deps);
   assert.equal(ready.search, "Akkalkuwa");
   assert.equal(ready.state, "Maharashtra");

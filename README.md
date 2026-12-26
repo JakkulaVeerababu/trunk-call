@@ -134,7 +134,7 @@ Open the [local keypad](http://localhost:8787/) or [local report](http://localho
 <details>
 <summary><strong>Use an existing Chrome or Chromium installation</strong></summary>
 
-Skip `npm run setup` and set `BROWSER_PATH` in `.env` to the browser executable. Also set it in your shell for `npm test` and `npm run eval:places`, which skip `.env`.
+Skip `npm run setup` and set `BROWSER_PATH` in `.env` to the browser executable. Also set it in your shell for `npm test`, `npm run test:callback` and `npm run eval:places`, which skip `.env`.
 
 </details>
 
@@ -165,7 +165,7 @@ flowchart TD
 In the [recorded tomato lookup](https://github.com/JakkulaVeerababu/trunk-call/blob/3385f0712b79916b7a6a350037c7681ff3441ade/public/report.json#L2225-L2245), the Department of Consumer Affairs listed **₹30.48 per kg** for retail and **₹2,327.61 per quintal** for wholesale. Both numbers appeared on the page. Swapping their units would have changed the answer.
 
 1. **Check the source.** [Page checks](src/operator/proof.ts) match quotes to the page, check numbers and reject suspicious instructions. Prism examines the surrounding context. If Prism is unavailable, local checks can still pass with `support: null`.
-2. **Check the spoken answer.** [Wording checks](src/operator/spoken.ts) look for changes to the item, number, unit, place or date. If two attempts fail, the operator falls back to [translating the checked answer](src/wording.ts).
+2. **Check the spoken answer.** A [plain comparison](src/operator/numbers.ts) first finds any number that is not in the checked answer. [Wording checks](src/operator/spoken.ts) then look for changes to the item, unit, place or date, and for added facts. If two attempts fail, the operator falls back to [translating the checked answer](src/wording.ts).
 
 <details>
 <summary><strong>How the operator finds a village and chooses a source</strong></summary>
@@ -177,11 +177,14 @@ The operator [transliterates Indian scripts](src/operator/letters.ts) so దొ�
 | Crop and vegetable prices | Mandi Bhav India, Vegetable Market Price, VFPCK Kerala, Department of Consumer Affairs |
 | Rain and forecasts | Yr, India Meteorological Department |
 | Trains | etrain.info, Indian Railways |
+| The hackathon leaderboard | Sarvam’s [public contest page](src/operator/leaderboard.ts): the top places, any other rank, or one person or team by name |
 | PIN codes and village details | Postal PIN Code, VillageInfo |
 | Places and government hospitals | OpenStreetMap and [hospital matching](src/operator/hospitals.ts) |
 | Other questions | [Sarvam Managed Agents](src/sarvam/scout.ts) finds candidate pages for the operator to open. |
 
 For a [market price](src/operator/prices.ts), the search starts with the local mandi, then broadens to the district and a state estimate. The [navigator](src/operator/navigator.ts) initially rejects dated prices older than ten days. After a stale result it can accept one up to 30 days old. Check the date and location before using the quote.
+
+For a general question, up to four candidate pages [open side by side](src/operator/together.ts) and one reading covers all of them. Long pages are [cut to the lines that speak about the question](src/operator/excerpt.ts), and Wikipedia’s own search adds one article. A forecast for a village that Yr does not list by name uses its [position on the map](src/operator/forecast.ts).
 
 The operator can [remember a useful URL](src/operator/routes.ts) and reread it on the next call. Its [navigation rules](src/operator/web.ts) restrict private network addresses and detect sites that refuse automation.
 
@@ -204,7 +207,7 @@ Direct submissions and filled personal fields trigger a readback even if the ris
 | Step | Code and services |
 | --- | --- |
 | Listen and speak | [Saaras v4 and Bulbul v4 Flash](src/sarvam/speech.ts) handle web audio. [Voice Agents](src/phone.ts) handles phone audio. |
-| Hold a conversation | [Sarvam 105B](src/call.ts) asks follow-up questions and chooses the next task. |
+| Hold a conversation | [Sarvam 105B](src/call.ts) asks follow-up questions and chooses the next task. Prism tells a correction or a second question from “I will wait” while a website is open. |
 | Read a website | [Token Factory](src/sarvam/see.ts) uses GLM 5.3 Flash with Gemma 4 as a fallback. |
 | Assess a decision | [Prism](src/sarvam/prism.ts) checks actions, consent, evidence and spoken wording. |
 | Fill in or translate text | [Dictate](src/sarvam/dictate.ts) turns speech into form values. [Mayura](src/sarvam/text.ts) translates text. |
@@ -233,7 +236,7 @@ Keep the server running. The [exchange](src/exchange.ts) rings the original brow
 
 | Request | Callback behaviour |
 | --- | --- |
-| Finish a slow lookup | Hang up when the operator offers to call back. It restarts the public lookup in the background. Forms, letters and lookups awaiting personal input stay on the call. |
+| Finish a slow lookup | Hang up when the operator offers to call back. It restarts the public lookup in the background, also when you hang up just before the answer is read out. Forms, letters and lookups awaiting personal input stay on the call. |
 | Watch a price or forecast | The [scheduler](src/watch.ts) normally checks every three hours for up to 14 days. Phone alerts for these conditions ring between 7 am and 9 pm IST. |
 | Call every morning | Daily lookups and reminders can run for up to 30 days. |
 | Watch a train | Checks reported delays every 15 minutes when the service is available. Stops four days after the origin date. Check the current status yourself before travelling. |

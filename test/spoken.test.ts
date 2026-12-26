@@ -16,6 +16,10 @@ test("an older answer must be spoken with its date", async () => {
   assert.equal(await misspoken("Tomato was 33 on the 24th", "On 24/12/2026 tomato is 33", "English", judge({ dated: 0.9 }), now), null);
   assert.equal(await misspoken("It leaves at six", "It leaves at 18:00", "English", judge({ dated: 0.1 }), now), null);
 });
+test("a day since when something holds is not the day of the information", async () => {
+  for (const answer of ["Revanth Reddy is the Chief Minister, in office since 7 December 2023", "Farmers get ₹6,000 a year since 24 February 2019"]) assert.equal(await misspoken("ok", answer, "Telugu", judge({ dated: 0.1 }), now), null, answer);
+  assert.match((await misspoken("సెప్టెంబర్ నుండి", "Cover for all since September 2024", "Telugu", judge({ moved: 0.9 }), now))!, /date/);
+});
 test("maund is never allowed to stand in for quintal", async () => {
   assert.match((await misspoken("পাইকারি দাম মণ প্রতি ২,৬০০ টাকা", "2600 per quintal", "Bengali", judge({}), now))!, /unit/);
   assert.equal(await misspoken("সাধারণ দাম কুইন্টাল প্রতি ২,৬০০ টাকা", "2600 per quintal", "Bengali", judge({}), now), null);

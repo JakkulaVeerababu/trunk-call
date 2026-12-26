@@ -82,7 +82,7 @@ export const SITES: Site[] = [
     id: "weather",
     name: "India Meteorological Department",
     url: "https://mausam.imd.gov.in/index_en.php",
-    goodFor: "official rain, heat and cyclone warnings, and the weather now in big cities",
+    goodFor: "official heat, cyclone and heavy rain warnings. Not for whether it will rain in one place",
   },
   {
     id: "villageweather",
@@ -130,6 +130,13 @@ export const SITES: Site[] = [
     url: PRACTICE_URL,
     goodFor: "practising a complaint about a street light, water, road or garbage, only when the caller asks to practise or to use the practice form. No real office gets it",
     tips: "Ask for every field the caller has not told you. After sending, give the reference number and say that it was only practice.",
+  },
+  {
+    id: "hackathon",
+    name: "Sarvam AI",
+    url: "https://www.sarvam.ai/year-end-hackathon",
+    goodFor: "the Sarvam Year-End Hackathon: its dates, tracks, prizes, rules, points and how to send an update",
+    tips: "Everything is on this one page, and its FAQ too, so no button is needed. The page names no cash prize: each track has one winner, who gets a mystery reward. Quote the page's own words.",
   },
   {
     id: "wikipedia",

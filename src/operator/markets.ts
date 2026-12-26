@@ -4,7 +4,7 @@ import { OperatorBrowser } from "./browser.ts";
 import { label, mandiRow, MANDI_HEADING, QUINTAL, rupees, vegetableRow, VEGETABLE_HEADING, type MandiRow } from "./market-data.ts";
 import type { TaskHooks, TaskResult } from "./navigator.ts";
 import type { Place } from "./placenames.ts";
-import { isPriceQuestion, namesOf, statePage } from "./prices.ts";
+import { isCrop, isPriceQuestion, namesOf, soldAtMandi, startsWithCrop, statePage } from "./prices.ts";
 import { findSite, placeName } from "./sites.ts";
 import { ageInDays } from "./spoken.ts";
 
@@ -76,9 +76,9 @@ interface Offer extends MandiRow {
 function matchingRows(text: string, url: string, market: Market, request: Comparison, now: Date): Offer[] {
   const lines = text.split(/\r?\n/);
   const title = lines.find((s) => label(s).startsWith(`${marketKey(market.name)} mandi bhav`));
-  const unit = lines.find((s) => QUINTAL.test(s));
-  if (!title || !unit || title.length > 150 || unit.length > 300) return [];
-  const names = namesOf(request.item);
+  // The introduction can mention the unit too, in a paragraph too long to quote.
+  const unit = lines.find((s) => s.length <= 300 && QUINTAL.test(s));
+  if (!title || !unit || title.length > 150) return [];
   const offers: Offer[] = [];
   let lastItem = "", heading = "";
   for (const line of lines) {
@@ -93,7 +93,7 @@ function matchingRows(text: string, url: string, market: Market, request: Compar
     if (cells.length !== 6) { lastItem = ""; continue; }
     const [commodity, grade] = cells;
     if (commodity !== "〃") lastItem = commodity!;
-    if (!names.includes(label(lastItem)) || !grade || !/^[\w .&·()'/-]{1,60}$/.test(grade) || !label(grade)) continue;
+    if (!isCrop(lastItem, request.item) || !grade || !/^[\w .&·()'/-]{1,60}$/.test(grade) || !label(grade)) continue;
     if (request.grade && !` ${label(grade)} `.includes(` ${label(request.grade)} `)) continue;
     const row = mandiRow(line);
     if (!row || !recent(row.date, now)) continue;
@@ -189,10 +189,11 @@ export function marketAlert(
 ): PriceDecision | null {
   const { task, condition, about } = watch;
   if (!condition || (condition.test !== "above" && condition.test !== "below")) return null;
-  if (condition.per === "other" && !task?.item && !isPriceQuestion(about) && !isPriceQuestion(task?.goal ?? "")) return null;
+  // Petrol, gold or an exam's seats: no mandi table can tell, so the number itself is compared.
+  if (condition.per === "other" && !soldAtMandi(task?.item ?? "")) return null;
   const { number, per, test } = condition;
   if (per === "other" || !decimal(number, 1_000_000_000, 100) || !task?.item) return hold("The crop, threshold or weight unit is unclear.");
-  const names = namesOf(task.item);
+  const item = task.item;
   const place = marketKey(placeName(task.search ?? ""));
   const state = label(task.state ?? "");
   const lines = result.quotes;
@@ -209,7 +210,7 @@ export function marketAlert(
 
   if (task.state && result.url === statePage(task.state)) {
     if (place !== state || !VEGETABLE_HEADING.test(text)) return hold("Only a state estimate was available. Waiting for a local price.");
-    const rows = lines.map(vegetableRow).filter((r) => r && names.includes(label(r.item)));
+    const rows = lines.map(vegetableRow).filter((r) => r && isCrop(r.item, item));
     const dates = new Set(lines.map(stateDate).filter(Boolean));
     const [date] = dates;
     const row = rows[0];
@@ -224,7 +225,7 @@ export function marketAlert(
   const path = /^https:\/\/mandibhavindia\.in\/en\/mandi\/([a-z0-9-]+)\/([a-z0-9-]+)\/([a-z0-9-]+)\/?$/.exec(result.url);
   if (!path || !place || label(path[3]!) !== place || (state && label(path[1]!) !== state)) return hold("Waiting for a quote from the requested mandi.");
   if (retail || !QUINTAL.test(text) || !lines.some((s) => label(s).startsWith(`${place} mandi bhav`))) return hold("The source did not confirm the requested price type, market and weight unit.");
-  const rows = lines.map(mandiRow).filter((r) => r && names.some((n) => `${label(r.itemAndGrade)} `.startsWith(`${n} `)));
+  const rows = lines.map(mandiRow).filter((r) => r && startsWithCrop(r.itemAndGrade, item));
   const row = rows[0];
   if (!row || rows.length !== 1 || !fresh(row.date)) return hold("Waiting for a single recent, dated crop quote.");
   const column = /\bmin(?:imum)?\b/i.test(wanted) ? "minimum" : /\bmax(?:imum)?\b/i.test(wanted) ? "maximum" : "modal";

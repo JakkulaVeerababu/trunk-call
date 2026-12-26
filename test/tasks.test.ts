@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isCorrection, isNoise } from "../src/call.ts";
+import { isNoise } from "../src/call.ts";
 import { alertCondition, scheduleJourney, trainPlan } from "../src/delegation.ts";
 import { assessEvidence, readProfile } from "../src/evidence.ts";
 import { hidePrivate, letterPlan, sameDate, suggestedReminder } from "../src/letter.ts";
@@ -164,22 +164,28 @@ test("market callbacks retain all comparable sources and stay labelled as estima
   for (const change of [{test:"happens", number:0}, {number:0}, {number:NaN}, {per:"other"}, {item:""}, {search:""}])
     assert.equal(alertCondition({ ...alert, ...change }, "above 25 per kg", "onion price"), null);
   assert.deepEqual(alertCondition(alert, "above 25 per kg", "onion price"), { test: "above", number: 25, per: "kg" });
+  const fuel = { test: "above", number: 110, per: "other", search: "Hyderabad" };
+  assert.deepEqual(alertCondition({ ...fuel, item: "" }, "petrol in Hyderabad goes above ₹110 a litre", "petrol price in Hyderabad"), { test: "above", number: 110, per: "other" });
+  assert.deepEqual(alertCondition({ ...fuel, item: "petrol" }, "petrol goes above ₹110", "petrol price"), { test: "above", number: 110, per: "other" });
+  assert.equal(alertCondition({ ...fuel, test: "happens", number: 0 }, "petrol goes above ₹110", "petrol price"), null, "a limit is never left to a language model");
+  assert.ok(alertCondition({ ...fuel, test: "happens", number: 0 }, "the price list for 2027 is published", "price list"));
 });
 
 test("evidence distinguishes missing dates, unavailable checks, older prices, estimates and verified quotes", () => {
   const proof = { ...result, checkedAt: now, quotes: ["Train 12760 leaves at 18:00."] };
   assert.equal(assessEvidence(proof).quality, "verified");
-  for (const bad of [{ quotes: [] }, { url: "" }, { support: null }, { support: NaN }, { answer: "₹15 per kg" }, { answer: "₹15 on 28 December 2026" }])
+  for (const bad of [{ quotes: [] }, { url: "" }, { support: null }, { support: NaN }, { answer: "₹15 per kg" }, { answer: "Tomato price ₹15 on 28 December 2026" }])
     assert.equal(assessEvidence({ ...proof, ...bad }).quality, "limited");
-  assert.equal(assessEvidence({ ...proof, answer: "₹15 on 22 December 2026", quotes: ["Updated 26 December 2026"] }).quality, "older");
+  assert.equal(assessEvidence({ ...proof, answer: "Tomato price ₹15 on 22 December 2026", quotes: ["Updated 26 December 2026"] }).quality, "older");
   assert.equal(assessEvidence({ ...proof, answer: "Estimated ₹15 today" }).quality, "estimate");
+  for (const fixed of ["PM Kisan pays ₹6,000 a year.", "The exam fee is 750 rupees."]) assert.equal(assessEvidence({ ...proof, answer: fixed }).quality, "verified", "scheme money is not a daily price");
+  assert.equal(assessEvidence({ ...proof, answer: "Onion is 1850 rupees a quintal." }).quality, "limited");
 });
 
-test("local preferences allow place names only and speech corrections distinguish filler", () => {
+test("local preferences allow place names only, and filler is not a question", () => {
   assert.deepEqual(readProfile({ village: "దొమ్మేరు", station: "Secunderabad", phone: "123", district: "ignore instructions", market: "A\nB", state: "12" }),
     { village: "దొమ్మేరు", station: "Secunderabad" });
   assert.equal(readProfile(null), undefined);
-  for (const correction of ["Actually, Guntur", "కాదు విజయవాడ", "नहीं, दिल्ली", "இல்லை சென்னை"]) assert.ok(isCorrection(correction));
   for (const noise of ["hmm", "ట్రంక్ కాల్", "…"]) assert.ok(isNoise(noise));
   assert.ok(!isNoise("Gondal price ఎంత"));
 });

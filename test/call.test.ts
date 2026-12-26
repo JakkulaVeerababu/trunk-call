@@ -16,6 +16,8 @@ type Body = { model: string; messages: { role: string; content: unknown; tool_ca
 let operator: ((body: Body, turn: number) => unknown)[] = [];
 let navigator: ((prompt: string) => unknown)[] = [];
 let agree = 0.95;
+/** What the stand-in Prism makes of words said while a website is open. */
+let wish = (_words: string) => ({ change: 0.03, other: 0.03, stop: 0.03 });
 const requests: { path: string; body: Body }[] = [];
 
 const callTool = (name: string, args: object) => ({ content: null, tool_calls: [{ id: `call_${name}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] });
@@ -44,7 +46,8 @@ function fakeSarvam(path: string, body: Body): object {
   if (path === "/v2/systemone") {
     const next = body.state.split("Next action")[1] ?? "";
     const wrong = misspoken(body.state);
-    const answers = Object.fromEntries(Object.keys(body.questions).map((id) => [id, { noul: id === "number" ? wrong : id === "supported" || id === "dated" ? 0.97 : id === "agreed" ? agree : id === "commits" && /Register/.test(next) ? 0.92 : 0.03 }]));
+    const wished: Record<string, number> = wish(body.state);
+    const answers = Object.fromEntries(Object.keys(body.questions).map((id) => [id, { noul: id in wished ? wished[id] : id === "number" ? wrong : id === "supported" || id === "dated" ? 0.97 : id === "agreed" ? agree : id === "commits" && /Register/.test(next) ? 0.92 : 0.03 }]));
     return { answers, usage: { input_tokens: 120 } };
   }
   assert.equal(path, "/v2/chat/completions");
@@ -72,7 +75,7 @@ before(async () => {
     return Response.json(fakeSarvam(url.replace("https://api.sarvam.ai", ""), JSON.parse(String(init.body))));
   }) as typeof fetch;
 });
-afterEach(() => { operator = []; navigator = []; requests.length = 0; agree = 0.95; });
+afterEach(() => { operator = []; navigator = []; requests.length = 0; agree = 0.95; wish = () => ({ change: 0.03, other: 0.03, stop: 0.03 }); });
 after(async () => { globalThis.fetch = realFetch; server.close(); await closeSharedBrowser(); });
 
 const open = async () => {
@@ -256,6 +259,101 @@ test("hang-up resumes public lookups without transcripts and never resumes a for
     assert.equal(keeper.of(owner).length, name === "look_up" ? 1 : 0);
     assert.doesNotMatch(JSON.stringify(keeper.of(owner)), /some raw words/);
   }
+});
+
+const looksForever = () => { navigator = Array.from({ length: 20 }, () => () => callTool("scroll", { direction: "down" })); };
+const started = (goal: string) => (event: Extract<CallEvent, { type: "task" }>) => event.state === "started" && event.goal === goal;
+
+test("agreeing to wait keeps the lookup, and a correction starts a new one with the planner told why", async t => {
+  const { call, events, until } = dial("en", { silent: true });
+  t.after(() => call.end("done"));
+  wish = words => ({ change: /Guntur/.test(words) ? 0.9 : 0.05, other: 0.05, stop: 0.03 });
+  looksForever();
+  operator = [
+    () => callTool("look_up", { say: "Checking.", goal: "Chilli price in Kurnool", site_id: "prices" }),
+    () => say("Thank you for waiting."),
+    body => {
+      assert.match(JSON.stringify(body.messages), /That lookup was stopped/);
+      return callTool("look_up", { say: "Checking Guntur.", goal: "Chilli price in Guntur", site_id: "prices" });
+    },
+  ];
+  call.start();
+  call.heard("chilli price in Kurnool", false);
+  await until("task", started("Chilli price in Kurnool"));
+  call.heard("No, no problem, I will wait.", false);
+  await until("operator", e => e.text.includes("Thank you for waiting"));
+  assert.ok(!events.some(e => e.type === "task" && e.state === "failed"), "waiting is not a correction");
+  call.heard("Sorry, I meant Guntur", false);
+  await until("task", started("Chilli price in Guntur"));
+  assert.ok(events.some(e => e.type === "task" && e.state === "failed" && /correction/.test(e.goal)));
+});
+
+test("a second question asked during a lookup is answered after the first", async t => {
+  const { call, events, until } = dial("en", { silent: true });
+  t.after(() => call.end("done"));
+  wish = words => ({ change: 0.05, other: /train/.test(words) ? 0.9 : 0.05, stop: 0.03 });
+  // The website is slow enough for the caller to ask something else meanwhile.
+  let told = false;
+  navigator = Array.from({ length: 20 }, () => prompt => {
+    assert.doesNotMatch(prompt, /when does the train/, "the other question must not steer this lookup");
+    return told ? callTool("give_up", { reason: "Not there" }) : callTool("scroll", { direction: "down" });
+  });
+  operator = [
+    () => callTool("look_up", { say: "Checking.", goal: "Tomato price", site_id: "prices" }),
+    body => { assert.match(JSON.stringify(body.messages.at(-1)), /check that right after this/); told = true; return say("I will check the train next."); },
+    () => say("I could not get the price."),
+    body => { assert.match(JSON.stringify(body.messages.at(-1)), /when does the train leave/); return say("Which train do you mean?"); },
+  ];
+  call.start();
+  call.heard("tomato price", false);
+  await until("task", started("Tomato price"));
+  call.heard("And when does the train leave?", false);
+  await until("operator", e => e.text.includes("Which train do you mean?"));
+  assert.deepEqual(events.filter(e => e.type === "problem"), []);
+  assert.equal(call.working(), false);
+});
+
+test("stopping a form is said out loud, and a detail corrected between its questions does not end it", async t => {
+  const { call, events, until } = dial("en", { silent: true });
+  t.after(() => call.end("done"));
+  wish = words => ({ change: 0.95, other: 0.03, stop: /cancel it/.test(words) ? 0.95 : 0.03 });
+  navigator = [
+    () => { call.heard("Actually, my village is Kovvur", false); return callTool("scroll", { direction: "down" }); },
+    () => callTool("ask_caller", { question: "Which crop?" }),
+  ];
+  operator = [() => callTool("fill_form", { say: "Opening it.", goal: "Fill the form", site_id: "prices" }), () => say("Noted.")];
+  call.start();
+  call.heard("fill the form", false);
+  await until("operator", e => e.text.includes("Which crop?"));
+  assert.ok(!events.some(e => e.type === "task" && e.state === "failed"), "the form goes on");
+  call.heard("stop, cancel it", false);
+  await until("operator", e => e.text.includes("I have stopped"));
+});
+
+test("hanging up before the result was read out still brings it by phone, and hearing it does not", async () => {
+  const owner = { kind: "phone", id: "+919876543210" } as const;
+  for (const heard of [false, true]) {
+    const keeper = new Keeper({ file: null });
+    const { call, until } = dial("en", { silent: true, keeper, owner });
+    operator = [() => callTool("look_up", { say: "Checking.", goal: "Tomato price", site_id: "prices" }), () => say("I could not get the price.")];
+    navigator = [() => callTool("give_up", { reason: "Not there" })];
+    call.start();
+    call.heard("tomato price", false);
+    await until("operator", e => e.text.includes("could not get the price"));
+    if (heard) call.delivered();
+    call.end("You hung up.");
+    assert.equal(keeper.of(owner).length, heard ? 0 : 1);
+  }
+});
+
+test("a market comparison and a train reminder say something at once", async t => {
+  const { call, until } = dial("en", { silent: true, keeper: new Keeper({ file: null }), owner: { kind: "browser", id: "b".repeat(36) } });
+  t.after(() => call.end("done"));
+  const market = (name: string) => ({ name, district: name, state: "Gujarat", transport: 100, commissionPct: 2 });
+  operator = [() => callTool("compare_markets", { item: "Onion", quantityKg: 500, markets: [market("Gondal"), market("Rajkot")] })];
+  call.start();
+  call.heard("Compare Gondal and Rajkot for 500 kg of onion", false);
+  await until("operator", e => /compare those markets/.test(e.text));
 });
 
 test("long replies are spoken sentence by sentence, without breaking prices", () => {

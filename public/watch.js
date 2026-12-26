@@ -87,8 +87,8 @@ const show = {
     curtain("This part is private. It stays between the caller and the operator.");
   },
   ended() {
-    state("Call ended");
-    if (!$("shot").getAttribute("src")) curtain("The call has ended.");
+    state("Ended");
+    if (!$("shot").getAttribute("src")) curtain("The caller hung up or stopped sharing.");
   },
 };
 

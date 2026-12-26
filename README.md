@@ -80,9 +80,9 @@ The test recorded the operator’s reply **11.5 seconds** after the question end
 
 ### Watch a phone call live
 
-A keypad phone has no screen, so the operator can lend it somebody else’s. During a phone call, say **“watch code”** in any of the 11 languages. The operator reads out four digits. Anyone who types them on the [Watch a call](https://13-234-200-110.sslip.io/watch) page sees the real browser at work while the caller talks: the question, each step, each permission check and the quoted proof.
+A keypad phone has no screen, so the operator can lend it somebody else’s. During a phone call, say **“watch code”** in any of the 11 languages. The operator reads out four digits. Anyone who types them on the [Watch a call](https://13-234-200-110.sslip.io/watch) page sees the real browser at work: the question, the website, each step, each permission check, the checked answer and its proof.
 
-[Only public lookups are shown](src/viewing.ts). Forms, personal questions, reminders and long numbers stay on the phone line. Nobody can watch before the caller asks for a code, the code ends with the call, and wrong tries are limited. The caller can say “stop watching” at any time.
+[Watchers never get the caller’s own words](src/viewing.ts), and not the operator’s free speech either, because both can hold more than the question. Forms, reminders and personal questions are hidden. So is a page once the caller’s own details are typed into it. Nobody can watch before the caller asks for a code, the code ends with the call, and wrong tries are limited. The caller can say “stop watching” at any time.
 
 ### Try the callback in one minute
 

@@ -167,40 +167,107 @@ function watchWith(line: ReturnType<typeof phone>, reply: PhoneReply) {
   return seen;
 }
 
-test("a caller gets a watch code without the model, and others see the lookup that already runs", async () => {
-  stub = { operator: (last) => (/could not get it/.test(last) ? say("I could not find who it is.") : /watch/i.test(last) ? assert.fail("the code needs no model") : lookUp("Checking.", "Who is the collector of Chittoor")) };
-  const line = phone();
-  await line.turn("who is the collector of Chittoor");
+const collector = (last: string) => (/could not get it/.test(last) ? say("I could not find who it is, Lakshmi.") : lookUp("Checking for Lakshmi.", "Who is the collector of Chittoor"));
+
+test("a caller gets a watch code at any moment, and others see the lookup that already runs", async () => {
+  stub = { operator: (last) => (/watch/i.test(last) ? assert.fail("the code needs no model") : collector(last)) };
+  const line = phone("Telugu");
+  await line.turn("I am Lakshmi, who is the collector of Chittoor");
   await until(() => line.searches.length > 0);
   const reply = await line.turn("give me the watch code");
   const seen = watchWith(line, reply);
-  assert.doesNotMatch(reply.say, /What should I look up/);
+  assert.doesNotMatch(reply.say, /ఏం చూడాలి/, "no new question while a website is open");
   assert.deepEqual(seen.map((sight) => sight.type).slice(0, 2), ["hello", "asked"]);
-  assert.ok(seen.some((sight) => sight.type === "asked" && !("said" in sight) && /collector of Chittoor/.test(sight.goal)));
+  await until(() => seen.some((sight) => sight.type === "caption"));
+  assert.ok(seen.some((sight) => sight.type === "caption" && sight.part === "question" && /te-IN.*collector of Chittoor/.test(sight.text)), "the question in the caller's language");
+  // The friend missed a digit.
+  assert.equal(watchWith(line, await line.turn("tell me the watch code again")).length, seen.length);
   line.searches.shift()!();
   await line.listen(reply);
-  assert.ok(seen.some(sight => sight.type === "result" && !sight.found));
-  assert.doesNotMatch(JSON.stringify(seen), /I could not find who it is/, "the caller's private conversation is omitted");
+  assert.equal(seen.filter((sight) => sight.type === "result").length, 1);
+  assert.doesNotMatch(JSON.stringify(seen), /Lakshmi/, "neither the caller's words nor the operator's reach a watcher");
   await line.hangUp();
   assert.equal(seen.at(-1)?.type, "ended");
 });
 
-test("watchers never see a form or a reminder, and the caller can send them away", async () => {
+test("stop watching works while a website is open, in any words, and the lookup goes on", async () => {
+  for (const words of ["stop watching", "nobody else should see this"]) {
+    stub = { judge: (said) => ({ hide: /nobody else/.test(said) ? 0.9 : 0.03, quit: 0.95 }), operator: collector };
+    const line = phone();
+    const seen = watchWith(line, await line.turn("watch code"));
+    let reply = await line.turn("who is the collector of Chittoor");
+    await until(() => line.searches.length > 0);
+    reply = await line.turn(words);
+    await until(() => seen.at(-1)?.type === "ended");
+    assert.match(line.heard.join(" "), /Nobody can watch this call any more/);
+    line.searches.shift()!();
+    await line.listen(reply);
+    assert.match(line.heard.at(-1)!, /could not find who it is/, "the answer still comes");
+    assert.equal(seen.at(-1)?.type, "ended");
+    await line.hangUp();
+  }
+});
+
+test("asking twice to stop watching does not open the call again", async () => {
+  stub = { operator: () => say("Nobody is watching.") };
+  const line = phone();
+  watchWith(line, await line.turn("watch code"));
+  await line.turn("stop the watch code");
+  const again = await line.turn("stop the watch code");
+  assert.doesNotMatch(again.say, /\d, \d/);
+  assert.equal((await line.turn("I do not want a watch code")).say, "Nobody is watching.");
+  await line.hangUp();
+});
+
+test("a question in the same breath as the watch code is answered too", async () => {
+  stub = { operator: collector };
+  const line = phone();
+  const reply = await line.turn("give me the watch code and tell me who is the collector of Chittoor");
+  const seen = watchWith(line, { ...reply, say: line.heard.join(" ") });
+  await until(() => line.searches.length > 0);
+  assert.ok(seen.some((sight) => sight.type === "asked"));
+  await line.hangUp();
+});
+
+test("the watch code never becomes the answer to a question", async () => {
+  stub = { operator: () => say("Yes?") };
+  const line = phone();
+  await line.turn("hello");
+  const answer = (line.calls[0] as unknown as { askCaller(question: string): Promise<string> }).askCaller("What is your name?");
+  const asked = () => line.events.filter((event) => event.type === "operator" && /What is your name/.test(event.text)).length;
+  await until(() => line.calls[0]!.waitingForCaller() && asked() === 1);
+  // The question itself is said first.
+  const reply = await line.turn("watch code");
+  await until(() => asked() === 2);
+  await line.listen(reply);
+  const seen = watchWith(line, { ...reply, say: line.heard.join(" ") });
+  await line.turn("stop watching");
+  await until(() => seen.at(-1)?.type === "ended");
+  assert.equal(line.calls[0]!.waitingForCaller(), true, "the question is still open");
+  await until(() => asked() === 3);
+  await line.turn("Lakshmi");
+  assert.equal(await answer, "Lakshmi");
+  await line.hangUp();
+});
+
+test("watchers never see a form, a reminder or a train plan, and the caller can send them away", async () => {
   stub = {
     operator: (last) => /tablet/.test(last) ? tool("remind_me", { say: "I will remind you of the tablet.", about: "take the tablet", date: "", time: "", in_minutes: 30 })
+      : /train/.test(last) ? tool("train_alert", { kind: "departure", train: "12760", from: "Hyderabad", to: "", date: new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10), minutes: 60, station: "Hyderabad" })
       : /complaint/.test(last) ? tool("fill_form", { say: "I am opening the form for Ravi.", goal: "Complaint from Ravi about the road", site_id: "any" })
       : /nobody/.test(last) ? tool("share_call", { on: false }) : say("Yes?"),
   };
   const line = phone();
   const seen = watchWith(line, await line.turn("watch code"));
   await line.turn("remind me of the tablet in thirty minutes");
+  await line.turn("remind me one hour before my train from Hyderabad, I travel with my mother");
+  await until(() => !line.calls[0]!.working());
   await line.turn("write a complaint, my name is Ravi");
   await until(() => seen.some((sight) => sight.type === "private"));
-  assert.doesNotMatch(JSON.stringify(seen), /Ravi|tablet|road/);
   line.searches.shift()?.();
   await until(() => !line.calls[0]!.working());
   await line.turn("nobody should watch now");
   await until(() => seen.at(-1)?.type === "ended");
-  assert.doesNotMatch(JSON.stringify(seen), /Ravi|tablet|road/);
+  assert.doesNotMatch(JSON.stringify(seen), /Ravi|tablet|road|Hyderabad|mother/);
   await line.hangUp();
 });

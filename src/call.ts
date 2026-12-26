@@ -662,7 +662,8 @@ export class Call {
     this.history.push({ role: "assistant", content: words });
   }
 
-  private watchingWish(words: string): ReturnType<typeof watchWish> {
+  /** They ask for the watch code, or want nobody to watch any more. */
+  watchingWish(words: string): ReturnType<typeof watchWish> {
     const { show } = this.extras;
     const wish = show ? watchWish(words) : null;
     return wish?.want === "close" && !show?.code ? null : wish;

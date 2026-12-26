@@ -125,7 +125,7 @@ export class PhoneDesk {
     // An answer they have not heard yet is read out first. The reply to these words follows.
     const unread = line.lines.splice(0).filter((one) => !one.passing).map((one) => one.text).join(" ");
     // A question they have not heard yet cannot have been answered.
-    if (unread && line.call.waitingForCaller()) {
+    if (unread && line.call.waitingForCaller() && !line.call.watchingWish(words)) {
       line.usedAt = Date.now();
       line.call.delivered();
       return { say: unread, status: "listening" };

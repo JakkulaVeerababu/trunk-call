@@ -130,3 +130,33 @@ test("refuses to leave the allowed sites", async () => {
   await assert.rejects(browser.goto("https://example.com/"));
   await browser.close();
 });
+
+test("whatever the caller's own details touch is marked private before it can be seen", async () => {
+  const run = async (move: Move, more: object = {}) => {
+    const events: TaskEvent[] = [];
+    await runTask({ ...task, ...more }, hooks(events), { judge, open: practiceBrowser, think: script([move]) });
+    const at = events.findIndex((event) => event.type === "private");
+    return { events, before: at < 0 ? events : events.slice(0, at), hidden: at >= 0 };
+  };
+  const type = (label: string, text: string): Move => ({ name: "type", args: (ref) => ({ ref: ref(label), text, submit: false, why: "for Lakshmi" }) });
+  const plain = await run(type("Crop", "Tomato"));
+  assert.ok(!plain.hidden, "a word of the question is public");
+  assert.ok(plain.events.some((event) => event.type === "step" && event.shown === 'Type "Tomato" in "Crop"' && event.text.includes("Lakshmi")), "watchers get the step without the operator's reason");
+  for (const [move, more] of [
+    [type("Crop", "98765, 43210"), {}],
+    [type("Crop", "Lakshmi"), { asides: () => ["my name is Lakshmi"] }],
+    [type("OTP", "4321"), {}],
+  ] as [Move, object][]) {
+    const { hidden, before } = await run(move, more);
+    assert.ok(hidden);
+    assert.doesNotMatch(JSON.stringify(before), /98765|Lakshmi|4321/);
+  }
+  page = "../public/practice.html";
+  try {
+    const { hidden, before } = await run(type("Your name", "Lakshmi"));
+    assert.ok(hidden);
+    assert.doesNotMatch(JSON.stringify(before), /Lakshmi/);
+  } finally {
+    page = "./fixtures/mandi.html";
+  }
+});

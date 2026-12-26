@@ -100,7 +100,7 @@ function wrongness(given: unknown): string {
 
 const NOT_SHOWN = {
   wrong: [404, "No call has this code now. Please check it with the caller."],
-  over: [410, "That call has ended. The caller gets a new code in every call."],
+  over: [410, "That code is over. Please ask the caller for a new one."],
   full: [503, "Too many people are watching this call already."],
   "too many": [429, "Too many wrong codes. Please try again in ten minutes."],
 } as const;

@@ -65,8 +65,9 @@ From a Windows computer, `deploy\send-ring.ps1` asks for the same three values. 
 When a caller says “watch code”, the operator reads out four digits. They open the call on the web page under `/watch`, which must be on: [`sudo trunk-call web on`](server.md#the-web-page). The page asks this phone line for the live view at `PUBLIC_URL/phone/live`. That is the only `/phone/` address that works without the secret, and it answers only to a code.
 
 - A code belongs to one call and ends with it. Up to 20 people can watch one call.
-- After 10 wrong codes in ten minutes an address has to wait. All addresses together have 120 wrong tries.
-- Watchers see public lookups only: the question, the website, the steps and the proof. They never see the caller’s number, a form, a personal question, a reminder or a lookup with a long number in it.
+- After 30 different wrong codes in ten minutes an address has to wait. All addresses together have 120. The code of a call that just ended does not count.
+- Watchers see the public question, the website, the steps, the checked answer and its proof. They never see what was said on the phone, the caller’s number, a form, a personal question, a reminder, or a lookup with a long number in it.
+- A lookup from before the code, or from while nobody could watch, is not shown afterwards.
 
 ## If something is wrong
 

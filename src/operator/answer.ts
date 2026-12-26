@@ -3,7 +3,7 @@ import { bounded, runTask, WEB_LOOKUP_MS, type NavigatorDeps, type Task, type Ta
 import { findArticle } from "./encyclopedia.ts";
 import { distance, englishLetters } from "./letters.ts";
 import { closestPlace, placesNamed, sound, type Place } from "./placenames.ts";
-import { currentPricePage } from "./prices.ts";
+import { currentPricePage, statePage } from "./prices.ts";
 import { Routes, worthKeeping } from "./routes.ts";
 import { forecastPage } from "./forecast.ts";
 import { asksForHospital, hospitalPage, placeOnMap, townCalled } from "./hospitals.ts";
@@ -61,6 +61,10 @@ export function closestSaid(heard: string, said: string): string | null {
   return best;
 }
 
+/** The caller named its state or district, or their language is spoken there. */
+const meant = (place: Place, task: Task): boolean =>
+  !!task.home?.includes(place.state) || [place.state, place.district].some((part) => !!part && sound(`${task.goal} ${task.words ?? ""}`).includes(sound(part)));
+
 /** Works out where to start: the real spelling of the place, a page that worked before, or a web search. */
 export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal): Promise<Task> {
   signal?.throwIfAborted();
@@ -114,13 +118,24 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
     // Some towns are listed under another name. Their state is enough for a state's usual price.
     if (!places.length && task.state && PRICE_SITES.has(task.siteId)) places = [{ name: heard, district: "", state: task.state }];
     if (places[0]) {
+      if (task.state && !meant(places[0], task)) places = places.toSorted((a, b) => Number(b.state === task.state) - Number(a.state === task.state));
       ready.places = places;
-      ready.search = task.search.replace(heard, places[0].name);
+      ready.search = task.search.replace(heard, places[0]!.name);
     }
   }
   // Which page has a current price changes from day to day, so it is worked out each time.
   if (ready.places?.[0] && task.item && PRICE_SITES.has(task.siteId)) {
-    const page = await deps.findPrice(ready.places[0], task.item).catch(() => null);
+    const first = ready.places[0];
+    let page = await deps.findPrice(first, task.item).catch(() => null);
+    // Two states can have a place of that name. If the first has no market of its own, the other one is probably meant.
+    const other = !meant(first, task) && (!page || page.url === statePage(first.state)) ? ready.places.find((one) => one.state !== first.state) : undefined;
+    const market = other && !signal?.aborted ? await deps.findPrice(other, task.item).catch(() => null) : null;
+    if (other && market && market.url !== statePage(other.state)) {
+      void page?.browser?.close();
+      page = market;
+      ready.places = [other, ...ready.places.filter((one) => one !== other)];
+      ready.goal = `${task.goal} The caller means ${other.name} in ${other.district} district, ${other.state}, so name the state.`;
+    } else void market?.browser?.close();
     return page ? { ...ready, start: page.url, hint: page.note, ...(page.browser ? { page: page.browser } : {}) } : ready;
   }
   // Two villages of one name in a state: only the caller can say which. A town that gives its district its name is the one meant.

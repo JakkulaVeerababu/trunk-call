@@ -113,6 +113,28 @@ test("the map finds a village only when a single place can be meant", async () =
   assert.equal(await placeOnMap(["dommeru"], [], (() => assert.fail("no state to look in")) as never), null);
 });
 
+test("of two places with one name, a price comes from the one that has a market", async () => {
+  const odisha = { name: "Gondal", district: "Koraput", state: "Odisha" }, gujarat = { name: "Gondal", district: "Rajkot", state: "Gujarat" };
+  const mandi = "https://mandibhavindia.in/en/mandi/gujarat/rajkot/gondal", state = (name: string) => `https://vegetablemarketprice.com/market/${name}/today`;
+  const run = async (task: object, places = [odisha, gujarat], sells = true) => {
+    const asked: string[] = [], closed: string[] = [];
+    const ready = await prepare({ goal: "Price of onion in Gondal", siteId: "prices", search: "Gondal", item: "Onion", home: ["Andhra Pradesh"], ...task }, answerDeps({
+      routes: new Routes(null), findPages: async () => [], findPlaces: async () => places,
+      findPrice: async (place) => { asked.push(place.state); return { url: place.state === "Gujarat" && sells ? mandi : state(place.state.toLowerCase()), note: place.state, browser: { close: async () => void closed.push(place.state) } as never }; },
+    }));
+    return { start: ready.start, goal: ready.goal, first: ready.places?.[0]?.state, asked, closed };
+  };
+  const found = await run({});
+  assert.deepEqual([found.start, found.first, found.closed], [mandi, "Gujarat", ["Odisha"]]);
+  assert.match(found.goal, /Gondal in Rajkot district, Gujarat, so name the state/);
+  assert.deepEqual((await run({ goal: "Price of onion in Gondal, Odisha" })).asked, ["Odisha"], "the caller named the state");
+  assert.deepEqual((await run({ home: ["Odisha"] })).asked, ["Odisha"], "their language is spoken there");
+  assert.deepEqual((await run({ state: "Gujarat" })).asked, ["Gujarat"], "the model knows the state");
+  const none = await run({}, [odisha, gujarat], false);
+  assert.deepEqual([none.start, none.first, none.closed], [state("odisha"), "Odisha", ["Gujarat"]]);
+  assert.deepEqual((await run({}, [gujarat, odisha])).asked, ["Gujarat"], "a market of its own needs no second look");
+});
+
 test("when the post office list is silent, the village is found on the map instead", { timeout: 9000 }, async () => {
   const place = { name: "Dommeru", district: "East Godavari", state: "Andhra Pradesh" };
   const deps = answerDeps({

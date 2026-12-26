@@ -100,6 +100,19 @@ test("each of several extra questions gets its turn, also when one of them fails
   await line.hangUp();
 });
 
+test("a tool that does not exist gets a second try before the caller has to repeat anything", async () => {
+  for (const again of [true, false]) {
+    let asked = 0;
+    stub = { operator: (last) => { asked += 1; return again && /does not exist/.test(last) ? lookUp("Checking.", "Rain in Kurnool tomorrow") : tool("weather", { place: "Kurnool" }); } };
+    const line = phone();
+    await line.turn("will it rain in Kurnool tomorrow");
+    if (again) await until(() => line.searches.length > 0);
+    assert.deepEqual(line.heard, [again ? "Checking." : "Please repeat what you want me to look up."]);
+    assert.equal(asked, 2);
+    await line.hangUp();
+  }
+});
+
 test("two sentences in a row are both answered before the caller is told to speak", async () => {
   stub = { operator: (last) => (/this week/.test(last) ? say("For this week, which market?") : say("Which market?")) };
   const line = phone();

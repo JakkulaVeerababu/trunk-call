@@ -646,16 +646,24 @@ export class Call {
       ? [note(`You are still using the website for them. Latest step: ${this.lastStep}. ${other ? "They also asked for something else. Tell them briefly that you will check that right after this." : "Tell them briefly you are still on it."}`)]
       : shared ? [note("You have just done what they said about the watch code, so do not mention it. Answer only the rest of their words. If there is nothing else in them, ask what you should look up.")] : [];
     const previous = this.quotes && !this.task ? [note("Last comparison inputs. To revise them use exact market names, changing only the requested numbers. " + JSON.stringify(this.quotes.request))] : [];
-    const reply = await chat({
+    const tools = this.extras.letter ? LETTER_TOOLS : [...TOOLS, ...(this.quotes ? [reviseMarketsTool, ...(this.canRing() ? [netAlertTool] : [])] : []), ...(this.canRing() ? CALLBACK_TOOLS : []), ...(this.canRing() && this.extras.deliveryId ? [followUpTool] : []), ...(this.extras.show ? [shareTool] : [])];
+    const offered = (name?: string) => !name || tools.some((tool) => tool.function.name === name);
+    const plan = (more: Message[] = []) => chat({
       model: "sarvam-105b-conversations",
-      messages: [...this.history.slice(0, -1), ...preferences, ...callbacks, ...previous, this.history.at(-1)!, ...status],
-      tools: this.extras.letter ? LETTER_TOOLS : [...TOOLS, ...(this.quotes ? [reviseMarketsTool, ...(this.canRing() ? [netAlertTool] : [])] : []), ...(this.canRing() ? CALLBACK_TOOLS : []), ...(this.canRing() && this.extras.deliveryId ? [followUpTool] : []), ...(this.extras.show ? [shareTool] : [])],
+      messages: [...this.history.slice(0, -1), ...preferences, ...callbacks, ...previous, this.history.at(-1)!, ...status, ...more],
+      tools,
       toolChoice: this.task ? "none" : "auto",
       temperature: 0.3,
       maxTokens: 700,
       session: this.session,
       timeoutMs: 12_000, retries: 0,
     });
+    let reply = await plan();
+    // Now and then the model asks for a tool that does not exist.
+    if (!this.ended && !this.extras.letter && !offered(reply.calls[0]?.name)) {
+      console.warn("The planner asked for an unknown tool:", reply.calls[0]!.name.replace(/\W/g, "").slice(0, 40));
+      reply = await plan([note("That tool does not exist. Use one of the tools you have. For anything from the internet that is look_up.")]);
+    }
     if (this.ended) return;
     const call = reply.calls[0];
     this.history.push(reply.raw);
@@ -668,6 +676,7 @@ export class Call {
     if (this.task) return;
     if (this.extras.letter && !LETTER_TOOLS.some(tool => tool.function.name === call.name))
       return this.respond("I can explain the letter and schedule a reminder here. For other requests please start a separate call.");
+    if (!this.extras.letter && !offered(call.name)) return this.respond("Please repeat what you want me to look up.");
     if (["call_me_when", "remind_me", "call_me_daily", "stop_waiting"].includes(call.name)) return this.promise(call.name, call.args);
     if (this.extras.show && call.name === shareTool.function.name) return this.share(call.args.on !== false);
     if (call.name === "follow_up") return this.followUp(call.args);
@@ -681,7 +690,6 @@ export class Call {
       }
       return this.compare(call.args, !/\b(?:refresh|latest|fresh|again|recheck|look up)\b/i.test(meaning || words));
     }
-    if (!TOOLS.some(tool => tool.function.name === call.name)) return this.respond("Please repeat what you want me to look up.");
     if (call.name === boardTool.function.name) {
       const ask = boardAskFrom(call.args);
       if (!ask) return this.respond("Whose place should I look for on the hackathon leaderboard? Please tell me the name of the person or the team.");

@@ -1,5 +1,5 @@
 import { assessEvidence, type Evidence } from "./evidence.ts";
-import { compareMarkets, marketAlert, type Comparison, type ComparisonResult } from "./operator/markets.ts";
+import { compareMarkets, marketAlert, netAlert, netKey, validComparison, QUOTE_LIFE_MS, type Comparison, type ComparisonResult, type NetCondition } from "./operator/markets.ts";
 import { delayAlert } from "./operator/journey.ts";
 import { budget } from "./budget.ts";
 import { languageById, type Language } from "./config.ts";
@@ -9,7 +9,7 @@ import type { Task, TaskHooks, TaskResult } from "./operator/navigator.ts";
 import { chat } from "./sarvam/chat.ts";
 import { yesNo } from "./sarvam/prism.ts";
 import { JsonFile } from "./store.ts";
-import { nextAtTime } from "./when.ts";
+import { isoDay, nextAtTime } from "./when.ts";
 import { inWords } from "./wording.ts";
 
 /** Who gets the call: a browser that is open on our page, or a phone number. */
@@ -18,7 +18,7 @@ export interface Owner {
   id: string;
 }
 
-export type Condition = { test: "above" | "below"; number: number; per: Per } | { test: "happens"; what: string };
+export type Condition = NetCondition | { test: "above" | "below"; number: number; per: Per } | { test: "happens"; what: string };
 export type Per = "kg" | "quintal" | "tonne" | "other";
 
 export interface News {
@@ -123,6 +123,7 @@ const readNumber: Reader = async (about, answer) => {
 export async function conditionMet(watch: Pick<Watch, "about" | "condition">, answer: string, { judge = yesNo as Judge, read = readNumber as Reader } = {}): Promise<{ met: boolean; note: string }> {
   const { condition, about } = watch;
   if (!condition) return { met: true, note: answer };
+  if (condition.test === "net_above") return { met: false, note: "A net alert needs fresh comparable source rows." };
   if (condition.test === "happens") {
     const { happened } = await judge(`The caller asked to be told when: ${condition.what}\nChecked just now on the website: ${answer}`, {
       happened: { ask: "Does the checked answer show that this is now true?", yes: "It clearly shows it is true now, or on the day the caller asked about", no: "It shows the opposite, something else, or does not say" },
@@ -207,6 +208,14 @@ export class Keeper {
   add(request: Pick<Watch, "owner" | "language" | "about" | "kind"> & Partial<Pick<Watch, "task" | "condition" | "nextAt" | "everyMs" | "endsAt" | "time" | "demo" | "deadline" | "delay" | "proof" | "comparison">>): Watch | null {
     const now = this.deps.now();
     const active = this.of(request.owner);
+    if (request.condition?.test === "net_above") {
+      const { comparison, condition } = request;
+      if (request.kind !== "condition" || !request.task || !validComparison(comparison) ||
+          !(condition.number > 0 && condition.number <= 1_000_000_000) || Math.round(condition.number * 100) / 100 !== condition.number ||
+          typeof condition.grade !== "string" || !condition.grade.trim()) return null;
+      const key = netKey(comparison, condition);
+      if (active.some(w => w.condition?.test === "net_above" && w.comparison && netKey(w.comparison, w.condition) === key)) return null;
+    } else if (request.comparison && request.kind !== "answer") return null;
     const due = request.kind === "daily" ? nextAtTime(request.time ?? "", now) : undefined;
     if (due === null || (due && active.filter(w => w.kind === "daily").length >= MOST_DAILY)) return null;
     if (active.length >= MOST_PER_OWNER || (request.demo && active.some(w => w.demo))) return null;
@@ -226,6 +235,8 @@ export class Keeper {
       checks: [],
       ...request,
       ...(request.task ? { task: lookupDetails(request.task) } : {}),
+      ...(request.comparison ? { comparison: structuredClone(request.comparison) } : {}),
+      ...(request.condition?.test === "net_above" ? { condition: { ...request.condition }, deadline: now + 14 * DAY, endsAt: now + 14 * DAY } : {}),
       ...(due ? { due, missed: 0, nextAt: request.task ? due - HEAD_START_MS : due, endsAt: now + DAILY_FOR_MS } : {}),
       id: crypto.randomUUID(),
     };
@@ -317,6 +328,11 @@ export class Keeper {
   pickUp(id: string, owner: Owner): Watch | null {
     const watch = this.of(owner).find((item) => item.id === id && item.state === "ringing" && item.news);
     if (!watch || (watch.due && watch.due > this.deps.now()) || this.expired(watch, this.deps.now())) return null;
+    // A browser reads the news now. A phone pickup acknowledges words already delivered by a call.
+    if (owner.kind === "browser" && this.refreshIfStale(watch, this.deps.now())) {
+      void this.save();
+      return null;
+    }
     const told = { ...watch };
     if (watch.kind === "daily") this.tomorrow(watch, 0);
     else {
@@ -349,7 +365,7 @@ export class Keeper {
       }
       const due = [...this.watches.values()].filter((watch) => (watch.state === "waiting" || watch.state === "ringing") && watch.nextAt <= now).sort((a, b) => a.nextAt - b.nextAt);
       // Bells first: they are quick, and a check can take a minute.
-      for (const watch of due.filter((item) => item.state === "ringing")) await this.ring(watch);
+      for (const watch of due.filter((item) => item.state === "ringing" && !this.checking.has(item.id))) await this.ring(watch);
       const waiting = due.filter((item) => item.state === "waiting" && !this.checking.has(item.id));
       for (const watch of waiting.filter((item) => !item.task)) await this.check(watch);
       for (const watch of waiting.filter((item) => item.task && this.deps.afford()).slice(0, Math.max(0, MOST_CHECKS - this.checking.size))) this.started.push(this.checkAside(watch));
@@ -395,6 +411,10 @@ export class Keeper {
     const now = this.deps.now();
     if (!this.active(watch)) return;
     if (this.expired(watch, now)) return;
+    if (watch.condition?.test === "net_above" && watch.owner.kind === "phone" && !politeHour(now)) {
+      watch.nextAt = now + 10 * MINUTE;
+      return;
+    }
     if (watch.kind === "reminder") return this.tell(watch, `You asked me to remind you: ${watch.about.replace(/[.]+$/, "")}.`, { proof: watch.proof });
     // The server was off, or the day's money was used up. Better no call than one at the wrong hour.
     if (watch.kind === "daily" && now > watch.due! + TOO_LATE_MS) return this.tomorrow(watch);
@@ -405,7 +425,8 @@ export class Keeper {
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(170_000)]) : AbortSignal.timeout(170_000), emit: () => {},
       ask: async () => "(the caller is away, do not guess missing details)", confirm: async () => false,
     };
-    const job = watch.comparison ? this.deps.compare(watch.comparison, hooks) : this.deps.answer(watch.task!, hooks);
+    const grade = watch.condition?.test === "net_above" ? watch.condition.grade : undefined;
+    const job = watch.comparison ? this.deps.compare(watch.comparison, hooks, {}, new Date(now), grade) : this.deps.answer(watch.task!, hooks);
     const result: ComparisonResult = await job.catch((): TaskResult => ({ status: "failed", reason: "The source was unavailable.", steps: 0 }));
     // Cancelled while we were looking.
     if (!this.active(watch) || this.expired(watch, this.deps.now())) return;
@@ -424,12 +445,14 @@ export class Keeper {
       if (watch.kind === "answer" && watch.checks.length >= 2) await this.tell(watch, `You asked: ${watch.about}. I looked twice but could not find an answer I can prove, so I will not guess.`);
       return;
     }
-    const checked = await this.deps.met(watch, result.answer, result, after)
-      .catch(() => ({ met: false, note: "Could not compare the answer.", answer: undefined }));
+    const checked = watch.condition?.test === "net_above"
+      ? netAlert(watch.comparison, watch.condition, result, after)
+      : await this.deps.met(watch, result.answer, result, after)
+          .catch(() => ({ met: false, note: "Could not compare the answer.", answer: undefined }));
     const { met, note: seen } = checked;
     if (!this.active(watch) || this.expired(watch, this.deps.now())) return;
     const answer = checked.answer ?? result.answer;
-    watch.proof = { answer, url: result.url, site: result.site, quotes: result.quotes.slice(0, 12), checkedAt: after, official: result.official, support: result.support, sources: result.sources };
+    watch.proof = { answer, url: result.url, site: result.site, quotes: result.quotes.slice(0, 12), checkedAt: result.book?.checkedAt ?? after, official: result.official, support: result.support, sources: result.sources };
     note(seen);
     if (!met) {
       watch.nextAt = after + watch.everyMs;
@@ -448,7 +471,7 @@ export class Keeper {
     if (!this.active(watch) || this.expired(watch, this.deps.now())) return;
     watch.news = { ...proof, english, spoken };
     watch.state = "ringing";
-    watch.rings = 0;
+    if (watch.condition?.test !== "net_above") watch.rings = 0;
     if (watch.kind === "daily" && watch.due! > this.deps.now()) {
       // Ready early. The bell rings at the time they chose.
       watch.nextAt = watch.due!;
@@ -478,6 +501,19 @@ export class Keeper {
     return false;
   }
 
+  /** A busy caller or missed call must not turn yesterday's quote into today's advice. */
+  private refreshIfStale(watch: Watch, now: number): boolean {
+    if (watch.condition?.test !== "net_above") return false;
+    const at = watch.proof?.checkedAt;
+    if (at !== undefined && now >= at && now - at <= QUOTE_LIFE_MS && isoDay(at) === isoDay(now)) return false;
+    watch.state = "waiting";
+    watch.news = undefined;
+    watch.nextAt = now;
+    if (watch.deadline) watch.endsAt = watch.deadline;
+    this.record(watch, "Checking current prices before ringing again");
+    return true;
+  }
+
   private async ring(watch: Watch): Promise<void> {
     const now = this.deps.now();
     if (!this.active(watch) || watch.state !== "ringing" || this.expired(watch, now)) return;
@@ -496,6 +532,7 @@ export class Keeper {
       this.record(watch, "No answer after the last attempt");
       return;
     }
+    if (this.refreshIfStale(watch, now)) return;
     const rang = await this.deps.ring(watch).catch(() => false);
     if (!this.active(watch) || watch.state !== "ringing") return;
     if (rang) {

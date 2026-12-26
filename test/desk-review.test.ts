@@ -1,0 +1,134 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { readFile } from "node:fs/promises";
+import { chromium, type Browser, type WebSocketRoute } from "playwright";
+import { LANGUAGES } from "../src/config.ts";
+
+let browser: Browser;
+before(async () => {
+  browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH || undefined });
+});
+after(async () => { await browser?.close(); });
+
+// A local fixture prevents a UI regression from ever touching a live endpoint.
+async function preview(inviteRequired = true, dailyLimitReached = false) {
+  const page = await browser.newPage({ serviceWorkers:"block", viewport:{width:320,height:790} });
+  page.setDefaultTimeout(8000);
+  const errors: string[] = [], sockets: string[] = [], sent: string[] = [];
+  let call!: WebSocketRoute;
+  const origin = "http://localhost:8826";
+  page.on("pageerror", err => errors.push(err.message));
+  await page.route("**/*", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== origin) return route.abort();
+    if (request.method() !== "GET") {
+      errors.push("Unexpected request " + url.pathname);
+      return route.abort();
+    }
+    if (url.pathname === "/api/info") return route.fulfill({json:{
+      inviteRequired, invited:!inviteRequired, ready:!inviteRequired, webCallRupees:1.5,
+      dailyLimitReached, languages:LANGUAGES, sites:[]
+    }});
+    if (url.pathname === "/api/report") {
+      const calls = [20,10,40,30,99].map((seconds,i) => ({
+        language:"Hindi", kind:"Market", spoken:"Reply", want:"Question", seconds, rupees:.5,
+        result:i === 4 ? "none" : "right", why:i === 4 ? "Still looking after 100 seconds." : "",
+        priceFlag:i === 1 ? "Check the column" : null,
+      }));
+      const all = {calls:5,right:4,none:1,wrong:0};
+      return route.fulfill({json:{day:"Test", rupees:2.5,all,calls,
+        languages:[{name:"Hindi",...all}],kinds:[{name:"Market",...all}]}});
+    }
+    const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
+    if (!/^(?:index\.html|app\.js|desk\.(css|js)|style\.css|report\.(js|css|html))$/.test(file)) return route.abort();
+    const type = file.endsWith("css") ? "text/css" : file.endsWith("js") ? "application/javascript" : "text/html";
+    return route.fulfill({body:await readFile(new URL("../public/" + file, import.meta.url)),contentType:type + ";charset=utf-8"});
+  });
+  await page.routeWebSocket("**/*", socket => {
+    const path = new URL(socket.url()).pathname;
+    sockets.push(path);
+    if (path === "/call") call = socket;
+    socket.onMessage(data => {
+      if (typeof data !== "string") return;
+      const input = JSON.parse(data);
+      if (input.type) sent.push(input.type);
+      if (path === "/call" && input.device) socket.send(JSON.stringify({type:"ready",language:"hi"}));
+    });
+  });
+  await page.goto(origin);
+  await page.waitForSelector("#test-ring:enabled");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  return {page, sockets, sent, send:(data:object)=>call.send(JSON.stringify(data)),
+    async close(){await page.close();assert.deepEqual(errors,[]);}};
+}
+
+test("guest can draft, see the sample and request a free browser callback without accessing live services",async () => {
+  const {page,sockets,sent,close} = await preview();
+  try {
+    assert.ok(await page.isVisible('#tour-intro a[href="/tour.html"]'));
+    assert.ok(await page.isVisible('#tour-intro a[href="/invite.html"]'));
+    assert.ok(await page.isDisabled("#letter-open"));
+    assert.ok(await page.isHidden("#limit"));
+    await page.click("#compare");
+    await page.click("#market-example");
+    await page.click("#market-form button[type=submit]");
+    assert.match(await page.inputValue("#say"),/500 kg.*Tomato.*Madanapalle.*Chittoor/i);
+    assert.ok(await page.isDisabled(".send"));
+    await page.click("#test-ring");
+    await page.waitForSelector("#test-ring:disabled");
+    assert.deepEqual(sockets,["/line"]);
+    assert.ok(sent.includes("demo_reminder"));
+  } finally { await close(); }
+});
+
+test("live call shows a capped estimate and prepares quantity and alert follow-ups for review",async () => {
+  const {page,sent,send,close} = await preview(false);
+  try {
+    await page.click("#asks button");
+    await page.waitForSelector("#say:visible");
+    send({type:"meter",rupees:1.25,byProduct:{voice:1.25}});
+    send({type:"proof",answer:"Test comparison",quality:"estimate",sources:[
+      {site:"Market A", quotes:["Example A"]}, {site:"Market B",quotes:["Example B"]}
+    ]});
+    await page.waitForSelector("#followups:visible");
+    assert.equal(await page.getAttribute("#spend","max"),"1.5");
+    assert.equal(await page.getAttribute("#spend","value"),"1.25");
+    await page.click("#revise-load");
+    assert.match(await page.inputValue("#say"),/800 kilograms/);
+    await page.click("#net-alert");
+    assert.match(await page.inputValue("#say"),/15000 rupees/);
+    assert.equal(sent.filter(type=>type==="text").length,1);
+  } finally { await close(); }
+});
+
+test("daily limit preserves the free reminder and prevents live calls or uploads",async () => {
+  const {page,sockets,close} = await preview(false,true);
+  try {
+    await page.click("#asks button");
+    assert.match(await page.innerText("#lcd-text"),/paused/);
+    assert.ok(await page.isDisabled("#letter-open"));
+    assert.deepEqual(sockets,["/line"]);
+  } finally { await close(); }
+});
+
+test("report preserves original grades and excludes timed-out interim replies from percentiles",async () => {
+  const {page,close} = await preview();
+  try {
+    await page.click('a[href="/report.html"]');
+    await page.waitForSelector("#report");
+    assert.equal(await page.innerText("#p50"),"25.0 s");
+    assert.equal(await page.innerText("#p95"),"40.0 s");
+    assert.equal(await page.innerText("#graded"),"4 / 5");
+    assert.match(await page.innerText("#audit-summary"),/3 of 5/);
+    await page.click("#flags");
+    assert.equal(await page.locator("#calls details:visible").count(),1);
+    await page.click("#calls details:visible summary");
+    assert.equal(await page.innerText(".flag-reason"),"Check the column");
+    await page.selectOption("#grade","none");
+    assert.match(await page.innerText("#subset"),/No calls match/);
+    await page.click("#clear-filter");
+    assert.equal(await page.locator("#calls details:visible").count(),5);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  } finally { await close(); }
+});

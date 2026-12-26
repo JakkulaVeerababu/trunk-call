@@ -1,60 +1,134 @@
-const $ = (id) => document.getElementById(id);
+const $ = id => document.getElementById(id);
 const make = (tag, text = "", name = "") => Object.assign(document.createElement(tag), { textContent: text, className: name });
-const NAMES = { right: "Right", none: "No answer", wrong: "Wrong" };
+const names = { right: "Right", none: "No answer", wrong: "Wrong" };
 
-function bars(rows) {
-  return rows.map((row) => {
+// evals/calls.ts records the most recent operator text event. A timed-out lookup may
+// have an interim response, so keep those rows for grades but exclude their timings.
+const timedOut = call => call.result === "none" && /\b100\s+seconds\b|timed out/i.test(call.why ?? "");
+const timed = call => !timedOut(call) && call.spoken?.trim() && Number.isFinite(call.seconds) && call.seconds > 0;
+const seconds = n => n == null ? "—" : n.toFixed(1) + " s";
+function timing(calls) {
+  const times = calls.filter(timed).map(call => call.seconds).sort((a,b) => a-b);
+  const n = times.length;
+  if (!n) return { n };
+  const median = (times[Math.floor((n - 1) / 2)] + times[Math.floor(n / 2)]) / 2;
+  return { n, p50: median, p95: times[Math.ceil(.95 * n) - 1] };
+}
+
+function bars(rows, calls, key) {
+  return rows.map(row => {
     const line = make("div", "", "bar-row");
     const bar = make("div", "", "bar-line");
-    for (const result of ["right", "none", "wrong"]) {
+    for (const [result,label] of Object.entries(names)) {
       if (!row[result]) continue;
       const part = make("span", String(row[result]), result);
       part.style.flexGrow = row[result];
-      part.title = NAMES[result];
+      part.title = label;
+      part.setAttribute("aria-label", label + " " + row[result]);
       bar.append(part);
     }
-    line.append(make("strong", row.name), bar, make("small", `${Math.round(row.seconds)} s`));
+    const wait = timing(calls.filter(call => call[key] === row.name));
+    line.append(make("strong", row.name), bar, make("small", seconds(wait.p50)));
     return line;
   });
 }
 
-const review = await fetch("/api/report");
-const response = review.ok ? review : await fetch("/report.json");
-if (!response.ok) $("lead").textContent = "The test calls have not been run yet.";
-else {
-  const report = await response.json();
-  const { all } = report;
-  $("lead").textContent = `${all.calls} spoken test calls in ${report.languages.length} languages on ${report.day}: ${all.right} right, ${all.none} without an answer, ${all.wrong} wrong. They used ₹${report.rupees} of Sarvam credits, not counting web searches.`;
-  // Preserve the historical grades while surfacing known errors in the saved answers.
-  const flagged = report.calls.filter(call => call.priceFlag);
-  if (flagged.length) {
-    const note = make("section", "", "slip wide");
-    const originallyRight = flagged.filter(call => call.result === "right").length;
-    note.append(make("h2", "Review of the original grades"), make("p",
-      "Checking the saved excerpts flagged " + flagged.length + " price answers, including " + originallyRight + " graded right. The tables preserve the original grades. Expand each price flag below to compare the answer with the source columns."));
-    $("report").prepend(note);
+function record(call, index) {
+  const item = make("details");
+  const head = make("summary");
+  head.append(make("span", "#" + (index + 1), "id"), make("span", names[call.result], "mark " + call.result));
+  if (call.priceFlag) head.append(make("span", "Price flag", "mark wrong"));
+  head.append(make("strong", call.language), " " + call.want);
+  item.append(head);
+  const paragraph = (label, value) => {
+    const line = make("p");
+    line.append(make("strong", label + " · "), value || "No record");
+    item.append(line);
+  };
+  paragraph("Asked",call.says);
+  paragraph("Heard",call.heard);
+  paragraph("Said",call.spoken);
+  if (call.answer) paragraph("Checked answer",call.answer);
+  if (call.why) paragraph("Original review",call.why);
+  if (call.priceFlag) item.append(make("p",call.priceFlag,"flag-reason"));
+  for (const quote of call.quotes ?? []) item.append(make("blockquote",quote));
+  if (URL.canParse(call.url)) {
+    const u = new URL(call.url);
+    if (["http:", "https:"].includes(u.protocol) && !u.username && !u.password) {
+      const link = make("a", "Page on " + (call.site || u.host) + " ↗");
+      Object.assign(link, { href: u.href, target: "_blank", rel: "noopener noreferrer" });
+      item.append(link);
+    }
   }
-  $("languages").append(...bars(report.languages));
-  $("kinds").append(...bars(report.kinds));
-  $("calls").append(
-    ...report.calls.map((call) => {
-      const item = make("details");
-      const head = make("summary");
-      head.append(make("span", NAMES[call.result], `mark ${call.result}`), ` ${call.language}: ${call.want}`);
-      const flag = call.priceFlag;
-      if (flag) head.prepend(make("span", "Price flag", "mark wrong"), " ");
-      item.append(head, make("p", `Asked: ${call.says}`), make("p", `Heard: ${call.heard || "nothing"}`), make("p", `Said: ${call.spoken || "nothing"}`));
-      if (call.answer) item.append(make("p", `Checked answer: ${call.answer}`));
-      if (flag) item.append(make("p", flag), ...(call.quotes ?? []).map(q => make("p", q)));
-      if (/^https?:/.test(call.url)) {
-        const link = make("a", `Page on ${call.site}`);
-        Object.assign(link, { href: call.url, target: "_blank", rel: "noopener noreferrer" });
-        item.append(link);
-      }
-      if (call.result !== "right") item.append(make("p", call.why));
-      item.append(make("small", `${call.seconds} s, ₹${call.rupees}`));
-      return item;
-    }),
-  );
+  const delay = timedOut(call) ? "Timed out at 100 s" : timed(call) ? seconds(call.seconds) : "No timing";
+  item.append(make("small", delay + " · ₹" + call.rupees));
+  return item;
+}
+
+function render(report, audited) {
+  const { all, calls } = report;
+  $("lead").textContent = all.calls + " spoken test calls in " + report.languages.length + " languages on " + report.day + ". Original grades included " +
+    all.right + " right, " + all.none + " without an answer and " + all.wrong + " wrong.";
+  $("day").textContent = report.day;
+  const waits = timing(calls);
+  $("graded").textContent = all.right + " / " + all.calls;
+  $("p50").textContent = seconds(waits.p50);
+  $("p95").textContent = seconds(waits.p95);
+  $("usage").textContent = "₹" + report.rupees;
+  $("timing-method").textContent = "The wait runs from the end of the test question to the last recorded operator text, including follow-ups. Audio playback was disabled. We counted " +
+    waits.n + " calls with a recorded reply and a positive time. We excluded " + (calls.length - waits.n) +
+    " calls, including " + calls.filter(timedOut).length + " explicit 100-second timeouts. P50 is the median. P95 uses the nearest-rank method.";
+  const flags = calls.filter(call => call.priceFlag);
+  const disputed = flags.filter(call => call.result === "right").length;
+  $("audit-summary").textContent = !audited ? "The price review is unavailable. These are the original grades only." :
+    flags.length ? "Price review flagged " + flags.length + " calls, including " + disputed + " originally graded right. " +
+      (all.right - disputed) + " of " + all.calls + " were graded right without that flag. Other grades have not been rechecked." :
+      "No price discrepancies were flagged in the saved excerpts.";
+  $("flags").hidden = !flags.length;
+  $("flagged").disabled = !flags.length;
+  for (const item of document.querySelectorAll(".legend")) {
+    const line = make("div", "", "keyline");
+    for (const [id,label] of Object.entries(names)) line.append(make("span",label,"mark " + id));
+    item.after(line);
+  }
+  for (const [section, key] of [["languages","language"],["kinds","kind"]]) {
+    $(section).append(...bars(report[section], calls, key));
+    for (const row of report[section]) $(key).add(new Option(row.name,row.name));
+  }
+  const records = calls.map(record);
+  $("calls").append(...records);
+  function apply() {
+    const selected = calls.filter((call, i) => {
+      const show = (!$("language").value || $("language").value === call.language) &&
+        (!$("kind").value || $("kind").value === call.kind) && (!$("grade").value || $("grade").value === call.result) &&
+        (!$("flagged").checked || call.priceFlag);
+      records[i].hidden = !show;
+      return show;
+    });
+    const t = timing(selected);
+    $("count").textContent = selected.length + " of " + calls.length;
+    $("subset").textContent = selected.length
+      ? "Selection · " + t.n + " timed · P50 " + seconds(t.p50) + " · P95 " + seconds(t.p95) + " · " + selected.filter(c => c.priceFlag).length + " flagged"
+      : "No calls match. Reset to see the full run.";
+  }
+  $("filters").onchange = apply;
+  $("clear-filter").onclick = () => { $("filters").reset(); apply(); };
+  $("flags").onclick = () => {
+    $("filters").reset();
+    $("flagged").checked = true;
+    apply();
+    $("records").focus({preventScroll:true});
+    $("records").scrollIntoView({block:"start"});
+  };
+  apply();
   $("report").hidden = false;
+}
+
+try {
+  const review = await fetch("/api/report").catch(() => null);
+  const response = review?.ok ? review : await fetch("/report.json");
+  if (!response.ok) throw new Error("No archive");
+  render(await response.json(), Boolean(review?.ok));
+} catch {
+  $("lead").textContent = "The saved test results are unavailable. Please reload to try again.";
 }

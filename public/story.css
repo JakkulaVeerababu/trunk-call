@@ -1,0 +1,54 @@
+*{box-sizing:border-box}
+:root{color:#102b55;background:#fffaf1;font-family:Arial,"Nirmala UI",sans-serif;--ink:#102b55;--red:#aa2918;--gold:#ffd039}
+body{margin:0}
+body:before{display:block;content:"";height:7px;background:var(--gold)}
+header,main{width:min(1220px,91%);margin:auto}
+header,nav,.controls,.chapter{display:flex;align-items:center}
+header{padding:16px 0;border-bottom:1px solid #bbb6a9;justify-content:space-between}
+a{color:inherit;text-underline-offset:.21em}
+a:hover{text-decoration-thickness:3px}
+.logo,h1{letter-spacing:-.045em;line-height:1}
+.logo{font:900 clamp(1.6rem,3vw,2.5rem)/1 "Arial Black",Arial,sans-serif;color:var(--red);text-decoration:none;letter-spacing:-.062em}
+nav{gap:1.6rem;font-size:.98rem;font-weight:700}
+.key{padding:.78em 1.15em;text-decoration:none;background:var(--ink);color:white;border-radius:9px}
+.key:hover{background:#21477b}
+.intro{margin:clamp(22px,4vh,50px) 0 24px}
+.small{font:700 .82rem/1.3 "Courier New",monospace;text-transform:uppercase;letter-spacing:.09em;color:var(--red)}
+h1{font-size:clamp(2.25rem,4.3vw,4rem);margin:8px 0 11px}
+p{line-height:1.5;margin:0;font-size:1.08rem}
+.reel{display:grid;grid-template-columns:minmax(0,2.57fr) minmax(278px,1fr);align-items:start;gap:2.3vw}
+.player{min-width:0}
+video{display:block;width:100%;background:var(--ink);aspect-ratio:16/9;border-radius:16px;box-shadow:0 4px 0 var(--ink),0 10px 22px #0c2b551f;overflow:hidden}
+video::cue{color:#fff;background:rgba(2,15,37,.92);font-size:94%;font-family:Arial,"Nirmala UI",sans-serif}
+.controls{margin:20px 0 0;gap:12px;font-size:.94rem}
+.controls a{margin-left:auto}
+label{font-weight:bold}
+select{font:inherit;color:var(--ink);background:#fff;padding:7px 9px;border:1px solid #8897a6;border-radius:7px}
+.ticket{padding:24px 22px 30px;border-top:7px solid var(--ink);background:#fff;box-shadow:0 5px 18px #102b5510;position:relative}
+.ticket:after{content:"";position:absolute;left:0;right:0;bottom:-9px;height:10px;background:linear-gradient(135deg,white 48%,transparent 51%) left top/18px 10px,linear-gradient(-135deg,white 48%,transparent 51%) left top/18px 10px}
+.ticket p{font-size:.93rem}
+#chapters{margin:18px 0 20px;border-top:1px dashed #a9aeae;border-bottom:1px dashed #a9aeae;padding:8px 0}
+button,summary{cursor:pointer}
+button{color:var(--ink);background:transparent;border:0}
+.chapter{width:100%;text-align:left;padding:17px 10px;gap:13px;font:700 1.03rem/1.32 Arial,sans-serif;border-radius:6px}
+.chapter:hover{background:#fff5d1}
+.chapter[aria-current=true]{background:var(--gold)}
+.chapter span,#text button{font:700 .94rem/1.3 Consolas,monospace}
+.notes{margin:36px 0 55px;padding-top:20px;border-top:1px solid #bbb6a9}
+h2{margin:0 0 12px;letter-spacing:-.03em}
+.notes p{max-width:85ch;font-size:1rem;line-height:1.6}
+details{margin-top:22px}
+summary{font-weight:700;margin-bottom:14px}
+#text{margin-top:16px}
+#text p{display:grid;grid-template-columns:68px 1fr;align-items:start;margin-bottom:14px}
+#text button{text-align:left;color:var(--red);padding:3px 0;text-decoration:underline}
+:focus-visible{outline:3px solid #2769d8;outline-offset:3px}
+@media(max-width:840px){
+  .reel{grid-template-columns:1fr;gap:26px}
+  .ticket{padding:20px}
+  .chapter{padding:13px 10px}
+  .intro p:not(.small){font-size:.97rem}
+  .controls{font-size:.88rem;gap:8px}
+  video{border-radius:10px}
+}
+@media(max-width:530px){nav a:first-child{display:none}nav{font-size:.85rem}.logo{font-weight:900}.key{padding:.72em .95em}}

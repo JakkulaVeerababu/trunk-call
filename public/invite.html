@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Live access · Trunk Call</title><link rel="stylesheet" href="/visit.css"></head>
+<body><header><nav><a href="/" class="logo">Trunk Call</a><a href="/tour.html">Free demo</a><a href="/story.html">Watch film</a></nav></header>
+<main class="shell narrow">
+  <article class="card"><div class="cap serial"><span><i class="dot"></i>Operator desk</span>Live access</div>
+  <div class="pad stack"><h1 id="title">Your invitation</h1>
+  <p id="intro">Live calls and document reading use paid Sarvam services. Anyone can try the free market comparison, watch the film or explore the call records.</p>
+  <form class="stack" id="unlock" method="post" action="/api/invite" hidden>
+    <label>Private invitation<input type="password" id="code" maxlength="128" required autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="Paste your invitation"></label>
+    <button type="submit" class="loud">Open the live keypad →</button>
+    <p class="thin">Your browser stays signed in for up to two hours. Use the invitation from the project team, never a password, API key or four-digit watch code.</p>
+  </form>
+  <details id="phone"><summary>Calling from your own mobile?</summary>
+    <form class="stack" id="enrol" method="post" action="/phone/invite">
+      <p class="thin">If the team gave you the private phone line, enable your own incoming number here for two hours. This does not place a call. The server holds a hash in memory. A callback you request separately may store your number for delivery.</p>
+      <label>Private invitation<input id="pass" type="password" required maxlength="128" autocomplete="off"></label>
+      <label>Your Indian mobile number<input id="mobile" type="tel" required maxlength="18" autocomplete="off"></label>
+      <button type="submit">Enable incoming calls</button>
+    </form>
+  </details>
+  <div id="controls" class="row" hidden><a class="btn loud" href="/">Open the keypad</a><button id="logout">End access</button></div>
+  <p id="status" role="status" class="notice">Checking this browser…</p>
+  <a href="/tour.html" class="btn">Try the free demo</a>
+  </div></article>
+</main><script type="module" src="/invite.js"></script></body></html>

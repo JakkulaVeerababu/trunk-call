@@ -155,7 +155,32 @@ export function questions(review) {
     updateButtons();
     if ($("remove-market").hidden) $("add-market").focus();
   };
-  $("compare").onclick = () => $("market-box").showModal();
+  // A sample is opt-in and cannot overwrite an existing draft.
+  const example = $("market-example");
+  const refreshExample = () => {
+    example.hidden = markets.childElementCount !== 2 || Array.from($("market-form").querySelectorAll("input")).some(input => input.value.trim());
+  };
+  $("market-form").addEventListener("input", refreshExample);
+  $("add-market").addEventListener("click", refreshExample);
+  $("remove-market").addEventListener("click", refreshExample);
+  example.onclick = () => {
+    refreshExample();
+    if (example.hidden) return;
+    const form = $("market-form");
+    form.elements.namedItem("crop").value = "Tomato";
+    form.elements.namedItem("weight").value = "500";
+    markets.querySelectorAll("fieldset").forEach((row, i) => {
+      row.querySelector('[name="place"]').value = sample[i];
+      row.querySelector('[name="trip"]').value = i ? "1400" : "600";
+      row.querySelector('[name="commission"]').value = i ? "2" : "0";
+    });
+    refreshExample();
+    form.elements.namedItem("weight").focus();
+  };
+  $("compare").onclick = () => {
+    refreshExample();
+    $("market-box").showModal();
+  };
   $("market-form").onsubmit = (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -273,6 +298,11 @@ function taskRow(watch, send, opened) {
   if (watch.state === "waiting") {
     const prefix = watch.time ? "Daily at " + watch.time + " IST" : (watch.kind === "reminder" ? "Due " : "Next check ") + stamp(watch.nextAt);
     li.append(el("small",prefix));
+    if (watch.demo && validDate(watch.nextAt)) {
+      const remaining = el("small", null, "countdown");
+      remaining.dataset.due = watch.nextAt;
+      li.append(remaining);
+    }
   }
   if (watch.deadline) li.append(el("small","Deadline · " + localDayText(watch.deadline)));
   if (watch.proof) {
@@ -329,7 +359,16 @@ function taskRow(watch, send, opened) {
 }
 
 export function dashboard(send, language) {
-  let list = [], history = false, online = false;
+  let list = [], history = false, online = false, countdown = 0;
+  const updateClock = () => {
+    clearTimeout(countdown);
+    const timers = $("watches").querySelectorAll(".countdown");
+    for (const timer of timers) {
+      const seconds = Math.ceil((Number(timer.dataset.due) - Date.now()) / 1000);
+      timer.textContent = seconds > 0 ? "Keep this tab open · about " + seconds + "s left" : "Waiting for the callback service…";
+    }
+    if (timers.length) countdown = setTimeout(updateClock, 1000);
+  };
   function render() {
     const pending = list.filter(active);
     const visible = history ? list.filter((w) => !active(w)) : pending;
@@ -341,9 +380,10 @@ export function dashboard(send, language) {
     $("history").textContent = "History · " + (list.length - pending.length);
     const opened = new Set([...$("watches").querySelectorAll("details[open]")].map(d => d.parentNode.dataset.id));
     $("watches").replaceChildren(...visible.map(w => taskRow(w,send,opened.has(w.id))));
+    updateClock();
     $("task-empty").hidden = !!visible.length;
     $("task-empty").textContent = !online ? "Reconnecting to the task service…" : history ? "Completed, cancelled and expired tasks will appear here." :
-      "Keep this tab open for callbacks. Try the one-minute reminder to hear this browser ring.";
+      "Press Ring me in 1 min. Keep this tab open to answer.";
     $("test-ring").disabled = !online || pending.filter(upcoming).length >= 5 || pending.some(w => w.demo && upcoming(w));
   }
   $("history").onclick = () => { history = true; render(); };
@@ -356,6 +396,7 @@ export function dashboard(send, language) {
     connection(connected) {
       online = connected;
       $("line-state").textContent = online ? "Callbacks on" : "Reconnecting";
+      $("line-state").classList.toggle("online", online);
       if (!online) {
         list = [];
         history = false;

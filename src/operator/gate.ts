@@ -1,4 +1,5 @@
 import { yesNo } from "../sarvam/prism.ts";
+import { longNumber } from "../viewing.ts";
 import type { Observation, PageElement } from "./browser.ts";
 
 export type Verdict =
@@ -33,6 +34,10 @@ const COMMIT = /\b(?:submit|send|book now|buy|place order|apply now|register|del
 const PERSONAL = /\b(?:name|mobile|telephone|phone|e-?mail|address|date of birth|dob|complaint|message)\b/i;
 const sensitive = (field: PageElement) => /^(tel|email|textarea|password)$/i.test(field.role)
   || !!field.forbidden || PERSONAL.test(field.label.replace(THING, ""));
+
+/** The caller's own details are on the page, or are about to be typed into it. */
+export const holdsPersonal = (action: PlannedAction, page: Observation): boolean =>
+  page.elements.some((other) => !!other.value && sensitive(other)) || (action.kind !== "click" && (sensitive(action.element) || longNumber(action.text ?? "")));
 
 /**
  * Decides whether the operator may do something, must ask the caller first, or

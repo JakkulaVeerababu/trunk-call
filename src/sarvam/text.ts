@@ -14,7 +14,7 @@ export async function toCaller(english: string, language: Language, mode: "moder
       mode,
       speaker_gender: language.gender,
     },
-    { timeoutMs: 12_000 },
+    { timeoutMs: 6500, retries: 0 },
   );
   return response.translated_text;
 }
@@ -27,7 +27,7 @@ export async function toEnglish(text: string, language: Language): Promise<strin
   const response = await sarvamPost<{ translated_text: string }>(
     "/translate",
     { input: text.slice(0, 1000), source_language_code: language.tts, target_language_code: "en-IN", model: "mayura:v1", mode: "formal" },
-    { timeoutMs: 12_000 },
+    { timeoutMs: 6500, retries: 0 },
   );
   return response.translated_text;
 }
@@ -38,7 +38,7 @@ export async function toEnglishLetters(text: string, language: Language): Promis
   const response = await sarvamPost<{ transliterated_text: string }>(
     "/transliterate",
     { input: text.slice(0, 1000), source_language_code: language.tts, target_language_code: "en-IN" },
-    { timeoutMs: 12_000 },
+    { timeoutMs: 6500, retries: 0 },
   );
   return response.transliterated_text;
 }

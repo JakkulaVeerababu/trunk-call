@@ -5,6 +5,7 @@ import { languageById } from "../src/config.ts";
 import { Exchange } from "../src/exchange.ts";
 import { Routes } from "../src/operator/routes.ts";
 import { PhoneDesk, type PhoneReply } from "../src/phone.ts";
+import type { Show, Sight } from "../src/viewing.ts";
 
 /** The real operator behind the real phone desk. Only Sarvam is a stand-in, and it takes its time like the real one. */
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -39,9 +40,9 @@ function phone(language = "English") {
   const calls: Call[] = [];
   /** Lets the oldest open lookup end without a result. */
   const searches: (() => void)[] = [];
-  const answer = { findPlaces: async () => [], findPrice: async () => null, routes: new Routes(null), findPages: () => new Promise<never[]>((resolve) => { searches.push(() => resolve([])); }) };
-  const make = ((spoken: ReturnType<typeof languageById>, emit: (event: CallEvent) => void) => {
-    const call = new Call(spoken, (event) => { events.push(event); emit(event); }, {}, undefined, { silent: true, owner: OWNER, keeper: exchange.keeper, answer });
+  const answer = { navigator: { open: async () => { throw new Error("no browser in this test"); } }, findPlaces: async () => [], findPrice: async () => null, routes: new Routes(null), findPages: () => new Promise<never[]>((resolve) => { searches.push(() => resolve([])); }) };
+  const make = ((spoken: ReturnType<typeof languageById>, emit: (event: CallEvent) => void, _exchange: Exchange, _owner: object, show: Show) => {
+    const call = new Call(spoken, (event) => { events.push(event); emit(event); }, {}, undefined, { silent: true, owner: OWNER, keeper: exchange.keeper, answer, show });
     calls.push(call);
     return call;
   }) as never;
@@ -49,7 +50,7 @@ function phone(language = "English") {
   const heard: string[] = [];
   const kept = (reply: PhoneReply) => { if (reply.say) heard.push(reply.say); return reply; };
   return {
-    events, heard, searches, calls,
+    events, heard, searches, calls, viewings: desk.viewings,
     turn: async (words: string) => kept(await desk.turn({ interaction_id: "1", caller: "9876543210", language, words })),
     /** Waits as the voice agent does: until it is told to listen. */
     listen: async (reply: PhoneReply) => { for (let i = 0; reply.status === "working"; i++) { assert.ok(i < 12, `never told to listen, heard: ${heard.join(" | ")}`); reply = kept(await desk.wait({ interaction_id: "1" })); } return reply; },
@@ -154,4 +155,52 @@ test("when the words for an answer cannot be made, it is still told and the line
     assert.match(line.heard.at(-1)!, /I could not find it\./);
     await line.hangUp();
   }
+});
+
+/** Somebody at the web page who types the code that was read out on the phone. */
+function watchWith(line: ReturnType<typeof phone>, reply: PhoneReply) {
+  const code = /(\d), (\d), (\d), (\d)/.exec(reply.say)?.slice(1).join("");
+  const show = line.viewings.find(code, "test");
+  assert.ok(typeof show === "object", `no code in: ${reply.say}`);
+  const seen: Sight[] = [];
+  show.join({ send: (sight) => void seen.push(sight), end: () => {} });
+  return seen;
+}
+
+test("a caller gets a watch code without the model, and others see the lookup that already runs", async () => {
+  stub = { operator: (last) => (/could not get it/.test(last) ? say("I could not find who it is.") : /watch/i.test(last) ? assert.fail("the code needs no model") : lookUp("Checking.", "Who is the collector of Chittoor")) };
+  const line = phone();
+  await line.turn("who is the collector of Chittoor");
+  await until(() => line.searches.length > 0);
+  const reply = await line.turn("give me the watch code");
+  const seen = watchWith(line, reply);
+  assert.doesNotMatch(reply.say, /What should I look up/);
+  assert.deepEqual(seen.map((sight) => sight.type).slice(0, 2), ["hello", "asked"]);
+  assert.ok(seen.some((sight) => sight.type === "asked" && !("said" in sight) && /collector of Chittoor/.test(sight.goal)));
+  line.searches.shift()!();
+  await line.listen(reply);
+  assert.ok(seen.some(sight => sight.type === "result" && !sight.found));
+  assert.doesNotMatch(JSON.stringify(seen), /I could not find who it is/, "the caller's private conversation is omitted");
+  await line.hangUp();
+  assert.equal(seen.at(-1)?.type, "ended");
+});
+
+test("watchers never see a form or a reminder, and the caller can send them away", async () => {
+  stub = {
+    operator: (last) => /tablet/.test(last) ? tool("remind_me", { say: "I will remind you of the tablet.", about: "take the tablet", date: "", time: "", in_minutes: 30 })
+      : /complaint/.test(last) ? tool("fill_form", { say: "I am opening the form for Ravi.", goal: "Complaint from Ravi about the road", site_id: "any" })
+      : /nobody/.test(last) ? tool("share_call", { on: false }) : say("Yes?"),
+  };
+  const line = phone();
+  const seen = watchWith(line, await line.turn("watch code"));
+  await line.turn("remind me of the tablet in thirty minutes");
+  await line.turn("write a complaint, my name is Ravi");
+  await until(() => seen.some((sight) => sight.type === "private"));
+  assert.doesNotMatch(JSON.stringify(seen), /Ravi|tablet|road/);
+  line.searches.shift()?.();
+  await until(() => !line.calls[0]!.working());
+  await line.turn("nobody should watch now");
+  await until(() => seen.at(-1)?.type === "ended");
+  assert.doesNotMatch(JSON.stringify(seen), /Ravi|tablet|road/);
+  await line.hangUp();
 });

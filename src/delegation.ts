@@ -26,6 +26,21 @@ export const comparisonTool = task("compare_markets",
     }) },
   });
 
+export const reviseMarketsTool = task("revise_markets",
+  "Recalculate the latest market comparison with caller corrections only. Other costs and locations stay unchanged. Ask if a cost or location is unclear.",
+  {
+    quantityKg: { type: "number", description: "New total kilograms or -1 to keep the previous quantity" },
+    changes: { type: "array", maxItems: 8, items: object({
+      market: text("Exact name of an existing market"),
+      field: { type: "string", enum: ["transport", "commissionPct"] },
+      amount: { type: "number", description: "New total trip cost in rupees or commission percent. Zero only if explicit." },
+    }) },
+  });
+
+export const netAlertTool = task("net_alert",
+  "Ask permission to ring once when the BEST WHOLE LOAD proceeds after transport and commission at the last compared markets exceed a total number of rupees. Never use for unit prices or a specific market. The previous quantity and charges will be read back.",
+  { above: { type: "number", description: "The strict lower bound in total rupees given by the caller" } });
+
 export const journeyTool = task("train_alert",
   "Schedule one alert for a train. Ask for missing details. Use this for scheduled departure reminders and for delays instead of generic alerts.",
   {
@@ -46,6 +61,8 @@ export const followUpTool = task("follow_up",
 /** A malformed threshold must never fall back to a general-language decision. */
 export function alertCondition(args: Record<string, unknown>, about: string, goal: string): Condition | null {
   const { test, number, per } = args;
+  // No generic extraction or free-text condition can establish proceeds after costs.
+  if (/\b(?:net (?:amount|return|income|earnings|proceeds|profit)|proceeds|after (?:commission|transport|freight|costs))\b/i.test(about + " " + goal)) return null;
   const crop = typeof args.item === "string" && soldAtMandi(args.item);
   const location = typeof args.search === "string" && !!args.search.trim();
   const weight = per === "kg" || per === "quintal" || per === "tonne";

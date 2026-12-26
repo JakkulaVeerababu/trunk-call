@@ -1,0 +1,44 @@
+/* The page for people who watch a phone call. */
+.exchange main.gate { grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:20px; align-items:stretch; max-width:1040px; }
+.gate .paper { padding:clamp(20px,2.6vw,36px); }
+.gate label { display:block; margin:20px 0 7px; font-weight:600; }
+.code-row { display:flex; gap:10px; }
+#code { flex:1; width:100%; min-height:76px; padding:0 0 0 .28em; border:2px solid var(--blue-deep); border-radius:12px; background:var(--lcd); color:var(--lcd-ink); font:600 44px/1 var(--print); letter-spacing:.28em; text-align:center; }
+.exchange .code-row .primary { min-width:118px; border-radius:12px; font-size:21px; }
+.gate ol { margin:14px 0; padding-left:22px; font-size:17px; }
+.gate li { padding:5px 0; }
+.error { color:#a00718; font-weight:600; }
+
+.exchange main.live { grid-template-columns:minmax(0,1fr) minmax(300px,27%); gap:20px; }
+/* The words under the picture stay in view on a normal laptop, and the whole page can be seen. */
+.exchange .live .screen, .exchange .live .screen:has(img:not([hidden])) { aspect-ratio:16/10; width:100%; max-height:max(300px, calc(100dvh - 282px)); background:#0a2047; }
+.live .screen img { object-fit:contain; }
+.on-air .mast { padding:12px 0; }
+.on-air .mast h1 { font-size:42px; }
+.side { display:grid; gap:18px; }
+.exchange .side .proof { border:0; border-radius:14px; box-shadow:var(--shadow); }
+.exchange .side .slip ol { height:clamp(170px,32vh,330px); }
+#took { white-space:nowrap; }
+#curtain { position:absolute; inset:0; display:grid; place-content:center; margin:0; padding:24px; text-align:center; font-size:clamp(19px,2vw,28px); font-weight:600; color:var(--blue-deep); background:var(--paper); }
+#state { flex:none; margin-left:auto; padding:3px 11px; border-radius:20px; background:#ffffff24; font:600 12px/1.6 var(--print); color:#fff; }
+#state[data-on="live"] { background:var(--red); }
+.captions { padding:16px 20px 18px; color:#fff; background:var(--blue-deep); }
+.captions p { display:grid; grid-template-columns:86px minmax(0,1fr); gap:10px; align-items:baseline; margin:0; min-height:1.45em; font-size:clamp(20px,1.9vw,28px); line-height:1.4; font-weight:600; }
+.captions span { font:600 12px/1.4 var(--print); color:#b9c8e4; }
+.captions q { quotes:none; overflow-wrap:anywhere; }
+#question { color:var(--yellow); }
+.captions #goal { display:block; margin:1px 0 12px 96px; font-size:16px; font-weight:500; color:#d5dff1; }
+.live .slip li { display:grid; grid-template-columns:52px minmax(0,1fr); gap:8px; }
+.live .slip li time { color:#5d574a; font-variant-numeric:tabular-nums; }
+.live .slip li.found { color:var(--green); font-weight:600; }
+.live .slip li.held { color:var(--red); }
+#again { width:100%; min-height:42px; margin-top:16px; border:1px solid #8d8673; border-radius:9px; background:none; font:600 15px/1.3 var(--sign); }
+#again:hover { background:#fff2b8; }
+@media (max-width:900px) {
+  .exchange main.gate,.exchange main.live { grid-template-columns:minmax(0,1fr); }
+}
+@media (max-width:560px) {
+  .captions p { grid-template-columns:minmax(0,1fr); gap:0; }
+  .captions #goal { margin-left:0; }
+  #code { font-size:34px; min-height:62px; }
+}

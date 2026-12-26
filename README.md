@@ -7,8 +7,10 @@
 </p>
 
 <p align="center">
-  <a href="https://13-234-200-110.sslip.io/"><strong>Live keypad</strong></a> &nbsp;·&nbsp;
-  <a href="https://13-234-200-110.sslip.io/report.html"><strong>Call records</strong></a> &nbsp;·&nbsp;
+  <a href="https://13-234-200-110.sslip.io/story.html"><strong>Watch the film · 2m 33s</strong></a> &nbsp;·&nbsp;
+  <a href="https://13-234-200-110.sslip.io/tour.html"><strong>Try the free demo</strong></a> &nbsp;·&nbsp;
+  <a href="https://13-234-200-110.sslip.io/"><strong>Open the keypad</strong></a> &nbsp;·&nbsp;
+  <a href="https://13-234-200-110.sslip.io/report.html"><strong>Report card</strong></a> &nbsp;·&nbsp;
   <a href="#quickstart"><strong>Run locally</strong></a>
 </p>
 
@@ -22,13 +24,21 @@
 
 **Trunk Call is an AI telephone operator built on Sarvam.** Call to check a mandi price, a train time or tomorrow’s weather. The operator asks for missing details, opens a website and reads back what it finds in your language. The server runs the browser, so a voice connection is enough.
 
-The **web demo** lets you watch the operator work and compare each answer with its source. You can try it without signing up, subject to a daily limit. The demo phone number is private.
+### Try it free
+
+| Start here | What to look for |
+| --- | --- |
+| [Watch the 153-second film](https://13-234-200-110.sslip.io/story.html) | English narration with English and Telugu captions. Follow a saved train lookup, a worked market example and a recorded browser reminder with the wait shortened. |
+| [Compare two markets](https://13-234-200-110.sslip.io/tour.html) | With sample prices for 500 kg of tomatoes, Chittoor leads by ₹1,370 after transport and commission. Raise its trip cost to ₹3,000 and Madanapalle leads by ₹230. Change the weight or charges to see why. |
+| [Make the browser ring](https://13-234-200-110.sslip.io/#tasks) | Choose **Ring me in 1 min** and leave the tab open. Answer on the keypad and mark the reminder done. No phone number or microphone required. |
+
+All three work without an invitation or Sarvam credits. **Live calls and letter reading on the hosted keypad require a [private invitation](https://13-234-200-110.sslip.io/invite.html).** The demo phone number is private.
 
 [Results](#report-card) · [Design](#how-it-works) · [Phone setup](#connect-a-phone) · [Tests](#tests-and-evaluations) · [FAQ](#faq)
 
 ## Try a call
 
-Open the [web keypad](https://13-234-200-110.sslip.io/), press <kbd>2</kbd> for Telugu or <kbd>0</kbd> for English, then select the train question under **Try asking**. You can also press **Call** to speak or <kbd>#</kbd> to type.
+[Enter your invitation](https://13-234-200-110.sslip.io/invite.html) for up to two hours of access or [run locally](#quickstart) with your own key. On the [web keypad](https://13-234-200-110.sslip.io/), press <kbd>2</kbd> for Telugu or <kbd>0</kbd> for English, then select the train question under **Try asking**. You can also press **Call** to speak or <kbd>#</kbd> to type.
 
 > **చార్మినార్ ఎక్స్‌ప్రెస్ హైదరాబాద్ నుంచి ఎన్ని గంటలకు బయలుదేరుతుంది?**<br>
 > What time does the Charminar Express leave Hyderabad?
@@ -42,7 +52,7 @@ The same train name appears in both directions. The operator [checks the order o
 | Six in the evening, daily | `D Source (Day 1) 18:00 (Day 1)` · `Running Days: Daily` |
 | Platform five | `Platform: 5` |
 
-The reply began **11.5 seconds** after the question ended. A new call checks the timetable again. Select **Open the page** to see the source, or **Save a replay** before hanging up to keep the browser steps, screenshots and quotes.
+The test recorded the operator’s reply **11.5 seconds** after the question ended. A new call checks the timetable again. Select **Open the page** to see the source, or **Save a replay** before hanging up to keep the browser steps, screenshots and quotes.
 
 <details>
 <summary><strong>Choose from all 11 languages</strong></summary>
@@ -68,9 +78,15 @@ The reply began **11.5 seconds** after the question ended. A new call checks the
 
 **Have a letter instead?** Select **Read my letter** on the web keypad and choose a sample JPG, PNG or PDF up to 10 MB. The operator explains the notice in your language and can offer a reminder if it verifies a future deadline.
 
+### Watch a phone call live
+
+A keypad phone has no screen, so the operator can lend it somebody else’s. During a phone call, say **“watch code”** in any of the 11 languages. The operator reads out four digits. Anyone who types them on the [Watch a call](https://13-234-200-110.sslip.io/watch) page sees the real browser at work while the caller talks: the question, each step, each permission check and the quoted proof.
+
+[Only public lookups are shown](src/viewing.ts). Forms, personal questions, reminders and long numbers stay on the phone line. Nobody can watch before the caller asks for a code, the code ends with the call, and wrong tries are limited. The caller can say “stop watching” at any time.
+
 ### Try the callback in one minute
 
-On a [local instance](#quickstart), select **My tasks → Ring me in 1 min**. Leave the tab open. You can reload it while you wait. When the keypad rings, select **Answer** and check that the task says **Delivered**. Select **Snooze** to try again or **Mark done** to move the task into **History**. The timeline shows the scheduled time, attempts and acknowledgment. The demo uses the server scheduler and a browser chime. It requires no API key, microphone or phone number.
+On the [public keypad](https://13-234-200-110.sslip.io/#tasks) or a [local instance](#quickstart), select **My tasks → Ring me in 1 min**. Leave the tab open. You can reload it while you wait. When the keypad rings, select **Answer** and check that the task says **Delivered**. Select **Snooze** to try again or **Mark done** to move the task into **History**. The timeline shows the scheduled time, attempts and acknowledgment. The demo uses the server scheduler and a browser chime. It requires no API key, microphone or phone number.
 
 ### From a question to a decision
 
@@ -83,15 +99,17 @@ On a [local instance](#quickstart), select **My tasks → Ring me in 1 min**. Le
 | [Check the answer](src/evidence.ts) | Open the evidence below the answer or a callback timeline. | Shows source excerpts and time checked. **Verified** means the page checks passed. **Estimate**, **Older information** and **Limited evidence** explain uncertainty. |
 | [Correct the operator](src/call.ts) | Interrupt or say “Actually, I meant Guntur” during a lookup. | Stops stale audio and cancels a superseded lookup on recognized correction phrases. The [microphone](public/mic-worklet.js) filters low-frequency rumble. |
 
-Market and train forms prepare an editable request. Select **Say it** to send it. Live operator features need a Sarvam key. The [field test guide](docs/field-tests.md) includes a three-minute walkthrough, failure cases and guidance for real-world trials.
+Market and train forms prepare an editable request. Select **Say it** to send it on a live call.
+
+**Keep the conversation going.** After a successful market comparison, try “Change my load to 800 kilograms.” You can also [revise a market’s transport cost or commission](src/operator/market-turn.ts). Then ask “Call me when the best net proceeds for this load exceed ₹15,000.” Confirm the readback to save a one-time alert. The [scheduler](src/watch.ts) rechecks comparable quotes for the same grade and applies your charges for up to 14 days. The threshold applies to the whole load.
 
 ## Report card
 
 <!-- numbers -->
-**95 correct · 11 unanswered · 4 wrong** across 110 spoken test calls on 25 December 2026. The median wait was **16.2 seconds**. Estimated Sarvam usage was **₹38.08** for the run, excluding web searches.
+**95 graded correct · 11 unanswered · 4 wrong** across 110 synthetic calls on an earlier build, 25 December 2026. Estimated Sarvam usage was **₹38.08**, excluding web searches.
 
 > **Review of the original grades**
-> The figures above and below are the original automated grades. A [later audit](evals/audit.ts) identified **six answers marked correct** that described the market column as retail, including one onion answer. The original calls remain available for inspection. Run `npm run eval:audit` to see the exact cases and values. The updated checks still need a fresh live evaluation.
+> A [later audit](evals/audit.ts) flagged **six answers graded correct** that described market prices as retail. That leaves **89 of 110** originally graded correct without this flag. The [interactive report](https://13-234-200-110.sslip.io/report.html) preserves each original grade and lets you inspect the flagged excerpts. Run `npm run eval:audit` to reproduce the check. The updated build still needs a fresh live evaluation.
 
 Each language covered the same ten tasks. Four examples from the [December 2026 evaluation](https://github.com/JakkulaVeerababu/trunk-call/blob/3385f0712b79916b7a6a350037c7681ff3441ade/docs/report-card.md) show how much performance varied by task.
 
@@ -102,9 +120,9 @@ Each language covered the same ten tasks. Four examples from the [December 2026 
 | Train times | 6 | 3 | 2 | 33 s |
 | Nearby hospitals | 5 | 6 | 0 | 49 s |
 
-**How to read the results.** The tests used synthetic voices on a quiet line. Timing starts when the question ends and stops when the reply begins. An unanswered call means the operator lacked evidence or the search timed out after 100 seconds. For alerts, the test checks whether the request was saved. Delivery needs a separate test.
+**How to read the results.** The table keeps the archived timings. The interactive report recalculates **P50 15.7 s** and **P95 66.6 s** across 107 timed replies, excluding three 100-second timeouts. The [test harness](evals/calls.ts) measured from the end of each question to the last recorded operator text, with playback disabled. Synthetic voices used a quiet line. Prism helped grade answers and also runs inside the operator. Alert tests covered scheduling only.
 
-Prism helped grade answers and also runs inside the operator. Regional accents, background noise and real phone connections need wider testing.
+**Field trials.** The [field test guide](docs/field-tests.md) includes a walkthrough and failure cases. With each participant’s consent, use the [local observation log](https://13-234-200-110.sslip.io/field.html) to record outcomes and callback delivery separately for handsets, live web calls and free practice. Export the CSV before reloading. Entries stay in the tab. No field-trial results are claimed here.
 
 [Full breakdown and missed calls](docs/report-card.md) · [Interactive report](https://13-234-200-110.sslip.io/report.html) · [Raw records](public/report.json) · [Evaluation questions](evals/questions.ts)
 
@@ -129,7 +147,7 @@ Open the [local keypad](http://localhost:8787/) or [local report](http://localho
 3. Restart `npm start` and choose a question under **Try asking**.
 
 > [!IMPORTANT]
-> Live requests spend credits. The first general web search can create and deploy a `trunk-call-scout` agent in your Sarvam account. Keep your key private and restrict access to port `8787`. Anyone who can reach the app can use your credits.
+> Live requests spend credits. The first general web search can create and deploy a `trunk-call-scout` agent in your Sarvam account. Keep your key private. Local development allows live access by default. Before exposing the app, follow the [server guide](docs/server.md) to enable invitation checks and restrict access to port `8787`.
 
 <details>
 <summary><strong>Use an existing Chrome or Chromium installation</strong></summary>
@@ -289,11 +307,11 @@ The [export script](scripts/make-video.ts) writes videos to `data/video/REPLAY_I
 
 ## FAQ
 
-**How do I control spending?** The [daily budget](src/budget.ts) defaults to `DAILY_RUPEES=100`. At the estimated limit, the app stops accepting new calls and letters and pauses background lookups. An active call can finish. The counter resets at midnight in India. Setting the limit to `0` removes it.
+**How do I control spending?** The [daily budget](src/budget.ts) defaults to `DAILY_RUPEES=100`. At the estimated limit, the app pauses new calls, letters and background lookups until midnight in India. An active call can finish. The [web call budget](src/meter.ts) defaults to `WEB_CALL_RUPEES=3` in invitation mode and `0` in open development. Zero disables the corresponding limit. Some costs arrive after a request completes, so actual spend can exceed an estimate.
 
-**Where does my data go?** Uploaded letters go to Document AI for text extraction. The [server](src/server.ts) keeps the processed letter in memory for 15 minutes. [Callbacks](src/watch.ts) and [saved replays](src/replay.ts) use local files under `data/`. The dashboard uses a random browser ID. Anyone using the same browser profile may see its callback history. Saved preferences live in that browser and go to the operator when you call. Forgetting preferences leaves existing reminders in place. Review screenshots before sharing a replay link.
+**Where does my data go?** Uploaded letters go to Document AI for text extraction. The [server](src/server.ts) keeps the processed letter in memory for 15 minutes. [Callbacks](src/watch.ts) and [saved replays](src/replay.ts) use local files under `data/`. The dashboard uses a random browser ID. Anyone using the same browser profile may see its callback history. Saved preferences live in that browser and go to the operator when you call. Forgetting preferences leaves existing reminders in place. Review screenshots before sharing a replay link. A phone call can be [watched](#watch-a-phone-call-live) only after the caller asks for a code, and nothing of it is stored.
 
-**Can I use it without a microphone?** Yes. [Try a call](#try-a-call) with a suggested question or press <kbd>#</kbd>, type your own and select **Say it**.
+**Can I use it without a microphone?** Yes. With live access, [try a call](#try-a-call) with a suggested question or press <kbd>#</kbd>, type your own and select **Say it**.
 
 <details>
 <summary><strong>Troubleshooting</strong></summary>

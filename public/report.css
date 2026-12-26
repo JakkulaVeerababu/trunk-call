@@ -1,0 +1,71 @@
+.top,.heading,.report { width:min(1120px,93%); margin-inline:auto; padding:0; }
+.top,.top nav,.intro,.audit,.keyline { display:flex; align-items:center; gap:6px 14px; flex-wrap:wrap; }
+.top,.intro,.audit { justify-content:space-between; }
+.top { padding:18px 0; border-bottom:2px solid #92650655; }
+.top a { color:var(--blue-deep); font-weight:750; font-size:15px; text-decoration:none; }
+.top a:hover { text-decoration:underline; }
+.top .wordmark { color:var(--red); font-size:clamp(27px,4vw,44px); letter-spacing:-.055em; line-height:1.1; font-weight:900; }
+.heading { margin-block:28px 20px; }
+.heading h1 { color:var(--blue-deep); font-size:clamp(36px,6vw,66px); margin:0; letter-spacing:-.05em; line-height:1.08; }
+.heading p { margin:10px 0 0; }
+.report { margin-bottom:40px; align-items:stretch; }
+.report h2 { font-size:clamp(22px,3vw,28px); line-height:1.2; letter-spacing:-.03em; margin:0; color:var(--blue-deep); }
+.report section { padding:clamp(16px,2.3vw,28px); border-radius:12px; box-shadow:0 4px 0 #97570b4d; overflow-wrap:anywhere; }
+.report .slip { font:16px/1.5 var(--sign); padding-bottom:38px; }
+.snapshot { background:var(--blue-deep); color:white; }
+.snapshot h2 { color:white; }
+.snapshot>p { font-size:16px; margin:10px 0; color:#dae6f9; }
+.snapshot a { color:#ffdf54; }
+.snapshot details { color:#eaf0ff; margin:16px 0 -10px; font-size:15px; }
+.intro span,.numbers dd,.bar-row small,#subset,.id { font-variant-numeric:tabular-nums; }
+.intro span { font:600 14px/1.5 var(--print); }
+.numbers { display:grid; grid-template-columns:repeat(4,1fr); margin:24px 0; gap:18px; }
+.numbers div { padding-left:14px; border-left:2px solid #52759d; }
+.numbers dt { font-size:15px; }
+.numbers dd { margin:0; color:#ffdb47; font-size:clamp(23px,3.2vw,38px); font-weight:750; letter-spacing:-.04em; }
+.audit { padding:14px 18px; background:var(--paper); color:var(--ink); border-radius:9px; }
+.audit p { flex:1 1 430px; font-size:16px; margin:0; }
+.report button { padding:9px 13px; font-weight:750; font-size:15px; border-radius:8px; background:var(--yellow); color:var(--blue-deep); border:1px solid #d7a41e; }
+.report button:hover { background:#ffd94e; }
+.legend,#subset { color:#625743; font-size:15px; margin:6px 0; }
+.keyline { gap:6px; margin:14px 0 20px; }
+.mark { font-size:13px; padding:2px 8px; }
+.bar-row { grid-template-columns:7.8em 1fr 3.6em; font-size:15px; gap:10px; }
+.bar-row small { font-size:14px; }
+.bar-line { overflow:hidden; border-radius:4px; }
+.bar-line span { flex-basis:0; min-width:19px; }
+#records { scroll-margin-top:15px; }
+#records>p { margin:10px 0 18px; }
+#filters { display:flex; flex-wrap:wrap; align-items:end; gap:10px 14px; }
+#filters label { flex:1 1 168px; font-size:14px; font-weight:700; }
+#filters select { display:block; width:100%; height:42px; padding:0 9px; margin-top:4px; color:inherit; font:normal 16px var(--sign); background:white; border:1px solid #a39c89; border-radius:8px; }
+#filters .tick { display:flex; align-items:center; min-height:42px; gap:8px; cursor:pointer; }
+.tick input { width:19px; height:19px; margin:0; accent-color:var(--blue-deep); }
+#calls details { padding-block:12px; }
+#calls summary { line-height:2; }
+#calls summary .mark,.id { margin-right:9px; }
+#calls summary strong { color:var(--blue-deep); }
+.id { color:#615c4f; font-size:14px; }
+#calls details[open] { background:#f4efe1; padding-inline:14px; }
+#calls blockquote { border-left:3px solid #3c7658; padding-left:12px; margin:12px 0; color:#235038; }
+#calls small { display:block; margin:8px 0 2px; }
+#calls a { color:var(--blue); }
+.flag-reason { color:#921d20; font-weight:600; }
+@media (max-width:1180px) { .report .slip:not(.wide) { grid-column:auto; } }
+@media (max-width:850px) {
+  .report { grid-template-columns:1fr; gap:16px; }
+  .numbers { grid-template-columns:repeat(2,1fr); }
+}
+@media (max-width:520px) {
+  .top nav { gap:8px 13px; }
+  .top a:not(.wordmark) { font-size:14px; }
+  .heading { margin-block:22px 14px; }
+  .numbers { gap:15px 6px; margin-block:20px; }
+  .numbers dt { font-size:14px; }
+  .numbers div { padding-left:8px; }
+  .audit { padding:12px; }
+  .bar-row { grid-template-columns:7em 1fr 3.4em; font-size:14px; gap:6px; }
+  .bar-row small { font-size:13px; }
+  #filters label { flex-basis:145px; }
+  .mark { font-size:12px; }
+}

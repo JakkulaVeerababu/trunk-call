@@ -15,6 +15,12 @@ phone ──► Voice Agent ──► POST /phone/turn ──► the operator (s
 - A public **https** address that leads to `PHONE_PORT` (8788), set as `PUBLIC_URL`. Only the phone line answers on that port. Do not make the main port public: anyone could then spend your credits. [A server that is always on](server.md) sets this up by itself.
 - A long random `PHONE_SECRET` in `.env`. Without it every `/phone/` address answers 404.
 
+### Invitation-only line
+
+For a private demonstration, set `PHONE_ACCESS=invite` on the phone process and configure its invitation hashes as described in [server setup](server.md#invitations). Open `/invite.html`, enter an invitation and your own mobile number under the phone section, then dial the private line from that handset. Registration authorizes incoming caller ID for two hours. It does not place a call or verify ownership. Give the dial-in number only to invited participants.
+
+The operator rejects unknown numbers before a lookup and skips automatic missed-call returns for them. The provider may already have picked up and billed the incoming call before it reaches our server. Browser invitations, caller registration and the four-digit viewing code have separate purposes. A viewing code never authorizes a paid call.
+
 ## 2. Create the agent
 
 Name: `Trunk Call`. Allow all the languages you want to serve. First message: the greeting of your main language. Instructions:
@@ -53,6 +59,14 @@ sudo trunk-call ring   # paste the key, the organisation ID and the workspace ID
 ```
 
 From a Windows computer, `deploy\send-ring.ps1` asks for the same three values. Neither one places a call. Without these settings the operator never offers to ring anyone.
+
+## Watch a call
+
+When a caller says “watch code”, the operator reads out four digits. They open the call on the web page under `/watch`, which must be on: [`sudo trunk-call web on`](server.md#the-web-page). The page asks this phone line for the live view at `PUBLIC_URL/phone/live`. That is the only `/phone/` address that works without the secret, and it answers only to a code.
+
+- A code belongs to one call and ends with it. Up to 20 people can watch one call.
+- After 10 wrong codes in ten minutes an address has to wait. All addresses together have 120 wrong tries.
+- Watchers see public lookups only: the question, the website, the steps and the proof. They never see the caller’s number, a form, a personal question, a reminder or a lookup with a long number in it.
 
 ## If something is wrong
 

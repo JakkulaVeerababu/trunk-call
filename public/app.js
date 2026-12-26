@@ -28,7 +28,10 @@ let lastVoice = null;
 
 function pickLanguage(id) {
   language = id;
-  $("lang-now").textContent = info.languages.find(lang => lang.id === id)?.english;
+  const name = info.languages.find(lang => lang.id === id)?.english ?? "";
+  $("lang-now").textContent = name;
+  $("lcd-language").textContent = name;
+  if (info.inviteRequired && !bell && !pendingDemo) lcd("Preview", ASKS[id][0]);
   $("lcd-text").lang = id === "od" ? "or" : id;
   for (const key of $("pad").querySelectorAll("[role=radio]")) {
     const chosen = key.dataset.id === id;
@@ -84,6 +87,7 @@ function buildPad() {
 function showTyping(show, still = false) {
   typing = show;
   $("typing").hidden = !show;
+  $("typing-access").hidden = !(info.inviteRequired && show);
   $("type-key").setAttribute("aria-pressed", String(show));
   if (show) $("say").focus({ preventScroll: still });
   else if ($("typing").contains(document.activeElement)) $("type-key").focus();
@@ -95,6 +99,39 @@ const lcd = (state, text) => {
 };
 
 /* ---------- Call record ---------- */
+
+// The server enforces the live budget. The receipt only reports estimates from this call.
+function updateCost(rupees) {
+  const cap = info.webCallRupees;
+  $("cost").textContent = "₹" + rupees.toFixed(2);
+  const limited = Number.isFinite(cap) && cap > 0 && !info.inviteRequired;
+  $("limit").hidden = !limited;
+  if (!limited) return;
+  $("spend").max = cap;
+  $("spend").value = Math.min(rupees, cap);
+  $("limit").classList.toggle("near-limit", rupees >= cap * 0.8);
+  $("spend-note").textContent = "Estimated budget per live call · ₹" + cap.toFixed(2);
+}
+
+function recordState(state) {
+  $("call-strip").hidden = false;
+  $("receipt-state").textContent = state;
+  $("receipt-time").textContent = $("lcd-time").textContent;
+}
+
+function progress(call, step) {
+  if (!step) {
+    call.checkingSince = 0;
+    $("in-progress").hidden = true;
+    $("operator").classList.remove("checking");
+    return;
+  }
+  call.checkingSince ||= Date.now();
+  $("activity").textContent = step;
+  $("elapsed").textContent = Math.floor((Date.now() - call.checkingSince) / 1000) + "s";
+  $("operator").classList.add("checking");
+  $("in-progress").hidden = false;
+}
 
 function print(kind, text, small) {
   $("log").querySelector(".empty")?.remove();
@@ -270,8 +307,8 @@ function stopRinging() {
   bell = null;
   document.querySelector(".phone").classList.remove("ringing");
   document.title = TITLE;
-  $("call").textContent = "Call";
-  $("letter-open").disabled = !!line;
+  $("call").textContent = info.inviteRequired ? "Unlock" : "Call";
+  $("letter-open").disabled = !!line || !info.ready;
   $("end").textContent = "End";
   $("end").disabled = !line;
   if (!line) lcd("Ready", "Check My tasks for the latest callback status.");
@@ -357,7 +394,7 @@ async function readLetter(file) {
     lcd("Not read", error.message || "I could not read that. Please try a clearer photo.");
   } finally {
     uploading = false;
-    $("letter-open").disabled = !!line;
+    $("letter-open").disabled = !!line || !info.ready;
     if (!line) for (const key of $("pad").querySelectorAll("[role=radio]")) key.disabled = false;
     $("letter").value = "";
   }
@@ -382,8 +419,14 @@ async function startCall(firstQuestion, hello = {}) {
     }
     return;
   }
+  if (info.inviteRequired) {
+    if (firstQuestion) lcd("Preview", "Your draft stays here. Enter an invitation for a live call.");
+    else location.assign("/invite.html");
+    return;
+  }
   if (!info.ready) {
-    lcd("No line","Connect a Sarvam key to start a live call. You can still try a browser reminder.");
+    if (info.dailyLimitReached) lcd("Daily limit", "Live calls are paused for today. Try the free demo or a browser reminder.");
+    else lcd("No line","Connect a Sarvam key to start a live call. You can still try a browser reminder.");
     return;
   }
   if (rung) {
@@ -404,7 +447,8 @@ async function startCall(firstQuestion, hello = {}) {
   for (const key of $("pad").querySelectorAll("[role=radio]")) key.disabled = true;
   $("log").replaceChildren();
   $("proof").hidden = true;
-  $("cost").textContent = "₹0.00";
+  recordState("Connecting");
+  updateCost(0);
   $("split").textContent = "";
   $("slip-lang").textContent = info.languages.find((entry) => entry.id === language)?.english ?? "";
   $("keep").hidden = true;
@@ -484,6 +528,9 @@ async function startCall(firstQuestion, hello = {}) {
     if (line !== call) return;
     line = null;
     clearInterval(call.clock);
+    progress(call);
+    recordState("Ended");
+    $("followups").hidden = true;
     call.closeMic?.();
     if (reason !== "The caller finished.") voice.stop();
     $("voice-tools").hidden = true;
@@ -491,7 +538,7 @@ async function startCall(firstQuestion, hello = {}) {
     $("reset-view").hidden = $("shot").hidden && $("proof").hidden;
     $("call").disabled = false;
     $("end").disabled = true;
-    $("letter-open").disabled = false;
+    $("letter-open").disabled = !info.ready;
     for (const key of $("pad").querySelectorAll("[role=radio]")) key.disabled = false;
     // A question that never reached the operator goes back into the box.
     if (!call.open && firstQuestion) {
@@ -507,10 +554,13 @@ async function startCall(firstQuestion, hello = {}) {
     switch (event.type) {
       case "ready": {
         call.open = true;
+        recordState("Connected");
         const began = Date.now();
         call.clock = setInterval(() => {
           const seconds = Math.floor((Date.now() - began) / 1000);
+          if (call.checkingSince) $("elapsed").textContent = Math.floor((Date.now() - call.checkingSince) / 1000) + "s";
           $("lcd-time").textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+          $("receipt-time").textContent = $("lcd-time").textContent;
         }, 500);
         if (firstQuestion) send({ type: "text", text: firstQuestion });
         $("mute").disabled = false;
@@ -527,11 +577,18 @@ async function startCall(firstQuestion, hello = {}) {
         if (event.state === "started") {
           $("reset-view").click();
           $("site").textContent = event.site ?? "Checking…";
+          progress(call, event.goal || "Checking sources…");
+          recordState("Checking");
           print("step", `Task: ${event.goal}`);
         } else if (event.state === "failed") {
           $("reset-view").click();
+          progress(call);
+          recordState("Incomplete");
           $("site").textContent = "Lookup incomplete";
           print("bad", "Lookup incomplete", event.goal);
+        } else if (event.state === "done") {
+          progress(call);
+          recordState("Connected");
         }
         break;
       case "screen":
@@ -542,7 +599,10 @@ async function startCall(firstQuestion, hello = {}) {
         $("site").textContent = event.title || "Website";
         $("url").textContent = event.url;
         break;
-      case "step": print("step", `${event.n}. ${event.text}`); break;
+      case "step":
+        if (call.checkingSince) progress(call, event.text);
+        print("step", `${event.n}. ${event.text}`);
+        break;
       case "gate": {
         if (event.risk === null && event.decision === "allow") break;
         const risk = event.risk === null ? "" : `, Prism risk ${Math.round(event.risk * 100)}%`;
@@ -555,11 +615,14 @@ async function startCall(firstQuestion, hello = {}) {
         lcd("Reviewing", "The operator is checking the answer. Please wait.");
         break;
       case "proof":
+        progress(call);
         renderProof(event);
+        $("followups").hidden = !(event.sources?.length >= 2 && event.quality === "estimate");
+        print("step", $("quality").textContent + " · " + (event.site || "Source checked"), $("checked").textContent);
         $("reset-view").hidden = false;
         break;
       case "meter":
-        $("cost").textContent = `₹${event.rupees.toFixed(2)}`;
+        updateCost(event.rupees);
         $("split").textContent = Object.entries(event.byProduct)
           .sort((a, b) => b[1] - a[1])
           .map(([product, rupees]) => `${product} ₹${rupees.toFixed(3)}`)
@@ -576,9 +639,20 @@ async function startCall(firstQuestion, hello = {}) {
       case "ended": finish(event.reason); break;
     }
   };
-  socket.onclose = () => finish(call.lastProblem || "The line dropped. Press Call to try again.");
+  socket.onclose = ({reason}) => finish(call.lastProblem || reason || "The line dropped. Press Call to try again.");
 }
 
+// Writing a draft never sends a question, places a call or schedules an alert.
+function draft(question, selectAmount = false) {
+  showTyping(true);
+  $("say").value = question;
+  const number = selectAmount ? question.match(/\d+/) : null;
+  const position = number?.index ?? 0;
+  $("say").setSelectionRange(position, position + (number?.[0].length ?? 0));
+  $("say").scrollIntoView({block:"nearest"});
+}
+$("revise-load").onclick = () => draft("Change my load to 800 kilograms.", true);
+$("net-alert").onclick = () => draft("Call me when the best net proceeds for this load exceed 15000 rupees.", true);
 $("call").onclick = () => startCall();
 $("end").onclick = () => (line ? line.hangUp() : stopRinging());
 $("keep").onclick = () => line?.keep();
@@ -626,16 +700,27 @@ async function init() {
     const result = await fetch("/api/info");
     if (!result.ok) throw new Error("Unavailable");
     info = await result.json();
+    if (info.dailyLimitReached) info.ready = false;
   } catch {
     lcd("Disconnected", "Reload this page when the server is available.");
     return;
   }
-  questions((question) => {
-    showTyping(true);
-    $("say").value = question;
-    $("say").setSelectionRange(0,0);
-    $("say").scrollIntoView({block:"nearest"});
-  });
+  questions(draft);
+  const guest = Boolean(info.inviteRequired);
+  document.body.classList.toggle("guest", guest);
+  $("tour-intro").hidden = !guest;
+  $("try-sample").hidden = guest;
+  $("picker").hidden = guest;
+  $("access").hidden = !guest && !info.invited;
+  if (info.invited) $("access").textContent = "Manage access";
+  $("mode").textContent = guest ? "Free preview" : info.dailyLimitReached ? "Daily limit reached" : info.ready ? "Live calls" : "Practice";
+  if (guest) {
+    $("call").textContent = "Unlock";
+    $("typing").querySelector("button").disabled = true;
+    $("letter-open").textContent = "Letters · invitation only";
+    $("slip-lang").textContent = "Preview";
+  }
+  updateCost(0);
   const preferred = preferences(info.languages, () => language, (id) => {
     if (!line && !uploading && !bell) pickLanguage(id);
   });
@@ -644,7 +729,8 @@ async function init() {
   $("sites").textContent = "The operator can open public websites, including " + info.sites.map(site => site.name).join(", ") + ".";
   standBy();
   $("call").disabled = false;
-  $("letter-open").disabled = false;
-  if (!info.ready) lcd("No line","Live calls need a Sarvam key. You can still test a one-minute browser reminder.");
+  $("letter-open").disabled = !info.ready;
+  if (info.dailyLimitReached) lcd("Daily limit", "Live calls are paused for today. Try the free demo or a browser reminder.");
+  else if (!info.ready && !guest) lcd("No line","Live calls need a Sarvam key. You can still test a one-minute browser reminder.");
 }
 await init();

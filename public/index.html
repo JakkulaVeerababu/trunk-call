@@ -12,24 +12,32 @@
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/desk.css">
 </head>
-<body class="exchange">
+<body class="exchange console">
 <a class="skip" href="#tasks">Skip to tasks</a>
 <header class="mast">
   <div class="identity">
-    <h1>Trunk Call</h1>
+    <h1><svg viewBox="0 0 52 52" aria-hidden="true">
+      <path d="M5 23a21 21 0 0 1 42 0M2 42h48M13 49h26" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/>
+      <path d="M11 23c0-13 30-13 30 0v3h-9v-5H20v5h-9Zm9 1h12l8 12H12Z" fill="currentColor"/>
+      <circle cx="26" cy="30" r="3" fill="#ffce2d"/>
+    </svg>Trunk Call</h1>
     <p>The whole internet,<br>one phone call away.</p>
   </div>
   <nav aria-label="Your desk">
     <a href="#tasks">Tasks <span id="task-count">0</span></a>
     <button type="button" id="edit-profile" aria-haspopup="dialog">Preferences</button>
-    <a href="/report.html" target="_blank" rel="noopener">Report card <span aria-hidden="true">↗</span></a>
+    <a href="/watch">Watch a call</a>
+    <a href="/story.html" target="_blank" rel="noopener">Our story <span aria-hidden="true">↗</span></a>
+    <a href="/report.html">Report card</a>
+    <a id="access" href="/invite.html" hidden>Enter invitation</a>
   </nav>
 </header>
 
 <main class="desk">
   <section class="phone" aria-label="Phone" id="phone">
+    <div class="speaker" aria-hidden="true"><span></span></div>
     <div class="lcd">
-      <div class="lcd-top"><span id="lcd-state" role="status">Ready</span><span id="lcd-time">00:00</span></div>
+      <div class="lcd-top"><span id="lcd-state" role="status">Ready</span><span id="lcd-language"></span><span id="lcd-time">00:00</span></div>
       <p id="lcd-text" aria-live="polite" tabindex="0">Choose your language and press Call. Press # to type.</p>
       <canvas id="level" width="260" height="26" aria-hidden="true"></canvas>
     </div>
@@ -47,20 +55,59 @@
       <label for="say">Type a question or correction</label>
       <div><input id="say" maxlength="600" autocomplete="off" required><button class="send" type="submit">Say it</button></div>
     </form>
+    <p id="typing-access" hidden>Send a draft on a live call with an <a href="/invite.html">invitation</a>.</p>
     <button type="button" id="letter-open" class="letter" aria-haspopup="dialog" disabled>Read my letter</button>
   </section>
 
   <div class="workspace">
-    <section class="window" aria-label="Operator">
+    <section class="window" aria-label="Operator" id="operator">
       <div class="bar">
         <span id="site">Operator</span><span id="url"></span>
+        <span id="mode"></span>
         <button type="button" id="reset-view" hidden>Back to questions</button>
+      </div>
+      <div id="in-progress" role="status" hidden>
+        <span id="activity"></span>
+        <span id="elapsed" aria-hidden="true"></span>
       </div>
       <div class="screen" id="screen">
         <img id="shot" alt="Live view of the website the operator is using" hidden>
         <div class="idle" id="idle">
-          <div class="idle-title"><h2>Try asking</h2><span id="lang-now"></span></div>
-          <ul id="asks"></ul>
+          <div id="tour-intro" hidden>
+            <div class="illustrated">
+              <div class="postcard-text">
+                <span class="eyebrow">Mandi demo · Sample prices</span>
+                <h2>Which market<br>pays more?</h2>
+              </div>
+              <svg class="lorry" viewBox="0 0 224 131" aria-hidden="true" fill="none" stroke="#102f56" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round">
+                <circle cx="146" cy="45" r="37" fill="#ed6336" stroke="none"/>
+                <path d="M19 86Q45 42 92 73Q130 28 191 77Q200 68 219 64V104H11Z" fill="#abcc8f" stroke="none"/>
+                <path d="M184 58V31m-14 8q5-13 14-8 4-14 15-10M176 18q8 0 8 13 11-4 17 6M48 39v13m-5-8q1-5 5-5 3-4 7-2M23 112h176M6 112h7m193 0h10"/>
+                <path d="M57 72V51h79v21" fill="#ffdc61"/>
+                <g stroke-width="2.4" fill="#eb482a">
+                  <circle cx="71" cy="52" r="8"/><circle cx="85" cy="52" r="8"/><circle cx="99" cy="52" r="8"/><circle cx="113" cy="52" r="8"/><circle cx="127" cy="52" r="8"/><circle cx="79" cy="41" r="8"/><circle cx="93" cy="41" r="8"/><circle cx="107" cy="41" r="8"/><circle cx="121" cy="41" r="8"/>
+                  <path d="m75 33 4 2 3-5m20 2 4 3 3-4m9 4 4-3" fill="none"/>
+                </g>
+                <path d="M66 96H46V55h90v41z" fill="#e86a35"/>
+                <path d="M45 57h90v7H45zm0 29h91v7H45z" fill="#fdd34c"/>
+                <path d="M54 70h74M54 79h74M65 65v20m49-20v20"/>
+                <path d="M135 96V45h32l13 25 9 6v20z" fill="#ffcd36"/>
+                <path d="M145 53h17l9 17h-26z" fill="#b2deec"/>
+                <path d="M144 77h7m32 7h5m-2 13H33m-15-21h16m-8 9h10"/>
+                <circle cx="69" cy="100" r="12" fill="#fff8dd"/><circle cx="163" cy="100" r="12" fill="#fff8dd"/>
+                <circle cx="69" cy="100" r="4" fill="#102f56"/><circle cx="163" cy="100" r="4" fill="#102f56"/>
+              </svg>
+            </div>
+            <p>Compare two markets for 500 kg of tomatoes. Change the trip cost and see which one leaves you with more.</p>
+            <div class="tour-buttons">
+              <a class="demo-link" href="/tour.html">Try free demo <span aria-hidden="true">→</span></a>
+              <a class="invite-link" href="/invite.html">Enter invitation</a>
+            </div>
+          </div>
+          <div id="picker">
+            <div class="idle-title"><h2>Try asking</h2><span id="lang-now"></span></div>
+            <ul id="asks"></ul>
+          </div>
           <div class="tools">
             <button type="button" id="compare" aria-haspopup="dialog">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18l-2-6H5zM5 10v10h14V10M9 20v-6h6v6M9 10l1-6m5 6-1-6"/></svg>
@@ -77,6 +124,11 @@
       <article id="proof" class="proof" aria-label="Answer and evidence" hidden>
         <div class="proof-meta"><strong id="quality"></strong><time id="checked"></time></div>
         <p id="proof-answer" aria-live="polite"></p>
+        <div id="followups" hidden>
+          <span>Draft a follow-up</span>
+          <button type="button" id="revise-load">Change to 800 kg</button>
+          <button type="button" id="net-alert">Alert above ₹15,000</button>
+        </div>
         <div id="proof-reason"></div>
         <details id="evidence"><summary id="source-title">Source excerpts</summary><ul id="proof-quote"></ul></details>
         <footer><a id="proof-link" target="_blank" rel="noopener noreferrer">Open the page</a><button id="keep" type="button" hidden>Save a replay</button><a id="play-replay" target="_blank" rel="noopener noreferrer" hidden>Watch the replay</a></footer>
@@ -103,33 +155,46 @@
         <button type="button" aria-pressed="false" id="history">History</button>
       </div>
       <div id="promises">
-        <p id="task-empty">Keep this tab open for callbacks. Try the one-minute reminder to hear this browser ring.</p>
+        <p id="task-empty">Try a free browser callback. Keep this tab open and it will ring in about a minute.</p>
         <ul id="watches"></ul>
       </div>
       <div class="row task-foot">
-        <button id="test-ring" type="button" disabled>Ring me in 1 min</button>
+        <button id="test-ring" type="button" aria-describedby="demo-detail" disabled>Ring me in 1 min</button>
         <button id="watch-price" type="button">Draft a price alert</button>
       </div>
+      <p id="demo-detail">Free browser demo · No phone number or microphone needed</p>
       <p id="task-status" role="status"></p>
     </section>
   </div>
 
   <section class="slip" aria-label="Call record">
     <div class="slip-head"><strong>Call record</strong><span id="slip-lang"></span></div>
+    <div id="call-strip" hidden><span id="receipt-state"></span><time id="receipt-time"></time></div>
     <ol id="log" role="log" aria-label="Conversation and checks" tabindex="0">
       <li class="empty">
         <svg viewBox="0 0 128 46" aria-hidden="true"><path d="M1 23h20m5-5v10m7-17v24m7-30v36m7-22v8m7-16v24m7-19v14m7-27v40m7-31v22m7-12v2m7-14v26m7-20v14m7-10v6m6-3h18"/></svg>
-        <strong>Your call will appear here.</strong>
-        Follow the conversation, website visits and permission checks as they happen.
+        <strong>One call, 11 languages</strong>
+        <div class="how">
+          <span>Choose a language on the keypad.</span>
+          <span>Ask the operator to check a website.</span>
+          <span>Check the reply against its source.</span>
+        </div>
+        <a href="/story.html" target="_blank" rel="noopener">See how it works ↗</a>
       </li>
     </ol>
     <div class="slip-total"><span>Estimated credits</span><strong id="cost">₹0.00</strong></div>
+    <div id="limit" hidden>
+      <progress id="spend" max="1" value="0" aria-label="Estimated use of live call budget"></progress>
+      <span id="spend-note"></span>
+    </div>
     <p id="split"></p>
+    <a id="try-sample" href="/tour.html">Try free demo <span aria-hidden="true">→</span></a>
   </section>
 </main>
 
 <footer class="foot">
-  <strong>Trunk Call · Sarvam AI</strong>
+  <strong>Trunk Call · Built with Sarvam AI</strong>
+  <a href="/field.html" target="_blank" rel="noopener">Log a field test privately ↗</a>
   <span>Keep your passwords, PINs and one-time codes private. For emergencies in India, call 112.</span>
 </footer>
 
@@ -174,6 +239,7 @@
       <label>Weight (kg)<input name="weight" type="number" min="0.001" max="1000000" step="0.001" placeholder="500" required></label>
       <label>Grade (optional)<input name="grade" maxlength="20" placeholder="Local"></label>
     </div>
+    <button id="market-example" type="button">Fill example · 500 kg of tomatoes</button>
     <div id="market-options"></div>
     <div class="row">
       <button id="add-market" type="button">Add market</button>

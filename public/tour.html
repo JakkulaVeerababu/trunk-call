@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Try the mandi comparison · Trunk Call</title><link rel="stylesheet" href="/visit.css">
+</head><body><header><nav><a href="/" class="logo">Trunk Call</a><a href="/story.html">Watch film</a><a href="/invite.html">Live access</a></nav></header>
+<main class="shell"><div class="intro"><div><p class="kicker">Free demo / Telugu · English</p>
+<h1>Where should I sell my tomatoes?</h1>
+<p class="sub">Change the load, transport cost or commission. The receipt updates instantly, using sample prices from our tests.</p></div>
+<span class="stamp">SAMPLE DATA <br>₹0 TO TRY</span></div>
+<div class="layout">
+<section class="card"><div class="cap serial"><span><i class="dot"></i>The caller</span>Andhra Pradesh</div>
+<div class="pad stack">
+<div><blockquote lang="te">రవాణా ఖర్చులు, కమీషన్ తీసేస్తే ఏ మార్కెట్‌లో ఎక్కువ డబ్బులు వస్తాయి?</blockquote><p class="thin">Which market leaves me with more after transport and commission?</p></div>
+<form id="inputs" class="stack">
+<label>Tomatoes in the truck (kg)<input id="kg" value="500" type="number" min="0.001" step="0.001" max="1000000" required></label>
+<div class="row"><strong>Madanapalle</strong><span class="price">₹2,800 / quintal</span></div>
+<div class="pair"><label>Trip cost (₹)<input id="trip-a" value="600" type="number" step="0.01" min="0" max="10000000" required></label><label>Commission (%)<input id="fee-a" value="0" type="number" min="0" max="100" step="0.01" required></label></div>
+<div class="row"><strong>Chittoor</strong><span class="price">₹3,300 / quintal</span></div>
+<div class="pair"><label>Trip cost (₹)<input id="trip-b" value="1400" type="number" step="0.01" min="0" max="10000000" required></label><label>Commission (%)<input id="fee-b" value="2" type="number" min="0" max="100" step="0.01" required></label></div>
+<div class="row"><button type="button" class="loud" id="change">What if Chittoor costs ₹3,000?</button><button type="reset" class="link">Reset</button></div>
+</form>
+<p class="thin">One quintal is 100 kg. Both sample quotes use the same date and grade. Live comparisons require matching evidence from both markets.</p>
+</div></section>
+<section class="card"><div class="cap serial"><span><i class="dot"></i>Operator receipt</span>Example 01</div>
+<div class="outcome" aria-live="polite" aria-atomic="true"><h2 id="lead" class="big">Comparing…</h2><p id="explainer"></p></div>
+<div class="pad stack">
+<div class="receipt" id="receipt"></div>
+<div class="notice thin">This estimate covers the two charges you entered. It excludes other costs and uses fictional prices. Buyers may pay a different rate.</div>
+<details><summary>Can the operator call me later?</summary><p>On a connected live line, ask the operator to call when the best estimate for this load exceeds your target. The operator asks you to confirm the costs and threshold. This practice page never schedules a call.</p></details>
+<div class="row"><a class="btn loud" href="/story.html">Watch Trunk Call in action</a><a href="/report.html">Test results</a></div>
+</div></section></div></main><script type="module" src="/tour.js"></script></body></html>

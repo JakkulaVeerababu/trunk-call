@@ -1,0 +1,76 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:05.475
+Imagine you have a train to catch. All you have is a keypad phone.
+
+00:00:05.500 --> 00:00:12.350
+Call Trunk Call. Speak in your language. The operator opens the web for you.
+
+00:00:12.375 --> 00:00:16.450
+A caller asked, “What time does the Charminar Express leave Hyderabad?”
+
+00:00:16.475 --> 00:00:19.000
+This is what the operator did.
+
+00:00:19.025 --> 00:00:21.800
+Search for Charminar Express train.
+
+00:00:21.825 --> 00:00:27.250
+Select Charminar Express 12760 to get its route.
+
+00:00:27.275 --> 00:00:32.700
+Get the route of Charminar Express to see its departure time from Hyderabad.
+
+00:00:32.725 --> 00:00:34.850
+Now the answer is on the page.
+
+00:00:34.875 --> 00:00:39.850
+[Telugu dub] Express 12760 departs every day at 18:00.
+
+00:00:39.875 --> 00:00:43.850
+That’s 6 pm from Hyderabad Deccan.
+
+00:00:43.875 --> 00:00:50.350
+Platform five, according to the timetable on etrain.info.
+
+00:00:50.375 --> 00:00:57.850
+Sarvam turns speech into a request. The operator checks the source before speaking the answer.
+
+00:00:57.875 --> 00:01:05.517
+Now take a farmer with five hundred kilos of tomatoes. Which market leaves more money in hand?
+
+00:01:05.542 --> 00:01:11.475
+In this test case we enter the travel costs and commissions for both markets.
+
+00:01:11.500 --> 00:01:19.475
+Check the grade, day and unit. If the quotes cannot be compared, the operator holds the result.
+
+00:01:19.500 --> 00:01:29.433
+Five quintals at thirty three hundred rupees each. Subtract fourteen hundred for transport and three hundred and thirty for commission.
+
+00:01:29.458 --> 00:01:37.517
+In this example, choosing Chittoor leaves thirteen hundred and seventy rupees more after those two costs.
+
+00:01:37.542 --> 00:01:45.142
+What if you have to hang up? On a connected phone line, Trunk Call can call back with the answer.
+
+00:01:45.167 --> 00:01:52.142
+Here we test the browser reminder. It stays scheduled even after we reload the page.
+
+00:01:52.167 --> 00:01:57.225
+[Browser chime] About a minute later, the browser rings.
+
+00:01:57.250 --> 00:02:03.725
+Answering marks the reminder delivered. We can snooze it, or mark it done.
+
+00:02:03.750 --> 00:02:08.558
+Now the task shows up in history, marked complete.
+
+00:02:08.583 --> 00:02:16.808
+Open the report to inspect a hundred and ten recorded tests in eleven languages, using synthetic voices.
+
+00:02:16.833 --> 00:02:25.683
+A second check flagged six market prices labelled as retail. You can compare the original answers with their sources.
+
+00:02:25.708 --> 00:02:32.975
+Trunk Call. A voice connection is enough. Try the one minute reminder on the web keypad.

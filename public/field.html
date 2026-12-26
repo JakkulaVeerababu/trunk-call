@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Field trials · Trunk Call</title><link rel="stylesheet" href="/visit.css">
+</head><body><header><nav><a href="/" class="logo">Trunk Call</a><a href="/tour.html">Free demo</a><a href="/report.html">Report card</a></nav></header>
+<main class="shell"><div class="intro"><div><p class="kicker">Research desk / Field trials</p><h1>Can someone finish the task?</h1>
+<p class="sub">Use one device to record consented human trials. Keep the browser open. Export before leaving. Nothing you enter here is sent to a server or stored after reload.</p></div><div class="stamp">PRIVATE <br>LOCAL ONLY</div></div>
+<div class="layout"><section class="card"><div class="cap serial">One observation</div>
+<form class="pad stack" id="trial">
+<label class="check"><input type="checkbox" id="consent" required> The participant agreed to this anonymous test and understood the task.</label>
+<div class="pair">
+<label>Channel<select id="channel"><option>Handset</option><option>Live web</option><option>Free practice</option></select></label>
+<label>Language<select id="language"><option>Telugu</option><option>Hindi</option><option>English</option><option>Tamil</option><option>Kannada</option><option>Malayalam</option><option>Marathi</option><option>Bengali</option><option>Punjabi</option><option>Gujarati</option><option>Odia</option><option>Mixed</option></select></label></div>
+<label>Request<select id="task"><option>Market comparison</option><option>Price alert</option><option>Train lookup</option><option>Weather</option><option>Reminder</option><option>Document</option><option>Other task</option></select></label>
+<div class="pair">
+<label>Result<select id="result" required><option value="">Choose…</option><option>Independent</option><option>With help</option><option>Unanswered</option><option>Incorrect</option><option>Disconnected</option></select></label>
+<label>Callback<select id="ring"><option>Not requested</option><option>Scheduled only</option><option>Rang, no answer</option><option>Answered</option><option>Acknowledged</option><option>Failed</option></select></label></div>
+<div class="pair"><label>Wait in seconds<input id="seconds" type="number" inputmode="decimal" step="0.1" min="0" max="86400" placeholder="If measured"></label>
+<label>Source checked<select id="checked"><option>Not checked</option><option>Matches</option><option>Conflict</option><option>Not applicable</option></select></label></div>
+<p class="thin">Measure from the end of the question to the first useful reply. Verify any price against the source, grade, date and unit. Skip personal details.</p>
+<button class="loud" type="submit">Add observation</button>
+</form></section>
+<section class="card"><div class="cap serial">Results on this device</div><div class="pad stack">
+<label>Report for<select id="filter"><option>Handset</option><option>Live web</option><option>Free practice</option></select></label>
+<div class="stats" id="stats" aria-live="polite"></div>
+<p id="detail" class="thin"></p>
+<div class="row"><button id="download" class="loud" disabled>Export CSV</button><button id="undo" disabled>Undo last</button></div>
+<p id="message" role="status" class="notice">No observations yet. A simulated run does not count as a human field trial.</p>
+<details><summary>Trial procedure</summary><p>Give a volunteer a goal in their preferred language, such as “Find which market leaves you more for 500 kg of tomatoes after these charges.” Ask them to try unaided. Record any help and include unsuccessful attempts.</p><p>For callbacks, record the furthest step observed. Choose Acknowledged when the recipient confirms completion. The answered fraction includes only callbacks that rang. A browser chime only verifies the browser. Export each channel separately.</p></details>
+</div></section></div></main><script src="/field.js" type="module"></script></body></html>

@@ -4,6 +4,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
+import { demoFilm } from "./demo-film.ts";
+import { Invitations } from "./invitations.ts";
 import { budget } from "./budget.ts";
 import { Call, type CallExtras, newsNote } from "./call.ts";
 import { languageById, LANGUAGES, MAX_ACTIVE_CALLS, MAX_CALLS_PER_IP_PER_HOUR, PORT } from "./config.ts";
@@ -15,10 +17,11 @@ import { currentMeter, Meter } from "./meter.ts";
 import { priceColumnProblem } from "./operator/market-data.ts";
 import { closeSharedBrowser } from "./operator/browser.ts";
 import { SITES } from "./operator/sites.ts";
-import { allowed, ourCall, PhoneDesk } from "./phone.ts";
+import { allowed, mobile, ourCall, PhoneDesk } from "./phone.ts";
 import { loadReplay } from "./replay.ts";
 import { readable } from "./sarvam/document.ts";
 import { hasApiKey } from "./sarvam/http.ts";
+import { watchOver } from "./viewing.ts";
 
 const PUBLIC = fileURLToPath(new URL("../public", import.meta.url));
 const TYPES: Record<string, string> = {
@@ -28,9 +31,15 @@ const TYPES: Record<string, string> = {
   ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".vtt": "text/vtt; charset=utf-8",
 };
 
-const exchange = new Exchange();
+const invitations = new Invitations();
+const configuredLimit = Number(process.env.WEB_CALL_RUPEES ?? (invitations.restricted ? 3 : 0));
+const webCallRupees = Number.isFinite(configuredLimit) && configuredLimit >= 0 ? configuredLimit : 3;
+const INVITE = "Live access requires an invitation. Open /invite.html or try the free demo.";
+const exchange = new Exchange(process.env.NODE_TEST_CONTEXT ? null : "watches.json");
 const phones = new PhoneDesk(exchange, MAX_ACTIVE_CALLS);
 /** Letters stay in memory for a quarter of an hour and are never written down. */
 const letters = new Map<string, Upload>();
@@ -52,6 +61,7 @@ const json = (response: ServerResponse, status: number, value: object) => void r
 
 /** A photo or PDF of a letter comes in, an explanation in the caller's language goes out. */
 async function takeLetter(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  if (!invitations.access(request)) return json(response, 403, { problem: INVITE });
   const type = String(request.headers["content-type"] ?? "").split(";")[0]!;
   const owner = ownerFrom(request.headers["x-device"]);
   if (!sameOrigin(request) || !owner) return json(response, 403, { problem: "Please open the page again." });
@@ -62,6 +72,7 @@ async function takeLetter(request: IncomingMessage, response: ServerResponse): P
   const file = await bodyOf(request, LETTER_BYTES);
   if (!file) return json(response, 413, { problem: "That file is larger than 10 MB. Please use a smaller photo." });
   const meter = new Meter();
+  meter.limit(webCallRupees, () => {});
   try {
     const letter = await currentMeter.run(meter, () => readLetter(file, type, languageById(String(request.headers["x-language"] ?? ""))));
     letters.set(letter.id, { ...letter, device: owner.id });
@@ -87,9 +98,40 @@ function wrongness(given: unknown): string {
   return `another value, ${given.length} letters long instead of ${process.env.PHONE_SECRET?.length ?? 0}`;
 }
 
+const NOT_SHOWN = {
+  wrong: [404, "No call has this code now. Please check it with the caller."],
+  over: [410, "That call has ended. The caller gets a new code in every call."],
+  full: [503, "Too many people are watching this call already."],
+  "too many": [429, "Too many wrong codes. Please try again in ten minutes."],
+} as const;
+
+/** Somebody typed the code that a caller gave them. */
+async function watchCall(request: IncomingMessage, response: ServerResponse, who: string): Promise<void> {
+  if (!sameOrigin(request)) return json(response, 403, { problem: "Please open the page again." });
+  let code: unknown;
+  try {
+    code = (JSON.parse(String(await bodyOf(request, 1024))) as { code?: unknown } | null)?.code;
+  } catch {}
+  const show = phones.viewings.find(code, who);
+  if (typeof show === "string") return json(response, NOT_SHOWN[show][0], { problem: NOT_SHOWN[show][1] });
+  watchOver(response, show);
+}
+
 /** Voice Agents calls these. Everything needs the shared secret, or our own signature at the end of a call that we placed. */
-async function fromPhone(path: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
+async function fromPhone(path: string, request: IncomingMessage, response: ServerResponse, who = callerAddress(request)): Promise<void> {
   if (request.method !== "POST") return json(response, 404, {});
+  if (path === "/phone/live") return watchCall(request, response, who);
+  if (path === "/phone/invite") {
+    if (!phones.passes.restricted || !sameOrigin(request) || request.headers["content-type"]?.split(";")[0] !== "application/json")
+      return json(response, 403, {ok:false});
+    let input: { code?: unknown; number?: unknown } | null = null;
+    try { input = JSON.parse(String(await bodyOf(request, 512))); } catch {}
+    const number = mobile(input?.number);
+    const result = invitations.login(who, input?.code, false);
+    if (result.status !== 200 || !number) return json(response, result.status === 429 ? 429 : 403, {ok:false});
+    if (!phones.passes.add(number)) return json(response, 429, {ok:false});
+    return json(response, 200, {ok:true});
+  }
   const known = allowed(request.headers["x-phone-secret"]);
   let body: Record<string, unknown> | null = null;
   if (known || path === "/phone/ended") {
@@ -141,10 +183,29 @@ async function answer(request: IncomingMessage, response: ServerResponse): Promi
     }
     return json(response, 200, report);
   }
+  if (pathname === "/api/invite" || pathname === "/api/logout") {
+    if (request.method !== "POST") return json(response, 405, {});
+    if (!sameOrigin(request) || request.headers["content-type"]?.split(";")[0] !== "application/json")
+      return json(response, 403, { problem: "Please use the invitation page." });
+    if (pathname === "/api/logout") {
+      response.setHeader("Set-Cookie", invitations.logout(request));
+      for (const [call, client] of sessions) if (!invitations.access(client)) call.end("Live access ended.", false);
+      return json(response, 200, { ok: true });
+    }
+    let code: unknown;
+    try { code = JSON.parse(String(await bodyOf(request, 512)))?.code; } catch {}
+    const result = invitations.login(callerAddress(request), code);
+    if (result.cookie) response.setHeader("Set-Cookie", result.cookie);
+    return json(response, result.status, { ok: result.status === 200 });
+  }
   if (pathname === "/api/info") {
+    const accessible = invitations.access(request);
+    response.setHeader("cache-control", "no-store");
     response.setHeader("content-type", "application/json").end(
       JSON.stringify({
-        ready: hasApiKey(),
+        ready: accessible && hasApiKey(),
+        inviteRequired: !accessible, invited: invitations.restricted && accessible, webCallRupees,
+        dailyLimitReached: accessible && hasApiKey() && budget.reached(),
         languages: LANGUAGES.map(({ id, english, native }) => ({ id, english, native })),
         sites: SITES.map(({ name, goodFor }) => ({ name, goodFor })),
       }),
@@ -159,9 +220,10 @@ async function answer(request: IncomingMessage, response: ServerResponse): Promi
   }
   if (request.method !== "GET" && request.method !== "HEAD") return void response.writeHead(405).end();
 
+  if (pathname === "/demo.mp4") return demoFilm(request, response);
   let path: string;
   try {
-    path = normalize(join(PUBLIC, decodeURIComponent(pathname === "/" ? "/index.html" : pathname)));
+    path = normalize(join(PUBLIC, decodeURIComponent(pathname === "/" ? "/index.html" : pathname === "/watch" ? "/watch.html" : pathname)));
   } catch {
     return void response.writeHead(400).end();
   }
@@ -178,6 +240,7 @@ async function answer(request: IncomingMessage, response: ServerResponse): Promi
 }
 
 const active = new Set<Call>();
+const sessions = new Map<Call, IncomingMessage>();
 const recent = new Map<string, number[]>();
 
 function callerAddress(request: IncomingMessage): string {
@@ -208,11 +271,11 @@ const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 server.on("upgrade", (request, socket, head) => {
   const { pathname } = new URL(request.url ?? "/", "http://localhost");
   if ((pathname !== "/call" && pathname !== "/line") || !sameOrigin(request)) return void socket.destroy();
-  sockets.handleUpgrade(request, socket, head, (client) => (pathname === "/line" ? standBy(client) : connect(client, request)));
+  sockets.handleUpgrade(request, socket, head, (client) => (pathname === "/line" ? standBy(client, request) : connect(client, request)));
 });
 
 /** A page that is open but not on a call. It can ring, and it can cancel callbacks. */
-function standBy(client: WebSocket): void {
+function standBy(client: WebSocket, request: IncomingMessage): void {
   let owner: ReturnType<typeof ownerFrom>;
   const late = setTimeout(() => client.close(), 10_000);
   client.on("error", () => client.close());
@@ -237,6 +300,10 @@ function standBy(client: WebSocket): void {
       recent.push(Date.now());
       void exchange.keeper.loaded.then(() => {
         if (client.readyState !== client.OPEN) return;
+        if (!invitations.access(request) && !["demo_reminder","answer_demo","cancel","complete","forget"].includes(message.type ?? "")) {
+          const ownDemo = message.type === "snooze" && exchange.keeper.of(user).some(w => w.id === message.id && w.demo);
+          if (!ownDemo) return client.send(JSON.stringify({ type:"task_status", ok:false, message:INVITE }));
+        }
         const reply = taskAction(exchange.keeper, user, message, letters);
         client.send(JSON.stringify({ ...reply, action: message.type }));
         // Successful changes already broadcast one snapshot to every tab via Keeper.changed.
@@ -314,12 +381,13 @@ function begin(client: WebSocket, request: IncomingMessage, hello: Hello, lang: 
     send({ type: "ended", reason: message });
     client.close();
   };
+  if (!invitations.access(request)) return refuse(INVITE);
   if (!hasApiKey()) return refuse("The operator is not connected yet. Add SARVAM_API_KEY to .env and restart.");
   if (active.size >= MAX_ACTIVE_CALLS) return refuse("All lines are busy. Please try again in a few minutes.");
+  if (budget.reached()) return refuse(LIMIT_WORDS);
   const { extras, language: chosen, expected } = extrasFor(hello);
   if (!expected && tooMany(callerAddress(request))) return refuse("Too many calls from here in the last hour. Please try again later.");
 
-  if (!expected && budget.reached()) return refuse(LIMIT_WORDS);
 
   const { owner } = extras;
   const call = new Call(languageById(chosen ?? lang), (event) => {
@@ -327,12 +395,17 @@ function begin(client: WebSocket, request: IncomingMessage, hello: Hello, lang: 
     if (event.type === "ended") {
       if (owner) exchange.callEnded(owner);
       active.delete(call);
+      sessions.delete(call);
+      call.meter.close();
       setTimeout(() => client.close(), 200);
     }
   }, {}, undefined, extras);
+  call.meter.limit(webCallRupees, () => call.end("Call spending limit reached. The free demo is still available.", false));
+  sessions.set(call, request);
   active.add(call);
   if (owner) exchange.callBegan(owner);
   client.on("message", (data, isBinary) => {
+    if (!invitations.access(request)) return call.end("Your invitation session expired.", false);
     if (isBinary) return call.hear(data as Buffer);
     let message: { type?: string; text?: string; playing?: boolean };
     try {
@@ -365,7 +438,9 @@ const PHONE_PORT = Number(process.env.PHONE_PORT) || 0;
 if (PHONE_PORT) {
   createServer((request, response) => {
     const { pathname } = new URL(request.url ?? "/", "http://localhost");
-    void fromPhone(pathname, request, response).catch((error: Error) => {
+    // Only our own proxy reaches this port, and it writes the visitor's address last.
+    const visitor = String(request.headers["x-forwarded-for"] ?? "").split(",").at(-1)!.trim();
+    void fromPhone(pathname, request, response, visitor || undefined).catch((error: Error) => {
       console.error("Phone:", error.message);
       if (!response.headersSent) response.writeHead(500);
       response.end();

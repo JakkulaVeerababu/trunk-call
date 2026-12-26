@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watch a call: Trunk Call</title>
+<meta name="description" content="See the operator use a real browser while somebody talks to it on an ordinary phone.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23ffcb05'/><path d='M8 7l5-1 2 6-3 2c1 3 3 5 6 6l2-3 6 2-1 5c-9 2-19-8-17-17z' fill='%23161410'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;600&family=Anek+Devanagari:wght@400;600&family=Anek+Gujarati:wght@400;600&family=Anek+Gurmukhi:wght@400;600&family=Anek+Kannada:wght@400;600&family=Anek+Latin:wdth,wght@75..125,400..800&family=Anek+Malayalam:wght@400;600&family=Anek+Odia:wght@400;600&family=Anek+Tamil:wght@400;600&family=Anek+Telugu:wght@400;600&family=Martian+Mono:wdth,wght@87.5,400;87.5,600&display=swap">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/desk.css">
+<link rel="stylesheet" href="/watch.css">
+</head>
+<body class="exchange">
+<header class="mast">
+  <div class="identity">
+    <h1>Trunk Call</h1>
+    <p>Watch a phone call<br>as it happens.</p>
+  </div>
+  <nav aria-label="Pages"><a href="/">Open the keypad</a></nav>
+</header>
+
+<main class="gate" id="gate">
+  <form id="join" class="paper">
+    <h2>Type the watch code</h2>
+    <p>Somebody is on an ordinary phone, talking to the operator. Their code lets you see the browser it uses for them.</p>
+    <label for="code">4-digit code from the caller</label>
+    <div class="code-row">
+      <input id="code" name="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" title="4 digits" required autofocus>
+      <button class="primary" type="submit" id="watch">Watch</button>
+    </div>
+    <p class="error" id="problem" role="alert"></p>
+  </form>
+  <section class="paper" aria-labelledby="how">
+    <h2 id="how">How the caller gets a code</h2>
+    <ol>
+      <li>Call Trunk Call from any phone. It needs no internet.</li>
+      <li>Say “watch code”. It works in all 11 languages.</li>
+      <li>The operator reads out 4 digits. They work until the call ends.</li>
+    </ol>
+    <p>You see the question, the website and the proof. Forms, reminders and the caller’s own words stay on the phone line.</p>
+  </section>
+</main>
+
+<main class="live" id="live" hidden>
+  <section class="window" aria-label="The operator’s browser">
+    <div class="bar"><span id="site">Operator</span><span id="url"></span><span id="state" role="status">Connecting</span></div>
+    <div class="screen" id="screen">
+      <img id="shot" alt="Live view of the website the operator is using" hidden>
+      <p id="curtain">Connected. The website appears here when the caller asks something.</p>
+    </div>
+    <div class="captions">
+      <p><span>Question</span><q id="question"></q></p>
+      <p id="goal" hidden></p>
+      <p aria-live="polite"><span>Answer</span><q id="answer"></q></p>
+    </div>
+  </section>
+  <div class="side">
+    <article id="proof" class="proof" aria-label="Answer and evidence" hidden>
+      <div class="proof-meta"><strong id="quality"></strong><time id="checked"></time></div>
+      <p id="proof-answer" aria-live="polite"></p>
+      <div id="proof-reason"></div>
+      <details id="evidence"><summary id="source-title">Source excerpts</summary><ul id="proof-quote"></ul></details>
+      <footer><a id="proof-link" target="_blank" rel="noopener noreferrer">Open the page</a><button id="keep" type="button" hidden></button><a id="play-replay" hidden></a></footer>
+    </article>
+    <section class="slip" aria-label="What the operator does">
+      <div class="slip-head"><strong>What the operator does</strong></div>
+      <ol id="log" role="log" tabindex="0" aria-label="Steps"></ol>
+      <div class="slip-total"><span>Time to a checked answer</span><strong id="took">–</strong></div>
+      <button type="button" id="again">Type another code</button>
+    </section>
+  </div>
+</main>
+
+<footer class="foot">
+  <strong>Trunk Call · Sarvam AI</strong>
+  <span>The caller chose to share this call. They can say “stop watching” at any time.</span>
+</footer>
+<script type="module" src="/watch.js"></script>
+</body>
+</html>

@@ -79,6 +79,12 @@ SARVAM_API_KEY=$key
 PORT=8080
 PUBLIC_URL=$url
 TRUST_PROXY=1
+TRUNK_BIND_HOST=127.0.0.1
+WEB_ACCESS=invite
+WEB_INVITE_HASHES=$(setting WEB_INVITE_HASHES || true)
+WEB_SECURE_COOKIE=1
+WEB_CALL_RUPEES=3
+PHONE_ACCESS=invite
 DAILY_RUPEES=$WEB_RUPEES
 MAX_ACTIVE_CALLS=2
 MAX_CALL_MINUTES=4
@@ -118,7 +124,7 @@ UNIT
   systemctl restart trunk-call-web
   write_caddy "${url#https://}"
   for _ in $(seq 1 20); do
-    curl -fsS -m 10 "$url/api/info" 2>/dev/null | grep -q '"ready":true' && { echo "The web page is open: $url"; echo "Visitors together can spend at most about ₹$WEB_RUPEES a day. To close it: sudo trunk-call web off"; return; }
+    curl -fsS -m 10 "$url/api/info" 2>/dev/null | grep -q '"inviteRequired":true' && { echo "The web page is open: $url"; echo "Free public demo. Invited calls share an estimated ₹$WEB_RUPEES daily allowance. To close it: sudo trunk-call web off"; return; }
     sleep 3
   done
   echo "The web page does not answer yet. Look here: sudo journalctl -u trunk-call-web -n 40"; exit 1
@@ -138,12 +144,20 @@ case "${1:-}" in
     secret=$(ask "Phone secret (the one saved in Sarvam)" '^[A-Za-z0-9]{40,64}$' "48 letters and digits")
     name=$(public_name)
     voice=$(grep '^VOICE_' "$ENV_FILE" 2>/dev/null || true)
+    hashes=$(setting WEB_INVITE_HASHES || true)
+    callers=$(setting PHONE_INVITE_HASHES || true)
     umask 077
     cat > "$ENV_FILE" <<SETTINGS
 SARVAM_API_KEY=$key
 PHONE_SECRET=$secret
 PHONE_PORT=8788
 PHONE_LANGUAGE=te
+TRUNK_BIND_HOST=127.0.0.1
+PHONE_ACCESS=invite
+PHONE_INVITE_HASHES=$callers
+WEB_ACCESS=invite
+WEB_INVITE_HASHES=$hashes
+WEB_SECURE_COOKIE=1
 PUBLIC_URL=https://$name
 DAILY_RUPEES=100
 MAX_ACTIVE_CALLS=2

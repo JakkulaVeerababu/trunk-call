@@ -1,9 +1,11 @@
+import { currentMeter } from "../meter.ts";
 import { see } from "../sarvam/see.ts";
 import { searchWeb, type Lead } from "../sarvam/scout.ts";
 import { type ChatReply, type ChatRequest, type Tool } from "../sarvam/chat.ts";
 import { yesNo } from "../sarvam/prism.ts";
 import { OperatorBrowser, type Observation, type PageElement } from "./browser.ts";
-import { assess, type Judge, type PlannedAction, type Verdict } from "./gate.ts";
+import { longNumber } from "../viewing.ts";
+import { assess, holdsPersonal, type Judge, type PlannedAction, type Verdict } from "./gate.ts";
 import { asksAboutPast, CURRENT_DAYS, isPriceQuestion, LAST_RESORT_DAYS, statePage, withKilos } from "./prices.ts";
 import { checkProof } from "./proof.ts";
 import { ageInDays } from "./spoken.ts";
@@ -22,7 +24,10 @@ export type TaskResult =
 
 export type TaskEvent =
   | { type: "screen"; image: string; url: string; title: string }
-  | { type: "step"; n: number; text: string }
+  /** `shown` is the line for people who watch, when `text` holds the operator's own notes. */
+  | { type: "step"; n: number; text: string; shown?: string }
+  /** From here on, this lookup holds the caller's own details. */
+  | { type: "private" }
   | { type: "gate"; decision: Verdict["decision"]; risk: number | null; action: string; reason: string }
   | { type: "rejected"; problem: string };
 
@@ -205,6 +210,10 @@ function turnPrompt(task: Task, page: Observation, history: string[], facts: str
     .join("\n\n");
 }
 
+const plainWords = (text: string): Set<string> => new Set(text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []);
+/** Words of a question that say nothing about a person. */
+const COMMON = new Set("the and for what when where which today tomorrow now price rate cost weather rain train time bus market mandi district state village town city please wait okay yes tell".split(" "));
+
 /** What the caller would be sending, for reading back. */
 export function filledIn(page: Observation): string[] {
   return page.elements
@@ -214,6 +223,8 @@ export function filledIn(page: Observation): string[] {
 }
 
 export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<NavigatorDeps> = {}): Promise<TaskResult> {
+  const meter = currentMeter.getStore();
+  if (meter) hooks = { ...hooks, signal: AbortSignal.any([hooks.signal, meter.signal]) };
   const deps: NavigatorDeps = {
     think: see,
     judge: yesNo,
@@ -229,6 +240,12 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
   const departure = task.train?.from && !asksWhereNow(task.goal) && /\b(leaves?|leaving|departs?|departure|schedule[ds]?|timetable)\b/i.test(task.goal) ? task.train : undefined;
   const until = () => AbortSignal.any([hooks.signal, AbortSignal.timeout(Math.max(1, Math.floor(deadline - Date.now())))]);
   const during = <T>(work: Promise<T>) => bounded(work, until());
+  // Give the underlying request the same cancellation deadline as the waiting operator.
+  const think: NavigatorDeps["think"] = request => {
+    const signal = until();
+    signal.throwIfAborted();
+    return bounded(deps.think({ ...request, signal }), signal);
+  };
   const timeout = () => ({ status: "failed" as const, reason: "It took too long to find.", steps });
   let leads = task.leads ?? [];
   /** The short path gets one attempt. The ordinary operator gets at most two. */
@@ -263,11 +280,18 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
     await task.page?.close();
     return noSource();
   }
-  const log = (line: string) => {
+  const log = (line: string, shown?: string) => {
     if (hooks.signal.aborted || Date.now() > deadline) return;
     steps += 1;
     history.push(`${steps}. ${line}`);
-    hooks.emit({ type: "step", n: steps, text: line });
+    hooks.emit({ type: "step", n: steps, text: line, ...(shown ? { shown } : {}) });
+  };
+  /** Holds something the caller added during the search, that is not part of their question. */
+  const addedByCaller = (text: string): boolean => {
+    const own = plainWords((task.asides?.() ?? []).join(" "));
+    if (!own.size) return false;
+    const asked = plainWords([task.goal, task.topic, task.search, task.item, task.state, task.train?.train, task.train?.from, task.train?.to, ...(task.places ?? []).flatMap((place) => [place.name, place.district, place.state])].join(" "));
+    return [...plainWords(text)].some((word) => own.has(word) && !asked.has(word) && !COMMON.has(word));
   };
   const tried = new Set<string>();
 
@@ -303,7 +327,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
         void first!.browser.screenshot().then((image) => image && hooks.emit({ type: "screen", image, url: first!.url, title: first!.lead.title })).catch(() => {});
         let problem = "";
         for (let turn = 0; turn < 2; turn += 1) {
-          const read = await during(readPages(task.goal, task.words ?? "", seen, deps.think, FINISH, session, problem));
+          const read = await readPages(task.goal, task.words ?? "", seen, think, FINISH, session, problem);
           best ??= read.page;
           if (read.answer === null) break;
           // The quote decides which page it was, if the number given with it is wrong.
@@ -469,7 +493,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
         if (checked && "result" in checked) return checked.result;
       }
 
-      const reply = await during(deps.think({
+      const reply = await think({
         model: "glm5.3-flash",
         reasoning: "low",
         maxTokens: 3000,
@@ -486,7 +510,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
             ],
           },
         ],
-      }));
+      });
       typed = false;
       hooks.signal.throwIfAborted();
 
@@ -533,7 +557,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
         if (web) return { status: "failed", reason, steps };
         if (triedAgain || steps > 12) return { status: "failed", reason, steps };
         triedAgain = true;
-        log(`Wanted to give up: ${reason} Try one different way first, such as the other suggestion, the other train number or another website. If that fails too, give up.`);
+        log(`Wanted to give up: ${reason} Try one different way first, such as the other suggestion, the other train number or another website. If that fails too, give up.`, "Not found this way. Trying another one");
         continue;
       }
       if (call.name === "ask_caller") {
@@ -559,7 +583,9 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
           continue;
         }
         searches += 1;
-        leads = await during(deps.search(query).catch(() => []));
+        if (longNumber(query) || addedByCaller(query)) hooks.emit({ type: "private" });
+        const signal = until();
+        leads = await bounded(deps.search(query, signal).catch(() => []), signal);
         log(leads.length ? `Searched the web for "${query.slice(0, 100)}" and found ${leads.length} pages` : `A web search for "${query.slice(0, 100)}" found nothing.`);
         continue;
       }
@@ -601,6 +627,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
       }
 
       const verdict = await during(assess(action, page, task.goal, deps.judge));
+      if (verdict.decision === "ask" || holdsPersonal(action, page) || addedByCaller(action.text ?? "")) hooks.emit({ type: "private" });
       hooks.emit({ type: "gate", decision: verdict.decision, risk: verdict.risk, action: summary, reason: verdict.reason });
       if (web && verdict.decision === "ask") return { status: "failed", reason: "This page requires an action beyond reading public information.", steps };
       if (verdict.decision === "block") {
@@ -618,7 +645,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
         else if (action.kind === "type") await during(browser.type(element.ref, action.text ?? "", action.submit === true));
         else await during(browser.select(element.ref, action.text ?? ""));
         typed = action.kind === "type";
-        log(`${summary}${why ? ` (${why})` : ""}`);
+        log(`${summary}${why ? ` (${why})` : ""}`, summary);
       } catch (error) {
         hooks.signal.throwIfAborted();
         if (error instanceof DOMException && error.name === "TimeoutError") return timeout();

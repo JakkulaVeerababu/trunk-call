@@ -1,4 +1,4 @@
-import { spend } from "../meter.ts";
+import { currentMeter, spend } from "../meter.ts";
 import { setTimeout as wait } from "node:timers/promises";
 import { JsonFile } from "../store.ts";
 import { apiKey } from "./http.ts";
@@ -144,6 +144,7 @@ export async function searchWeb(question: string, search = searchNow, signal?: A
   const readable = before?.leads.filter((lead) => isPage(lead.url));
   if (before && readable?.length && Date.now() - before.at < KEEP_MS) return readable;
   return join(searches, key, async active => {
+    currentMeter.getStore()?.reserve(SEARCH_RUPEES)();
     spend("Managed Agents", SEARCH_RUPEES);
     const leads = await search(question, active);
     active.throwIfAborted();

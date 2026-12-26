@@ -43,8 +43,24 @@ Allow port 22 only from your own addresses. Some internet providers switch betwe
 
 At first only the phone line is public. `sudo trunk-call web on` also opens the web page at the same address, and `sudo trunk-call web off` closes it.
 
-Anyone can use an open page, and it spends your Sarvam credits. So it runs as a second program under its own user:
+Visitors can watch the short film, try the market comparison, inspect saved results, and schedule a browser reminder without a live session. The web service has its own user and budget.
 
-- visitors together stop at about ₹30 a day (`DAILY_RUPEES` in `/opt/trunk-call-web/.env`), and the phone line keeps its own limit. A call that is already open may finish, so a day can end a little higher;
-- two calls at once, four minutes each, five calls an hour from one address;
-- it cannot read the phone line's files, and it may use 1000 MB of memory at most.
+- Invited calls and document readings each have a ₹3 estimated ceiling. The web program stops admitting new paid requests at about ₹30 per day. Text is checked before dispatch. Speech, token usage and page costs can arrive later, so these are estimates. Background tasks also consume the daily allowance.
+- The web service allows two simultaneous calls, four minutes each and five new calls per address per hour.
+- It cannot read the phone line's files, and it may use 1000 MB of memory at most.
+
+## Invitations
+
+The installer sets `WEB_ACCESS=invite` and `PHONE_ACCESS=invite`. An empty list keeps live use closed. For local development the example binds to localhost and leaves paid access open only to people who can reach that machine. Keep the internal ports private.
+
+1. On your own computer generate one high-entropy invitation per reviewer. This command prints a private code and its digest. Run it in a private terminal and store the code securely.
+
+   ```sh
+   node --input-type=module -e "import {randomBytes,createHash} from 'node:crypto'; const code=randomBytes(24).toString('base64url'); console.log(code,createHash('sha256').update(code).digest('hex'))"
+   ```
+
+2. Put only the comma-separated hex digests in `WEB_INVITE_HASHES` in both `/opt/trunk-call/.env` and `/opt/trunk-call-web/.env`. Keep `WEB_SECURE_COOKIE=1` for HTTPS. Restart the services with `sudo systemctl restart trunk-call trunk-call-web`. The installer copies the phone service's digests when recreating the web service.
+3. Share a code privately. The reviewer opens `/invite.html` to start a two-hour browser session. The separate phone form registers an incoming number for two hours. The phone process stores a digest in memory. Caller ID is supplied by the provider. The app cannot verify handset ownership.
+4. To revoke a code, remove its digest from both files and restart both services. A restart ends every temporary session and phone pass. Codes remain reusable until removed. Browser sign-out revokes that browser session only. Previously requested callback jobs have their own lifecycle and must be cancelled separately.
+
+`GET /api/info` should report `inviteRequired: true` and `ready: false` to an anonymous visitor. In an invited browser, verify `invited: true`, `ready: true` and the daily budget status before a real call. Keep invitation codes out of URLs, analytics, commit history and support screenshots.

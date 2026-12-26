@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ffce26">
+<title>Trunk Call in 2 minutes 33 seconds</title>
+<meta name="description" content="Watch a timetable lookup, a worked market comparison and a recorded browser callback. English and Telugu captions.">
+<link rel="stylesheet" href="/story.css">
+<script src="/story.js" defer></script>
+</head>
+<body>
+<header>
+  <a class="logo" href="/">Trunk Call</a>
+  <nav aria-label="Explore Trunk Call"><a href="/report.html">Report card</a><a class="key" href="/">Open keypad ↗</a></nav>
+</header>
+<main>
+  <div class="intro">
+    <p class="small">The demo film &nbsp; / &nbsp; 02:33</p>
+    <h1>What can a phone call do?</h1>
+    <p>Follow a train lookup in English and Telugu, compare two markets, then watch the browser ring back.</p>
+  </div>
+  <div class="reel">
+    <div class="player">
+      <video id="film" preload="metadata" playsinline controls poster="/story-poster.jpg" aria-label="Trunk Call demonstration with English and Telugu captions">
+        <source src="/demo.mp4" type="video/mp4">
+        <track id="english" kind="captions" src="/story-en.vtt" srclang="en" label="English" default>
+        <track id="telugu" kind="captions" src="/story-te.vtt" srclang="te" label="తెలుగు">
+        <a href="/demo.mp4">Download the demo film</a>
+      </video>
+      <div class="controls">
+        <label for="language">Captions</label>
+        <select id="language"><option value="en">English</option><option value="te" lang="te">తెలుగు</option><option value="">Off</option></select>
+        <a download="trunk-call-demo.mp4" href="/demo.mp4">Save film ↓</a>
+      </div>
+      <p id="notice" role="status" hidden></p>
+    </div>
+    <section class="ticket" aria-label="Film chapters">
+      <div class="small">Jump to a chapter</div>
+      <div id="chapters"></div>
+      <p>Watching the recording uses no Sarvam credits.</p>
+    </section>
+  </div>
+  <section class="notes">
+    <h2>What you’re seeing</h2>
+    <p>The train replay uses a saved timetable and synthetic voices, including a Telugu dub by Sarvam. The <a href="https://github.com/JakkulaVeerababu/trunk-call/blob/main/test/markets.test.ts">market example</a> uses test prices. The reminder is a recorded browser test with the wait shortened. No handset callback was filmed.</p>
+    <details><summary>Read the transcript</summary>
+      <label for="trans-lang">Transcript language</label>
+      <select id="trans-lang"><option value="en">English</option><option value="te" lang="te">తెలుగు</option></select>
+      <div id="text"></div>
+      <noscript><a href="/story-en.vtt">English</a> · <a href="/story-te.vtt">తెలుగు</a></noscript>
+    </details>
+  </section>
+</main>
+</body>
+</html>

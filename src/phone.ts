@@ -1,9 +1,11 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { PhonePasses } from "./invitations.ts";
 import { budget } from "./budget.ts";
 import { Call, type CallEvent } from "./call.ts";
 import { LANGUAGES, languageById, type Language, MAX_RINGS_PER_DAY } from "./config.ts";
 import type { Exchange } from "./exchange.ts";
 import { spend } from "./meter.ts";
+import { type Show, Viewings } from "./viewing.ts";
 import type { Owner } from "./watch.ts";
 import { isoDay } from "./when.ts";
 
@@ -21,6 +23,8 @@ export interface PhoneReply {
 
 interface Line {
   call: Call;
+  /** What others may see of this call, once the caller gives them the code. */
+  show: Show;
   language: Language;
   owner: Owner;
   /** Not read out yet. Passing words only fill a wait. */
@@ -81,6 +85,8 @@ export function ourCall(body: unknown): { to: string; watch: string } | null {
 const signature = (to: string, watch: string): string => createHmac("sha256", process.env.PHONE_SECRET ?? "").update(`${to} ${watch}`).digest("hex");
 
 export class PhoneDesk {
+  readonly viewings = new Viewings();
+  readonly passes = new PhonePasses();
   private open = new Map<string, Line>();
   private rungBack = new Map<string, number>();
   /** The language each number spoke last, so a missed call is returned in it. */
@@ -105,6 +111,9 @@ export class PhoneDesk {
     if (!id || !words) return { say: "", status: "listening" };
     let line = this.open.get(id);
     if (!line) {
+      const caller = mobile(body.caller);
+      if (!this.passes.accepts(caller) && !(caller && this.exchange.newsToldTo({ kind: "phone", id: caller })))
+        return {say: "This is a private demo line. Please activate your invitation on the project page.", status:"ended"};
       if (budget.reached()) return { say: "The operator has reached the limit for today. Please call again tomorrow.", status: "ended" };
       if (this.open.size >= this.most) return { say: "All lines are busy. Please try again in a few minutes.", status: "ended" };
       line = this.connect(id, body, words);
@@ -153,7 +162,7 @@ export class PhoneDesk {
       return;
     }
     const spoke = Array.isArray(body.interaction_transcript) && body.interaction_transcript.some((turn: { role?: string }) => turn?.role === "user");
-    if (!line && number && !spoke && seconds < MISSED_CALL_SECONDS) await this.returnMissedCall(number);
+    if (!line && number && this.passes.accepts(number) && !spoke && seconds < MISSED_CALL_SECONDS) await this.returnMissedCall(number);
   }
 
   /** A missed call is how people ask to be rung for free. Once an hour for each number. */
@@ -169,8 +178,8 @@ export class PhoneDesk {
 
   private connect(id: string, body: { caller?: unknown; language?: unknown }, words: string): Line {
     const owner: Owner = { kind: "phone", id: mobile(body.caller) ?? "unknown" };
-    const line: Line = { call: null as unknown as Call, language: languageOf(body.language, words), owner, lines: [], busy: false, ended: false, wake: null, giveUp: null, usedAt: Date.now() };
-    line.call = this.makeCall(line.language, (event) => this.note(id, line, event), this.exchange, owner);
+    const line: Line = { call: null as unknown as Call, show: this.viewings.start(), language: languageOf(body.language, words), owner, lines: [], busy: false, ended: false, wake: null, giveUp: null, usedAt: Date.now() };
+    line.call = this.makeCall(line.language, (event) => this.note(id, line, event), this.exchange, owner, line.show);
     const news = this.exchange.newsToldTo(owner);
     if (news) line.call.openedWith(news);
     this.open.set(id, line);
@@ -179,6 +188,7 @@ export class PhoneDesk {
   }
 
   private note(id: string, line: Line, event: CallEvent): void {
+    line.show.note(event);
     if (event.type === "operator") line.lines.push({ text: event.text, passing: !!event.passing });
     else if (event.type === "task") line.busy = event.state === "started";
     else if (event.type === "ended") {
@@ -223,11 +233,11 @@ export class PhoneDesk {
   }
 }
 
-function newCall(language: Language, emit: (event: CallEvent) => void, exchange: Exchange, owner: Owner): Call {
+function newCall(language: Language, emit: (event: CallEvent) => void, exchange: Exchange, owner: Owner, show?: Show): Call {
   const known = owner.id !== "unknown";
   const deliveryId = known ? exchange.currentDelivery(owner) : undefined;
   // Without a way to ring people, the operator must not offer it.
-  return new Call(language, emit, {}, undefined, { silent: true, ...(known && canRingPhones() ? { owner, keeper: exchange.keeper, deliveryId } : {}) });
+  return new Call(language, emit, {}, undefined, { silent: true, show, ...(known && canRingPhones() ? { owner, keeper: exchange.keeper, deliveryId } : {}) });
 }
 
 const VOICE_AGENTS = "https://apps.sarvam.ai/api/outbounds/v1";

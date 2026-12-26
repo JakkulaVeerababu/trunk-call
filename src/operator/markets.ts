@@ -1,4 +1,5 @@
 import type { Watch } from "../watch.ts";
+import { isoDay } from "../when.ts";
 import type { AnswerDeps } from "./answer.ts";
 import { OperatorBrowser } from "./browser.ts";
 import { label, mandiRow, MANDI_HEADING, QUINTAL, rupees, vegetableRow, VEGETABLE_HEADING, type MandiRow } from "./market-data.ts";
@@ -13,7 +14,13 @@ export interface Market extends Place {
   transport: number;
   commissionPct: number;
 }
-export type ComparisonResult = TaskResult & { sources?: { site: string; url: string; quotes: string[] }[] };
+/** Private to one call. The UI receives the public excerpts, never a reusable client-supplied price. */
+export interface QuoteBook {
+  request: Comparison;
+  checkedAt: number;
+  offers: Offer[];
+}
+export type ComparisonResult = TaskResult & { sources?: { site: string; url: string; quotes: string[] }[]; book?: QuoteBook };
 
 export interface Comparison {
   item: string;
@@ -136,9 +143,9 @@ export function proceeds(modal: number, quantityKg: number, market: Pick<Market,
 }
 
 /** Rank only the same variety on the same recent market day at every requested destination. */
-export async function compareMarkets(request: Comparison, hooks: TaskHooks, overrides: Partial<AnswerDeps> = {}, now = new Date()): Promise<ComparisonResult> {
+export async function compareMarkets(request: Comparison, hooks: TaskHooks, overrides: Partial<AnswerDeps> = {}, now = new Date(), exactGrade?: string): Promise<ComparisonResult> {
   if (!validComparison(request)) return { status: "failed", reason: "I need a crop, quantity in kg and two to four distinct markets with a district, state, trip cost and commission for each.", steps: 0 };
-  const { markets, item, quantityKg } = request;
+  const { markets, item } = request;
   const steps = markets.length;
   const failed = (reason: string): TaskResult => ({ status: "failed", steps, reason });
   const open = overrides.navigator?.open ?? (() => OperatorBrowser.open());
@@ -153,7 +160,9 @@ export async function compareMarkets(request: Comparison, hooks: TaskHooks, over
   const byDay = new Map<string, Offer[][]>();
   for (const [index, offers] of pages.entries()) {
     for (const offer of offers) {
-      const key = `${offer.date}/${label(offer.grade)}`;
+      // Once a caller has confirmed a grade, another variety on the next visit cannot replace it.
+      if (exactGrade && label(offer.grade) !== label(exactGrade)) continue;
+      const key = offer.date + "/" + label(offer.grade);
       if (!byDay.has(key)) byDay.set(key, markets.map(() => []));
       byDay.get(key)![index]!.push(offer);
     }
@@ -162,17 +171,127 @@ export async function compareMarkets(request: Comparison, hooks: TaskHooks, over
   if (!shared.length) return failed("I could not match a single verified grade and date across all requested markets.");
   const latest = shared[0]![1].map((matches) => matches[0]!);
   if (shared[1]?.[0].slice(0, 10) === latest[0]!.date) return failed("More than one grade is available for that day. Please name one variety and grade.");
-  const ranked = latest.map((o) => ({ ...o, ...proceeds(o.modal, quantityKg, o.market) })).sort((a, b) => b.net - a.net);
+  return estimate(structuredClone({ request, checkedAt: now.getTime(), offers: latest }), hooks, false);
+}
+
+const rank = (book: QuoteBook) => book.offers
+  .map(o => ({ ...o, ...proceeds(o.modal, book.request.quantityKg, o.market) }))
+  .sort((a,b) => b.net - a.net);
+
+function describe({ item, quantityKg }: Comparison, ranked: ReturnType<typeof rank>) {
   const winner = ranked[0]!;
   const estimates = ranked.map((o) => `${o.market.name} ${rupees(o.net)}`).join(", ");
   const tied = winner.net === ranked[1]!.net;
   const lead = tied ? "The highest estimates are tied." : `${winner.market.name} leads by ${rupees(winner.net - ranked[1]!.net)}.`;
-  const answer = `For ${quantityKg} kg of ${item}, ${winner.grade}, on ${winner.date}, estimated proceeds after transport and commission are ${estimates}. ${lead} These use modal prices and exclude other costs.`;
+  return `For ${quantityKg} kg of ${item}, ${winner.grade}, on ${winner.date}, estimated proceeds after transport and commission are ${estimates}. ${lead} These use modal prices and exclude other costs.`;
+}
+
+function estimate(book: QuoteBook, hooks: TaskHooks, reused: boolean): ComparisonResult {
+  const steps = reused ? 1 : book.offers.length;
+  if (reused) hooks.emit({ type: "step", n: 1, text: "Recalculating from the same dated quotes. No new website request." });
+  const ranked = rank(book);
+  const winner = ranked[0]!;
+  const answer = describe(book.request, ranked);
   const sources = ranked.map((o, i) => {
     hooks.emit({ type: "step", n: steps + i + 1, text: `${o.market.name} · Gross ${rupees(o.gross)}, transport ${rupees(o.transport)}, commission ${o.market.commissionPct}% (${rupees(o.commission)}), net ${rupees(o.net)}.` });
     return { site: `Mandi Bhav India · ${o.market.name}`, url: o.url, quotes: o.quotes };
   });
-  return { status: "done", answer, quotes: winner.quotes, sources, url: winner.url, site: "Mandi Bhav India", official: false, support: null, steps: steps * 2 };
+  return { status: "done", answer: reused ? "Recalculated using the same quotes. " + answer : answer, book,
+    quotes: winner.quotes, sources, url: winner.url, site: "Mandi Bhav India", official: false, support: null, steps: steps + ranked.length };
+}
+
+export const QUOTE_LIFE_MS = 5 * 60_000;
+const identity = (p: Market) => JSON.stringify([marketKey(p.name), label(p.district), label(p.state)]);
+const normalized = (s?: string) => s?.trim().toLowerCase() ?? "";
+
+/** No town substitution, gram rounding, or retained data between callers. */
+function current(book: QuoteBook, now: number): boolean {
+  const { request, offers, checkedAt } = book;
+  const first = offers[0];
+  if (!first || !validComparison(request) || offers.length !== request.markets.length ||
+      !(now >= checkedAt && now - checkedAt <= QUOTE_LIFE_MS) || !recent(first.date, new Date(now))) return false;
+  return offers.every((offer, i) => {
+    const row = mandiRow(offer.quotes[0] ?? "");
+    const grade = offer.grade.replace(/\s+/g, " ").trim();
+    if (!row || !row.itemAndGrade.endsWith(" " + grade)) return false;
+    const crop = row.itemAndGrade.slice(0, -grade.length - 1);
+    return isCrop(crop === "〃" ? offer.quotes[4] ?? "" : crop, request.item) &&
+      row.modal === offer.modal && row.date === first.date && offer.date === first.date &&
+      label(offer.grade) === label(first.grade) && identity(offer.market) === identity(request.markets[i]!) &&
+      offer.market.transport === request.markets[i]!.transport && offer.market.commissionPct === request.markets[i]!.commissionPct &&
+      offer.url === marketUrl(offer.market) && offer.quotes.some(q => QUINTAL.test(q));
+  });
+}
+
+/** Read each destination from the verified calculation rather than translating a list of numbers. */
+export function comparisonWords(result: ComparisonResult, lang: string): string | null {
+  const book = result.book;
+  if ((lang !== "te" && lang !== "hi") || result.status !== "done" || !book ||
+      !current(book, book.checkedAt) || !Number.isFinite(book.checkedAt)) return null;
+  const ranked = rank(book), best = ranked[0]!;
+  const gap = best.net - ranked[1]!.net;
+  const { item, quantityKg } = book.request;
+  const telugu = lang === "te";
+  const date = new Date(best.date).toLocaleDateString(lang + "-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC", numberingSystem: "latn" });
+  const money = (paise: number) => {
+    const amount = Math.abs(paise);
+    const sign = paise < 0 ? (telugu ? "మైనస్ " : "माइनस ") : "";
+    const fraction = amount % 100;
+    return sign + Math.floor(amount / 100) + (telugu ? " రూపాయలు" : " रुपये") +
+      (fraction ? " " + fraction + (telugu ? " పైసలు" : " पैसे") : "");
+  };
+  if (telugu) {
+    const figures = ranked.map(o => `${o.market.name}లో క్వింటాలుకు మోడల్ ధర ${money(o.modal)}. మొత్తం ${money(o.gross)}. రవాణా ${money(o.transport)}, కమీషన్ ${o.market.commissionPct} శాతం అంటే ${money(o.commission)}. నికర అంచనా ${money(o.net)}.`).join(" ");
+    const lead = gap ? `${best.market.name}లో రెండో స్థానం కంటే ${money(gap)} ఎక్కువ.` : "అత్యధిక అంచనాలు సమానం.";
+    return `${date} నాటి ధరలు. ${quantityKg} కిలోల ${item}, గ్రేడ్ ${best.grade}. ${figures} ${lead} ఇతర ఖర్చులు ఇందులో లేవు. ధరలు మండీ భావ్ ఇండియా నుంచి తీసుకున్నవి. ఇది ప్రభుత్వ వెబ్‌సైట్ కాదు.`;
+  }
+  const figures = ranked.map(o => `${o.market.name} में प्रति क्विंटल मॉडल भाव ${money(o.modal)}। कुल ${money(o.gross)}। भाड़ा ${money(o.transport)}, कमीशन ${o.market.commissionPct} प्रतिशत यानी ${money(o.commission)}। अनुमानित शुद्ध कमाई ${money(o.net)}।`).join(" ");
+  const lead = gap ? `${best.market.name} का अनुमान दूसरे स्थान से ${money(gap)} ज़्यादा है।` : "सबसे ऊँचे अनुमान बराबर हैं।";
+  return `${date} के भाव। ${quantityKg} किलो ${item}, ग्रेड ${best.grade}। ${figures} ${lead} बाकी खर्च शामिल नहीं हैं। भाव मंडी भाव इंडिया से हैं। यह सरकारी वेबसाइट नहीं है।`;
+}
+
+/** A correction may change weight and charges only. Keep the original proof clock. */
+export function recalculate(book: QuoteBook, request: Comparison, hooks: TaskHooks, now = Date.now()): ComparisonResult | null {
+  hooks.signal.throwIfAborted();
+  if (!validComparison(request) || !current(book, now) ||
+      normalized(book.request.item) !== normalized(request.item) || normalized(book.request.grade) !== normalized(request.grade) ||
+      request.markets.length !== book.offers.length) return null;
+  const offers: Offer[] = [];
+  for (const market of request.markets) {
+    const quote = book.offers.find(o => identity(o.market) === identity(market));
+    if (!quote) return null;
+    offers.push({ ...quote, market });
+  }
+  return estimate(structuredClone({ request, offers, checkedAt: book.checkedAt }), hooks, true);
+}
+
+export type NetCondition = { test: "net_above"; number: number; grade: string };
+
+export function netCondition(book: QuoteBook, number: unknown, now = Date.now()): NetCondition | null {
+  if (!current(book, now) || !decimal(number, 1_000_000_000, 100) || !number) return null;
+  return { test: "net_above", number, grade: book.offers[0]!.grade };
+}
+
+/** Market ordering and "mandi" suffixes do not make a second notification. */
+export function netKey(request: Comparison, condition: NetCondition): string {
+  const costs = request.markets.map(m => JSON.stringify([identity(m), m.transport, m.commissionPct])).sort();
+  return JSON.stringify([normalized(request.item), request.quantityKg, costs, label(condition.grade), condition.number]);
+}
+
+/** Only the amount earned on the whole shipment, not the gross, unit price, difference, or a model's words. */
+export function netAlert(request: Comparison | undefined, condition: NetCondition, result: ComparisonResult, at: number): PriceDecision {
+  const book = result.book;
+  if (result.status !== "done" || !book || !request || !validComparison(request) || !current(book, at) ||
+      !decimal(condition.number, 1_000_000_000, 100) || !condition.number ||
+      netKey(request, condition) !== netKey(book.request, condition) ||
+      book.offers.some(o => o.date !== isoDay(at) || label(o.grade) !== label(condition.grade))) {
+    return hold("Waiting for matching quotes from today for all the requested markets and the agreed grade.");
+  }
+  const ranked = rank(book);
+  const best = ranked[0]!;
+  const met = best.net > Math.round(condition.number * 100);
+  const note = "Best estimated net " + rupees(best.net) + " for " + request.quantityKg + " kg on " + best.date + ".";
+  return { met, note, answer: describe(book.request, ranked) };
 }
 
 type PriceDecision = { met: boolean; note: string; answer?: string };

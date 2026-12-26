@@ -22,6 +22,7 @@ export interface ChatRequest {
   reasoning?: "none" | "low" | "medium" | "high";
   /** Same value for every turn of one conversation, so the prompt cache is reused. */
   session?: string;
+  signal?: AbortSignal;
   timeoutMs?: number;
   retries?: number;
 }
@@ -43,8 +44,9 @@ export async function chat(request: ChatRequest): Promise<ChatReply> {
       max_tokens: request.maxTokens ?? 2048,
       ...(request.reasoning ? { reasoning_effort: request.reasoning } : {}),
     },
-    { timeoutMs: request.timeoutMs ?? 45_000, retries: request.retries ?? 3, headers: request.session ? { "x-session-affinity": request.session } : {} },
+    { signal: request.signal, timeoutMs: request.timeoutMs ?? 45_000, retries: request.retries ?? 3, headers: request.session ? { "x-session-affinity": request.session } : {} },
   );
+  request.signal?.throwIfAborted();
   const message = response.choices[0]?.message;
   if (!message) throw new Error("The model returned no choices");
   const calls = (message.tool_calls ?? []).map((call) => ({ id: call.id, name: call.function.name, args: parseArgs(call.function.arguments) }));

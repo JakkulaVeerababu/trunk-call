@@ -5,13 +5,59 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trunk Call report card</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/report.css">
 </head>
 <body>
-<header class="board"><h1>Report card</h1><p id="lead">Loading the results…</p><a href="/">Open the keypad</a></header>
+<header class="top">
+  <a class="wordmark" href="/">Trunk Call</a>
+  <nav aria-label="Pages">
+    <a href="/">Open the keypad</a>
+    <a href="/tour.html">Try free demo</a>
+    <a href="/field.html">Log a field test ↗</a>
+  </nav>
+</header>
+<div class="heading"><h1>Report card</h1><p id="lead" role="status">Loading saved results…</p></div>
 <main class="report" id="report" hidden>
-  <section class="slip"><h2>By language</h2><div id="languages"></div></section>
-  <section class="slip"><h2>By task</h2><div id="kinds"></div></section>
-  <section class="slip wide"><h2>Every call</h2><p>Test callers speak with a computer voice on a quiet line. Real calls will be harder.</p><div id="calls"></div></section>
+  <section class="snapshot wide" aria-label="Archived evaluation">
+    <div class="intro">
+      <h2>Recorded run</h2>
+      <span id="day"></span>
+    </div>
+    <p>These tests used synthetic voices on a quiet line. They measure an earlier build. No live calls run on this page.</p>
+    <dl class="numbers">
+      <div><dt>Graded right</dt><dd id="graded"></dd></div>
+      <div><dt>Median wait · P50</dt><dd id="p50"></dd></div>
+      <div><dt>Long wait · P95</dt><dd id="p95"></dd></div>
+      <div><dt>Estimated spend</dt><dd id="usage"></dd></div>
+    </dl>
+    <div class="audit"><p id="audit-summary"></p><button id="flags" type="button" hidden>Review flagged calls ↓</button></div>
+    <details id="method"><summary>How we measured this</summary>
+      <p id="timing-method"></p>
+      <p>Costs exclude web searches. The original grading used Sarvam Prism, which also helps the operator. Callback tests checked scheduling only. The price review compares saved English answers with source excerpts.</p>
+      <a href="/report.json" download>Download the original records</a>
+    </details>
+  </section>
+  <section class="slip">
+    <h2>By language</h2><div class="legend">Original grades · median wait</div>
+    <div id="languages"></div>
+  </section>
+  <section class="slip">
+    <h2>By task</h2><div class="legend">Original grades · median wait</div>
+    <div id="kinds"></div>
+  </section>
+  <section class="slip wide" id="records" tabindex="-1">
+    <div class="intro"><h2>Every call</h2><span id="count" role="status"></span></div>
+    <p>Open any call to compare the question, transcript, reply and saved evidence.</p>
+    <form id="filters">
+      <label>Language<select id="language"><option value="">All languages</option></select></label>
+      <label>Task<select id="kind"><option value="">All tasks</option></select></label>
+      <label>Original grade<select id="grade"><option value="">All grades</option><option value="right">Right</option><option value="none">No answer</option><option value="wrong">Wrong</option></select></label>
+      <label class="tick"><input type="checkbox" id="flagged"> Price flags only</label>
+      <button id="clear-filter" type="button">Reset</button>
+    </form>
+    <p id="subset"></p>
+    <div id="calls"></div>
+  </section>
 </main>
 <script type="module" src="/report.js"></script>
 </body>

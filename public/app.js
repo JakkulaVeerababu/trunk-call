@@ -306,11 +306,9 @@ function standBy() {
     const event = JSON.parse(data);
     if (event.type === "task_status") {
       taskMessage(event.message);
-      if (pendingDemo) {
+      if (pendingDemo && (!event.action || event.action === "answer_demo")) {
         pendingDemo = false;
         lcd(event.ok ? "Answered" : "Unavailable",event.message);
-        $("active").click();
-        $("tasks").scrollIntoView({block:"nearest"});
       }
     } else if (event.type === "ring") ringing(event);
     else if (event.type === "watches") showWatches(event.watches);
@@ -376,7 +374,12 @@ async function startCall(firstQuestion, hello = {}) {
   const rung = stopRinging();
   if (rung?.demo) {
     pendingDemo = sendTask({type:"answer_demo",id:rung.id});
-    if (pendingDemo) lcd("Answering","Opening your reminder…");
+    if (pendingDemo) {
+      // Select the task immediately. A late server reply must never undo a later switch to History.
+      $("active").click();
+      $("tasks").scrollIntoView({block:"nearest"});
+      lcd("Answering","Opening your reminder…");
+    }
     return;
   }
   if (!info.ready) {

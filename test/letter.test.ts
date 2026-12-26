@@ -28,6 +28,16 @@ test("a number that is not on the paper is never said", () => {
   const { english } = checked(LETTER, { ...said, summary: "You owe Rs. 12,480." }, NOW);
   assert.doesNotMatch(english, /12,480/);
 });
+test("a membership action already present in the summary is spoken once", () => {
+  const summary = "To renew your membership, you must bring your library card and return all borrowed books by 31 December 2026.";
+  const action = "Bring your library card and return all borrowed books to renew your membership.";
+  const result = checked(summary, { sender:"", summary, action, deadline:"", deadline_quote:"" }, NOW);
+  assert.equal(result.english.match(/library card/gi)?.length, 1);
+  const separate = checked("Bring card and bag. Bring bag and card separately.", { sender:"", summary:"Bring card and bag.", action:"Bring bag and card separately.", deadline:"", deadline_quote:"" }, NOW);
+  assert.match(separate.english, /separately/);
+  assert.match(checked(summary, { sender:"", summary, action:"Ask for a renewal receipt.", deadline:"", deadline_quote:"" }, NOW).english, /renewal receipt/);
+});
+
 test("reads Indian dates and Indian digits", () => {
   assert.ok(sameDate("2027-01-05", "05-01-27") && sameDate("2027-01-05", "5 January 2027") && sameDate("2027-01-05", "०५/०१/२०२७") && sameDate("2027-01-05", "౦౫/౦౧/౨౦౨౭"));
   assert.ok(!sameDate("2027-01-05", "06/01/2027"));

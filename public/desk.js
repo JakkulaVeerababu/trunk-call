@@ -365,6 +365,8 @@ export function dashboard(send, language) {
     },
     update(watches) {
       if (!online) return;
+      // A call and the standby line can report the same change. Preserve focus and in-progress clicks.
+      if (JSON.stringify(watches) === JSON.stringify(list)) return;
       if (watches.some(w => active(w) && !list.some(v => v.id === w.id && active(v)))) history = false;
       list = watches;
       render();

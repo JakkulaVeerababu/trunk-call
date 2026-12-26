@@ -238,8 +238,9 @@ function standBy(client: WebSocket): void {
       void exchange.keeper.loaded.then(() => {
         if (client.readyState !== client.OPEN) return;
         const reply = taskAction(exchange.keeper, user, message, letters);
-        client.send(JSON.stringify(reply));
-        exchange.tellPages(user);
+        client.send(JSON.stringify({ ...reply, action: message.type }));
+        // Successful changes already broadcast one snapshot to every tab via Keeper.changed.
+        if (!reply.ok) exchange.tellPages(user);
       });
     }
   });

@@ -12,7 +12,7 @@ before(async () => {
 after(async () => { await browser?.close(); });
 
 /** Everything, including both sockets, stays local. Use the production HTML and JS with synthetic events. */
-async function desk(ready = true) {
+async function desk(ready = true, lateAnswer = false) {
   const page = await browser.newPage({ viewport:{ width:1360,height:850 } });
   page.setDefaultTimeout(15000);
   const failures: string[] = [];
@@ -52,7 +52,7 @@ async function desk(ready = true) {
       }
       if (d.type === "demo_reminder") watches("waiting");
       if (d.type === "answer_demo") {
-        socket.send(JSON.stringify({type:"task_status",ok:true,message:"Callback delivered"}));
+        if (!lateAnswer) socket.send(JSON.stringify({type:"task_status",ok:true,message:"Callback delivered"}));
         watches("delivered");
       }
       if (d.type === "snooze") watches("waiting");
@@ -67,9 +67,26 @@ async function desk(ready = true) {
   };
   await page.goto(origin);
   await page.waitForSelector("#test-ring:enabled");
-  return {page,sent,ring,disconnect:()=>line.close(),send:(d:object)=>call.send(JSON.stringify(d)),deadline,
+  return {page,sent,ring,standby:(d:object)=>line.send(JSON.stringify(d)),disconnect:()=>line.close(),send:(d:object)=>call.send(JSON.stringify(d)),deadline,
     async close(){await page.close();assert.deepEqual(failures,[]);} };
 }
+
+test("a delayed answer confirmation cannot pull a completed task back out of History", async () => {
+  const {page,ring,standby,close}=await desk(false, true);
+  try {
+    await page.click("#test-ring");
+    await page.waitForSelector("#watches li");
+    ring();
+    await page.getByRole("button",{name:"Answer", exact:true}).click();
+    await page.getByText("Mark done",{exact:true}).click();
+    await page.locator("#history").click();
+    await page.waitForSelector('[data-state="completed"]');
+    standby({ type:"task_status", action:"answer_demo", ok:true, message:"Delayed confirmation" });
+    await page.getByText("Delayed confirmation",{exact:true}).first().waitFor();
+    assert.equal(await page.locator("#history").getAttribute("aria-pressed"),"true");
+    assert.ok(await page.locator('[data-state="completed"]').isVisible());
+  } finally { await close(); }
+});
 
 test("the keyless callback can ring, snooze, finish and leave history without requesting the mic",async () => {
   const {page,sent,ring,close}=await desk(false);

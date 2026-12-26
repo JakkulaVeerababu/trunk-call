@@ -125,6 +125,22 @@ const FULL = ["January", "February", "March", "April", "May", "June", "July", "A
 export const datesInWords = (text: string) =>
   text.replace(/\b(\d{1,2})[/.-](\d{1,2})[/.-](20\d\d)\b/g, (all, day: string, month: string, year: string) => (FULL[Number(month) - 1] && Number(day) <= 31 ? `${Number(day)} ${FULL[Number(month) - 1]} ${year}` : all));
 
+/** Avoid reading the same action twice when the summary already includes the full instruction. */
+function repeatsAction(summary: string, action: string): boolean {
+  const words = (s: string) => (flat(s).match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).join(" ");
+  const spoken = " " + words(summary) + " ";
+  const instruction = words(action);
+  if (!instruction || /\b(?:never|no|not|without|cannot|unless|instead|except|before|after|until)\b/.test(spoken)) return false;
+  if (spoken.includes(" " + instruction + " ")) return true;
+  // "To renew your membership, you must bring X" also covers "Bring X to renew your membership".
+  const limit = instruction.lastIndexOf(" to ");
+  if (limit <= 0) return false;
+  const purpose = instruction.slice(limit + 1);
+  const steps = instruction.slice(0, limit);
+  return ["", "you must ", "please ", "you should "].some(prefix =>
+    spoken.includes(" " + purpose + " " + prefix + steps + " "));
+}
+
 /** Turns an explanation into words to say, and leaves out whatever the paper does not prove. */
 export function checked(text: string, said: Explained, now = Date.now()): { english: string; deadline: number | null } {
   const page = flat(text);
@@ -137,7 +153,7 @@ export function checked(text: string, said: Explained, now = Date.now()): { engl
   const parts = [trusted(said.sender) ? `This letter was sent by ${said.sender}.` : ""];
   if (trusted(said.summary)) parts.push(said.summary);
   else parts.push("I could read it, but I am not sure of the numbers in it, so please ask me about one part at a time.");
-  if (trusted(said.action)) parts.push(said.action);
+  if (trusted(said.action) && !(trusted(said.summary) && repeatsAction(said.summary, said.action))) parts.push(said.action);
   if (at) {
     const day = clock(at).split(" at ")[0]!.replace(/,? \d{1,2}:\d{2}.*$/, "");
     const reminder = suggestedReminder(at, now);
@@ -162,7 +178,9 @@ export function letterPlan(text: string, said: Explained, now = Date.now()) {
     line.length >= 3 && line.length <= 160 && flat(line).length > 2 && page.includes(flat(line)) &&
     !/\[(number|PAN) hidden\]/i.test(line)
   ))].slice(0, 6);
-  const action = said.action && result.english.includes(datesInWords(said.action)) ? datesInWords(said.action) : "";
+  const action = said.action && (result.english.includes(datesInWords(said.action)) ||
+    (result.english.includes(datesInWords(said.summary)) && repeatsAction(said.summary, said.action)))
+    ? datesInWords(said.action) : "";
   return { ...result, checklist, action, deadlineQuote: result.deadline ? said.deadline_quote : "" };
 }
 

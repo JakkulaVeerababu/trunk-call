@@ -102,10 +102,24 @@ function subject(text: string): Draft["action"] | undefined {
     return "fill";
   if (/^(?:(?:submit|file|send in) (?:my |the )?@ (?:form|application(?: form)?)|apply for @)$/u.test(action)
     || /^@ (?:का |के लिए )?(?:फॉर्म|फार्म|फ़ॉर्म|आवेदन)(?: को)? जमा कर(?:ने|ना)(?: है)?$/u.test(action)
-    || /^@ (?:ఫా(?:రం|రమ్|మ్)|దరఖాస్తు)(?:ను|ని)? (?:సమర్పించ(?:మని|డానికి|ాలని|ేందుకు)|(?:సబ్మిట్|సబ్మిటు|submit) (?:చేయ|చెయ్య)(?:మని|ాలని|డానికి)|పెట్టమని)$/u.test(action))
+    || /^@ (?:ఫా(?:రం|రమ్|మ్)|దరఖాస్తు)(?:ను|ని)? (?:(?:సమర్పించ|ఇవ్వ|అందించ|అందజేయ|అప్పగించ)(?:మని|డానికి|ాలని)|(?:సమర్పించ|అందించ|ఇచ్చ)ేందుకు|(?:సబ్మిట్|సబ్మిటు|submit|దాఖలు) (?:చేయ|చెయ్య)(?:మని|ాలని|డానికి)|పెట్టమని)$/u.test(action))
     return "submit";
   if (/^(?:(?:my |the )?@(?: form| application| का फॉर्म| आवेदन| ఫారం)?|check (?:my )?@(?: status)?)$/u.test(action))
     return "check";
+}
+
+// The scheme has been replaced by a single @. Commands must consume the whole
+// utterance, so a negation, second scheme or extra condition cannot mutate data.
+function management(masked: string): "cancel" | "complete" | undefined {
+  const line = masked.trim().replace(/\s+/gu," ").replace(/^(?:please|कृपया|దయచేసి) /u,"").replace(/ please$/u,"");
+  if (/^(?:cancel|remove|stop) (?:my |the )?(?:reminder (?:for|about) @|@(?: form| application)? reminder)$/u.test(line)
+    || /^(?:मेरा |मेरे )?@ (?:का |के )?रिमाइंडर (?:रद्द|बंद|कैंसिल) (?:करो|करना|कर दीजिए|कर दें|कर दो)$/u.test(line)
+    || /^(?:నా )?@ (?:ఫారం )?రిమైండర్(?:ను|ని)? (?:రద్దు|క్యాన్సిల్) (?:చేయి|చేయండి|చెయ్యండి)$/u.test(line))
+    return "cancel";
+  if (/^(?:i (?:have )?(?:finished|completed|submitted) (?:my |the )?@ (?:form|application)(?: mark (?:it|that|the reminder) (?:as )?(?:done|complete|completed))?|mark (?:my |the )?@ (?:form|reminder|application) (?:as )?(?:done|complete|completed))$/u.test(line)
+    || /^(?:मेरा |मैंने )?@ (?:का )?(?:फॉर्म|फार्म|फ़ॉर्म|आवेदन) (?:पूरा हो गया|पूरा कर दिया|जमा कर दिया)(?: है)?$/u.test(line)
+    || /^(?:నా |నేను )?@ (?:ఫారం|ఫారమ్|ఫామ్|దరఖాస్తు)(?:ని|ను)? (?:పూర్తయింది|పూర్తి చేశాను|సమర్పించాను|ఇచ్చాను|అయిపోయింది)$/u.test(line))
+    return "complete";
 }
 
 /** A draft lives only in this call. A single standalone time can complete it.
@@ -114,13 +128,33 @@ export class SchemeReminders {
   private draft?: Draft;
   clear(): void { this.draft = undefined; }
 
-  reply(words: string, language: string, keeper?: Keeper, owner?: Owner, now = Date.now()): string | null {
+  reply(words: string, language: string, keeper?: Keeper, owner?: Owner, now = Date.now(), deliveryId?: string): string | null {
     const previous = this.draft;
     this.clear();
     if (language !== "en" && language !== "hi" && language !== "te") return null;
     const local = (en: string, hi: string, te: string) => language === "hi" ? hi : language === "te" ? te : en;
     const line = normalize(words);
-    const request = intent.test(line) && schemeSubject(line);
+    const scheme = schemeSubject(line);
+    const change = scheme && management(scheme.masked);
+    const mentionsChange = /(?:\b(?:cancel|stop|mark|finished|done)\b|रद्द|कैंसिल|रिमाइंडर बंद|రద్దు|క్యాన్సిల్|పూర్తయింది)/u.test(line)
+      && /(?:reminder|form|రిమైండర్|ఫారం|रिमाइंडर|फॉर्म)/u.test(line);
+    if (scheme && (change || mentionsChange)) {
+      if (!change || /[?？]/u.test(words))
+        return local("Nothing changed. Say which reminder to cancel or mark done.", "कोई बदलाव नहीं हुआ। रिमाइंडर का नाम और काम बताइए।", "ఏ మార్పూ చేయలేదు. ఏ రిమైండర్ మార్చాలో స్పష్టంగా చెప్పండి.");
+      if (!keeper || !owner || owner.id === "unknown")
+        return local("I can’t change reminders on this line.", "इस कॉल पर रिमाइंडर नहीं बदल सकती।", "ఈ కాల్‌లో రిమైండర్ మార్చలేను.");
+      const descriptions = new Set((["submit","fill","check"] as const).map(action => task(scheme.name, action).en));
+      const result = keeper.changeNamedReminder(owner, about => descriptions.has(about), change, deliveryId);
+      const label = labels[scheme.name];
+      if (result === "ambiguous")
+        return local("More than one matching reminder. Nothing changed. Please choose a specific task.", "एक से अधिक रिमाइंडर मिले। कोई बदलाव नहीं हुआ। एक काम चुनें।", "ఒకటి కంటే ఎక్కువ రిమైండర్లు ఉన్నాయి. ఏదీ మార్చలేదు. ఒకటి ఎంచుకోండి.");
+      if (result === "missing")
+        return local("No matching reminder found. Nothing changed.", "ऐसा कोई रिमाइंडर नहीं मिला। कोई बदलाव नहीं हुआ।", "అలాంటి రిమైండర్ లేదు. ఏదీ మార్చలేదు.");
+      return result === "cancelled"
+        ? local("Cancelled your " + scheme.name + " reminder.", label.hi + " का रिमाइंडर रद्द कर दिया।", label.te + " రిమైండర్ రద్దు చేశాను.")
+        : local("Marked your " + scheme.name + " reminder complete.", label.hi + " का काम पूरा दर्ज कर दिया।", label.te + " పని పూర్తయినట్లు నమోదు చేశాను.");
+    }
+    const request = intent.test(line) && scheme;
     if (!request && !previous) return null;
     const parsed = timing(request ? request.masked : line.replace(/^(?:please |हाँ |అవును )| please$/gu, ""), now);
     const example = request ? request.name : previous!.name;

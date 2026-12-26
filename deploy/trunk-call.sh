@@ -5,7 +5,8 @@ set -euo pipefail
 APP=/opt/trunk-call
 ENV_FILE="$APP/.env"
 WEB=/opt/trunk-call-web
-WEB_RUPEES=30
+WEB_RUPEES=100
+WEB_REQUESTS_PER_HOUR=25
 
 setting() { sed -n "s/^$1=//p" "$ENV_FILE" 2>/dev/null | head -1; }
 
@@ -87,7 +88,7 @@ WEB_CALL_RUPEES=3
 DAILY_RUPEES=$WEB_RUPEES
 MAX_ACTIVE_CALLS=2
 MAX_CALL_MINUTES=4
-MAX_CALLS_PER_IP_PER_HOUR=5
+MAX_CALLS_PER_IP_PER_HOUR=$WEB_REQUESTS_PER_HOUR
 SETTINGS
   chown trunkweb:trunkweb "$WEB/.env"
   umask 022

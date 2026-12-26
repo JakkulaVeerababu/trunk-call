@@ -96,6 +96,8 @@ For a fresh lookup, select **Try two Annamayya markets**. The [market calculator
 
 When a one-time reminder arrives, say **“Done”** to mark it complete or **“Not yet”** to request another ring in 15 minutes. Each postponement requires a reply, with at most two per reminder. A deadline can close the window sooner. The free browser demo offers these controls on screen.
 
+You can also close a reminder before it rings. Try **“Cancel my crop insurance reminder”** or **“I finished my PM Kisan form, mark it done.”** Trunk Call changes the matching reminder on your own line. If several match and the current callback does not identify one, it leaves them unchanged. A reminder marked complete records what you told the operator. It cannot verify that a government office received the form.
+
 A browser reminder rings in the original open tab. A real phone callback uses a configured Sarvam number and returns to the requesting mobile.
 
 **Requested → Dial attempted → Connected → Acknowledged**

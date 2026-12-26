@@ -758,8 +758,13 @@ export class Call {
       this.clearDeferred();
       // A scheme name can be the subject of a reminder rather than a lookup.
       // Only the validated response, never the caller's details, enters history.
-      const reminder = this.schemeReminders.reply(words, this.language.id, this.extras.keeper, this.extras.owner);
+      const reminder = this.schemeReminders.reply(words, this.language.id, this.extras.keeper, this.extras.owner, Date.now(), this.extras.deliveryId);
       if (reminder) {
+        if (this.extras.deliveryId && this.extras.keeper && this.extras.owner &&
+            this.extras.keeper.history(this.extras.owner).some(w => w.id === this.extras.deliveryId &&
+              (w.state === "completed" || w.state === "cancelled"))) {
+          this.extras.deliveryId = undefined;
+        }
         this.said = []; this.letters = [];
         this.replay = null;
         this.begun(null);

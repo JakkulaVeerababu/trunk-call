@@ -318,6 +318,33 @@ export class Keeper {
     return true;
   }
 
+  /** An explicit named task can be finished before the first ring. Resolve only
+   * the caller's own one-off reminders, including deliveries older than the
+   * 25-row dashboard window. A current callback can disambiguate completion. */
+  changeNamedReminder(owner: Owner, matches: (about: string) => boolean, change: "cancel" | "complete", deliveryId?: string) {
+    const options = [...this.watches.values()].filter(w =>
+      w.owner.kind === owner.kind && w.owner.id === owner.id && w.kind === "reminder" &&
+      !w.handsetTrial && !w.demo && !w.routine && !w.task && !w.condition &&
+      (this.active(w) || (change === "complete" && w.state === "delivered")) && matches(w.about));
+    if (!options.length) return "missing";
+    const current = change === "complete" && deliveryId
+      ? options.find(r => r.id === deliveryId && (r.state === "delivered" || r.state === "ringing")) : undefined;
+    const w = current ?? (options.length === 1 ? options[0] : undefined);
+    if (!w) return "ambiguous";
+    if (change === "cancel") return this.cancel(w.id, owner) ? "cancelled" : "missing";
+    // A reply on the outbound phone call may arrive before its end report.
+    // Finishing a task early on another call is not evidence of delivery.
+    if (current && owner.kind === "phone" && w.state === "ringing" && !this.pickUp(w.id, owner)) return "missing";
+    if (w.state === "delivered") return this.complete(w.id, owner) ? "completed" : "missing";
+    w.state = "completed";
+    this.checking.get(w.id)?.abort();
+    w.news = undefined;
+    w.endsAt = this.deps.now() + DAY;
+    this.record(w, "Confirmed complete by caller");
+    void this.save();
+    return "completed";
+  }
+
   /** Only the handler for our outbound webhook can settle a one-shot demo.
    * A delayed report may arrive after the 90-second dial window has closed. */
   trial(id: string, owner: Owner): Readonly<Watch> | undefined {
@@ -500,7 +527,7 @@ export class Keeper {
       const again = (watch.checkBacks ?? 0) < MAX_CHECK_BACKS && (!watch.deadline || now + CHECK_AGAIN_MINUTES * MINUTE < watch.deadline);
       const english = message + " " + reminderQuestion("en", again);
       const shortcut = schemeReminderMessage(watch.about, watch.language);
-      const local = ["te","hi"].includes(watch.language)
+      const local = (shortcut || ["te","hi"].includes(watch.language))
         ? (shortcut ?? (this.deps.afford() ? await this.deps.words(message, languageById(watch.language)).catch(() => message) : message)) + " " + reminderQuestion(watch.language, again)
         : undefined;
       return this.tell(watch, english, { proof: watch.proof }, local ?? (this.deps.afford() ? undefined : english));

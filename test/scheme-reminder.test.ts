@@ -72,6 +72,25 @@ for (const kind of ["phone", "browser"] as const) {
   });
 }
 
+test("Telugu handing in a form requires an explicit reminder request and a clear time", async t => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected network access"); });
+  for (const kind of ["browser", "phone"] as const) {
+    const call = await dial(t, "te", kind);
+    const day = isoDay(Date.now() + 86_400_000);
+    await call.say("రేపు ఉదయం 9 గంటలకు పీఎం కిసాన్ ఫారం ఇవ్వమని గుర్తు చేయవద్దు");
+    await call.say("రేపు ఉదయం 9 గంటలకు పీఎం కిసాన్ ఫారం ఇవ్వకూడదని గుర్తు చేయండి");
+    await call.say("రేపు ఉదయం 9 గంటలకు నా పీఎం కిసాన్ ఫారం ఇచ్చేయండి");
+    assert.equal(call.tasks().length, 0);
+    await call.say("రేపు ఉదయం 9 గంటలకు పీఎం కిసాన్ ఫారం ఇవ్వమని గుర్తు చేయండి");
+    assert.deepEqual(call.tasks().map(w => [w.about, w.nextAt]), [["submit the PM-KISAN form", inIndia(day, "09:00")]]);
+    assert.match(await call.say("రేపు పీఎం కిసాన్ దరఖాస్తును అందజేయాలని గుర్తు చేయండి"), /ఎన్ని గంటలకు/);
+    assert.equal(call.tasks().length, 1);
+    await call.say("ఉదయం 10 గంటలకు");
+    assert.deepEqual(call.tasks().map(w => w.nextAt), [inIndia(day, "09:00"), inIndia(day, "10:00")]);
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
 test("a PM-KISAN question remains an information request and abandons any pending reminder", async t => {
   const call = await dial(t, "en", "browser");
   await call.say(forms[0]!.request);

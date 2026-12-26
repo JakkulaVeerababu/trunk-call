@@ -45,8 +45,8 @@ At first only the phone line is public. `sudo trunk-call web on` also opens the 
 
 Visitors can make live calls, have a letter explained, watch the short film, try the market comparison, inspect saved results and schedule a browser reminder. Live calls spend your Sarvam credits, so the web service has its own user and its own limits.
 
-- Calls and document readings each have a ₹3 estimated ceiling. The web program stops admitting new paid requests at about ₹30 per day. Text is checked before dispatch. Speech, token usage and page costs can arrive later, so these are estimates. Background tasks also consume the daily allowance.
-- The web service allows two simultaneous calls, four minutes each and five new calls per address per hour.
+- Calls and document readings each have a ₹3 estimated ceiling. The hosted web service stops admitting new paid requests at about ₹100 per India calendar day. Text is checked before dispatch. Speech, token usage and page costs can arrive later, so these are estimates. Background tasks also consume the daily allowance.
+- Web calls and document readings share 25 new requests per IP address in a rolling hour. Two simultaneous calls are allowed, each up to four minutes. Answering a scheduled browser callback does not consume a new hourly slot. The separate phone service keeps its own daily allowance.
 - It cannot read the phone line's files, and it may use 1000 MB of memory at most.
 
 For a one-day judging window, only the web process may be configured with `TRUNK_WEB_DAY_LIMITS=YYYY-MM-DD,requestsPerIPPerHour,estimatedDailyRupees`. Use positive integers. The ledger checks the India date at each request and automatically uses the normal limits on other dates. The per-call and simultaneous call limits stay in place. Keep this setting out of the phone service.

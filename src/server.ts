@@ -17,7 +17,7 @@ import { currentMeter, Meter } from "./meter.ts";
 import { priceColumnProblem } from "./operator/market-data.ts";
 import { closeSharedBrowser } from "./operator/browser.ts";
 import { SITES } from "./operator/sites.ts";
-import { allowed, mobile, ourCall, PhoneDesk } from "./phone.ts";
+import { allowed, canRingPhones, mobile, ourCall, PhoneDesk } from "./phone.ts";
 import { loadReplay } from "./replay.ts";
 import { readable } from "./sarvam/document.ts";
 import { hasApiKey } from "./sarvam/http.ts";
@@ -120,9 +120,27 @@ async function watchCall(request: IncomingMessage, response: ServerResponse, who
 }
 
 /** Voice Agents calls these. Everything needs the shared secret, or our own signature at the end of a call that we placed. */
+const receiptChecks = new Map<string,{ until:number; count:number }>();
 async function fromPhone(path: string, request: IncomingMessage, response: ServerResponse, who = callerAddress(request)): Promise<void> {
   if (request.method !== "POST") return json(response, 404, {});
   if (path === "/phone/live") return watchCall(request, response, who);
+  // Status only. No web path can request a dial or choose its destination.
+  if (path === "/phone/receipt") {
+    if (!sameOrigin(request) || request.headers["content-type"]?.split(";")[0] !== "application/json") return json(response,403,{});
+    const now = Date.now();
+    for(const [key,v] of receiptChecks)if(v.until<=now)receiptChecks.delete(key);
+    if(receiptChecks.size>=2000 && !receiptChecks.has(who))return json(response,429,{});
+    const limit=receiptChecks.get(who) ?? {until:now+60_000,count:0};
+    receiptChecks.set(who,limit);
+    if(++limit.count>32)return json(response,429,{});
+    let code:unknown;
+    try { code=JSON.parse(String(await bodyOf(request,100)))?.code }catch{return json(response,400,{})}
+    if(code==="")return json(response,200,{available:canRingPhones() && !budget.reached() && !phones.passes.restricted});
+    if(typeof code!=="string"|| !/^\d{8}$/.test(code))return json(response,400,{});
+    const status=phones.trials.status(code,exchange.keeper);
+    if(!status)limit.count+=3;
+    return json(response,status?200:404,status??{});
+  }
   if (path === "/phone/invite") {
     if (!phones.passes.restricted || !sameOrigin(request) || request.headers["content-type"]?.split(";")[0] !== "application/json")
       return json(response, 403, {ok:false});
@@ -304,7 +322,7 @@ function standBy(client: WebSocket, request: IncomingMessage): void {
       recent.push(Date.now());
       void exchange.keeper.loaded.then(() => {
         if (client.readyState !== client.OPEN) return;
-        if (!invitations.access(request) && !["demo_reminder","answer_demo","cancel","complete","forget"].includes(message.type ?? "")) {
+        if (!invitations.access(request) && !["demo_reminder","daily_routine","answer_demo","cancel","complete","forget","pause","resume"].includes(message.type ?? "")) {
           const ownDemo = message.type === "snooze" && exchange.keeper.of(user).some(w => w.id === message.id && w.demo);
           if (!ownDemo) return client.send(JSON.stringify({ type:"task_status", ok:false, message:INVITE }));
         }
@@ -403,7 +421,7 @@ function begin(client: WebSocket, request: IncomingMessage, hello: Hello, lang: 
       call.meter.close();
       setTimeout(() => client.close(), 200);
     }
-  }, {}, undefined, extras);
+  }, {}, undefined, {...extras, requireCallbackConsent:true});
   call.meter.limit(webCallRupees, () => call.end("Call spending limit reached. The free demo is still available.", false));
   sessions.set(call, request);
   active.add(call);

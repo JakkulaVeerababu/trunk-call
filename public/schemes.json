@@ -1,0 +1,127 @@
+{
+  "checked": "2026-12-26",
+  "kisan": {
+    "name": "PM-KISAN",
+    "site": "Department of Agriculture & Farmers Welfare",
+    "url": "https://pmkisan.gov.in/Documents/RevisedPM-KISANOperationalGuidelines%28English%29.pdf#page=2",
+    "quote": "owns cultivable land as per land records of the concerned State/UT",
+    "apply": "https://pmkisan.gov.in/",
+    "resource": {
+      "url": "https://static.pib.gov.in/WriteReadData/specificdocs/documents/2025/feb/doc2025224507501.pdf#page=6",
+      "en": "Registration & e-KYC",
+      "hi": "पंजीकरण और ई-केवाईसी",
+      "te": "నమోదు, ఈ-కేవైసీ"
+    },
+    "en": {
+      "label": "Farm income",
+      "intro": "PM-KISAN may cover families that own farmland recorded as cultivable. If a family member paid income tax in the last assessment year, an exclusion applies.",
+      "questions": ["Does the family own cultivable land in state records?", "Did any family member pay income tax in the last assessment year?"],
+      "answers": ["yes","no"],
+      "note": "Ask a local agriculture officer about ownership dates, professional and government service exclusions, and other conditions.",
+      "docs": "Prepare land records, Aadhaar, a mobile number and bank details for official registration.",
+      "where": "Use New Farmer Registration on the PM-KISAN portal or ask a Common Service Centre for help.",
+      "draft": "What documents do I need for PM-KISAN?"
+    },
+    "hi": {
+      "label": "किसान आय सहायता",
+      "intro": "पीएम किसान में परिवार के नाम खेती योग्य जमीन दर्ज होनी चाहिए। परिवार में किसी ने पिछले आकलन वर्ष में आयकर दिया हो तो यह लाभ नहीं मिलता।",
+      "questions": ["क्या सरकारी रिकॉर्ड में परिवार के नाम खेती योग्य जमीन है?", "क्या परिवार के किसी सदस्य ने पिछले आकलन वर्ष में आयकर दिया था?"],
+      "answers": ["yes","no"],
+      "note": "मालिकाना हक की तारीख, पेशे, सरकारी नौकरी और अन्य शर्तों के बारे में कृषि अधिकारी से पूछें।",
+      "docs": "आधिकारिक पंजीकरण के लिए जमीन के कागज, आधार, मोबाइल नंबर और बैंक की जानकारी तैयार रखें।",
+      "where": "पीएम किसान पोर्टल पर नया किसान पंजीकरण चुनें या जन सेवा केंद्र जाएँ।",
+      "draft": "पीएम किसान के लिए कौन से दस्तावेज़ चाहिए?"
+    },
+    "te": {
+      "label": "రైతు ఆదాయ సహాయం",
+      "intro": "పీఎం కిసాన్ కోసం కుటుంబం పేరుతో సాగు భూమి నమోదై ఉండాలి. గత అసెస్‌మెంట్ సంవత్సరంలో కుటుంబంలో ఎవరైనా ఆదాయ పన్ను చెల్లిస్తే ఈ పథకం వర్తించదు.",
+      "questions": ["ప్రభుత్వ రికార్డుల్లో కుటుంబం పేరుతో సాగు భూమి ఉందా?", "గత అసెస్‌మెంట్ సంవత్సరంలో కుటుంబంలో ఎవరైనా ఆదాయ పన్ను చెల్లించారా?"],
+      "answers": ["yes","no"],
+      "note": "భూమి పొందిన తేదీ, వృత్తి, ప్రభుత్వ ఉద్యోగం, ఇతర మినహాయింపుల గురించి వ్యవసాయ అధికారిని అడగండి.",
+      "docs": "అధికారిక నమోదుకు భూమి పత్రాలు, ఆధార్, మొబైల్ నంబర్, బ్యాంకు వివరాలు సిద్ధం చేసుకోండి.",
+      "where": "పీఎం కిసాన్ పోర్టల్‌లో కొత్త రైతు నమోదు ఎంచుకోండి లేదా సమీపంలోని కామన్ సర్వీస్ సెంటర్‌కు వెళ్లండి.",
+      "draft": "పీఎం కిసాన్ కోసం ఏ పత్రాలు కావాలి?"
+    }
+  },
+  "bima": {
+    "name": "PMFBY",
+    "site": "Ministry of Agriculture & Farmers Welfare",
+    "url": "https://www.pmfby.gov.in/pdf/Revamped%20Operational%20Guidelines_17th%20August%202020.pdf#page=13",
+    "quote": "All farmers including sharecroppers and tenant farmers growing the notified crops in the notified areas are eligible for coverage.",
+    "apply": "https://pmfby.gov.in/",
+    "resource": {
+      "url": "https://www.pmfby.gov.in/guidelines",
+      "en": "Latest guidelines",
+      "hi": "नवीनतम दिशानिर्देश",
+      "te": "తాజా మార్గదర్శకాలు"
+    },
+    "update": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2244669&lang=2&reg=48",
+    "en": {
+      "label": "Crop insurance",
+      "intro": "PMFBY may cover owners, tenants and sharecroppers with a stake in the crop. The crop and area must be listed for that season. The state must recognise the tenancy.",
+      "questions": ["Is the crop listed for your area and season?", "Can you show your right to cultivate it with proof accepted by the state?", "Is enrolment still open for this crop?"],
+      "answers": ["yes","yes","yes"],
+      "note": "Ask a local agriculture officer to check the current state notice, enrolment date and proof accepted for your crop.",
+      "docs": "Prepare land or tenancy proof, a sowing declaration, Aadhaar and a bank passbook for the official application.",
+      "where": "Check the season and deadline on the crop insurance portal or at a Common Service Centre.",
+      "draft": "Can a tenant farmer apply for PMFBY crop insurance?"
+    },
+    "hi": {
+      "label": "फसल बीमा",
+      "intro": "प्रधानमंत्री फसल बीमा योजना में मालिक, पट्टेदार और बटाईदार आ सकते हैं। उस मौसम में फसल और क्षेत्र अधिसूचित होने चाहिए। राज्य को पट्टेदारी का प्रमाण मान्य होना चाहिए।",
+      "questions": ["क्या इस मौसम में आपके क्षेत्र और फसल की अधिसूचना है?", "क्या खेती के अधिकार का राज्य से मान्य प्रमाण है?", "क्या इस फसल के लिए पंजीकरण अभी खुला है?"],
+      "answers": ["yes","yes","yes"],
+      "note": "कृषि अधिकारी से राज्य की नई अधिसूचना, अंतिम तारीख और मान्य प्रमाण की पुष्टि करें।",
+      "docs": "आवेदन के लिए जमीन या पट्टे का प्रमाण, बुवाई की घोषणा, आधार और बैंक पासबुक तैयार रखें।",
+      "where": "फसल बीमा पोर्टल या जन सेवा केंद्र पर मौसम और अंतिम तारीख जाँचें।",
+      "draft": "क्या बटाईदार भी प्रधानमंत्री फसल बीमा योजना के लिए आवेदन कर सकते हैं?"
+    },
+    "te": {
+      "label": "పంట బీమా",
+      "intro": "ప్రధాన మంత్రి ఫసల్ బీమా యోజన భూ యజమానులకు, కౌలు రైతులకు, భాగస్వామ్య రైతులకు వర్తించవచ్చు. ఆ సీజన్‌కు పంట, ప్రాంతం జాబితాలో ఉండాలి. కౌలు పత్రాన్ని రాష్ట్రం గుర్తించాలి.",
+      "questions": ["ఈ సీజన్‌లో మీ ప్రాంతం, పంట బీమా జాబితాలో ఉన్నాయా?", "సాగు హక్కుకు రాష్ట్రం అంగీకరించే ఆధారం ఉందా?", "ఈ పంటకు నమోదు గడువు ఇంకా ఉందా?"],
+      "answers": ["yes","yes","yes"],
+      "note": "తాజా రాష్ట్ర ప్రకటన, గడువు, చెల్లుబాటయ్యే పత్రాల గురించి వ్యవసాయ అధికారిని అడగండి.",
+      "docs": "దరఖాస్తుకు భూమి లేదా కౌలు పత్రం, విత్తిన పంట వివరాలు, ఆధార్, బ్యాంకు పాస్‌బుక్ సిద్ధం చేసుకోండి.",
+      "where": "పంట బీమా పోర్టల్‌లో లేదా కామన్ సర్వీస్ సెంటర్‌లో సీజన్, గడువు చూసుకోండి.",
+      "draft": "కౌలు రైతుకు పంట బీమా పథకం వర్తిస్తుందా?"
+    }
+  },
+  "ujjwala": {
+    "name": "PMUY",
+    "site": "Pradhan Mantri Ujjwala Yojana",
+    "url": "https://pmuy.gov.in/ujjwala2.html",
+    "quote": "The applicant must be a woman who has attained 18 years of age.",
+    "apply": "https://pmuy.gov.in/ujjwala2.html",
+    "en": {
+      "label": "Cooking gas",
+      "intro": "Ujjwala may cover a woman aged eighteen or older from a poor household if nobody in the household already has an LPG connection. A deprivation declaration is required.",
+      "questions": ["Is the applicant a woman aged 18 or older?", "Does anyone in the household already have an LPG connection?", "Can the household submit the required poverty declaration?"],
+      "answers": ["yes","no","yes"],
+      "note": "Ask the distributor about family records, address proof and the alternate declaration for migrants.",
+      "docs": "Prepare the KYC form, Aadhaar copies for the applicant and adult family members, family records, bank proof and a deprivation declaration.",
+      "where": "Apply through the official Ujjwala portal or visit an LPG distributor.",
+      "draft": "How do I apply for an Ujjwala gas connection?"
+    },
+    "hi": {
+      "label": "रसोई गैस",
+      "intro": "उज्ज्वला में गरीब परिवार की अठारह वर्ष या अधिक उम्र की महिला आवेदन कर सकती हैं। परिवार में पहले से एलपीजी कनेक्शन नहीं होना चाहिए। गरीबी संबंधी घोषणा ज़रूरी है।",
+      "questions": ["क्या आवेदक महिला हैं और उम्र कम से कम 18 वर्ष है?", "क्या परिवार में पहले से एलपीजी कनेक्शन है?", "क्या परिवार गरीबी संबंधी निर्धारित घोषणा दे सकता है?"],
+      "answers": ["yes","no","yes"],
+      "note": "परिवार के दस्तावेज़, पते के प्रमाण और प्रवासियों की वैकल्पिक घोषणा के बारे में वितरक से पूछें।",
+      "docs": "केवाईसी फॉर्म, आवेदक और परिवार के वयस्कों की आधार प्रतियाँ, परिवार का रिकॉर्ड, बैंक प्रमाण और गरीबी संबंधी घोषणा तैयार रखें।",
+      "where": "उज्ज्वला पोर्टल पर या एलपीजी वितरक के पास आवेदन करें।",
+      "draft": "उज्ज्वला गैस कनेक्शन के लिए आवेदन कैसे करूँ?"
+    },
+    "te": {
+      "label": "వంట గ్యాస్",
+      "intro": "ఉజ్వల పథకానికి పేద కుటుంబంలోని పద్దెనిమిదేళ్లు నిండిన మహిళ దరఖాస్తు చేసుకోవచ్చు. ఇంట్లో ఎవరి పేరునా ఇప్పటికే ఎల్‌పీజీ కనెక్షన్ ఉండకూడదు. పేదరిక ప్రకటన అవసరం.",
+      "questions": ["దరఖాస్తుదారు 18 ఏళ్లు నిండిన మహిళా?", "ఇంట్లో ఎవరి పేరునైనా ఎల్‌పీజీ కనెక్షన్ ఉందా?", "కుటుంబం నిర్ణీత పేదరిక ప్రకటన ఇవ్వగలదా?"],
+      "answers": ["yes","no","yes"],
+      "note": "కుటుంబ పత్రాలు, చిరునామా ఆధారం, వలసదారుల ప్రత్యామ్నాయ ప్రకటన గురించి గ్యాస్ పంపిణీదారుని అడగండి.",
+      "docs": "కేవైసీ ఫారం, దరఖాస్తుదారు, కుటుంబంలోని పెద్దల ఆధార్ కాపీలు, కుటుంబ రికార్డు, బ్యాంకు ఆధారం, పేదరిక ప్రకటన సిద్ధం చేసుకోండి.",
+      "where": "ఉజ్వల పోర్టల్‌లో లేదా ఎల్‌పీజీ పంపిణీదారు దగ్గర దరఖాస్తు చేసుకోండి.",
+      "draft": "ఉజ్వల గ్యాస్ కనెక్షన్ కోసం ఎలా దరఖాస్తు చేయాలి?"
+    }
+  }
+}

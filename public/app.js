@@ -155,18 +155,24 @@ class Voice {
     this.current = null;
     this.onChange = onChange;
   }
-  add(mp3) {
-    this.queue.push(mp3);
+  add(mp3, turn) {
+    this.queue.push({mp3,turn});
     if (!this.current) this.next();
   }
   next() {
-    const mp3 = this.queue.shift();
-    if (!mp3) {
+    const clip = this.queue.shift();
+    if (!clip) {
       this.current = null;
       this.onChange(false);
       return;
     }
-    const audio = new Audio(`data:audio/mpeg;base64,${mp3}`);
+    const audio = new Audio(`data:audio/mpeg;base64,${clip.mp3}`);
+    audio.onplaying = () => {
+      if (this.current===audio && clip.turn && line?.turn===clip.turn && !clip.turn.heard) {
+        clip.turn.heard = true;
+        $("signal-audio").textContent = elapsedSince(clip.turn.at);
+      }
+    };
     this.current = audio;
     this.onChange(true);
     const done = () => this.current === audio && this.next();
@@ -436,6 +442,8 @@ async function startCall(firstQuestion, hello = {}) {
   lastVoice?.stop();
   const call = { closeMic: null, clock: 0, open: false, lastProblem: "" };
   line = call;
+  $("signal").hidden = true;
+  $("later-offer").hidden = true;
   $("lcd-time").textContent = "00:00";
   $("reset-view").click();
   $("voice-tools").hidden = false;
@@ -527,6 +535,8 @@ async function startCall(firstQuestion, hello = {}) {
   const finish = (reason) => {
     if (line !== call) return;
     line = null;
+    $("later-offer").hidden=true;
+    if(call.turn && !call.turn.checked)$("signal-state").textContent="Call ended";
     clearInterval(call.clock);
     progress(call);
     recordState("Ended");
@@ -568,12 +578,30 @@ async function startCall(firstQuestion, hello = {}) {
         else void call.toggleMic();
         break;
       }
+      case "language":
+        if (info.languages.some(x=>x.id===event.language)) {
+          pickLanguage(event.language);
+          $("slip-lang").textContent=info.languages.find(x=>x.id===language).english;
+        }
+        break;
+      case "callback_offer":
+        $("later-offer").hidden=event.state!=="available";
+        if(event.state==="accepted") print("step","Callback accepted. Check My tasks for delivery.");
+        break;
       case "partial": lcd("Listening", event.text); break;
-      case "caller": print("caller", `You: ${event.text}`); lcd(null, event.text); break;
+      case "caller":
+        call.turn={at:performance.now(),number:(call.turn?.number??0)+1};
+        $("signal-turn").textContent="Question "+call.turn.number;
+        $("signal-state").textContent="Listening";
+        for(const id of ["signal-audio","signal-fact","signal-count"])$(id).textContent="—";
+        $("signal-source").textContent="";
+        $("signal").hidden=false;
+        print("caller", `You: ${event.text}`); lcd(null, event.text); break;
       case "operator": print("operator", event.text); lcd("Operator", event.text); break;
-      case "audio": voice.add(event.mp3); break;
+      case "audio": voice.add(event.mp3,call.turn); break;
       case "stop_audio": voice.stop(); break;
       case "task":
+        if (call.turn && !call.turn.checked) $("signal-state").textContent=event.stopped?"Stopped":event.state==="started"?"Looking up":event.state==="failed"?"Incomplete":"Read";
         if (event.state === "started") {
           $("reset-view").click();
           $("site").textContent = event.site ?? "Checking…";
@@ -617,6 +645,14 @@ async function startCall(firstQuestion, hello = {}) {
       case "proof":
         progress(call);
         renderProof(event);
+        if(call.turn) {
+          if (!call.turn.checked) $("signal-fact").textContent=elapsedSince(call.turn.at);
+          call.turn.checked=true;
+          $("signal-state").textContent=$("quality").textContent;
+          const sites=new Set([event.url,...(event.sources??[]).map(s=>s.url)].filter(Boolean));
+          $("signal-count").textContent=String(sites.size);
+          $("signal-source").textContent=[event.site,$("checked").textContent].filter(Boolean).join(" · ");
+        }
         $("followups").hidden = !(event.sources?.length >= 2 && event.quality === "estimate");
         print("step", $("quality").textContent + " · " + (event.site || "Source checked"), $("checked").textContent);
         $("reset-view").hidden = false;
@@ -643,6 +679,20 @@ async function startCall(firstQuestion, hello = {}) {
 }
 
 // Writing a draft never sends a question, places a call or schedules an alert.
+const elapsedSince=at=>((performance.now()-at)/1000).toFixed(1)+"s";
+for(const [id,text] of [["allow-later","call me back"],["deny-later","do not call back"]]){
+  $(id).onclick=()=>{
+    if(line?.open) line.say(text);
+    $("later-offer").hidden=true;
+  };
+}
+$("routine").onsubmit=e=>{
+  e.preventDefault();
+  if(sendTask({type:"daily_routine",time:$("routine-time").value,routine:Number($("routine-choice").value),consent:$("routine-agree").checked,language})){
+    $("routine-agree").checked=false;
+    $("active").click();
+  }
+};
 function draft(question, selectAmount = false) {
   showTyping(true);
   $("say").value = question;
@@ -728,6 +778,12 @@ async function init() {
   if (selected && info.languages.some(entry => entry.id === selected)) language = selected;
   else if (preferred) language = preferred;
   buildPad();
+  if(location.hash.startsWith("#draft=")){
+    const text=new URLSearchParams(location.hash.slice(1)).get("draft")?.replace(/[\u0000-\u001f\u007f]/g," ").trim();
+    history.replaceState(null,"",location.pathname+location.search);
+    if(text && text.length<=600)draft(text);
+    else lcd("Check draft","Please type your question in 600 characters or fewer.");
+  }
   $("sites").textContent = "The operator can open public websites, including " + info.sites.map(site => site.name).join(", ") + ".";
   standBy();
   $("call").disabled = false;

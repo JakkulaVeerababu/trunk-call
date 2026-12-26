@@ -136,3 +136,29 @@ test("report preserves original grades and excludes timed-out interim replies fr
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   } finally { await close(); }
 });
+
+test("draft handoff, call evidence timings, language switch and callback choice do not start a second call",async()=>{
+  const {page,sent,sockets,send,close}=await preview(false);
+  try {
+    await page.goto("http://localhost:8826/keypad.html?lang=te#draft="+encodeURIComponent("What does PM-KISAN require?"));
+    await page.waitForSelector("#say:visible");
+    assert.equal(await page.inputValue("#say"),"What does PM-KISAN require?");
+    assert.equal(new URL(page.url()).hash,"");
+    assert.equal(sockets.filter(s=>s==="/call").length,0);
+    await page.click("#typing .send");
+    await page.waitForSelector("#mute:enabled");
+    send({type:"caller",text:"PM-KISAN"});
+    send({type:"language",language:"en"});
+    send({type:"proof",quality:"limited",answer:"Sample",site:"Example",url:"https://example.org",checkedAt:Date.now(),quotes:[]});
+    await page.waitForSelector("#signal:visible");
+    await page.waitForFunction(()=>document.querySelector("#signal-count")?.textContent==="1");
+    assert.match(await page.innerText("#signal-fact"),/^\d+\.\ds$/);
+    assert.equal(await page.innerText("#slip-lang"),"English");
+    send({type:"callback_offer",state:"available"});
+    await page.click("#allow-later");
+    assert.equal(await page.isVisible("#later-offer"),false);
+    assert.equal(sockets.filter(s=>s==="/call").length,1);
+    assert.equal(sent.filter(t=>t==="text").length,2);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  } finally {await close()}
+});

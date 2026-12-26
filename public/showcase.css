@@ -1,0 +1,81 @@
+*{box-sizing:border-box}
+body{margin:0;background:var(--ivory);color:var(--pine);font:16px/1.5 var(--sans)}
+h1,h2,h3,p,ol,dl{margin:0}h1,h2,h3,.logo,.cards b{font-family:var(--serif);font-weight:610;letter-spacing:-.04em;line-height:1.04}
+a,button,input{color:inherit;font:inherit}
+button,a{cursor:pointer}button{border:0;background:none;padding:0}a{font-weight:660;text-underline-offset:4px}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #da692f;outline-offset:5px}
+.skip{position:fixed;top:-120px;background:white;padding:14px;z-index:3}.skip:focus{top:0}
+.wrap{width:min(1120px,90%);margin:auto}
+header{border-bottom:1px solid #103b3025}
+nav,footer,.intro,.status,.tags,.player,.choices,.track,.departure,.handoff,form div,.cards a{display:flex;align-items:center;justify-content:space-between;gap:20px}
+nav{min-height:80px;gap:28px}nav a,.button,.cards a{text-decoration:none}
+.logo{margin-right:auto;font-size:30px;display:flex;align-items:center;gap:10px}
+.logo img{width:40px}.button{border-radius:40px;display:inline-flex;justify-content:center;padding:12px 23px;font-size:15px;background:var(--pine);color:white;white-space:nowrap;font-weight:650;line-height:1.4}
+.button:hover{background:#21624b}
+.intro{padding:clamp(30px,4vw,62px) 0 27px;align-items:flex-end}
+.over{font-size:12px;letter-spacing:.15em;font-weight:780;margin-bottom:10px}
+h1{font-size:clamp(43px,5.4vw,78px)}
+em{font-weight:490}
+.status{padding-bottom:7px;gap:8px;font-size:14px}
+#light{display:block;background:#cf5a1f;width:10px;height:10px;border-radius:50%}
+#light.on{background:#14744b;box-shadow:0 0 0 4px #cfe7c3}
+.scene,.cards,.hand{display:grid;gap:20px;grid-template-columns:1.56fr 1fr}
+.scene>*,.receipt,.cards a{border-radius:22px;min-width:0}
+.studio,.ticket,.receipt{padding:clamp(22px,3.2vw,44px)}
+.studio{display:flex;flex-direction:column;background:var(--pine);color:var(--ivory);overflow:hidden}
+.tags,.track{font-size:13px;font-weight:590}
+.studio .tags{color:#c8decb}
+.studio h2{margin:30px 0 12px;color:#ffc74f;font:680 15px var(--sans);letter-spacing:.02em}
+#script{font:600 clamp(20px,2.1vw,29px)/1.55 "Nirmala UI",var(--sans);margin-bottom:12px}
+#translation{color:#dae6d8;max-width:43ch;margin-bottom:24px}
+.player{margin-top:auto}
+#listen{background:var(--sun);color:var(--pine);border-radius:50%;flex:none;display:grid;place-items:center;width:62px;height:62px}
+#listen svg{width:27px}.player>div{flex:1;min-width:0}
+.wave{display:flex;gap:3px;height:48px;align-items:center}
+.wave i{flex:1;height:var(--h);background:#78a490;border-radius:4px}.wave i.done{background:var(--sun)}
+.track{margin-top:5px;color:#d0e4d8;font-size:12px;font-variant-numeric:tabular-nums}
+.choices{justify-content:flex-start;margin-top:24px;padding-top:18px;border-top:1px solid #ffffff30;gap:24px}
+.choices button{color:#c1d6c6;font-size:15px;font-weight:600;padding:4px 0}
+.choices [aria-pressed=true]{color:#ffcc57;text-decoration:underline;text-underline-offset:7px}
+.ticket{position:relative;background:#ffcb60;overflow:hidden}
+.ticket img{width:min(160px,46%);height:auto;display:block;margin:7px 0 0 auto}
+.ticket h2{font-size:clamp(29px,2.55vw,38px)}
+.ticket .over{margin-bottom:5px}
+.departure{margin-top:9px;gap:15px;justify-content:flex-start}
+.departure b{font-size:36px;letter-spacing:-.05em}.departure small{font-size:18px}
+.departure span{font-size:14px;line-height:1.2;border-left:1px solid #103b3080;padding-left:14px}
+.tear{border-top:2px dashed #103b3055;margin:22px -5vw;position:relative}
+.ticket p:last-child,.note{font-size:13px;line-height:1.45;margin-top:7px}
+.handoff{padding:23px 0;font-size:15px;border-bottom:1px solid #103b3038}
+.decide{padding:58px 0 68px}
+.decide h2,.hand h2{font-size:clamp(38px,4vw,60px)}
+.cards,.hand{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cards{margin-top:26px}.cards a{background:#e0ebca;padding:27px;justify-content:flex-start}.cards a:hover{box-shadow:inset 0 0 0 2px var(--pine)}
+.cards a+a{background:#ffddbd}.cards img,.paper{width:94px;flex:none}.paper{width:68px;height:85px;border:2px solid var(--pine);background:var(--ivory);box-shadow:5px 5px var(--pine);font-size:44px;text-align:center;transform:rotate(6deg);margin:0 12px 0 5px}
+.cards b{font-size:26px}.cards small{display:block;font-size:15px;font-weight:480;margin-top:7px}
+#handset{background:var(--pine);color:var(--ivory);padding:70px 0}
+.hand{gap:8%;align-items:center}
+.hand h2{margin-bottom:20px}.hand .over,.hand em{color:var(--sun)}
+.hand ol{padding-left:22px;margin-top:10px}
+.hand li+li{margin-top:10px}
+#handset li::marker{font-weight:750}
+#line{margin-bottom:20px;color:#d4e8d1}
+.receipt{background:var(--ivory);color:var(--pine)}
+.receipt h3{font-size:35px;margin-bottom:15px}
+.receipt label{display:block;font-weight:700;margin:25px 0 6px}
+form div{gap:9px}input{border:1px solid #658279;width:100%;min-width:0;border-radius:10px;background:#fff;padding:9px 14px;letter-spacing:.18em;font-size:19px}
+#events{font-size:14px}#result{font-weight:670;margin-top:15px}#clear{text-decoration:underline;font-size:14px;margin:13px 0}
+.note{border-top:1px dashed #849686;padding-top:15px}
+footer{padding:40px 0 55px}
+footer b{font:600 25px var(--serif)}
+[hidden]{display:none!important}
+@media(max-width:850px){
+.scene,.hand{grid-template-columns:1fr;gap:16px}
+.ticket img{width:110px;float:right;margin:25px 0 8px 8px}
+.ticket .over{margin-top:23px}.tear{clear:both}
+.cards{grid-template-columns:1fr}.intro,.handoff,footer{align-items:flex-start;flex-direction:column;gap:12px}
+nav>a:not(.logo,.button){display:none}nav{min-height:70px;gap:8px}.logo{font-size:24px;gap:6px}.logo img{width:32px}.button{font-size:14px;padding:11px 16px}
+.decide,#handset{padding:40px 0}.cards a{padding:22px}.cards b{font-size:23px}
+}
+@media(max-width:490px){.ticket img{float:none;margin:10px auto}.ticket .over{margin-top:6px}.cards img{width:58px}.paper{width:48px;height:64px;font-size:32px}.wave{gap:1.5px}.choices{gap:16px}.choices button{font-size:13px}.tags{gap:4px;font-size:12px}#listen{width:50px;height:50px}.player{gap:12px}.departure b{font-size:30px}.track{font-size:11px;gap:4px}.cards a{gap:14px}.receipt input{padding:10px 8px;letter-spacing:.06em;font-size:16px}}
+@media(max-width:370px){.logo img{display:none}.tags{flex-wrap:wrap}.logo{font-size:23px}.cards img,.paper{display:none}.departure{flex-wrap:wrap}}

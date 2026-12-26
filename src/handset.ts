@@ -1,0 +1,87 @@
+import { randomInt } from "node:crypto";
+import type { Keeper } from "./watch.ts";
+import type { PhoneReply } from "./phone.ts";
+
+type Stage = "confirm" | "scheduled" | "sent" | "connected" | "acknowledged" | "missed" | "cancelled" | "unavailable";
+type Trial = { interaction: string; caller: string; expires: number; code: string; watch?: string; due?: number; steps: {state: Stage; at: number}[] };
+const minute = 60_000;
+const demo = /^(?:(?:start|try|please|a|the|my)\s+)*(?:(?:call\s?back|phone|mobile|handset|కాల్\s?బ్యాక్|కాల్‌బ్యాక్|कॉल\s?बैक)\s+)?(?:demo|డెమో|डेमो)(?:\s+(?:please|start|చేయండి|करो))?$/iu;
+const yes = /^(?:yes(?: please)?|confirm|call me back|అవును|సరే|हाँ|हां|ठीक है)$/iu;
+const heard = /^(?:received|i received it|got it|confirmed|అందింది|వచ్చింది|मिल गया|मिला)$/iu;
+const messages = {
+  en: ["Shall I call this same number once in one minute? Say yes or no.", "Hang up now. I will try once in a minute. Your private demo code is", "Nothing scheduled.", "This is your requested Trunk Call reminder. Say received to acknowledge.", "Receipt confirmed. Thank you."],
+  te: ["ఒక నిమిషం తర్వాత ఇదే నంబరుకు ఒక్కసారి కాల్ చేయనా? అవును లేదా కాదు అనండి.", "ఇప్పుడు పెట్టేయండి. ఒక నిమిషం తర్వాత ఒక్కసారి కాల్ చేస్తాను. మీ డెమో కోడ్", "కాల్ ఏర్పాటు చేయలేదు.", "మీరు కోరిన ట్రంక్ కాల్ రిమైండర్. అందింది అని చెప్పండి.", "అందినట్లు నమోదు చేశాను. ధన్యవాదాలు."],
+  hi: ["एक मिनट बाद इसी नंबर पर एक बार कॉल करूँ? हाँ या ना कहें।", "अब फ़ोन रख दें। एक मिनट बाद एक बार कॉल करूँगा। आपका डेमो कोड है", "कॉल तय नहीं हुई।", "यह आपका ट्रंक कॉल रिमाइंडर है। मिल गया कहें।", "पुष्टि हो गई। धन्यवाद।"]
+} as const;
+export const demoWords = (lang: string) => lang === "te" ? messages.te : lang === "hi" ? messages.hi : messages.en;
+export const isDemo = (words:string) => demo.test(clean(words));
+const clean = (s:string) => s.trim().replace(/[.!?।]+$/u,"").replace(/\s+/g," ");
+export const acknowledged = (text:string) => heard.test(clean(text));
+
+/** Handset only. The web receipt cannot request a call or supply a destination. */
+export class HandsetTrials {
+  private trials = new Map<string, Trial>();
+  private started = new Map<string,number>();
+  private now:()=>number;
+  constructor(now=Date.now){this.now=now}
+  private prune(){
+    for(const [key,t] of this.trials) if(t.expires<=this.now()) {
+      this.trials.delete(key);
+    }
+    for(const [id,until] of this.started) if(until<=this.now()) this.started.delete(id);
+  }
+  private mark(t:Trial,state:Stage){
+    if(t.steps.at(-1)?.state!==state)t.steps.push({state,at:this.now()});
+  }
+  handles(id:string){this.prune();return this.started.has(id)}
+  turn(id:string,caller:string|null,language:string,words:string,available:boolean,keeper:Keeper):PhoneReply|null{
+    this.prune();
+    const text=clean(words), phrases=demoWords(language);
+    let t=[...this.trials.values()].find(v=>v.interaction===id);
+    if (!t && !isDemo(words)) return null;
+    // A rejected or declined demo is never a missed-call request.
+    if(this.started.size>=2000)this.started.delete(this.started.keys().next().value!);
+    this.started.set(id,this.now()+30*minute);
+    const end=(say:string):PhoneReply=>({say,status:"ended"});
+    if(!caller || !available || (t && t.caller!==caller)) return end("I cannot schedule a phone demo here. You can try the free browser reminder.");
+    if(!t){
+      if(this.trials.size>=200 || [...this.trials.values()].some(v=>v.caller===caller && (v.watch || v.steps.at(-1)?.state==="confirm")))
+        return end("One demo per number every fifteen minutes. Please try later.");
+      let code=String(randomInt(10_000_000,100_000_000));
+      while(this.trials.has(code))code=String(randomInt(10_000_000,100_000_000));
+      t={interaction:id,caller,expires:this.now()+2*minute,code,steps:[]};
+      this.trials.set(code,t);this.mark(t,"confirm");
+      return {say:phrases[0],status:"listening"};
+    }
+    if(t.watch || t.steps.at(-1)?.state!=="confirm") return end(t.watch?"Your demo is already scheduled.":phrases[2]);
+    if(!yes.test(text)){this.mark(t,"cancelled");return end(phrases[2])}
+    const due=this.now()+minute;
+    const job=keeper.add({owner:{kind:"phone",id:caller},language,kind:"reminder",about:"One-time handset demonstration",nextAt:due,endsAt:due+90_000,deadline:due+90_000,handsetTrial:true});
+    if(!job){this.mark(t,"unavailable");return end(phrases[2])}
+    t.watch=job.id;t.due=due;t.expires=this.now()+15*minute;
+    this.mark(t,"scheduled");
+    const digits=t.code.split("").join(", ");
+    return end(phrases[1]+" "+digits+". "+digits+".");
+  }
+  acknowledge(watch:string,caller:string,keeper:Keeper){
+    this.prune();
+    const t=[...this.trials.values()].find(v=>v.watch===watch && v.caller===caller);
+    if(!t)return false;
+    const owner={kind:"phone" as const,id:caller};
+    if(!keeper.pickUp(watch,owner) || !keeper.complete(watch,owner))return false;
+    this.mark(t,"acknowledged");return true;
+  }
+  status(code:string,keeper:Keeper){
+    this.prune();
+    const t=this.trials.get(code);
+    if(!t?.watch)return null;
+    const w=keeper.history({kind:"phone",id:t.caller}).find(w=>w.id===t.watch);
+    if(t.steps.at(-1)?.state!=="acknowledged"){
+      if(w?.state==="delivered")this.mark(t,"connected");
+      else if(w?.state==="cancelled")this.mark(t,"cancelled");
+      else if(w?.state==="ended" || !w)this.mark(t,w?.rings?"missed":"unavailable");
+      else if(w.rings>0)this.mark(t,"sent");
+    }
+    return {due:t.due,expires:t.expires,steps:t.steps.filter(x=>x.state!=="confirm").map(x=>({...x}))};
+  }
+}

@@ -35,6 +35,7 @@ function choose(index, explicit=true) {
     byId("hello").animate([{transform:"translateY(3px)",opacity:.55},{transform:"none",opacity:1}],{duration:210});
   }
   const target="/keypad.html?lang="+encodeURIComponent(item.id);
+  byId("go-live").href=target;
   byId("use-language").href=target;
   if(explicit) {
     document.querySelector(".headrow .open").href=target;
@@ -143,4 +144,34 @@ try {
   byId("all").hidden=true;
   document.querySelector(".listen").hidden=true;
   for(const tile of tiles)tile.disabled=true;
+}
+
+const lines=byId("air-lines");
+for(let i=0;i<33;i++){
+  const p=document.createElementNS("http://www.w3.org/2000/svg","path");
+  p.setAttribute("d",`M0 ${280+i*2} C225 ${290+i*6} 226 ${40+i*6} 423 ${140+i*5} S685 ${275-i*8} 882 ${62+i*2}`);
+  p.style.setProperty("--i",String(i));
+  lines.append(p);
+}
+const statusLink=byId("go-live");
+async function lineState(){
+  try{
+    const response=await fetch("/api/info",{cache:"no-store",signal:AbortSignal.timeout(5500)});
+    if(!response.ok)return;
+    const state=await response.json();
+    const live=state.ready&&!state.dailyLimitReached&&!state.inviteRequired;
+    statusLink.classList.toggle("live",live);
+    byId("line-copy").textContent=live?"Live calls available":state.dailyLimitReached?"Live calls paused":state.inviteRequired?"Invite access":"Practice keypad";
+  }catch{byId("line-copy").textContent="Open keypad"}
+}
+void lineState();
+window.addEventListener("pageshow",e=>{if(e.persisted)void lineState()});
+const phone=document.querySelector(".device");
+if(matchMedia("(hover:hover) and (prefers-reduced-motion:no-preference)").matches){
+  phone.addEventListener("pointermove",e=>{
+    const rect=phone.getBoundingClientRect();
+    phone.style.setProperty("--tiltX",((.5-(e.clientY-rect.top)/rect.height)*6)+"deg");
+    phone.style.setProperty("--tiltY",(((e.clientX-rect.left)/rect.width-.5)*7)+"deg");
+  });
+  phone.addEventListener("pointerleave",()=>{phone.style.removeProperty("--tiltX");phone.style.removeProperty("--tiltY")});
 }

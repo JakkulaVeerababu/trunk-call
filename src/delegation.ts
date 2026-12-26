@@ -6,8 +6,8 @@ import type { Condition, Owner, Keeper } from "./watch.ts";
 import { inIndia, clock } from "./when.ts";
 
 const text = (description: string) => ({ type:"string", description });
-const object = (properties: Record<string, unknown>) => ({
-  type: "object", properties, required: Object.keys(properties), additionalProperties: false
+const object = (properties: Record<string, unknown>, optional: string[] = []) => ({
+  type: "object", properties, required: Object.keys(properties).filter(k => !optional.includes(k)), additionalProperties: false
 });
 const task = (name: string, description: string, fields: Record<string, unknown>): Tool => ({
   type: "function", function: { name, description, parameters: object(fields) }
@@ -23,17 +23,18 @@ export const comparisonTool = task("compare_markets",
       name: text("Mandi town in English letters"), district: text("District in English letters"), state: text("State in English letters"),
       transport: { type: "number", description: "Total transport and handling costs in rupees for this trip as given by the caller" },
       commissionPct: { type: "number", description: "Commission percentage given by the caller. Use zero only if they confirmed no commission." },
-    }) },
+      spoilagePct: { type: "number", minimum: 0, maximum: 100, description: "Optional percent of this load that cannot sell, only if explicitly provided by the caller. Never infer it from a forecast." },
+    }, ["spoilagePct"]) },
   });
 
 export const reviseMarketsTool = task("revise_markets",
   "Recalculate the latest market comparison with caller corrections only. Other costs and locations stay unchanged. Ask if a cost or location is unclear.",
   {
     quantityKg: { type: "number", description: "New total kilograms or -1 to keep the previous quantity" },
-    changes: { type: "array", maxItems: 8, items: object({
+    changes: { type: "array", maxItems: 12, items: object({
       market: text("Exact name of an existing market"),
-      field: { type: "string", enum: ["transport", "commissionPct"] },
-      amount: { type: "number", description: "New total trip cost in rupees or commission percent. Zero only if explicit." },
+      field: { type: "string", enum: ["transport", "commissionPct", "spoilagePct"] },
+      amount: { type: "number", description: "New total trip cost in rupees or commission or spoilage percent. Only use explicit values, including zero. Never estimate from weather." },
     }) },
   });
 

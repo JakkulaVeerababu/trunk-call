@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#fff8e8">
   <title>Try the mandi comparison · Trunk Call</title>
   <link rel="stylesheet" href="/visit.css">
+  <link rel="stylesheet" href="/farm.css">
 </head>
 <body>
 <header>
@@ -19,8 +20,8 @@
   <div class="intro">
     <div>
       <p class="kicker">Free demo &nbsp; / &nbsp; Andhra Pradesh</p>
-      <h1>Where should I sell my <em>tomatoes?</em></h1>
-      <p class="sub">Two mandis, one truck. Change the trip cost to see how much you’ll take home.</p>
+      <h1>Where should I sell my <em id="produce">tomatoes?</em></h1>
+      <p class="sub">Try a higher fare or a rain delay. See which mandi leaves you with more.</p>
     </div>
     <svg aria-hidden="true" class="truck" viewBox="0 0 300 142" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
       <circle cx="186" cy="67" r="60" fill="#ffbf36" stroke="none"/>
@@ -46,31 +47,22 @@
       <div class="cap serial"><span id="input-title">Your load</span><span>Sample prices</span></div>
       <form id="inputs" class="pad stack">
         <div class="row try">
-          <button type="button" class="loud" id="change" aria-controls="trip-b lead receipt">Try a ₹3,000 trip to Chittoor <span aria-hidden="true">→</span></button>
+          <button type="button" class="loud" id="change" aria-controls="trip-b lead receipt">Try ₹3,000 to Chittoor</button>
+          <button type="button" id="rain" aria-controls="loss-b lead receipt" aria-describedby="rain-note">Rain delay</button>
           <button type="reset" class="link">Reset</button>
         </div>
-        <label class="load">Tomatoes in the truck (kg)
-          <input id="kg" value="500" type="number" inputmode="decimal" min="0.001" step="0.001" max="1000000" required>
-        </label>
-        <fieldset>
-          <legend><span>Madanapalle</span><span class="price">₹2,800 / quintal</span></legend>
-          <div class="pair">
-            <label>Trip cost (₹)<input id="trip-a" value="600" type="number" inputmode="decimal" step="0.01" min="0" max="10000000" required></label>
-            <label>Commission (%)<input id="fee-a" value="0" type="number" inputmode="decimal" min="0" max="100" step="0.01" required></label>
-          </div>
-        </fieldset>
-        <fieldset>
-          <legend><span>Chittoor</span><span class="price">₹3,300 / quintal</span></legend>
-          <div class="pair">
-            <label>Trip cost (₹)<input id="trip-b" value="1400" type="number" inputmode="decimal" step="0.01" min="0" max="10000000" required></label>
-            <label>Commission (%)<input id="fee-b" value="2" type="number" inputmode="decimal" min="0" max="100" step="0.01" required></label>
-          </div>
-        </fieldset>
-        <p class="thin">1 quintal = 100 kg. Both sample prices are for the same grade on the same day.</p>
+        <p class="thin" id="rain-note">Rain delay assumes 10% spoilage on the Chittoor trip. No forecast is used.</p>
+        <div class="pair">
+          <label>Crop<select id="crop"><option value="Tomato">Tomatoes</option><option value="Onion">Onions</option><option value="Potato">Potatoes</option></select></label>
+          <label>Load (kg)<input id="kg" value="500" type="number" inputmode="decimal" min="0.001" step="0.001" max="1000000" required></label>
+        </div>
+        <div id="routes"></div>
+        <button type="button" id="third" aria-expanded="false" aria-controls="route-c market-c">+ Compare Tirupati too</button>
+        <p class="thin">1 quintal = 100 kg. Changing the crop loads new fictional rates. Use prices for the same date and grade when entering your own.</p>
       </form>
     </section>
-    <div class="outcome" aria-live="polite" aria-atomic="true">
-      <h2 id="lead">Comparing…</h2>
+    <div class="outcome">
+      <h2 id="lead" aria-live="polite" aria-atomic="true">Comparing…</h2>
       <div id="comparison" hidden>
         <div class="market-net" id="market-a">
           <span>Madanapalle</span>
@@ -82,6 +74,11 @@
           <span class="track" aria-hidden="true"><span id="bar-b"></span></span>
           <strong id="net-b"></strong>
         </div>
+        <div class="market-net" id="market-c" hidden>
+          <span>Tirupati</span>
+          <span class="track" aria-hidden="true"><span id="bar-c"></span></span>
+          <strong id="net-c"></strong>
+        </div>
       </div>
       <p id="explainer"></p>
     </div>
@@ -89,27 +86,51 @@
       <div class="row serial">Operator receipt <span id="ticket-weight">500 kg</span></div>
       <table class="receipt" id="receipt" aria-label="Estimates for the whole load" hidden>
         <thead>
-          <tr><th scope="col">Whole load</th><th scope="col">Madanapalle</th><th scope="col">Chittoor</th></tr>
+          <tr><th scope="col">Whole load</th><th scope="col">Madanapalle</th><th scope="col">Chittoor</th><th scope="col">Tirupati</th></tr>
         </thead>
         <tbody>
-          <tr><th scope="row">Gross</th><td id="gross-a"></td><td id="gross-b"></td></tr>
-          <tr><th scope="row">Transport</th><td id="trip-total-a"></td><td id="trip-total-b"></td></tr>
-          <tr><th scope="row">Commission</th><td id="commission-a"></td><td id="commission-b"></td></tr>
+          <tr><th scope="row">Sellable kg</th><td id="sold-a"></td><td id="sold-b"></td><td id="sold-c"></td></tr>
+          <tr><th scope="row">Gross</th><td id="gross-a"></td><td id="gross-b"></td><td id="gross-c"></td></tr>
+          <tr><th scope="row">Transport</th><td id="trip-total-a"></td><td id="trip-total-b"></td><td id="trip-total-c"></td></tr>
+          <tr><th scope="row">Commission</th><td id="commission-a"></td><td id="commission-b"></td><td id="commission-c"></td></tr>
         </tbody>
         <tfoot>
-          <tr><th scope="row">Estimated net</th><td id="total-a"></td><td id="total-b"></td></tr>
+          <tr><th scope="row">Estimated net</th><td id="total-a"></td><td id="total-b"></td><td id="total-c"></td></tr>
         </tfoot>
       </table>
-      <p class="thin">This example uses fictional prices and deducts only transport and commission. Actual offers may differ.</p>
+      <p class="thin">An estimate from these inputs. Spoiled produce earns nothing. We round sellable weight to the nearest gram, then deduct commission and transport. Other costs are excluded.</p>
+      <div class="readout">
+        <label>Answer language
+          <select id="lang"><option value="en">English</option><option value="te" lang="te">తెలుగు</option><option value="hi" lang="hi">हिन्दी</option></select>
+        </label>
+        <button id="speak" type="button" aria-controls="spoken">Hear estimate</button>
+      </div>
+      <p id="spoken"></p>
+      <p id="audio-state" class="thin" role="status"></p>
     </section>
   </div>
   <div class="after">
     <div>
-      <p class="kicker">On a live call</p>
-      <blockquote lang="te">రవాణా ఖర్చులు, కమీషన్ తీసేస్తే ఏ మార్కెట్‌లో ఎక్కువ డబ్బులు వస్తాయి?</blockquote>
-      <p class="thin">Which market leaves me with more after transport and commission?</p>
+      <p class="kicker">Take it to a live call</p>
+      <h2>Check before you travel</h2>
+      <p class="thin">Review the question in your chosen language. For market comparisons the operator looks up fresh prices using your route and cost assumptions.</p>
+      <div id="handoff">
+        <label>Ask the operator<select id="question"><option value="prices">Compare market prices</option><option value="forecast">Check tomorrow’s weather</option></select></label>
+        <label id="destination" hidden>Destination<select id="place"><option value="a">Madanapalle</option><option value="b">Chittoor</option><option value="c">Tirupati</option></select></label>
+      </div>
+      <blockquote id="draft"></blockquote>
+      <a id="ask" class="btn loud" hidden>Review on keypad →</a>
+      <p class="thin">Opening a draft is free. A live lookup uses credits only when you start the call.</p>
     </div>
     <div class="stack">
+      <section id="risk" class="card pad" aria-labelledby="risk-title">
+        <img width="95" height="86" src="/illustrations/umbrella.svg" alt="">
+        <p class="kicker">Weather scenario</p>
+        <h3 id="risk-title">How much could spoil?</h3>
+        <p id="threshold"></p>
+        <p class="thin">This is a break-even calculation. Ask for the forecast before deciding how to protect the load.</p>
+        <button id="weather" type="button">Draft a weather question</button>
+      </section>
       <details>
         <summary>Can the operator call me later?</summary>
         <p>On a live line, ask for a call when your best net estimate exceeds a target. Confirm the load, costs and target. The operator checks for matching prices from the same day and grade. This demo never places a call.</p>

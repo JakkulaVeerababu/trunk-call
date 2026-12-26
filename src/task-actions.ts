@@ -10,6 +10,9 @@ export interface LineAction {
   minutes?: unknown;
   at?: unknown;
   language?: unknown;
+  routine?: unknown;
+  time?: unknown;
+  consent?: unknown;
 }
 
 export type Upload = Letter & { device: string; scheduled?: string };
@@ -23,13 +26,24 @@ export function taskAction(keeper: Keeper, owner: Owner, cmd: LineAction, letter
   const failed = status(false, "That task is no longer available or the requested change is outside its time window.");
   if (owner.kind !== "browser") return failed;
   switch (cmd.type) {
+    case "daily_routine": {
+      const labels = ["Review today's market prices", "Check tomorrow's forecast", "Review my travel plans"] as const;
+      const label = typeof cmd.routine==="number" && Number.isInteger(cmd.routine) ? labels[cmd.routine] : undefined;
+      if(!label || typeof cmd.time!=="string" || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(cmd.time) || cmd.consent!==true)return failed;
+      const added=keeper.add({owner,language,kind:"daily",routine:true,time:cmd.time,about:label});
+      return added ? status(true,"Browser reminder set for "+cmd.time+" IST for up to seven days. Keep this tab open.") :
+        status(false,"That reminder already exists or the task list is full.");
+    }
+    case "pause": return keeper.pause(id,owner) ? status(true,"Paused for up to 24 hours.") : failed;
+    case "resume": return keeper.pause(id,owner,true) ? status(true,"Monitoring resumed.") : failed;
     case "demo_reminder": {
       const at = now + 60_000;
       const added = keeper.add({ owner, language, about: "One-minute browser callback", kind: "reminder", demo: true, nextAt: at, endsAt: at + 10 * 60_000 });
       return added ? status(true, "Scheduled for one minute from now. Stay on this page and end any active call.") : status(false, "A test is already waiting or your task list is full.");
     }
     case "answer_demo": {
-      const test = keeper.of(owner).find(w => w.id === id && w.demo);
+      const test = keeper.of(owner).find(w => w.id === id && (w.demo || w.routine));
+      if(test?.routine && keeper.pickUp(test.id,owner))return status(true,test.about+". Your reminder was delivered.");
       return test && keeper.pickUp(test.id, owner) ? status(true, "Your scheduled browser callback arrived. Mark it done or remind yourself later.") : failed;
     }
     case "letter_reminder": {

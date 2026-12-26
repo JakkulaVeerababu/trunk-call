@@ -29,7 +29,7 @@
   <a href="/" class="brand"><img src="/illustrations/mark.svg" width="42" height="42" alt="">Trunk Call</a>
   <nav id="menu" aria-label="Main">
    <a href="#examples">Sample calls</a>
-   <a href="#how">How it works</a>
+   <a href="/showcase.html">Guided demo</a>
    <a href="/watch">Watch a call</a>
    <a href="/report.html">Test results</a>
   </nav>
@@ -39,12 +39,13 @@
 </header>
 <main id="main">
  <section class="hero" aria-labelledby="headline">
+  <svg class="air" viewBox="0 0 860 540" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="sunrise"><stop stop-color="#ff863d" stop-opacity="0"/><stop offset=".33" stop-color="#fb8942"/><stop offset=".73" stop-color="#f3682d"/><stop offset="1" stop-color="#695db1"/></linearGradient></defs><g id="air-lines" fill="none" stroke="url(#sunrise)"></g></svg>
   <div class="land" aria-hidden="true"></div>
   <div class="wrap scene">
    <div class="intro">
-    <div class="eyebrow"><svg aria-hidden="true"><use href="#waves"/></svg> A voice operator for India</div>
+    <div class="eyebrow"><svg aria-hidden="true"><use href="#waves"/></svg> Voice AI for India <i></i> Powered by Sarvam</div>
     <h1 id="headline">The internet,<br><em>one call away.</em></h1>
-    <p>Ask about crop prices, train times or the weather in your own language. All you need is a basic phone.</p>
+    <p>Use a basic phone to ask about crop prices, trains or public schemes in your own language.</p>
     <div class="actions">
      <div class="listen">
       <button class="pill sample" id="hear" type="button" disabled><svg><use href="#handset"/></svg><span id="listen-label">Hear Telugu</span></button>
@@ -77,6 +78,12 @@
   </div>
  </section>
  <p id="offline" role="status" hidden>Sample audio is unavailable. <a href="/tour.html">Try the price comparison</a> or <a href="/story.html">watch the film</a>.</p>
+ <div class="demo-strip"><div class="wrap">
+   <a href="/keypad.html" id="go-live"><span class="dot"></span><strong id="line-copy">Open keypad</strong> <span>↗</span></a>
+   <a href="/showcase.html"><b>01</b> Guided demo <span>→</span></a>
+   <a href="/schemes.html"><b>02</b> Check a scheme <span>→</span></a>
+   <a href="/showcase.html#handset"><b>03</b> Track a callback <span>→</span></a>
+ </div></div>
  <section class="wrap examples" id="examples">
    <div class="section-title"><h2>What would you like to ask?</h2><button class="quiet" id="all" type="button"><svg><use href="#globe"/></svg>All 11 languages<svg><use href="#arrow"/></svg></button></div>
    <div class="collection">
@@ -100,7 +107,7 @@
 </main>
 <footer class="wrap base">
  <a class="brand" href="/"><img width="34" height="34" alt="" src="/illustrations/mark.svg">Trunk Call</a>
- <span>Built with Sarvam AI</span><a href="/invite.html">Invitations</a><a href="/field.html">Field notes</a><a href="/report.html">Test results</a>
+ <span>Built with Sarvam AI</span><a href="/showcase.html">Guided demo</a><a href="/field.html">Field notes</a><a href="/report.html">Test results</a>
 </footer>
 <dialog id="demo" aria-labelledby="demo-title">
  <div class="modal-head"><h2 id="demo-title">Sample calls</h2><button class="x" aria-label="Close" data-close>×</button></div>

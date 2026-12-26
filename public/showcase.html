@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#103b30">
+<title>Follow a call · Trunk Call</title>
+<link rel="icon" href="/illustrations/mark.svg">
+<link rel="stylesheet" href="/type.css">
+<link rel="stylesheet" href="/showcase.css">
+<script type="module" src="/showcase.js"></script>
+</head>
+<body>
+<a href="#main" class="skip">Skip to demonstration</a>
+<header><nav class="wrap"><a class="logo" href="/"><img src="/illustrations/mark.svg" alt="">Trunk Call</a>
+<a href="/story.html">Watch film</a><a href="/report.html">Results</a><a class="button" href="/keypad.html">Open keypad ↗</a></nav></header>
+<main id="main">
+<section class="wrap intro">
+ <div><p class="over">GUIDED DEMO &nbsp; / &nbsp; 01</p><h1>Listen to a <em>journey.</em></h1></div>
+ <div class="status"><span id="light"></span><span id="availability" role="status">Checking the line…</span></div>
+</section>
+<section class="wrap scene" aria-label="Telugu example">
+ <div class="studio">
+  <div class="tags"><span>Saved audio · Telugu</span><span>Free to play</span></div>
+  <h2 id="speaker">The caller</h2>
+  <p id="script" lang="te">గోదావరి ఎక్స్‌ప్రెస్ విశాఖపట్నం నుంచి ఎన్ని గంటలకు బయలుదేరుతుంది?</p>
+  <p id="translation">What time does the Godavari Express leave Visakhapatnam?</p>
+  <div class="player">
+   <button type="button" id="listen" aria-label="Play call"><svg viewBox="0 0 28 28" fill="currentColor" aria-hidden="true"><path id="playIcon" d="M7 4L24 14L7 24Z"/></svg></button>
+   <div><div class="wave" aria-hidden="true" id="wave"></div><div class="track"><span id="progress">Play both voices</span><span id="time"></span></div></div>
+  </div>
+  <div class="choices"><button id="q" aria-pressed="true">01 &nbsp; Question</button><button id="a" aria-pressed="false">02 &nbsp; Answer</button></div>
+  <audio id="clip" src="/samples/te.mp3" preload="metadata"></audio>
+ </div>
+ <article class="ticket">
+  <div class="tags"><span>Saved timetable</span><span>25 DEC 2026</span></div>
+  <img src="/illustrations/engine.svg" width="168" height="148" alt="">
+  <p class="over">TRAIN 12727</p>
+  <h2>Godavari Express</h2>
+  <div class="departure"><b>5:20 <small>PM</small></b><span>from<br>Visakhapatnam</span></div>
+  <div class="tear"></div>
+  <a href="https://etrain.info/train/Godavari-Exp-12727/schedule" target="_blank" rel="noopener noreferrer">Source · eTrain India ↗</a>
+  <p>This saved example uses AI voices. Confirm the current schedule before travelling.</p>
+ </article>
+</section>
+<div class="wrap handoff"><p>Try the same question on the keypad. Review your draft before sending it.</p><a id="ask" class="button" href="/keypad.html?lang=te">Ask live in Telugu →</a></div>
+<section class="wrap decide">
+ <p class="over">02 &nbsp; / &nbsp; EXPLORE</p>
+ <h2>Change the question.</h2>
+ <div class="cards">
+  <a href="/tour.html"><img src="/illustrations/crate.svg" alt=""><span><b>Compare mandis →</b><small>Change the transport cost and see which market pays more.</small></span></a>
+  <a href="/schemes.html"><span class="paper" aria-hidden="true">✓</span><span><b>Check a scheme →</b><small>Review possible eligibility, documents and official sources.</small></span></a>
+ </div>
+</section>
+<section id="handset">
+ <div class="wrap hand">
+  <div><p class="over">03 &nbsp; / &nbsp; REAL PHONE</p><h2>Hang up.<br><em>Hear it ring.</em></h2>
+   <p id="line" role="status">Checking phone availability…</p>
+   <ol><li>From your own mobile, dial the Trunk Call number shared by the team. Say <strong>“Callback demo.”</strong></li>
+   <li>Say <strong>“Yes”</strong> to one callback in a minute. Note the eight digits and hang up. Only the incoming caller’s number can receive this call.</li>
+   <li>Answer and say <strong>“Received”</strong> or <strong lang="te">“అందింది”</strong>. Check the receipt here.</li></ol>
+  </div>
+  <div class="receipt">
+   <h3>Callback receipt</h3>
+   <p>Enter only the private demo code spoken by Trunk Call. It expires after 15 minutes.</p>
+   <form id="lookup"><label for="digits">Eight-digit demo code</label><div><input id="digits" type="text" inputmode="numeric" minlength="8" maxlength="8" pattern="[0-9]{8}" autocomplete="off" placeholder="00000000" required><button class="button">Check</button></div></form>
+   <p id="result" role="status"></p><ol id="events"></ol>
+   <button type="button" id="clear" hidden>Clear receipt</button>
+   <p class="note">This page cannot place calls. Network charges may apply to the phone demo.</p>
+  </div>
+ </div>
+</section>
+<footer class="wrap"><div><b>Prefer a free reminder?</b><p>Try the one-minute browser ring. No microphone or phone number needed.</p></div><a href="/keypad.html#tasks" class="button">Try a reminder →</a></footer>
+</main>
+</body></html>

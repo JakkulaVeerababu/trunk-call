@@ -336,6 +336,13 @@ function taskRow(watch, send, opened) {
     button.onclick = () => send({type,id:watch.id,...options?.()});
     actions.append(button);
   };
+  if(watch.state==="waiting" && ["condition","daily"].includes(watch.kind)){
+    if (watch.pausedUntil && watch.pausedUntil>Date.now()){
+      status.textContent="Paused";
+      li.append(el("small","Auto-resumes "+stamp(watch.pausedUntil)));
+      action("Resume now","resume");
+    } else action("Pause 24h","pause");
+  }
   if (upcoming(watch)) action("Cancel","cancel");
   if (watch.state === "delivered") {
     action("Mark done","complete");

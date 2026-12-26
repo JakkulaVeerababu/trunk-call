@@ -2,3 +2,8 @@
 @font-face{font-family:Fraunces;src:url('/fonts/fraunces.woff2') format('woff2');font-style:normal;font-weight:100 900;font-display:swap}
 @font-face{font-family:Fraunces;src:url('/fonts/fraunces-i.woff2') format('woff2');font-style:italic;font-weight:100 900;font-display:swap}
 :root{--sans:"DM Sans","Nirmala UI",system-ui,sans-serif;--serif:Fraunces,Georgia,"Nirmala UI",serif;--pine:#103b30;--sun:#ffbf36;--orange:#ca4d1d;--ivory:#fff8e8;--muted:#486456}
+
+:root{--ivory:#fffbf5;--pine:#17243e;--sun:#ffba62;--orange:#c44c19;--muted:#536076}
+::selection{background:#ffce9d;color:#14203b}
+
+body header .brand,body header .logo,body .identity h1 a,body footer .brand{font-family:var(--sans);font-weight:750;letter-spacing:-.055em}

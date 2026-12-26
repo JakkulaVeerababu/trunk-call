@@ -13,7 +13,7 @@ phone ──► Voice Agent ──► POST /phone/turn ──► the operator (s
 
 - A phone number rented in the Voice Agents dashboard (Deploy → Phone Numbers). This needs KYC by the account owner.
 - A public **https** address that leads to `PHONE_PORT` (8788), set as `PUBLIC_URL`. Only the phone line answers on that port. Do not make the main port public: anyone could then spend your credits. [A server that is always on](server.md) sets this up by itself.
-- A long random `PHONE_SECRET` in `.env`. Without it every `/phone/` address answers 404.
+- A long random `PHONE_SECRET` in `.env` protects the operator tools. The public demo receipt checks a short-lived code separately and never dials a phone.
 
 ### Invitation-only line
 
@@ -97,3 +97,14 @@ The server prints one line for each request from the phone, without what was sai
 curl -X POST localhost:8787/phone/turn -H "x-phone-secret: $PHONE_SECRET" -H "content-type: application/json" \
   -d '{"interaction_id":"1","caller":"+919000000000","language":"Hindi","words":"गोंडल में प्याज का भाव क्या है?"}'
 ```
+
+## One-time callback demonstration
+
+Ask the voice agent to forward each utterance verbatim with the provider's caller ID and stable interaction ID. If the caller interrupts while a lookup is working, send the new words to `/phone/turn`. Do not answer consent questions for the caller.
+
+1. Call from your own Indian mobile and say “Callback demo”. Confirm only after hearing the offer. Say “no” to decline.
+2. The operator schedules one attempt for that same incoming number, reads an eight-digit code and ends the turn. Hang up. Visit `/showcase.html#handset` to check progress. Never publish the code.
+3. Say “received”, “అందింది” or “मिल गया” during the return call. A signed delivery report can confirm a connection. Only the explicit response confirms an acknowledgment.
+4. The receipt expires after 15 minutes or when the phone service restarts. The callback is subject to available credits, the connected voice agent, caller ID and the delivery window. A provider timeout does not trigger another attempt.
+
+The code is held temporarily in memory. The website accepts only a code for receipt lookup. It never takes a destination number to dial. A browser reminder is a separate, free experiment.

@@ -8,6 +8,7 @@ import { spend } from "./meter.ts";
 import { type Show, Viewings } from "./viewing.ts";
 import type { Owner } from "./watch.ts";
 import { isoDay } from "./when.ts";
+import { acknowledged, demoWords, HandsetTrials, isDemo } from "./handset.ts";
 
 /**
  * Connects a real phone number to the operator. A Sarvam Voice Agent answers
@@ -85,6 +86,8 @@ export function ourCall(body: unknown): { to: string; watch: string } | null {
 const signature = (to: string, watch: string): string => createHmac("sha256", process.env.PHONE_SECRET ?? "").update(`${to} ${watch}`).digest("hex");
 
 export class PhoneDesk {
+  readonly trials = new HandsetTrials();
+  private finishes = new Map<string, number>();
   readonly viewings = new Viewings();
   readonly passes = new PhonePasses();
   private open = new Map<string, Line>();
@@ -110,6 +113,20 @@ export class PhoneDesk {
     const words = String(body.words ?? "").trim();
     if (!id || !words) return { say: "", status: "listening" };
     let line = this.open.get(id);
+    const number = mobile(body.caller);
+    const trialLanguage = languageOf(body.language, words, line?.language).id;
+    if (number && acknowledged(words)) {
+      const delivery = this.exchange.currentDelivery({ kind: "phone", id: number });
+      if (delivery && this.trials.acknowledge(delivery, number, this.exchange.keeper))
+        return { say: demoWords(trialLanguage)[4], status: "ended" };
+    }
+    if (this.trials.handles(id) || isDemo(words)) {
+      const reply = this.trials.turn(id, number, trialLanguage, words,
+        this.passes.accepts(number) && canRingPhones() && !budget.reached() && (!!line || this.open.size < this.most),
+        this.exchange.keeper);
+      if (reply) return reply;
+      return {say:"This phone demonstration has ended.",status:"ended"};
+    }
     if (!line) {
       const caller = mobile(body.caller);
       if (!this.passes.accepts(caller) && !(caller && this.exchange.newsToldTo({ kind: "phone", id: caller })))
@@ -149,6 +166,13 @@ export class PhoneDesk {
   async ended(body: { interaction_id?: unknown; user_phone_number?: unknown; duration?: unknown; interaction_transcript?: unknown; status?: unknown }): Promise<void> {
     const id = String(body.interaction_id ?? "");
     const ours = ourCall(body);
+    // A delivery webhook may be retried. Never bill the same end event twice.
+    const finishKey = id ? (ours ? "out:" : "in:") + id : "";
+    if (finishKey && this.finishes.has(finishKey)) return;
+    if (finishKey) {
+      for (const [key, at] of this.finishes) if (Date.now()-at > 86_400_000 || this.finishes.size >= 5000) this.finishes.delete(key);
+      this.finishes.set(finishKey, Date.now());
+    }
     const number = ours?.to ?? mobile(body.user_phone_number);
     const seconds = Number(body.duration) || 0;
     // ₹3.50 for each minute begun, and ₹0.20 for each half minute on the phone network.
@@ -164,7 +188,7 @@ export class PhoneDesk {
       return;
     }
     const spoke = Array.isArray(body.interaction_transcript) && body.interaction_transcript.some((turn: { role?: string }) => turn?.role === "user");
-    if (!line && number && this.passes.accepts(number) && !spoke && seconds < MISSED_CALL_SECONDS) await this.returnMissedCall(number);
+    if (!line && number && this.passes.accepts(number) && !spoke && !this.trials.handles(id) && seconds < MISSED_CALL_SECONDS) await this.returnMissedCall(number);
   }
 
   /** A missed call is how people ask to be rung for free. Once an hour for each number. */
@@ -191,6 +215,10 @@ export class PhoneDesk {
 
   private note(id: string, line: Line, event: CallEvent): void {
     line.show.note(event);
+    if (event.type === "language") {
+      line.language = languageById(event.language);
+      if (line.owner.id !== "unknown") this.spoke.set(line.owner.id, line.language);
+    }
     if (event.type === "operator") line.lines.push({ text: event.text, passing: !!event.passing });
     else if (event.type === "task") line.busy = event.state === "started";
     else if (event.type === "ended") {
@@ -239,7 +267,7 @@ function newCall(language: Language, emit: (event: CallEvent) => void, exchange:
   const known = owner.id !== "unknown";
   const deliveryId = known ? exchange.currentDelivery(owner) : undefined;
   // Without a way to ring people, the operator must not offer it.
-  return new Call(language, emit, {}, undefined, { silent: true, show, ...(known && canRingPhones() ? { owner, keeper: exchange.keeper, deliveryId } : {}) });
+  return new Call(language, emit, {}, undefined, { silent: true, show, requireCallbackConsent: true, ...(known && canRingPhones() ? { owner, keeper: exchange.keeper, deliveryId } : {}) });
 }
 
 const VOICE_AGENTS = "https://apps.sarvam.ai/api/outbounds/v1";
@@ -254,7 +282,7 @@ const placed = { day: "", calls: 0 };
 export async function ringPhone(number: string, language: string, words: string, watch = ""): Promise<boolean> {
   const { VOICE_ORG, VOICE_WORKSPACE, VOICE_AGENT, VOICE_AGENT_VERSION, VOICE_CONNECTION, VOICE_NUMBER, VOICE_API_KEY, PUBLIC_URL } = process.env;
   const to = mobile(number);
-  if (!to || !canRingPhones()) return false;
+  if (!to || !canRingPhones() || budget.reached()) return false;
   if (placed.day !== isoDay()) Object.assign(placed, { day: isoDay(), calls: 0 });
   if (placed.calls >= MAX_RINGS_PER_DAY) return false;
   placed.calls += 1;

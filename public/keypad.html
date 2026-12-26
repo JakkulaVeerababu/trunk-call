@@ -46,6 +46,12 @@
       <button id="interrupt" type="button" disabled>Interrupt</button>
       <label><input type="checkbox" id="echo-guard">Pause mic when the operator speaks</label>
     </div>
+    <div id="later-offer" class="later" hidden>
+      <strong>Still checking</strong>
+      <p>Let this tab ring when the answer is ready? Leave the tab open. Standard call costs apply.</p>
+      <button type="button" id="allow-later">Call me back</button>
+      <button type="button" id="deny-later">No callback</button>
+    </div>
     <div class="pad" id="pad" role="radiogroup" aria-label="Language"></div>
     <form id="typing" class="typing" hidden>
       <label for="say">Type a question or correction</label>
@@ -159,6 +165,18 @@
         <button id="watch-price" type="button">Draft a price alert</button>
       </div>
       <p id="demo-detail">Free browser demo · No phone number or microphone needed</p>
+      <details class="routine-box">
+        <summary>Set a daily reminder</summary>
+        <form id="routine">
+          <label>Remind me to
+            <select id="routine-choice"><option value="0">Review market prices</option><option value="1">Check the forecast</option><option value="2">Review travel plans</option></select>
+          </label>
+          <label>Daily time in India <input id="routine-time" type="time" value="07:30" required></label>
+          <label class="optin"><input type="checkbox" required id="routine-agree"> Ring this browser daily for up to seven days.</label>
+          <small>Free reminder only. Keep this tab open. After three missed days the reminder stops.</small>
+          <button type="submit">Schedule reminder</button>
+        </form>
+      </details>
       <p id="task-status" role="status"></p>
     </section>
   </div>
@@ -166,6 +184,16 @@
   <section class="slip" aria-label="Call record">
     <div class="slip-head"><strong>Call record</strong><span id="slip-lang"></span></div>
     <div id="call-strip" hidden><span id="receipt-state"></span><time id="receipt-time"></time></div>
+    <section class="signal" id="signal" hidden aria-label="Live answer details">
+      <div class="signal-top"><strong id="signal-turn">This question</strong><span id="signal-state">Listening</span></div>
+      <dl>
+        <div><dt>First audio</dt><dd id="signal-audio">—</dd></div>
+        <div><dt>Evidence</dt><dd id="signal-fact">—</dd></div>
+        <div><dt>Sources</dt><dd id="signal-count">—</dd></div>
+      </dl>
+      <div id="signal-source"></div>
+      <details><summary>How timing works</summary><p>Times start when this device receives the recognized question. First audio includes spoken progress. Evidence is the time to a sourced answer. Estimates at the foot of this record cover the whole call.</p></details>
+    </section>
     <div class="callback-ticket" aria-live="polite">
       <span class="ticket-label">Browser callback</span>
       <div class="ticket-bell" aria-hidden="true">

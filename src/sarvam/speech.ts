@@ -5,7 +5,7 @@ import type { Language } from "../config.ts";
 import { apiKey, sarvamPost } from "./http.ts";
 
 /** Bulbul: text in the caller's language to an MP3, base64. */
-export async function speak(text: string, language: Language): Promise<string> {
+export async function speak(text: string, language: Language, signal?: AbortSignal): Promise<string> {
   const response = await sarvamPost<{ audios: string[] }>(
     "/text-to-speech",
     {
@@ -17,7 +17,7 @@ export async function speak(text: string, language: Language): Promise<string> {
       speech_sample_rate: 24000,
       enable_preprocessing: true,
     },
-    { timeoutMs: 20_000 },
+    { timeoutMs: 12_000, signal, retries: 0 },
   );
   const audio = response.audios[0];
   if (!audio) throw new Error("Bulbul returned no audio");
@@ -29,11 +29,12 @@ const CACHE = new URL("../../data/voice/", import.meta.url);
 const SMALLEST_VOICE = 4000;
 
 /** For lines that never change, such as the greeting: made once, then played from disk at once. */
-export async function speakFixed(text: string, language: Language): Promise<string> {
+export async function speakFixed(text: string, language: Language, signal?: AbortSignal): Promise<string> {
   const file = new URL(`${createHash("sha256").update(`${language.voice}|${text}`).digest("hex").slice(0, 24)}.mp3`, CACHE);
   const saved = await readFile(file).catch(() => null);
   if (saved && saved.length > SMALLEST_VOICE) return saved.toString("base64");
-  const mp3 = await speak(text, language);
+  signal?.throwIfAborted();
+  const mp3 = await speak(text, language, signal);
   const audio = Buffer.from(mp3, "base64");
   if (audio.length > SMALLEST_VOICE) await mkdir(CACHE, { recursive: true }).then(() => writeFile(file, audio)).catch(() => {});
   return mp3;
@@ -69,9 +70,11 @@ export class Listener {
       handshakeTimeout: 10_000,
     });
     this.socket.on("open", () => {
+      if (this.closed) return this.socket.terminate();
       for (const chunk of this.waiting.splice(0)) this.socket.send(chunk);
     });
     this.socket.on("message", (data) => {
+      if (this.closed) return;
       let message: { event?: string; text?: string; message?: string; is_fatal?: boolean };
       try {
         message = JSON.parse(data.toString());
@@ -83,7 +86,7 @@ export class Listener {
       else if (message.event === "vad.speech_start") events.onSpeechStart();
       else if (message.event === "error") events.onError(message.message ?? "Speech recognition error");
     });
-    this.socket.on("error", (error) => events.onError(error.message));
+    this.socket.on("error", (error) => { if (!this.closed) events.onError(error.message); });
     this.socket.on("close", () => {
       if (!this.closed) events.onClose();
       this.closed = true;
@@ -97,6 +100,7 @@ export class Listener {
 
   close(): void {
     this.closed = true;
+    this.waiting = [];
     if (this.socket.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ event: "end" }));
     setTimeout(() => this.socket.terminate(), 500).unref();
   }

@@ -92,10 +92,19 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
     // The word they really said comes before the one a model wrote for it.
     const written = task.local ? englishLetters(task.local) : "";
     const names = [...new Set([closestSaid(heard, task.said ?? ""), closestSaid(heard, written) && written.toLowerCase(), heard].filter((name): name is string => Boolean(name)))];
-    const listed = Promise.all(names.map((name) => deps.findPlaces(name, context, undefined, task.home).catch(() => []))).then((lists) => lists.find((list) => list.length) ?? []);
+    // Launch together, but consume in confidence order. Once the caller's own
+    // spelling resolves, a stalled alternate spelling cannot delay the answer.
+    const candidates = names.map(name => deps.findPlaces(name, context, undefined, task.home).catch(() => []));
+    const listed = (async () => {
+      for (const candidate of candidates) {
+        const matches = await candidate;
+        if (matches.length) return matches;
+      }
+      return [];
+    })();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const quick = await Promise.race([listed, new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), POST_OFFICE_MS)))]);
-    clearTimeout(timer);
+    const timed = Promise.race([listed, new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), POST_OFFICE_MS)))]);
+    const quick = await (signal ? bounded(timed, signal) : timed).finally(() => clearTimeout(timer));
     signal?.throwIfAborted();
     // The post office service is silent now and then. The map knows villages too, so the first of the two to find it is used.
     const some = async (found: Promise<Place[]>) => ((await found).length ? found : Promise.reject());
@@ -127,9 +136,17 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
   if (ready.places?.[0] && task.item && PRICE_SITES.has(task.siteId)) {
     const first = ready.places[0];
     let page = await deps.findPrice(first, task.item).catch(() => null);
+    if (signal?.aborted) {
+      await page?.browser?.close();
+      signal.throwIfAborted();
+    }
     // Two states can have a place of that name. If the first has no market of its own, the other one is probably meant.
     const other = !meant(first, task) && (!page || page.url === statePage(first.state)) ? ready.places.find((one) => one.state !== first.state) : undefined;
     const market = other && !signal?.aborted ? await deps.findPrice(other, task.item).catch(() => null) : null;
+    if (signal?.aborted) {
+      await Promise.all([page?.browser?.close(), market?.browser?.close()]);
+      signal.throwIfAborted();
+    }
     if (other && market && market.url !== statePage(other.state)) {
       void page?.browser?.close();
       page = market;
@@ -143,6 +160,10 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
   const undecided = !!best && rest.some((one) => one.state === best.state && one.district !== best.district) && !sound(`${task.goal} ${task.words ?? ""}`).includes(sound(best.district));
   if (task.siteId === "villageweather" && ready.places?.[0] && !undecided) {
     const page = await deps.findForecast(ready.places[0], signal).catch(() => null);
+    if (signal?.aborted) {
+      await page?.browser.close();
+      signal.throwIfAborted();
+    }
     if (page) return { ...ready, start: page.url, hint: page.note, page: page.browser, ...(page.village ? { reading: page.reading, village: page.village } : {}) };
   }
   if (hospital && ready.places?.[0]) {

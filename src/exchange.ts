@@ -106,6 +106,6 @@ export class Exchange {
   private async ring(watch: Watch): Promise<boolean> {
     if (watch.owner.kind === "phone") return this.dial(watch.owner, watch.language, watch.news!.spoken, watch);
     this.tellPages(watch.owner);
-    return this.send(watch.owner, { type: "ring", id: watch.id, language: watch.language, about: watch.about, demo: watch.demo });
+    return this.send(watch.owner, { type: "ring", id: watch.id, language: watch.language, about: watch.about, demo: watch.demo || watch.routine });
   }
 }

@@ -340,3 +340,34 @@ body.console {
   .console.guest:has(.phone.ringing) .ticket-bell { animation:chime-pulse 1.4s ease-out infinite; }
   .console.guest:has(.phone.ringing) .ticket-bell svg,.console.guest:has(.phone.ringing) #tasks-title svg { animation:sound-ring 1.4s ease-in-out infinite; }
 }
+
+.console .signal{flex:none;line-height:1.4;margin:5px 0;padding:11px 0;border-bottom:1px dashed #989b7a;font-size:12px;overflow-wrap:anywhere}
+.signal-top{display:flex;gap:9px;justify-content:space-between;color:var(--blue)}
+.signal dl{margin:10px 0;display:grid;gap:4px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.signal dt{font:550 11px/1.2 var(--sans);color:#496552}
+.signal dd{margin:4px 0 0;font:700 18px/1.1 var(--sans);font-variant-numeric:tabular-nums}
+.signal details{margin-top:7px;color:#496552}
+.signal summary,.routine-box summary{cursor:pointer}
+.routine-box{margin-top:13px;border-top:1px solid #d5d6bd;padding-top:12px;font-size:14px}
+.routine-box summary{font-weight:700}
+.console #routine{display:grid;grid-template-columns:1fr minmax(120px,36%);align-items:end;gap:10px;margin-top:12px}
+.console #routine label{display:grid;gap:4px;min-width:0}
+.console #routine label.optin{display:flex;align-items:center;gap:9px}
+.console #routine label.optin,.console #routine small,.console #routine button{grid-column:1/-1}
+.console #routine select,.console #routine input[type=time]{color:inherit;border:1px solid #aec4aa;background:white;font:inherit;border-radius:7px;padding:8px;width:100%;min-width:0;min-height:42px}
+.console #routine button,.console .later button{font:650 14px var(--sans);color:white;background:var(--ink);padding:10px 13px;border-radius:9px}
+.console .later{padding:14px;font:14px/1.4 var(--sans);background:var(--ivory);color:var(--ink);border-radius:12px;margin-top:10px}
+.console .later button{margin-top:5px}
+.console .later button+button{background:#f5d895;color:var(--ink)}
+@media(max-width:540px){.console #routine{grid-template-columns:1fr}}
+
+body.console{--ivory:#fffaf3;--ink:#17243e;--yellow:#ffbf63;--orange:#dc5825;--blue:#30496d;--paper:#fffefc;--rule:#17243e28;background:radial-gradient(ellipse 48% 43% at 7% 40%,#ffe4c9,transparent),radial-gradient(ellipse 60% 75% at 100% 0,#e5eeff,transparent),#faf9f6}
+.console .mast{border-color:#20294326}
+.console .mast nav :is(a,button):hover{background:#dee7f5}
+.console .window,.console .paper{box-shadow:0 4px 7px -4px #13244210,0 14px 36px -20px #13244225;border-radius:19px}
+.console .phone{background:linear-gradient(115deg,#49596d 0%,#20314d 15%,#11223c 55%,#1d2b46);border-color:#15223d}
+.console .slip{border-color:#19294936;border-top-color:#1b2947;background:linear-gradient(180deg,#eee8d8,#fffefb 15px,#fffefb 95%,#faf1dd)}
+.console .tools button,.console.guest .tools button{background:#f1f4fa;border-color:#d4deef}
+.console .paper h2,.console h2,.console .slip-head strong{font-family:var(--sans);letter-spacing:-.045em;font-weight:680}
+.console .signal{overflow:auto;max-height:235px}
+.console .signal dt,.console .signal details{color:#495870}

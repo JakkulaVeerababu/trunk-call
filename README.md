@@ -26,6 +26,8 @@
 
 ### Try it free
 
+[**Follow a call from start to finish**](https://13-234-200-110.sslip.io/showcase.html) · Hear a saved Telugu conversation, inspect the source and carry the question into the keypad. The question stays editable until you press **Say it**.
+
 | Start here | What to look for |
 | --- | --- |
 | [Hear a sample](https://13-234-200-110.sslip.io/) | Pick one of 11 languages and press the green phone key. Listen to a synthetic question, read the saved reply and check its source. |
@@ -33,13 +35,21 @@
 | [Compare two markets](https://13-234-200-110.sslip.io/tour.html) | With sample prices for 500 kg of tomatoes, Chittoor leads by ₹1,370 after transport and commission. Raise its trip cost to ₹3,000 and Madanapalle leads by ₹230. Change the weight or charges to see why. |
 | [Make the browser ring](https://13-234-200-110.sslip.io/keypad.html#tasks) | Choose **Ring me in 1 min** and leave the tab open. Answer on the keypad and mark the reminder done. No phone number or microphone required. |
 
-All four demos work without Sarvam credits. For a live call or a letter lookup on the hosted keypad, [enter your invitation](https://13-234-200-110.sslip.io/invite.html). The demo phone number is private.
+The demos play without spending Sarvam credits. Live calls and document readings use the hosted service’s shared budget. The home page shows when the live line is available. The dial-in number is shared separately.
+
+### Explore the operator
+
+* **[Plan a sale](https://13-234-200-110.sslip.io/tour.html).** Compare up to three markets with transport costs, commission and expected spoilage. Edit sample prices or send a question for fresh quotes. A rain-delay scenario changes the loss assumption. You can request a real forecast separately.
+* **[Check a public scheme](https://13-234-200-110.sslip.io/schemes.html).** Read the PM-KISAN, PMFBY and Ujjwala guides in English, Hindi or Telugu. The checklist runs on the device and works offline after it is cached. Review the dated sources with the relevant office before applying.
+* **[Follow a real callback](https://13-234-200-110.sslip.io/showcase.html#handset).** Call the line from your own mobile and ask for “callback demo”. Say yes for one attempt, note the eight digits and hang up. Say “received” when the phone rings. The receipt distinguishes a dial request, a reported connection and spoken acknowledgment. It expires after 15 minutes. No phone number is entered on the website.
+* **Stay in control.** Say “switch to Telugu”, interrupt a reply or ask for a correction. During an eligible slow lookup, request a callback or decline it. Hanging up alone does not authorize a deferred search. A browser callback needs an open tab.
+* **Check the call record.** Each question shows elapsed time to the first audio playback and to sourced evidence, plus source count and estimated call cost. Early audio may be a progress update. Add an opt-in daily browser reminder, or pause a waiting alert for up to 24 hours.
 
 [Results](#report-card) · [Design](#how-it-works) · [Phone setup](#connect-a-phone) · [Tests](#tests-and-evaluations) · [FAQ](#faq)
 
 ## Try a call
 
-Use an invitation on the hosted keypad or [run locally](#quickstart) with your own key. On the [web keypad](https://13-234-200-110.sslip.io/keypad.html), press <kbd>2</kbd> for Telugu or <kbd>0</kbd> for English, then select the train question under **Try asking**. You can also press **Call** to speak or <kbd>#</kbd> to type.
+Use the [web keypad](https://13-234-200-110.sslip.io/keypad.html) while the daily budget is available, or [run locally](#quickstart) with your own key. Press <kbd>2</kbd> for Telugu or <kbd>0</kbd> for English, then select the train question under **Try asking**. You can also press **Call** to speak or <kbd>#</kbd> to type.
 
 > **చార్మినార్ ఎక్స్‌ప్రెస్ హైదరాబాద్ నుంచి ఎన్ని గంటలకు బయలుదేరుతుంది?**<br>
 > What time does the Charminar Express leave Hyderabad?

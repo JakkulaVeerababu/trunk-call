@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fff8e8">
+  <meta name="referrer" content="no-referrer">
+  <title>Scheme guide · Trunk Call</title>
+  <link rel="icon" href="/illustrations/mark.svg">
+  <link rel="stylesheet" href="/type.css">
+  <link rel="stylesheet" href="/schemes.css">
+  <script src="/schemes.js" defer></script>
+</head>
+<body>
+<header>
+  <nav>
+    <a class="brand" href="/"><img alt="" width="35" height="35" src="/illustrations/mark.svg">Trunk Call</a>
+    <select id="language" aria-label="Language">
+      <option lang="en" value="en">English</option>
+      <option lang="te" value="te">తెలుగు</option>
+      <option lang="hi" value="hi">हिन्दी</option>
+    </select>
+    <a id="keypad" class="pill" href="/keypad.html">Open keypad</a>
+  </nav>
+</header>
+<main>
+  <section class="hero">
+    <div>
+      <div class="eyebrow" id="eyebrow">Public schemes · India</div>
+      <h1 id="title">Which scheme might fit?</h1>
+      <p id="privacy">Check the basics on this device. Keep Aadhaar numbers, bank details and one-time codes private.</p>
+    </div>
+    <svg class="papers" viewBox="0 0 225 148" aria-hidden="true" fill="none" stroke="#103b30" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+      <circle cx="114" cy="79" r="65" stroke="none" fill="#ffbf36"/>
+      <path d="M12 135h193M63 142h89M165 142h15"/>
+      <path d="M58 125 39 30 105 16 125 125Z" fill="#f17539"/>
+      <path d="M87 123 103 5 180 16 165 132Z" fill="#fffdf5"/>
+      <path d="m114 24 40 6m-41 2 24 3m-27 11 5 5 10-9m6 9 29 4m-52 6 5 5 10-9m6 9 29 4m-53 7 5 6 10-9m6 9 30 4"/>
+      <path d="M36 135 25 65H62L81 88H194L180 135Z" fill="#217658"/>
+      <path d="M36 135 52 86H204L180 135Z" fill="#83ba89"/>
+      <rect x="90" y="98" width="55" height="19" rx="3" fill="#fffdf5"/>
+      <path d="M100 107h35M203 36v16m-8-8h16M17 11v19M8 20h19"/>
+    </svg>
+  </section>
+  <div id="picker" role="group" aria-label="Schemes"></div>
+  <p id="loading" role="status">Loading saved guidance…</p>
+  <noscript>Enable JavaScript for the checklist. Official guides are available for <a href="https://pmkisan.gov.in/">PM-KISAN</a>, <a href="https://pmfby.gov.in/">PMFBY</a> and <a href="https://pmuy.gov.in/ujjwala2.html">Ujjwala</a>.</noscript>
+  <section id="guide" hidden>
+    <div class="main-card">
+      <div class="between"><h2 id="name"></h2><button type="button" id="clear">Reset</button></div>
+      <p id="intro"></p>
+      <div id="questions"></div>
+      <div id="outcome" role="status" aria-atomic="true">
+        <strong id="result"></strong>
+        <p id="detail"></p>
+      </div>
+      <p id="caution"></p>
+    </div>
+    <aside>
+      <h2 id="documents"></h2>
+      <p id="docs"></p>
+      <h3 id="next"></h3>
+      <p id="where"></p>
+      <a class="apply" id="apply" target="_blank" rel="noopener noreferrer"></a>
+      <a id="ask" class="pill"></a>
+      <small id="handoff"></small>
+    </aside>
+  </section>
+  <footer id="foot" hidden>
+    <div><strong id="checked"></strong><span id="offline"></span></div>
+    <div class="refs">
+      <a id="source" href="#" target="_blank" rel="noopener noreferrer"></a>
+      <a id="resource" target="_blank" rel="noopener noreferrer" hidden></a>
+      <a id="update" target="_blank" rel="noopener noreferrer" hidden></a>
+    </div>
+    <button id="print" type="button"></button>
+  </footer>
+</main>
+</body>
+</html>

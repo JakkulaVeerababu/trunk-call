@@ -11,6 +11,7 @@ import { yesNo } from "./sarvam/prism.ts";
 import { JsonFile } from "./store.ts";
 import { isoDay, nextAtTime } from "./when.ts";
 import { inWords } from "./wording.ts";
+import { demoWords } from "./handset.ts";
 
 /** Who gets the call: a browser that is open on our page, or a phone number. */
 export interface Owner {
@@ -46,6 +47,9 @@ export interface Watch {
   events?: { at: number; note: string }[];
   proof?: Evidence;
   demo?: boolean;
+  handsetTrial?: boolean;
+  routine?: boolean;
+  pausedUntil?: number;
   deadline?: number;
   delay?: { originDate: string; minutes: number };
   nextAt: number;
@@ -205,9 +209,12 @@ export class Keeper {
     this.timer = null;
   }
 
-  add(request: Pick<Watch, "owner" | "language" | "about" | "kind"> & Partial<Pick<Watch, "task" | "condition" | "nextAt" | "everyMs" | "endsAt" | "time" | "demo" | "deadline" | "delay" | "proof" | "comparison">>): Watch | null {
+  add(request: Pick<Watch, "owner" | "language" | "about" | "kind"> & Partial<Pick<Watch, "task" | "condition" | "nextAt" | "everyMs" | "endsAt" | "time" | "demo" | "deadline" | "delay" | "proof" | "comparison" | "handsetTrial" | "routine">>): Watch | null {
     const now = this.deps.now();
     const active = this.of(request.owner);
+    if (request.routine && (request.kind !== "daily" || request.owner.kind !== "browser" || request.task ||
+      active.some(w=>w.routine && w.time===request.time && w.about===request.about))) return null;
+    if (request.handsetTrial && (request.kind!=="reminder" || request.owner.kind!=="phone" || active.some(w=>w.handsetTrial))) return null;
     if (request.condition?.test === "net_above") {
       const { comparison, condition } = request;
       if (request.kind !== "condition" || !request.task || !validComparison(comparison) ||
@@ -237,7 +244,7 @@ export class Keeper {
       ...(request.task ? { task: lookupDetails(request.task) } : {}),
       ...(request.comparison ? { comparison: structuredClone(request.comparison) } : {}),
       ...(request.condition?.test === "net_above" ? { condition: { ...request.condition }, deadline: now + 14 * DAY, endsAt: now + 14 * DAY } : {}),
-      ...(due ? { due, missed: 0, nextAt: request.task ? due - HEAD_START_MS : due, endsAt: now + DAILY_FOR_MS } : {}),
+      ...(due ? { due, missed: 0, nextAt: request.task ? due - HEAD_START_MS : due, endsAt: request.routine ? due + 6*DAY + TOO_LATE_MS : now + DAILY_FOR_MS } : {}),
       id: crypto.randomUUID(),
     };
     this.watches.set(watch.id, watch);
@@ -264,7 +271,7 @@ export class Keeper {
       .slice(0, 25).map(w => ({
         id: w.id, kind: w.kind, state: w.state, about: w.about, createdAt: w.createdAt ?? w.nextAt,
         rings: w.rings, events: w.events ?? [], nextAt: w.nextAt, checks: w.checks, time: w.time,
-        demo: w.demo, deadline: w.deadline, due: w.due,
+        demo: w.demo, routine: w.routine, deadline: w.deadline, due: w.due, pausedUntil: w.pausedUntil,
         proof: w.proof && { ...w.proof, ...assessEvidence(w.proof) },
       }));
   }
@@ -308,6 +315,23 @@ export class Keeper {
     if (!w || this.active(w)) return false;
     this.watches.delete(id);
     this.deps.changed(owner);
+    void this.save();
+    return true;
+  }
+
+  pause(id: string, owner: Owner, resume = false): boolean {
+    const w=this.owned(id,owner);
+    const now=this.deps.now();
+    if(!w || w.state!=="waiting" || !["condition","daily"].includes(w.kind) ||
+      (w.deadline ?? w.endsAt)<=now || this.checking.has(id)) return false;
+    if(resume){
+      if(!w.pausedUntil || w.pausedUntil<=now)return false;
+      delete w.pausedUntil;
+    } else {
+      if(w.pausedUntil && w.pausedUntil>now)return false;
+      w.pausedUntil=Math.min(now+DAY,w.deadline ?? w.endsAt);
+    }
+    this.record(w,resume?"Monitoring resumed":"Paused for up to 24 hours");
     void this.save();
     return true;
   }
@@ -358,12 +382,17 @@ export class Keeper {
       const now = this.deps.now();
       let changed = false;
       for (const watch of this.watches.values()) {
+        if (watch.pausedUntil && watch.pausedUntil <= now) {
+          delete watch.pausedUntil;
+          if(this.active(watch))this.record(watch,"Monitoring resumed");
+          changed=true;
+        }
         if (this.active(watch) && watch.deadline && watch.deadline <= now) {
           this.expired(watch, now);
           changed = true;
         }
       }
-      const due = [...this.watches.values()].filter((watch) => (watch.state === "waiting" || watch.state === "ringing") && watch.nextAt <= now).sort((a, b) => a.nextAt - b.nextAt);
+      const due = [...this.watches.values()].filter((watch) => !watch.pausedUntil && (watch.state === "waiting" || watch.state === "ringing") && watch.nextAt <= now).sort((a, b) => a.nextAt - b.nextAt);
       // Bells first: they are quick, and a check can take a minute.
       for (const watch of due.filter((item) => item.state === "ringing" && !this.checking.has(item.id))) await this.ring(watch);
       const waiting = due.filter((item) => item.state === "waiting" && !this.checking.has(item.id));
@@ -467,7 +496,7 @@ export class Keeper {
     const language: Language = languageById(watch.language);
     const last = watch.kind === "daily" && nextAtTime(watch.time!, watch.due)! > watch.endsAt;
     const english = watch.kind !== "daily" ? news : `${news} ${last ? "This was the last of these daily calls. Ask me again if you want more." : "If you do not want these daily calls, just tell me to stop."}`;
-    const spoken = watch.demo ? english : await this.deps.words(english, language, watch.task?.local);
+    const spoken = watch.handsetTrial ? demoWords(watch.language)[3] : watch.demo || watch.routine ? english : await this.deps.words(english, language, watch.task?.local);
     if (!this.active(watch) || this.expired(watch, this.deps.now())) return;
     watch.news = { ...proof, english, spoken };
     watch.state = "ringing";
@@ -533,8 +562,26 @@ export class Keeper {
       return;
     }
     if (this.refreshIfStale(watch, now)) return;
+    if (watch.owner.kind === "phone" && !this.deps.afford()) {
+      watch.nextAt=now+MINUTE;
+      return;
+    }
+    if (watch.handsetTrial) {
+      // Reserve the one permitted dial before I/O. An unknown provider response must never trigger a retry.
+      if(watch.rings || !watch.deadline)return;
+      watch.nextAt=watch.deadline;
+      this.record(watch,"One attempt authorized");
+      await this.save();
+      if(!this.active(watch) || this.expired(watch,this.deps.now()))return;
+    }
     const rang = await this.deps.ring(watch).catch(() => false);
     if (!this.active(watch) || watch.state !== "ringing") return;
+    if(watch.handsetTrial){
+      if(rang)watch.rings=1;
+      else watch.state="ended";
+      this.record(watch,rang?"Provider accepted the call":"Could not confirm dial request");
+      return;
+    }
     if (rang) {
       watch.rings += 1;
       this.record(watch, "Ring attempt " + watch.rings);

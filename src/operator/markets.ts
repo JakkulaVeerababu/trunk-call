@@ -13,6 +13,8 @@ export interface Market extends Place {
   /** Rupees for this whole trip, supplied by the caller. */
   transport: number;
   commissionPct: number;
+  /** An explicit caller assumption. Never estimated from weather or a published price. */
+  spoilagePct?: number;
 }
 /** Private to one call. The UI receives the public excerpts, never a reusable client-supplied price. */
 export interface QuoteBook {
@@ -44,7 +46,8 @@ export function validComparison(v: unknown): v is Comparison {
   if (!Array.isArray(v.markets) || v.markets.length < 2 || v.markets.length > 4) return false;
   const seen = new Set<string>();
   for (const m of v.markets) {
-    if (!record(m) || Object.keys(m).some((k) => !["name", "district", "state", "transport", "commissionPct"].includes(k))) return false;
+    if (!record(m) || Object.keys(m).some((k) => !["name", "district", "state", "transport", "commissionPct", "spoilagePct"].includes(k))) return false;
+    if (m.spoilagePct !== undefined && !decimal(m.spoilagePct,100,100)) return false;
     if (!name(m.name) || !name(m.district) || !name(m.state) ||
         !decimal(m.transport, 10_000_000, 100) || !decimal(m.commissionPct, 100, 100)) return false;
     const key = marketKey(m.name);
@@ -134,8 +137,10 @@ async function marketPage(request: Comparison, market: Market, hooks: TaskHooks,
 const round = (n: bigint, divisor: bigint) => Number((n + divisor / 2n) / divisor);
 
 /** Quote in paise per quintal, weight in grams and commission in basis points. Round each charge once. */
-export function proceeds(modal: number, quantityKg: number, market: Pick<Market, "transport" | "commissionPct">) {
-  const gross = round(BigInt(modal) * BigInt(Math.round(quantityKg * 1000)), 100_000n);
+export function proceeds(modal: number, quantityKg: number, market: Pick<Market, "transport" | "commissionPct" | "spoilagePct">) {
+  const grams = BigInt(Math.round(quantityKg * 1000));
+  const sellable = round(grams * BigInt(10_000 - Math.round((market.spoilagePct ?? 0) * 100)),10_000n);
+  const gross = round(BigInt(modal) * BigInt(sellable), 100_000n);
   if (!Number.isSafeInteger(gross)) throw new RangeError("Proceeds are out of range");
   const commission = round(BigInt(gross) * BigInt(Math.round(market.commissionPct * 100)), 10_000n);
   const transport = Math.round(market.transport * 100);
@@ -180,7 +185,8 @@ const rank = (book: QuoteBook) => book.offers
 
 function describe({ item, quantityKg }: Comparison, ranked: ReturnType<typeof rank>) {
   const winner = ranked[0]!;
-  const estimates = ranked.map((o) => `${o.market.name} ${rupees(o.net)}`).join(", ");
+  const estimates = ranked.map((o) => `${o.market.name} ${rupees(o.net)}` +
+    (o.market.spoilagePct ? ` assuming ${o.market.spoilagePct}% spoilage` : "")).join(", ");
   const tied = winner.net === ranked[1]!.net;
   const lead = tied ? "The highest estimates are tied." : `${winner.market.name} leads by ${rupees(winner.net - ranked[1]!.net)}.`;
   return `For ${quantityKg} kg of ${item}, ${winner.grade}, on ${winner.date}, estimated proceeds after transport and commission are ${estimates}. ${lead} These use modal prices and exclude other costs.`;
@@ -193,7 +199,8 @@ function estimate(book: QuoteBook, hooks: TaskHooks, reused: boolean): Compariso
   const winner = ranked[0]!;
   const answer = describe(book.request, ranked);
   const sources = ranked.map((o, i) => {
-    hooks.emit({ type: "step", n: steps + i + 1, text: `${o.market.name} · Gross ${rupees(o.gross)}, transport ${rupees(o.transport)}, commission ${o.market.commissionPct}% (${rupees(o.commission)}), net ${rupees(o.net)}.`, shown: `Worked out the estimate for ${o.market.name}` });
+    const loss = o.market.spoilagePct ? `Assumed spoilage ${o.market.spoilagePct}%. ` : "";
+    hooks.emit({ type: "step", n: steps + i + 1, text: `${o.market.name} · ${loss}Gross ${rupees(o.gross)}, transport ${rupees(o.transport)}, commission ${o.market.commissionPct}% (${rupees(o.commission)}), net ${rupees(o.net)}.`, shown: `Worked out the estimate for ${o.market.name}` });
     return { site: `Mandi Bhav India · ${o.market.name}`, url: o.url, quotes: o.quotes };
   });
   return { status: "done", answer: reused ? "Recalculated using the same quotes. " + answer : answer, book,
@@ -219,6 +226,7 @@ function current(book: QuoteBook, now: number): boolean {
       row.modal === offer.modal && row.date === first.date && offer.date === first.date &&
       label(offer.grade) === label(first.grade) && identity(offer.market) === identity(request.markets[i]!) &&
       offer.market.transport === request.markets[i]!.transport && offer.market.commissionPct === request.markets[i]!.commissionPct &&
+      (offer.market.spoilagePct ?? 0) === (request.markets[i]!.spoilagePct ?? 0) &&
       offer.url === marketUrl(offer.market) && offer.quotes.some(q => QUINTAL.test(q));
   });
 }
@@ -241,11 +249,15 @@ export function comparisonWords(result: ComparisonResult, lang: string): string 
       (fraction ? " " + fraction + (telugu ? " పైసలు" : " पैसे") : "");
   };
   if (telugu) {
-    const figures = ranked.map(o => `${o.market.name}లో క్వింటాలుకు మోడల్ ధర ${money(o.modal)}. మొత్తం ${money(o.gross)}. రవాణా ${money(o.transport)}, కమీషన్ ${o.market.commissionPct} శాతం అంటే ${money(o.commission)}. నికర అంచనా ${money(o.net)}.`).join(" ");
+    const figures = ranked.map(o => `${o.market.name}లో క్వింటాలుకు మోడల్ ధర ${money(o.modal)}. ` +
+      (o.market.spoilagePct ? `నష్టం ${o.market.spoilagePct} శాతంగా అంచనా. ` : "") +
+      `మొత్తం ${money(o.gross)}. రవాణా ${money(o.transport)}, కమీషన్ ${o.market.commissionPct} శాతం అంటే ${money(o.commission)}. నికర అంచనా ${money(o.net)}.`).join(" ");
     const lead = gap ? `${best.market.name}లో రెండో స్థానం కంటే ${money(gap)} ఎక్కువ.` : "అత్యధిక అంచనాలు సమానం.";
     return `${date} నాటి ధరలు. ${quantityKg} కిలోల ${item}, గ్రేడ్ ${best.grade}. ${figures} ${lead} ఇతర ఖర్చులు ఇందులో లేవు. ధరలు మండీ భావ్ ఇండియా నుంచి తీసుకున్నవి. ఇది ప్రభుత్వ వెబ్‌సైట్ కాదు.`;
   }
-  const figures = ranked.map(o => `${o.market.name} में प्रति क्विंटल मॉडल भाव ${money(o.modal)}। कुल ${money(o.gross)}। भाड़ा ${money(o.transport)}, कमीशन ${o.market.commissionPct} प्रतिशत यानी ${money(o.commission)}। अनुमानित शुद्ध कमाई ${money(o.net)}।`).join(" ");
+  const figures = ranked.map(o => `${o.market.name} में प्रति क्विंटल मॉडल भाव ${money(o.modal)}। ` +
+    (o.market.spoilagePct ? `अनुमानित खराबा ${o.market.spoilagePct} प्रतिशत। ` : "") +
+    `कुल ${money(o.gross)}। भाड़ा ${money(o.transport)}, कमीशन ${o.market.commissionPct} प्रतिशत यानी ${money(o.commission)}। अनुमानित शुद्ध कमाई ${money(o.net)}।`).join(" ");
   const lead = gap ? `${best.market.name} का अनुमान दूसरे स्थान से ${money(gap)} ज़्यादा है।` : "सबसे ऊँचे अनुमान बराबर हैं।";
   return `${date} के भाव। ${quantityKg} किलो ${item}, ग्रेड ${best.grade}। ${figures} ${lead} बाकी खर्च शामिल नहीं हैं। भाव मंडी भाव इंडिया से हैं। यह सरकारी वेबसाइट नहीं है।`;
 }
@@ -274,7 +286,7 @@ export function netCondition(book: QuoteBook, number: unknown, now = Date.now())
 
 /** Market ordering and "mandi" suffixes do not make a second notification. */
 export function netKey(request: Comparison, condition: NetCondition): string {
-  const costs = request.markets.map(m => JSON.stringify([identity(m), m.transport, m.commissionPct])).sort();
+  const costs = request.markets.map(m => JSON.stringify([identity(m), m.transport, m.commissionPct, ...(m.spoilagePct ? [m.spoilagePct] : [])])).sort();
   return JSON.stringify([normalized(request.item), request.quantityKg, costs, label(condition.grade), condition.number]);
 }
 

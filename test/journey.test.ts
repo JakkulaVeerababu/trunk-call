@@ -42,6 +42,28 @@ test("a timetable can answer directly with evidence for the exact boarding row",
   assert.deepEqual(stopsOf("<SELECT NAME='src'><OPTION>From</OPTION><OPTION>To</OPTION></SELECT>"), ["From", "To"]);
 });
 
+test("live timetable layout keeps the second time from stacked arrival and departure cells", () => {
+  const source = [
+    "Recent Search History", "CHARMINAR EXP (12760)", "Running Days: Daily", "Train Timings", "Scheduled",
+    "1\nHYB\nHYDERABAD DECAN\n0 kmsPlatform: 5\nA\nD\nSource (Day 1)\n18:00 (Day 1)",
+    "2\nSC\nSECUNDERABAD JN\n10 kmsPlatform: 1\nA\nD\n18:20 (Day 1)\n18:25 (Day 1)",
+    "8\nBZA\nVIJAYAWADA JN\n359 kmsPlatform: 5\nA\nD\n00:00 (Day 2)\n00:10 (Day 2)",
+    "19\nTBM\nTAMBARAM\n818 kmsPlatform:\nA\nD\n08:00 (Day 2)\nDestination (Day 2)",
+  ].join("\n");
+  for (const [from, time] of [["Hyderabad", "18:00"], ["Secunderabad", "18:25"], ["Vijayawada", "00:10"]] as const) {
+    const wanted = { ...train, from };
+    const answer = timetableAnswer(wanted, source, url);
+    assert.ok(answer);
+    assert.equal(answer.quotes[0], "CHARMINAR EXP (12760)");
+    assert.ok(answer.answer.includes(time));
+    assert.ok(answer.quotes.every(q => source.replace(/\s+/g, " ").includes(q)));
+    assert.equal(departureProblem(wanted, answer, source), null);
+    assert.equal(departureReminder(wanted, answer, "2026-12-27", 45, now)?.at, inIndia("2026-12-27", time)! - 45 * 60_000);
+  }
+  assert.equal(timetableAnswer({ ...train, from: "Tambaram", to: "" }, source, url), null);
+  assert.equal(timetableAnswer({ ...train, from: "Secunderabad" }, source.replace("18:25 (Day 1)", ""), url), null);
+});
+
 test("rejects a time from a different station even when all words are on the page", () => {
   assert.equal(departureProblem(train, evidence, page), null);
   const substituted = { answer: evidence.answer.replace("18:00", "18:25"), quotes: quotes.map((q) => q.replace("18:00", "18:25")) };

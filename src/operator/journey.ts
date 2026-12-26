@@ -31,7 +31,9 @@ type Stop = { station: string; raw: string; km: number; time?: string; day: numb
 /** Parse station rows from visible timetable text, including tables split into individual cells by Chromium. */
 function stops(text: string): Stop[] {
   const rows: Stop[] = [];
-  const marks = [...text.matchAll(/\b(\d{1,5}(?:\.\d+)?)\s*kms?\b/gi)];
+  // Chromium joins adjacent distance and platform cells as "0 kmsPlatform: 5".
+  // Keep the exact cell text for the quote verifier.
+  const marks = [...text.matchAll(/\b(\d{1,5}(?:\.\d+)?)\s*kms?(?=\b|Platform\b)/gi)];
   let previous = 0;
   for (const [i, mark] of marks.entries()) {
     const before = text.slice(previous, mark.index);
@@ -39,7 +41,11 @@ function stops(text: string): Stop[] {
     const station = label.replace(/^\d+\s+/, "").slice(-75).trim();
     previous = mark.index + mark[0].length;
     const tail = text.slice(previous, Math.min(marks[i + 1]?.index ?? text.length, previous + 230));
-    const departure = /\b(?:D(?:ep(?:arture)?)?[:.]?\s+(?:Source\s*(?:\(Day\s+\d+\))?\s*)?|Source\s*(?:\(Day\s+\d+\))?\s*)(\d{1,2}:\d\d)\b(?:\s*\(Day\s+(\d+)\))?/i.exec(tail);
+    // The two cells can be stacked: A D <arrival> <departure>. A lone time
+    // after this pair is an arrival, never sufficient evidence for departure.
+    const departure = /\bA\s+D\s+/i.test(tail)
+      ? /\bA\s+D\s+(?:Source|\d{1,2}:\d\d)\s*\(Day\s+\d+\)\s+(\d{1,2}:\d\d)\b\s*\(Day\s+(\d+)\)/i.exec(tail)
+      : /\b(?:D(?:ep(?:arture)?)?[:.]?\s+(?:Source\s*(?:\(Day\s+\d+\))?\s*)?|Source\s*(?:\(Day\s+\d+\))?\s*)(\d{1,2}:\d\d)\b(?:\s*\(Day\s+(\d+)\))?/i.exec(tail);
     const end = departure ? departure.index + departure[0].length : 0;
     const time = departure && !/\bDestination\b/i.test(tail.slice(0, end + 25)) ? firstTime(departure[1]!) : undefined;
     const km = Number(mark[1]);
@@ -86,7 +92,8 @@ export function timetableAnswer(train: TrainWanted, page: string, url: string): 
   const text = compact(page);
   const at = text.indexOf("(" + number + ")");
   if (at < 0) return null;
-  const header = text.slice(Math.max(0, at - 58), at + 7).match(/[A-Za-z][A-Za-z .-]{1,52}\(\d{5}\)$/)?.[0];
+  const header = page.split(/\r?\n/).map(compact).find(line => line.endsWith("(" + number + ")") && /^[A-Za-z][A-Za-z .-]{1,52}\(\d{5}\)$/.test(line))
+    ?? text.slice(Math.max(0, at - 58), at + 7).match(/[A-Za-z][A-Za-z .-]{1,52}\(\d{5}\)$/)?.[0];
   const runs = scheduleDays(text);
   if (!header || !runs || !matchesService(train, header, number)) return null;
   const rows = stops(text);
@@ -110,7 +117,7 @@ export function departureProblem(train: TrainWanted, evidence: Evidence, pageTex
   const rows = stops(text);
   const row = boarding(rows, train.from);
   if (!row?.time || !wayMatches(train, row, rows, text)) return "Quote the requested boarding station, distance, departure cell and day of run in route order. Avoid the reverse service or final stop.";
-  const platform = (line: string) => /\bplatform\s*(?:no\.?|number)?\s*[:#]?\s*([0-9]+[a-z]?)\b/i.exec(line)?.[1]?.toUpperCase();
+  const platform = (line: string) => /(?:\b|kms?)platform\s*(?:no\.?|number)?\s*[:#]?\s*([0-9]+[a-z]?)\b/i.exec(line)?.[1]?.toUpperCase();
   const claim = platform(answer);
   if (claim && claim !== platform(row.raw)) return "Quote the platform in this station's own row.";
   if (pageText) {

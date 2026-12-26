@@ -9,7 +9,8 @@ import { checkProof } from "./proof.ts";
 import { ageInDays } from "./spoken.ts";
 import { ANY_SITE, findSite, SITES, sourceOf } from "./sites.ts";
 import type { Place } from "./placenames.ts";
-import type { TrainWanted } from "./trains.ts";
+import { asksWhereNow, type TrainWanted } from "./trains.ts";
+import { departureProblem, timetableAnswer } from "./journey.ts";
 import { cleanAddress, turnsRobotsAway } from "./web.ts";
 
 export type TaskResult =
@@ -23,6 +24,8 @@ export type TaskEvent =
   | { type: "rejected"; problem: string };
 
 export interface Task {
+  /** Upper bound on active lookup time, excluding questions to the caller. */
+  timeoutMs?: number;
   /** The request in plain English, with names in English letters. */
   goal: string;
   siteId: string;
@@ -75,6 +78,24 @@ export interface NavigatorDeps {
 const MAX_STEPS = 24;
 const MAX_MS = 150_000;
 
+/** A stopped call must not wait for a browser launch or a slow model. A late
+ * resource (such as a Chromium page) is closed by its owner when it arrives. */
+export function bounded<T>(work: Promise<T>, signal: AbortSignal, late?: (value: T) => void): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const cancel = () => reject(signal.reason);
+    if (signal.aborted) cancel();
+    else signal.addEventListener("abort", cancel, { once: true });
+    work.then((value) => {
+      signal.removeEventListener("abort", cancel);
+      if (signal.aborted) late?.(value);
+      else resolve(value);
+    }, (error) => {
+      signal.removeEventListener("abort", cancel);
+      reject(error);
+    });
+  });
+}
+
 const text = (description: string) => ({ type: "string", description });
 const ref = { type: "integer", description: "The number in [brackets] of the element" };
 const tool = (name: string, description: string, properties: Record<string, unknown>, required: string[]): Tool => ({
@@ -114,6 +135,8 @@ How to work:
 - If something did not work, do not repeat it. Try another way.
 - If the site shows an error or no data, use open_site to try another one, or an earlier date.
 - Never guess a train number, name or place the caller did not give. Search by the name they said, or ask them.
+- For a train departure, quote the timetable heading with its number, running days and the boarding station's row with distance, D time and day of run. Quote the destination row when asked about a journey. Give the departure in 24-hour time. Never take it from a live status page.
+- For live delay checks include the service number, start date with year and one latest actual delay from the same run. Give minutes late, and do not use a predicted arrival as an observed delay.
 - To type in a field, use type at once. Clicking it first does nothing.
 - For rain, if the page shows no amount for that day, quote the day's whole row and the column headings.
 - Give numbers and units exactly as the page does. Never convert them, divide them or work out a price per piece.
@@ -181,14 +204,19 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
     ...overrides,
   };
   const session = crypto.randomUUID();
-  let deadline = Date.now() + MAX_MS;
+  const duration = Number.isFinite(task.timeoutMs) ? task.timeoutMs! : MAX_MS;
+  let deadline = Date.now() + Math.min(MAX_MS, Math.max(1, duration));
+  const departure = task.train?.from && !asksWhereNow(task.goal) && /\b(leaves?|leaving|departs?|departure|schedule[ds]?|timetable)\b/i.test(task.goal) ? task.train : undefined;
+  const until = () => AbortSignal.any([hooks.signal, AbortSignal.timeout(Math.max(1, Math.floor(deadline - Date.now())))]);
+  const during = <T>(work: Promise<T>) => bounded(work, until());
+  const timeout = () => ({ status: "failed" as const, reason: "It took too long to find.", steps });
   let leads = task.leads ?? [];
   /** A web search costs more than all the rest of a question, so there are two at most. */
   let searches = leads.length ? 1 : 0;
   /** Time spent waiting for the caller to speak does not count against the search. */
   const whileCallerTalks = async <T>(wait: Promise<T>): Promise<T> => {
     const began = Date.now();
-    const value = await wait;
+    const value = await bounded(wait, hooks.signal);
     deadline += Math.min(Date.now() - began, 60_000);
     return value;
   };
@@ -205,11 +233,21 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
   const checked = new Set<string>();
   const refused = new Set<string>();
   const done = new Map<string, number>();
-  /** Buttons the caller said no to. They are never asked about twice. */
-  const declined = new Set<string>();
 
-  const browser = task.page ?? (await deps.open());
+  if (hooks.signal.aborted) {
+    await task.page?.close();
+    hooks.signal.throwIfAborted();
+  }
+  const browser = task.page ?? (await bounded(deps.open(), until(), (page) => void page.close()).catch((e: Error) => {
+    hooks.signal.throwIfAborted();
+    if (e.name === "TimeoutError") return null;
+    throw e;
+  }));
+  if (!browser) return timeout();
+  const stop = () => { void browser.close(); };
+  hooks.signal.addEventListener("abort", stop, { once: true });
   const log = (line: string) => {
+    if (hooks.signal.aborted || Date.now() > deadline) return;
     steps += 1;
     history.push(`${steps}. ${line}`);
     hooks.emit({ type: "step", n: steps, text: line });
@@ -243,7 +281,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
       await browser.goto(address, 12_000);
       const text = (await browser.fullText()).toLowerCase();
       const name = task.places?.[0]?.name.toLowerCase();
-      return text.length > 300 && !/page not found|404 error|no data (found|available)/.test(text.slice(0, 1500)) && (!name || text.includes(name) || Boolean(task.hint)) && (task.siteId !== "mandis" || /₹\s?\d/.test(text));
+      return (text.length > 300 || !!(departure && text.includes("running days"))) && !/page not found|404 error|no data (found|available)/.test(text.slice(0, 1500)) && (!name || text.includes(name) || Boolean(task.hint)) && (task.siteId !== "mandis" || /₹\s?\d/.test(text));
     } catch {
       return false;
     }
@@ -278,25 +316,41 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
   };
 
   try {
-    if (task.start && (task.page || (await openStart(task.start)))) log(`Went straight to the page on ${new URL(task.start).hostname.replace(/^www\./, "")}`);
-    else if (task.siteId !== ANY_SITE) await visit(task.siteId, task.search);
-    else if (leads[0]) await visitAddress(leads[0].url);
+    hooks.signal.throwIfAborted();
+    if (task.start && (task.page || (await during(openStart(task.start))))) log(`Went straight to the page on ${new URL(task.start).hostname.replace(/^www\./, "")}`);
+    else if (task.siteId !== ANY_SITE) await during(visit(task.siteId, task.search));
+    else if (leads[0]) await during(visitAddress(leads[0].url));
     else log("Choosing a website");
     while (steps < MAX_STEPS && Date.now() < deadline) {
       hooks.signal.throwIfAborted();
-      const page = await browser.observe().catch(() => null);
+      const page = await during(browser.observe().catch(() => null));
       if (!page) {
         unreadable += 1;
         if (unreadable >= 3) return { status: "failed", reason: "The websites could not be read just now.", steps };
-        await browser.blank();
+        await during(browser.blank());
         log("That page could not be read. Use another website.");
         continue;
       }
-      if (!(await mayUse(page))) continue;
+      if (!(await during(mayUse(page)))) continue;
       hooks.signal.throwIfAborted();
       if (page.screenshot) hooks.emit({ type: "screen", image: page.screenshot, url: page.url, title: page.title });
 
-      const reply = await deps.think({
+      // A well-formed direct route can skip the vision round trip. Use the
+      // same source check as the general navigator, including the Prism review.
+      if (steps === 1 && departure && task.start && task.hint && !task.hint.includes("ask_caller") && !task.asides?.().length && !/\b(platform|arriv\w*|fare|date|tomorrow|today|yesterday)\b/i.test(task.goal)) {
+        const text = await during(browser.fullText());
+        const candidate = timetableAnswer(departure, text, page.url);
+        if (candidate && !departureProblem(departure, candidate, text)) {
+          const source = sourceOf(page.url);
+          const proof = await during(checkProof({ question: task.goal, ...candidate, pageText: text, reading: source.reading }, deps.judge));
+          if (proof.ok && !task.asides?.().length) {
+            log("Matched the train, boarding station and scheduled departure.");
+            return { status: "done", ...candidate, quotes: proof.pieces ?? candidate.quotes, url: page.url, site: source.name, official: source.official, support: proof.support, steps };
+          }
+        }
+      }
+
+      const reply = await during(deps.think({
         model: "glm5.3-flash",
         reasoning: "low",
         maxTokens: 3000,
@@ -313,7 +367,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
             ],
           },
         ],
-      });
+      }));
       typed = false;
       hooks.signal.throwIfAborted();
 
@@ -328,7 +382,15 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
       if (call.name === "finish") {
         const answer = String(args.answer ?? "").trim();
         const quotes = (Array.isArray(args.quotes) ? args.quotes : []).map(String).slice(0, 5);
-        const proof = await checkProof({ question: [task.goal, ...facts].join(" "), answer, quotes, pageText: await browser.fullText(), reading: sourceOf(page.url).reading }, deps.judge);
+        const pageText = await during(browser.fullText());
+        const mismatch = departure && departureProblem(departure, { answer, quotes }, pageText);
+        if (mismatch) {
+          hooks.emit({ type: "rejected", problem: mismatch });
+          if (++rejections >= 4) return { status: "failed", reason: "I couldn't confirm the departure from the requested station.", steps };
+          log("Answer rejected. " + mismatch);
+          continue;
+        }
+        const proof = await during(checkProof({ question: [task.goal, ...facts].join(" "), answer, quotes, pageText, reading: sourceOf(page.url).reading }, deps.judge));
         // An old price is wrong, however well the page proves it.
         const age = price ? ageInDays(`${answer}\n${quotes.join("\n")}`) : null;
         if (proof.ok && age !== null && age > (staleTries > 0 ? LAST_RESORT_DAYS : CURRENT_DAYS)) {
@@ -365,7 +427,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
         continue;
       }
       if (call.name === "open_site") {
-        await visit(String(args.site_id ?? ""));
+        await during(visit(String(args.site_id ?? "")));
         continue;
       }
       if (call.name === "search_web") {
@@ -375,22 +437,22 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
           continue;
         }
         searches += 1;
-        leads = await deps.search(query).catch(() => []);
+        leads = await during(deps.search(query).catch(() => []));
         log(leads.length ? `Searched the web for "${query.slice(0, 100)}" and found ${leads.length} pages` : `A web search for "${query.slice(0, 100)}" found nothing.`);
         continue;
       }
       if (call.name === "open_url") {
-        await visitAddress(String(args.url ?? ""));
+        await during(visitAddress(String(args.url ?? "")));
         continue;
       }
       if (call.name === "scroll") {
         const direction = args.direction === "up" ? "up" : "down";
-        await browser.scroll(direction);
+        await during(browser.scroll(direction));
         log(`Scrolled ${direction}`);
         continue;
       }
       if (call.name === "back") {
-        await browser.back();
+        await during(browser.back());
         log("Went back");
         continue;
       }
@@ -416,32 +478,37 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
         continue;
       }
 
-      if (declined.has(element.label)) return { status: "failed", reason: "You did not say yes, so nothing was sent.", steps };
-      const verdict = await assess(action, page, task.goal, deps.judge);
+      const verdict = await during(assess(action, page, task.goal, deps.judge));
       hooks.emit({ type: "gate", decision: verdict.decision, risk: verdict.risk, action: summary, reason: verdict.reason });
       if (verdict.decision === "block") {
         log(`Not allowed: ${summary}, because ${verdict.reason}. Find another way or give up.`);
         continue;
       }
       if (verdict.decision === "ask" && !(await whileCallerTalks(hooks.confirm(action.kind === "click" ? `I will press the button "${element.label}"` : `I will ${summary.toLowerCase()}`, verdict.reason, filledIn(page))))) {
-        declined.add(element.label);
-        log(`The caller did not agree to: ${summary}. Do not try it again.`);
-        continue;
+        // A refusal ends this attempt, including retries on a different button or website.
+        return { status: "failed", reason: "You did not say yes, so I stopped before that action.", steps };
       }
       hooks.signal.throwIfAborted();
 
       try {
-        if (action.kind === "click") await browser.click(element.ref);
-        else if (action.kind === "type") await browser.type(element.ref, action.text ?? "", action.submit === true);
-        else await browser.select(element.ref, action.text ?? "");
+        if (action.kind === "click") await during(browser.click(element.ref));
+        else if (action.kind === "type") await during(browser.type(element.ref, action.text ?? "", action.submit === true));
+        else await during(browser.select(element.ref, action.text ?? ""));
         typed = action.kind === "type";
         log(`${summary}${why ? ` (${why})` : ""}`);
       } catch (error) {
+        hooks.signal.throwIfAborted();
+        if (error instanceof DOMException && error.name === "TimeoutError") return timeout();
         log(`${summary} did not work: ${(error as Error).message.split("\n")[0]!.slice(0, 140)}`);
       }
     }
-    return { status: "failed", reason: "It took too long to find.", steps };
+    return timeout();
+  } catch (error) {
+    hooks.signal.throwIfAborted();
+    if (error instanceof Error && error.name === "TimeoutError") return timeout();
+    throw error;
   } finally {
-    await browser.close();
+    hooks.signal.removeEventListener("abort", stop);
+    if (!hooks.signal.aborted) await browser.close();
   }
 }

@@ -46,12 +46,18 @@ const fromPostOffices: Fetcher = async (names) => {
 /** Post offices rarely move, so each name is looked up once. */
 const file = new JsonFile<[string, Place[]][]>("places.json");
 let known: Promise<Map<string, Place[]>> | null = null;
+const inFlight = new Map<string, Promise<Place[]>>();
 const remembered: Fetcher = async (names) => {
   const places = await (known ??= file.load([]).then((entries) => new Map(entries)));
   const key = names.join("|");
   const saved = places.get(key);
   if (saved) return saved;
-  const found = await fromPostOffices(names);
+  // Share a public lookup across callers, but rank its results separately for each caller.
+  const pending = inFlight.get(key);
+  if (pending) return pending;
+  const fresh = fromPostOffices(names).finally(() => inFlight.delete(key));
+  inFlight.set(key, fresh);
+  const found = await fresh;
   if (found.length) {
     places.set(key, found);
     if (places.size > 5000) places.delete(places.keys().next().value!);

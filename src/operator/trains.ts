@@ -30,15 +30,15 @@ interface Timetable {
 export type GetText = (url: string) => Promise<string>;
 
 const SITE = "https://etrain.info";
-const getText: GetText = async (url) => {
-  const response = await fetch(url, { headers: { "user-agent": "trunk-call/0.1", "x-requested-with": "XMLHttpRequest" }, signal: AbortSignal.timeout(9000) });
+const getText = (signal?: AbortSignal): GetText => async (url) => {
+  const response = await fetch(url, { headers: { "user-agent": "trunk-call/0.1", "x-requested-with": "XMLHttpRequest" }, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error(`${new URL(url).hostname} returned ${response.status}`);
   return response.text();
 };
 
 /** Words that most train names share, so they say nothing about which train it is. */
 const COMMON = /\b(the|train|express|exp|exps|expres|mail|main|superfast|super|fast|sf|special|spl|passenger|number|no)\b/gi;
-const core = (name: string) => name.replace(/[^A-Za-z0-9]+/g, " ").replace(COMMON, " ").replace(/\s+/g, " ").trim();
+export const trainName = (name: string) => name.replace(/[^A-Za-z0-9]+/g, " ").replace(COMMON, " ").replace(/\s+/g, " ").trim();
 
 /** Stations still go by old and new names. */
 const SAME_CITY = [
@@ -62,39 +62,52 @@ const near = (a: string, b: string) => a === b || (Math.min(a.length, b.length) 
 
 /** True if this stop is in the city the caller named. */
 export function isStation(stop: string, city: string): boolean {
-  const said = city.toLowerCase().split(/[^a-z]+/).filter((word) => word.length > 2 && !/^(junction|station|railway|city|town|central|new|the)$/.test(word));
-  const names = said.flatMap((word) => SAME_CITY.find((group) => group.includes(word)) ?? [word]).map(sound);
+  const said = city.toLowerCase().split(/[^a-z]+/).filter((word) => word.length > 2 && !/^(junction|station|railway|city|town|central|new|the|nagar)$/.test(word));
   const words = stop.toLowerCase().split(/[^a-z]+/).filter((word) => word.length > 2).map(sound);
-  return names.some((name) => words.some((word) => near(word, name)));
+  // Two different stations can share part of a name, e.g. Gomti Nagar and Gandhi Nagar.
+  return said.length > 0 && said.every((part) => {
+    const aliases = SAME_CITY.find((group) => group.includes(part)) ?? [part];
+    return aliases.some((name) => words.some((word) => near(word, sound(name))));
+  });
+}
+
+/** A city can have several stations. Preserve the actual station name on readback. */
+export function serves(stop: string, city: string): boolean {
+  if (isStation(stop, city)) return true;
+  const other = Object.entries(CITY_STATIONS).find(([name]) => name === city.trim().toLowerCase())?.[1];
+  return !!other && other.test(stop.trim());
 }
 
 const decode = (text: string) => text.replace(/&amp;/g, "&").replace(/&#0?39;/g, "'").replace(/\s+/g, " ").trim();
 
 /** The page's "Get Fare From" box holds every stop, in order. */
 export function stopsOf(html: string): string[] {
-  const box = /<select[^>]*name="src"[^>]*>(.*?)<\/select>/s.exec(html)?.[1] ?? "";
-  return [...box.matchAll(/<option[^>]*>([^<]+)/g)].map((match) => decode(match[1]!));
+  const box = /<select[^>]*\bname\s*=\s*["']?src\b[^>]*>(.*?)<\/select>/is.exec(html)?.[1] ?? "";
+  return [...box.matchAll(/<option\b[^>]*>([^<]+)/gi)].map((match) => decode(match[1]!));
 }
 
 async function trainsNamed(wanted: string, get: GetText): Promise<{ number: string; name: string }[]> {
   const ask = async (term: string) => {
     try {
       const list = JSON.parse(await get(`${SITE}/ajax.php?q=trnsuggst&term=${encodeURIComponent(term.toUpperCase())}`)) as { number: string; name: string }[];
-      return Array.isArray(list) ? list.filter((item) => /^\d{5}$/.test(item.number)) : [];
+      return Array.isArray(list) ? list.filter((item) => typeof item?.name === "string" && /^\d{5}$/.test(item.number)) : [];
     } catch {
       return [];
     }
   };
   const number = /\b\d{5}\b/.exec(wanted)?.[0];
   if (number) return (await ask(number)).filter((item) => item.number === number);
-  const name = core(wanted);
+  const name = trainName(wanted);
   if (name.length < 3) return [];
   const words = name.split(" ").filter((word) => word.length > 3);
   let found = await ask(name);
-  if (!found.length && words.length) found = (await Promise.all(words.slice(0, 3).map(ask))).flat();
+  if (!found.length) {
+    const alternatives = [...new Set(words)].filter((word) => word !== name);
+    found = (await Promise.all(alternatives.slice(0, 3).map(ask))).flat();
+  }
   // The closest name wins. A name that only shares a word is another train.
   const target = sound(name);
-  const off = (item: { name: string }) => distance(sound(core(item.name)), target);
+  const off = (item: { name: string }) => distance(sound(trainName(item.name)), target);
   const least = Math.min(...found.map(off));
   if (least > Math.max(1, Math.floor(target.length * 0.25))) return [];
   const best = [...new Map(found.filter((item) => off(item) === least).map((item) => [item.number, item])).values()];
@@ -102,16 +115,24 @@ async function trainsNamed(wanted: string, get: GetText): Promise<{ number: stri
   const usual = regular.length ? regular : best;
   // Gujarat Mail and Gujarat Express are different trains. "Main" is how "Mail" is often heard.
   const isMail = (text: string) => /\b(mail|main)\b/i.test(text);
-  const sameKind = /\b(mail|main|express|exp)\b/i.test(wanted) ? usual.filter((item) => isMail(item.name) === isMail(wanted)) : usual;
-  return sameKind.length ? sameKind : usual;
+  return /\b(mail|main|express|exp)\b/i.test(wanted) ? usual.filter((item) => isMail(item.name) === isMail(wanted)) : usual;
 }
 
 /** "Where is it now" and "is it late" need the live page, not the timetable. */
 export const asksWhereNow = (goal: string): boolean => /\b(where is|right now|currently|running status|live|late|delay(ed)?|on time)\b/i.test(goal);
 
 /** The timetable of the train the caller means, in the direction they travel. Null when that is not certain enough. */
-export async function timetablePage(wanted: TrainWanted, get: GetText = getText): Promise<StartPage | null> {
+const directions = new Map<string, { page: StartPage; until: number }>();
+
+/** Only cache the route. Each departure is read again, with fresh evidence. */
+export async function timetablePage(wanted: TrainWanted, loader?: GetText, signal?: AbortSignal): Promise<StartPage | null> {
+  signal?.throwIfAborted();
+  const key = [wanted.train, wanted.from, wanted.to].map((part) => part.trim().toLowerCase()).join("|");
+  const cached = directions.get(key);
+  if (!loader && cached && cached.until > Date.now()) return { ...cached.page };
+  const get = loader ?? getText(signal);
   const trains = await trainsNamed(wanted.train, get);
+  signal?.throwIfAborted();
   // Names such as Rajdhani belong to dozens of trains. Then the caller has to say more.
   if (!trains.length || trains.length > 6) return null;
   const pages = (
@@ -123,6 +144,7 @@ export async function timetablePage(wanted: TrainWanted, get: GetText = getText)
       }),
     )
   ).filter((page): page is Timetable => page !== null);
+  signal?.throwIfAborted();
   const at = (page: Timetable, city: string) => {
     const named = page.stops.findIndex((stop) => isStation(stop, city));
     const others = Object.entries(CITY_STATIONS).find(([name]) => isStation(name, city))?.[1];
@@ -143,5 +165,10 @@ export async function timetablePage(wanted: TrainWanted, get: GetText = getText)
     : " The direction has been checked against the list of stops, so do not look for another number.";
   const station = wanted.from ? first.stops[at(first, wanted.from)]! : "";
   const where = station && !isStation(station, wanted.from) ? ` This train does not stop at a station called ${wanted.from}. It uses ${station} there, so name that station in the answer.` : "";
-  return { url: first.url, note: `This is the timetable of ${way(first)}.${which}${where} Find the row of the caller's station. "A" is when it arrives there and "D" is when it departs. Give the train's name and number, the time and the running days, then finish.` };
+  const page = { url: first.url, note: `This is the timetable of ${way(first)}.${which}${where} Find the row of the caller's station. "A" is when it arrives there and "D" is when it departs. Give the train's name and number, the time and the running days. Quote the header and the exact boarding row including the station, kilometres, departure time, day of run and running days. Keep platform numbers out unless asked.` };
+  if (!loader && !others.length) {
+    directions.set(key, { page, until: Date.now() + 30 * 60_000 });
+    if (directions.size > 500) directions.delete(directions.keys().next().value!);
+  }
+  return page;
 }

@@ -1,5 +1,5 @@
 import { searchWeb } from "../sarvam/scout.ts";
-import { runTask, type NavigatorDeps, type Task, type TaskHooks, type TaskResult } from "./navigator.ts";
+import { bounded, runTask, type NavigatorDeps, type Task, type TaskHooks, type TaskResult } from "./navigator.ts";
 import { distance } from "./letters.ts";
 import { closestPlace, placesNamed, sound } from "./placenames.ts";
 import { currentPricePage } from "./prices.ts";
@@ -51,25 +51,42 @@ export function closestSaid(heard: string, said: string): string | null {
 }
 
 /** Works out where to start: the real spelling of the place, a page that worked before, or a web search. */
-export async function prepare(task: Task, deps: AnswerDeps): Promise<Task> {
+export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal): Promise<Task> {
+  signal?.throwIfAborted();
   const ready = { ...task };
+  if (task.train?.train && asksWhereNow(task.goal)) {
+    // Do not reuse a timetable or cached route for the live status of a different day's run.
+    const number = /\b\d{5}\b/.exec(task.train.train)?.[0];
+    return { ...ready, siteId: "trains", search: number ?? task.train.train, hint: "Use the live running page. Verify the origin date and train number, then quote the most recent observed delay for that run." };
+  }
   if (task.train?.train && [ANY_SITE, "etrain", "trains"].includes(task.siteId) && !asksWhereNow(task.goal)) {
-    const page = await deps.findTimetable(task.train).catch(() => null);
+    const page = await deps.findTimetable(task.train, undefined, signal).catch(() => null);
+    signal?.throwIfAborted();
     // The live page shows one day's run, so a question about the usual time never starts there.
     ready.siteId = "etrain";
     if (page) return { ...ready, start: page.url, hint: page.note };
   }
   const hospital = asksForHospital(task.goal) && (task.siteId === "places" || (task.siteId === ANY_SITE && /\bnear/i.test(`${task.goal} ${task.search}`)));
+  // The local-script town name and English postal lookup use independent sources.
+  const localTown = hospital && task.state && task.local && /[^\u0000-\u024f\s]/.test(task.local)
+    ? deps.findTown(task.local, task.state, undefined, signal).catch(() => null)
+    : null;
   if (task.search && (hospital || NAMED_PLACES.has(task.siteId))) {
     const heard = placeName(task.search.split(/\bnear\b/i).at(-1)!);
     const context = `${task.goal} ${task.words ?? ""}`;
     // The word they really said comes before the one a model wrote for it.
     const names = [...new Set([closestSaid(heard, task.said ?? ""), heard].filter((name): name is string => Boolean(name)))];
     const lists = await Promise.all(names.map((name) => deps.findPlaces(name, context, undefined, task.home).catch(() => [])));
+    signal?.throwIfAborted();
     let places = lists.find((list) => list.length) ?? [];
+    if (!places.length && localTown) {
+      const town = await localTown;
+      if (town) places = [town];
+    }
     // A misheard village: say which one was used, so the caller can object.
     if (!places.length) {
       const close = await deps.findClosest(heard, context, task.home ?? []).catch(() => null);
+      signal?.throwIfAborted();
       if (close) {
         places = [close];
         ready.state = close.state;
@@ -92,15 +109,18 @@ export async function prepare(task: Task, deps: AnswerDeps): Promise<Task> {
     // A district the caller named has already decided which town it is.
     const [listed] = ready.places;
     const named = sound(task.words ?? "").includes(sound(listed.district));
-    const town = named ? null : await deps.findTown(task.local ?? "", listed.state).catch(() => null);
+    const town = named ? null : await (localTown && listed.state === task.state ? localTown : deps.findTown(task.local ?? "", listed.state, undefined, signal).catch(() => null));
+    signal?.throwIfAborted();
     if (town) {
-      ready.places = [town, ...ready.places];
+      ready.places = [town, ...ready.places.filter((entry) => entry.name !== town.name || entry.district !== town.district || entry.state !== town.state)];
       ready.goal = `${task.goal} The caller means the town ${town.name} in ${town.district} district, ${town.state}.`;
     }
-    const page = await deps.findHospital(town ?? listed, task.goal).catch(() => null);
+    const page = await deps.findHospital(town ?? listed, task.goal, undefined, signal).catch(() => null);
+    signal?.throwIfAborted();
     if (page) return { ...ready, siteId: "places", start: page.url, hint: page.note };
   }
   const known = await deps.routes.recall(ready);
+  signal?.throwIfAborted();
   if (known) return { ...ready, start: known };
   const direct = ready.places?.[0] && findSite(task.siteId)?.page?.(ready.places[0]);
   if (direct) return { ...ready, start: direct };
@@ -117,7 +137,28 @@ export async function prepare(task: Task, deps: AnswerDeps): Promise<Task> {
 /** Answers one question with a real website, and remembers which page had the answer. */
 export async function answerTask(task: Task, hooks: TaskHooks, overrides: Partial<AnswerDeps> = {}): Promise<TaskResult> {
   const deps = answerDeps(overrides);
-  const ready = await prepare(task, deps);
+  if (hooks.signal.aborted) {
+    await task.page?.close();
+    hooks.signal.throwIfAborted();
+  }
+  const began = Date.now();
+  const budget = task.train || asksForHospital(task.goal) ? 75_000 : 150_000;
+  const duration = Math.max(1, Math.min(Number.isFinite(task.timeoutMs) ? task.timeoutMs! : budget, 150_000));
+  const setup = AbortSignal.any([hooks.signal, AbortSignal.timeout(Math.floor(Math.min(20_000, duration)))]);
+  let ready: Task;
+  try {
+    ready = await bounded(prepare(task, deps, setup), setup, (late) => void late.page?.close());
+  } catch (error) {
+    hooks.signal.throwIfAborted();
+    if (!setup.aborted) throw error;
+    // A slow directory must not consume the time reserved for reading the actual page.
+    ready = { ...task };
+  }
+  ready.timeoutMs = duration - (Date.now() - began);
+  if (ready.timeoutMs <= 0) {
+    await ready.page?.close();
+    return { status: "failed", reason: "The lookup timed out before a page was ready.", steps: 0 };
+  }
   let asked = false;
   const result = await runTask(
     ready,

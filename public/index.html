@@ -10,58 +10,206 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;600&family=Anek+Devanagari:wght@400;600&family=Anek+Gujarati:wght@400;600&family=Anek+Gurmukhi:wght@400;600&family=Anek+Kannada:wght@400;600&family=Anek+Latin:wdth,wght@75..125,400..800&family=Anek+Malayalam:wght@400;600&family=Anek+Odia:wght@400;600&family=Anek+Tamil:wght@400;600&family=Anek+Telugu:wght@400;600&family=Martian+Mono:wdth,wght@87.5,400;87.5,600&display=swap">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/desk.css">
 </head>
-<body>
-<header class="board">
-  <h1>Trunk Call</h1>
-  <p>The whole internet, one phone call away. Ask in your own language, and an AI operator uses real websites for you while you stay on the line.</p>
+<body class="exchange">
+<a class="skip" href="#tasks">Skip to tasks</a>
+<header class="mast">
+  <div class="identity">
+    <h1>Trunk Call</h1>
+    <p>The whole internet,<br>one phone call away.</p>
+  </div>
+  <nav aria-label="Your desk">
+    <a href="#tasks">Tasks <span id="task-count">0</span></a>
+    <button type="button" id="edit-profile" aria-haspopup="dialog">Preferences</button>
+    <a href="/report.html">Report card <span aria-hidden="true">↗</span></a>
+  </nav>
 </header>
 
-<main>
-  <section class="phone" aria-label="Phone">
-    <div class="lcd" aria-live="polite">
-      <div class="lcd-top"><span id="lcd-state">Ready</span><span id="lcd-time">00:00</span></div>
-      <p id="lcd-text">Press a key to pick your language, then press Call.</p>
+<main class="desk">
+  <section class="phone" aria-label="Phone" id="phone">
+    <div class="lcd">
+      <div class="lcd-top"><span id="lcd-state" role="status">Ready</span><span id="lcd-time">00:00</span></div>
+      <p id="lcd-text" aria-live="polite" tabindex="0">Choose your language and press Call. Press # to type.</p>
       <canvas id="level" width="260" height="26" aria-hidden="true"></canvas>
     </div>
     <div class="keys">
-      <button id="call" class="key call" type="button">Call</button>
+      <button id="call" class="key call" type="button" disabled>Call</button>
       <button id="end" class="key end" type="button" disabled>End</button>
     </div>
+    <div class="voice-tools" hidden id="voice-tools">
+      <button id="mute" type="button">Use mic</button>
+      <button id="interrupt" type="button" disabled>Interrupt</button>
+      <label><input type="checkbox" id="echo-guard">Pause mic when the operator speaks</label>
+    </div>
     <div class="pad" id="pad" role="radiogroup" aria-label="Language"></div>
-    <label class="letter" id="letter-label"><input id="letter" type="file" accept="image/jpeg,image/png,application/pdf"><span>Read my letter</span></label>
     <form id="typing" class="typing" hidden>
-      <label for="say">Type instead of speaking</label>
-      <div><input id="say" maxlength="600" autocomplete="off"><button class="send" type="submit">Say it</button></div>
+      <label for="say">Type a question or correction</label>
+      <div><input id="say" maxlength="600" autocomplete="off" required><button class="send" type="submit">Say it</button></div>
     </form>
+    <button type="button" id="letter-open" class="letter" aria-haspopup="dialog" disabled>Read my letter</button>
   </section>
 
-  <section class="window" aria-label="What the operator sees">
-    <div class="bar"><span id="site">No website open</span><span id="url"></span></div>
-    <div class="screen" id="screen">
-      <img id="shot" alt="Live view of the website the operator is using" hidden>
-      <div class="idle" id="idle">
-        <h2>Try asking</h2>
-        <ul id="asks"></ul>
-        <p id="sites"></p>
+  <div class="workspace">
+    <section class="window" aria-label="Operator">
+      <div class="bar">
+        <span id="site">Operator</span><span id="url"></span>
+        <button type="button" id="reset-view" hidden>Back to questions</button>
       </div>
-    </div>
-    <blockquote id="proof" class="proof" hidden>
-      <p id="proof-answer"></p>
-      <footer><span>The page says:</span> <q id="proof-quote"></q> <a id="proof-link" target="_blank" rel="noopener noreferrer">Open the page</a> <button id="keep" type="button" hidden>Save a replay</button></footer>
-    </blockquote>
-  </section>
+      <div class="screen" id="screen">
+        <img id="shot" alt="Live view of the website the operator is using" hidden>
+        <div class="idle" id="idle">
+          <div class="idle-title"><h2>Try asking</h2><span id="lang-now"></span></div>
+          <ul id="asks"></ul>
+          <div class="tools">
+            <button type="button" id="compare" aria-haspopup="dialog">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18l-2-6H5zM5 10v10h14V10M9 20v-6h6v6M9 10l1-6m5 6-1-6"/></svg>
+              Compare mandis
+            </button>
+            <button type="button" id="journey" aria-haspopup="dialog">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="15" rx="4"/><path d="M5 11h14M9 18l-3 3m9-3 3 3M9 14.5h.1m5.9 0h.1"/></svg>
+              Plan a train trip
+            </button>
+          </div>
+          <details id="site-list"><summary>Where does the operator look?</summary><p id="sites"></p></details>
+        </div>
+      </div>
+      <article id="proof" class="proof" aria-label="Answer and evidence" hidden>
+        <div class="proof-meta"><strong id="quality"></strong><time id="checked"></time></div>
+        <p id="proof-answer" aria-live="polite"></p>
+        <div id="proof-reason"></div>
+        <details id="evidence"><summary id="source-title">Source excerpts</summary><ul id="proof-quote"></ul></details>
+        <footer><a id="proof-link" target="_blank" rel="noopener noreferrer">Open the page</a><button id="keep" type="button" hidden>Save a replay</button><a id="play-replay" target="_blank" rel="noopener noreferrer" hidden>Watch the replay</a></footer>
+      </article>
+    </section>
+
+    <section id="notice" class="paper" hidden aria-labelledby="notice-title">
+      <div class="row"><h2 id="notice-title">Your letter</h2><button id="close-letter" type="button">Dismiss</button></div>
+      <p id="summary"></p>
+      <ul id="checklist"></ul>
+      <strong id="deadline"></strong>
+      <blockquote id="deadline-quote"></blockquote>
+      <form id="letter-schedule" hidden>
+        <label>Remind me in this browser (IST)<input type="datetime-local" id="reminder-at" required></label>
+        <button type="submit" class="primary">Set reminder</button>
+      </form>
+      <small id="letter-help"></small>
+    </section>
+
+    <section id="tasks" tabindex="-1" class="paper" aria-labelledby="tasks-title">
+      <div class="row"><h2 id="tasks-title">My tasks</h2><span id="line-state" role="status">Connecting…</span></div>
+      <div id="task-filters" hidden>
+        <button type="button" aria-pressed="true" id="active">Active</button>
+        <button type="button" aria-pressed="false" id="history">History</button>
+      </div>
+      <div id="promises">
+        <p id="task-empty">Keep this tab open for callbacks. Try the one-minute reminder to hear this browser ring.</p>
+        <ul id="watches"></ul>
+      </div>
+      <div class="row task-foot">
+        <button id="test-ring" type="button" disabled>Ring me in 1 min</button>
+        <button id="watch-price" type="button">Draft a price alert</button>
+      </div>
+      <p id="task-status" role="status"></p>
+    </section>
+  </div>
 
   <section class="slip" aria-label="Call record">
     <div class="slip-head"><strong>Call record</strong><span id="slip-lang"></span></div>
-    <ol id="log"><li class="empty">Every step the operator takes is printed here, with the safety check behind each click.</li></ol>
-    <div id="promises" class="promises" hidden><strong>I will ring you when</strong><ul id="watches"></ul></div>
-    <div class="slip-total"><span>Sarvam credits used</span><strong id="cost">₹0.00</strong></div>
+    <ol id="log" role="log" aria-label="Conversation and checks" tabindex="0">
+      <li class="empty">
+        <svg viewBox="0 0 128 46" aria-hidden="true"><path d="M1 23h20m5-5v10m7-17v24m7-30v36m7-22v8m7-16v24m7-19v14m7-27v40m7-31v22m7-12v2m7-14v26m7-20v14m7-10v6m6-3h18"/></svg>
+        <strong>Your call will appear here.</strong>
+        Follow the conversation, website visits and permission checks as they happen.
+      </li>
+    </ol>
+    <div class="slip-total"><span>Estimated credits</span><strong id="cost">₹0.00</strong></div>
     <p id="split"></p>
   </section>
 </main>
 
-<footer class="foot"><a href="/report.html">Report card</a> Keep this page open and it can ring you back. Letters are read and then forgotten. Trunk Call never signs in, pays, or asks for a one-time code, PIN or Aadhaar number. In an emergency, call 112.</footer>
+<footer class="foot">
+  <strong>Trunk Call · Sarvam AI</strong>
+  <span>Keep your passwords, PINs and one-time codes private. For emergencies in India, call 112.</span>
+</footer>
+
+<dialog id="profile-box" aria-labelledby="profile-title">
+  <div class="row"><h2 id="profile-title">Preferences</h2><button type="button" data-close>Close</button></div>
+  <p>Optional. Anyone using this browser can see saved details. Leave them off on a shared device.</p>
+  <form id="profile-form" autocomplete="off">
+    <div class="fields">
+      <label>Language<select name="language" id="preferred" required></select></label>
+      <label>Village or town<input name="village" maxlength="60"></label>
+      <label>District<input name="district" maxlength="60"></label>
+      <label>State<input name="state" maxlength="60"></label>
+      <label>Market<input name="market" maxlength="60"></label>
+      <label>Railway station<input name="station" maxlength="60"></label>
+    </div>
+    <label class="choice"><input id="consent" type="checkbox" required>Save in this browser and share these preferences with the operator on future calls.</label>
+    <div class="row">
+      <button id="forget-profile" type="button">Forget details</button>
+      <button class="primary" type="submit">Save preferences</button>
+    </div>
+    <p class="error" role="alert"></p>
+  </form>
+</dialog>
+
+<dialog id="letter-box" aria-labelledby="letter-title">
+  <div class="row"><h2 id="letter-title">Read my letter</h2><button type="button" data-close>Close</button></div>
+  <p>Upload a JPG, PNG or PDF up to 10 MB. Sarvam Document AI extracts the text. The app keeps the processed letter in memory for 15 minutes.</p>
+  <p>Cover private numbers before uploading. If the operator can verify a future deadline, you can set a reminder.</p>
+  <form id="upload">
+    <label>Choose a document<input id="letter" type="file" accept="image/jpeg,image/png,application/pdf" required></label>
+    <p class="error" role="alert"></p>
+    <button class="primary" type="submit">Read and explain</button>
+  </form>
+</dialog>
+
+<dialog id="market-box" aria-labelledby="market-title">
+  <div class="row"><h2 id="market-title">Compare mandis</h2><button type="button" data-close>Close</button></div>
+  <p>Enter one crop and two to four markets. The operator looks for comparable prices and subtracts your trip costs and commission.</p>
+  <form id="market-form">
+    <div class="fields three">
+      <label>Crop<input name="crop" maxlength="30" placeholder="Tomato" required></label>
+      <label>Weight (kg)<input name="weight" type="number" min="0.001" max="1000000" step="0.001" placeholder="500" required></label>
+      <label>Grade (optional)<input name="grade" maxlength="20" placeholder="Local"></label>
+    </div>
+    <div id="market-options"></div>
+    <div class="row">
+      <button id="add-market" type="button">Add market</button>
+      <button id="remove-market" type="button" hidden>Remove last market</button>
+    </div>
+    <p class="error" role="alert"></p>
+    <button type="submit" class="primary">Review my question</button>
+  </form>
+</dialog>
+<template id="market-option">
+  <fieldset>
+    <legend></legend>
+    <label>Market, district and state<input name="place" maxlength="90" required></label>
+    <div class="fields">
+      <label>Trip cost (₹)<input name="trip" type="number" min="0" max="10000000" step="0.01" required></label>
+      <label>Commission (%)<input name="commission" type="number" min="0" max="100" step="0.01" required></label>
+    </div>
+  </fieldset>
+</template>
+
+<dialog id="train-box" aria-labelledby="train-title">
+  <div class="row"><h2 id="train-title">Plan a train trip</h2><button type="button" data-close>Close</button></div>
+  <p>Use the train number and station on your ticket. Times are in India Standard Time.</p>
+  <form id="train-form">
+    <div class="fields">
+      <label>Train number<input name="train" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="12760" required></label>
+      <label>Boarding station<input name="station" maxlength="50" placeholder="Hyderabad Deccan" required></label>
+      <label>Boarding date<input id="board-date" name="date" type="date" required></label>
+      <label>Action<select name="action" id="trip-kind"><option value="remind">Departure reminder</option><option value="delay">Delay alert</option></select></label>
+      <label id="origin-label" hidden>Train’s start date<input id="origin-date" name="origin" type="date"></label>
+      <label><span id="minutes-label">Minutes before departure</span><input name="minutes" type="number" min="1" max="1440" step="1" value="30" required></label>
+    </div>
+    <p id="delay-note" hidden>Delay alerts follow the train’s latest reported delay. Use its start date, up to three days ago or seven days ahead. Monitoring ends four days after that date.</p>
+    <button class="primary" type="submit">Review my question</button>
+  </form>
+</dialog>
 <script type="module" src="/app.js"></script>
 </body>
 </html>

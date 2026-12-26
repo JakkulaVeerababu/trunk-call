@@ -43,7 +43,7 @@ export function newestAge(pageText: string, item: string, now = new Date()): num
   for (const line of pageText.split("\n")) {
     if (!/\d/.test(line) || !names.some((name) => firstCell(line).includes(name))) continue;
     const age = ageInDays(line, now);
-    if (age !== null && (newest === null || age < newest)) newest = age;
+    if (age !== null && age >= 0 && (newest === null || age < newest)) newest = age;
   }
   return newest;
 }
@@ -82,11 +82,11 @@ export async function currentPricePage(place: Place, item: string, open: Open = 
     return age !== null && age <= CURRENT_DAYS;
   };
   const choices: { url: string; note: string; good: (text: string) => boolean }[] = [
-    { url: `${district}/${slug(place.name)}`, note: `This is the mandi of ${place.name}. Give its newest price for ${item}.`, good: fresh },
+    { url: `${district}/${slug(place.name)}`, note: `This is the mandi of ${place.name}. Give the newest modal price for ${item} with the grade, date and unit. Quote the complete row, the mandi heading, the Min Max Modal Date headings and the line saying ₹ per quintal.`, good: fresh },
     { url: district, note: `${place.name} has no current price of its own for ${item}. This page has ${place.district} district. Give the newest price for ${item} and name the mandi it is from.`, good: fresh },
     {
       url: statePage(place.state),
-      note: `No mandi near ${place.name} has reported ${item} in the last ${CURRENT_DAYS} days. This page has today's usual price in ${place.state}. Its first column of prices, "Vegetable Price", is the market price per kg. Its second, "Retail Price", is what shops charge, from the lower to the higher number. Use only the row called ${item} and nothing more, not one for another kind such as big or small, and call it just ${item}. Give both prices, like this: ₹A per kg in the market, and ₹B to ₹C per kg in shops. Never call the first one retail. Give the date, and say it is the usual price in ${place.state}, not only in ${place.name}. Quote the page's title, its date, the column headings and the row.`,
+      note: `No mandi near ${place.name} has reported ${item} in the last ${CURRENT_DAYS} days. This page has today's usual price in ${place.state}. Its first column of prices, "Vegetable Price", is the market price per kg. Its second, "Retail Price", is what shops charge, from the lower to the higher number. Use only the row called ${item} and nothing more, not one for another kind such as big or small, and call it just ${item}. Give both prices, like this: market price ₹A per kg, retail ₹B to ₹C per kg. Never call the first one retail. Give the date, and say it is the usual price in ${place.state}, not only in ${place.name}. Quote the page's title, its date, the column headings and the row.`,
       good: (text) => text.split("\n").some((line) => names.some((name) => firstCell(line).includes(name)) && /₹/.test(line)),
     },
   ];

@@ -1,0 +1,49 @@
+# Trunk Call field tests
+
+A useful demo starts with a task the caller can finish. Show the source, leave the line, and let the return call demonstrate the outcome.
+
+## Three minutes at the keypad
+
+Use the [local setup](../README.md#quickstart) for the current build. Start with a fresh browser profile. The callback and recorded call review work without a Sarvam key. Live conversation, web lookups and document reading use credits.
+
+| Time | Presenter | What the audience can verify |
+| --- | --- | --- |
+| 0–15 s | Select **Ring me in 1 min**. Reload the tab. | The server still knows when to call. Keep this tab open and off a live call. |
+| 15–55 s | Open **Compare mandis**. Try 500 kg of tomatoes, two different markets and a trip cost and commission for each. Review the question without sending it. | The caller can change every assumption before a lookup. A zero charge must be explicit. |
+| 55–90 s | Return to the keypad. Answer the callback and open its timeline. Select **Mark done**, then **History**. | A ring, an answer and completion are three separate events. The scheduler checks every five seconds. Browser audio depends on device and tab permissions. |
+| 90–150 s | With a configured key, send the comparison. Otherwise open **Report card** in a second tab and expand a price flag. | Show the sources and the unit. A market price and a retail range can occur on the same row. A refused comparison is a valid outcome when sources disagree. |
+| 150–180 s | With a key, show a second task, or open the saved English or Telugu example in the [README](../README.md). | Label each result as live, recorded or simulated. Show the actual source date before discussing any price or timetable. |
+
+The demo callback tests browser scheduling. It does not place a telephone call or exercise speech recognition. Its timings depend on an active tab and server.
+
+## Reproducible checks
+
+Run these commands in a checkout with dependencies installed. No provider credentials are needed.
+
+| Command | Evidence |
+| --- | --- |
+| `npm run check` | Type checking for the application, tests and evaluation tools. |
+| `npm test` | Local browser fixtures, simulated provider responses, microphone processing, document checks, scripted calls and callback state transitions. |
+| `npm run test:callback` | An isolated copy of the server on loopback with no existing schedules or keys. Chromium waits for a real one-minute timer, answers the ring, confirms the task and verifies the report. |
+| `npm run eval:offline` | A fixed regression matrix using public question text and synthetic variations. |
+| `npm run eval:audit` | Rechecks the saved English market answers against the quoted table columns. It leaves the [source report](../public/report.json) untouched. |
+
+The [offline matrix](../evals/offline.ts) checks 110 recorded question stems, 110 privacy variations, 110 noisy text variations and 55 each for mixed language, place ambiguity, callback timing, documents, consent and failures. Its 660 cases use text and controlled outcomes. They do not measure accent recognition, end-to-end call accuracy or live site reliability.
+
+The [price audit](../evals/audit.ts) for 25 December 2026 flags entries **2, 12, 13, 32, 42 and 72**, counting from one. All six were graded correct in the original 110-call run. In entry 12, for example, the answer called ₹32/kg a retail price even though the quoted retail range was ₹35–42/kg. The new check distinguishes the two columns. Only 21 records in this snapshot have recognized vegetable or mandi source markers.
+
+## What to test with a live line
+
+Use a consenting tester and a separate test number. Use fictional names and notices. Set daily spending and ring limits first. A model response or a saved schedule alone cannot demonstrate that a person received the callback.
+
+| Situation | Pass condition |
+| --- | --- |
+| A caller changes a town during a search | The previous audio stops. No answer for the superseded town arrives later. Repeat with background conversation and a language switch. |
+| A caller hangs up during a public search | The caller receives an answer with evidence or an honest failure. No personal form is resumed in the background. |
+| Two mandis differ in date or grade | The operator withholds a ranking until comparable data is available. Independently check the arithmetic in paise. |
+| A train crosses midnight | Use the boarding date for a scheduled departure. Supply the origin date for a live delay. A different day's report must leave the alert pending. |
+| A notice contains two dates | Inspect the quoted deadline and checklist against the paper. A missing or ambiguous date excerpt cannot create a one-click reminder. The app uses 18:00 IST as its scheduling cutoff for a date. Check actual closing hours separately. |
+| A caller declines the practice form | No submission or automatic retry follows. A lost connection must not grant consent. |
+| A phone is shared or a call is missed | No prior conversation is disclosed after the missed call ends. The reminder remains outstanding. Only an explicit acknowledgment marks completion. |
+
+For each trial, record a random case ID, language, task, device, noise condition, source and date, elapsed time to first useful answer, ring time, acknowledgment, and any error. Have a fluent reviewer compare the spoken answer with the source. Track wrong answers, honest refusals and failures separately. Keep phone numbers, uploaded letters and credentials out of the public evidence.

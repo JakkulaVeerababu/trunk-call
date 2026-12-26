@@ -1,0 +1,73 @@
+/** End-to-end browser callback with a real clock, isolated from caller data and Sarvam. */
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { cp, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { setTimeout as wait } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const tmp = await mkdtemp(join(tmpdir(), "trunk-bell-"));
+try {
+  for (const name of ["src", "public", "package.json", "node_modules/ws", "node_modules/playwright", "node_modules/playwright-core"]) {
+    await cp(join(root, name), join(tmp, name), { recursive: true });
+  }
+  const app = spawn(process.execPath, ["src/server.ts"], {
+    cwd: tmp, windowsHide: true,
+    env: { SystemRoot:process.env.SystemRoot, PATH:process.env.PATH, PORT:"0", TRUNK_BIND_HOST:"127.0.0.1" },
+    stdio:["ignore","pipe","inherit"],
+  });
+  const exited = once(app, "exit");
+  let output = "";
+  app.stdout.on("data", chunk => { output += String(chunk); });
+  try {
+    for (let i=0; i<150 && !output.includes("localhost:") && app.exitCode === null; i++) await wait(100);
+    const port = /localhost:(\d+)/.exec(output)?.[1];
+    assert.ok(port && port !== "0", "Test server did not bind a local port");
+    const url = "http://127.0.0.1:" + port;
+    const browser = await chromium.launch({ headless:true, executablePath:process.env.BROWSER_PATH });
+    try {
+      const page = await browser.newPage();
+      const errors: string[] = [];
+      page.on("pageerror", err => errors.push(err.message));
+      await page.route("**/*", route => route.request().url().startsWith(url + "/") ? route.continue() : route.abort());
+      await page.goto(url);
+      const began = Date.now();
+      await page.locator("#test-ring").click();
+      const status = page.locator("#watches .status");
+      await status.filter({hasText:"Scheduled"}).waitFor();
+      await page.reload();
+      await status.filter({hasText:"Scheduled"}).waitFor();
+      console.log("Scheduled and restored on reload. Waiting for the actual bell.");
+      const answer = page.locator("#call").filter({hasText:"Answer"});
+      await answer.waitFor({timeout:80_000});
+      const elapsed = Date.now() - began;
+      assert.ok(elapsed >= 59000, "Unexpected early callback");
+      await answer.click();
+      await status.filter({hasText:"Delivered"}).waitFor();
+      await page.getByRole("button",{name:/Mark done/}).click();
+      await page.locator("#history").click();
+      await status.filter({hasText:"Completed"}).waitFor();
+      await page.reload();
+      await page.locator("#history").click();
+      await status.filter({hasText:"Completed"}).waitFor();
+      await page.goto(url + "/report.html");
+      await page.locator("#report").waitFor();
+      const snapshot = await page.locator("#lead").innerText();
+      if (snapshot.includes("25 December 2026") && snapshot.includes("95 right")) {
+        assert.equal(await page.locator("#calls details").count(), 110);
+        assert.equal(await page.getByText("Price flag", { exact: true }).count(), 6);
+      }
+      assert.deepEqual(errors, []);
+      console.log("Browser rang in " + (elapsed / 1000).toFixed(1) + "s. Answer, completion and history verified.");
+    } finally { await browser.close(); }
+  } finally {
+    if (app.exitCode === null) app.kill();
+    await exited;
+  }
+} finally {
+  await rm(tmp, {recursive:true, force:true});
+}

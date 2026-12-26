@@ -62,16 +62,36 @@ The reply began **11.5 seconds** after the question ended. A new call checks the
 | --- | --- |
 | “Will it rain tomorrow in Kalikiri village?” | Which village the operator found and which date the forecast covers. |
 | “What’s the price of brinjal in Dommeru?” | The market, date and unit. A district or state estimate may be the closest price available. |
-| “Call me when onions in Gondal go above ₹2,000 a quintal.” | Confirmation that the alert is saved. Find it under **I will ring you when** and select **Cancel** to stop it. |
+| “Call me when onions in Gondal go above ₹2,000 a quintal.” | Confirmation that the alert is saved. Find it under **My tasks** and select **Cancel** to stop it. |
 | “Every morning at 7, tell me the price of brinjal in Dommeru.” | A scheduled call with a fresh lookup. Say “stop the daily calls” to cancel. |
 | “Help me fill out the practice complaint form.” | Give a fictional name and report a broken street light. Say **no** at the readback. The [practice form](public/practice.html) stays local to the app. |
 
 **Have a letter instead?** Select **Read my letter** on the web keypad and choose a sample JPG, PNG or PDF up to 10 MB. The operator explains the notice in your language and can offer a reminder if it verifies a future deadline.
 
+### Try the callback in one minute
+
+On a [local instance](#quickstart), select **My tasks → Ring me in 1 min**. Leave the tab open. You can reload it while you wait. When the keypad rings, select **Answer** and check that the task says **Delivered**. Select **Snooze** to try again or **Mark done** to move the task into **History**. The timeline shows the scheduled time, attempts and acknowledgment. The demo uses the server scheduler and a browser chime. It requires no API key, microphone or phone number.
+
+### From a question to a decision
+
+| Experience | What to try | What the operator checks |
+| --- | --- | --- |
+| [Compare mandis](src/operator/markets.ts) | Enter a crop, weight and 2–4 destinations. Include each trip cost and commission, even when zero. | Matches variety, grade, unit and a common market day within three days. Uses the modal price to estimate proceeds after those two charges. If a quote is missing, it declines to rank the markets. |
+| [Plan a train trip](src/operator/journey.ts) | Ask for a reminder 45 minutes before boarding, or a call if a numbered train is more than 30 minutes late. | Verifies the station, direction, running day and scheduled departure. Delay alerts require the date the train started and a reported delay for that service. |
+| [Read my letter](src/letter.ts) | Use a fictional notice. Check the printed date, tick the quoted requirements and choose a reminder time. | Requires a matching date excerpt to schedule the reminder. The saved reminder uses neutral wording. Verify exact hours on the original paper. |
+| [Preferences](public/desk.js) | Save a preferred language, village, district, state, market or station on a personal browser. | The call receives optional place hints. A spoken choice takes precedence. You can edit or forget preferences. Leave this off on a shared device. |
+| [Check the answer](src/evidence.ts) | Open the evidence below the answer or a callback timeline. | Shows source excerpts and time checked. **Verified** means the page checks passed. **Estimate**, **Older information** and **Limited evidence** explain uncertainty. |
+| [Correct the operator](src/call.ts) | Interrupt or say “Actually, I meant Guntur” during a lookup. | Stops stale audio and cancels a superseded lookup on recognized correction phrases. The [microphone](public/mic-worklet.js) filters low-frequency rumble. |
+
+Market and train forms prepare an editable request. Select **Say it** to send it. Live operator features need a Sarvam key. The [field test guide](docs/field-tests.md) includes a three-minute walkthrough, failure cases and guidance for real-world trials.
+
 ## Report card
 
 <!-- numbers -->
 **95 correct · 11 unanswered · 4 wrong** across 110 spoken test calls on 25 December 2026. The median wait was **16.2 seconds**. Estimated Sarvam usage was **₹38.08** for the run, excluding web searches.
+
+> **Review of the original grades**
+> The figures above and below are the original automated grades. A [later audit](evals/audit.ts) identified **six answers marked correct** that described the market column as retail, including one onion answer. The original calls remain available for inspection. Run `npm run eval:audit` to see the exact cases and values. The updated checks still need a fresh live evaluation.
 
 Each language covered the same ten tasks. Four examples from the [December 2026 evaluation](https://github.com/JakkulaVeerababu/trunk-call/blob/3385f0712b79916b7a6a350037c7681ff3441ade/docs/report-card.md) show how much performance varied by task.
 
@@ -100,7 +120,7 @@ npm run setup
 npm start
 ```
 
-Open the [local keypad](http://localhost:8787/) or [local report](http://localhost:8787/report.html). **No line** is expected until you configure a key.
+Open the [local keypad](http://localhost:8787/) or [local report](http://localhost:8787/report.html). **No line** is expected until you configure a key. The one-minute browser callback and report work immediately.
 
 ### Enable live requests
 
@@ -174,7 +194,7 @@ The operator can [remember a useful URL](src/operator/routes.ts) and reread it o
 
 The [action checks](src/operator/gate.ts) block fields identified as passwords, one-time codes, CAPTCHAs, payment details or identity numbers. When Prism flags a click or submission that could make a change or share personal details, the operator reads back the fields and asks for a clear yes. Hesitation or silence stops the action.
 
-If Prism cannot assess the risk, links and buttons with lookup labels can proceed. Other clicks and submissions require confirmation. The web app’s **Call record** shows those decisions.
+Direct submissions and filled personal fields trigger a readback even if the risk score is low. When Prism is unavailable, only narrowly recognized lookup clicks with no detected filled fields can proceed without confirmation. A refusal stops the attempt. The web app’s **Call record** shows those decisions.
 
 </details>
 
@@ -213,9 +233,12 @@ Keep the server running. The [exchange](src/exchange.ts) rings the original brow
 
 | Request | Callback behaviour |
 | --- | --- |
-| Finish a slow lookup | Hang up when the operator offers to call back. It keeps looking for an answer. |
+| Finish a slow lookup | Hang up when the operator offers to call back. It restarts the public lookup in the background. Forms, letters and lookups awaiting personal input stay on the call. |
 | Watch a price or forecast | The [scheduler](src/watch.ts) normally checks every three hours for up to 14 days. Phone alerts for these conditions ring between 7 am and 9 pm IST. |
 | Call every morning | Daily lookups and reminders can run for up to 30 days. |
+| Watch a train | Checks reported delays every 15 minutes when the service is available. Stops four days after the origin date. Check the current status yourself before travelling. |
+
+Answering a one-time callback records delivery. Only an explicit acknowledgment marks it complete. The recipient can snooze a one-time reminder for 5 minutes to 24 hours, subject to any deadline. Browser users can cancel a pending callback or forget a finished one.
 
 In the first live Telugu phone test on 25 December 2026, answers took about 15–21 seconds after the request reached the server. Missed-call returns still need testing on a real handset.
 
@@ -228,7 +251,12 @@ Run the type check and local tests after installing dependencies and Chromium. T
 ```bash
 npm run check
 npm test
+npm run eval:offline
+npm run eval:audit
+npm run test:callback
 ```
+
+The [offline matrix](evals/offline.ts) runs **660 deterministic checks** across 11 language fixtures. It includes 110 recorded prompts and 550 derived or synthetic cases. These are component checks. The [callback test](scripts/check-callback.ts) starts an isolated local server, schedules a real one-minute browser reminder and checks delivery, completion and history in Chromium.
 
 `npm run eval:places` checks live postal and weather sources for one place in each of India’s 36 states and union territories. It uses no Sarvam credits.
 
@@ -260,7 +288,7 @@ The [export script](scripts/make-video.ts) writes videos to `data/video/REPLAY_I
 
 **How do I control spending?** The [daily budget](src/budget.ts) defaults to `DAILY_RUPEES=100`. At the estimated limit, the app stops accepting new calls and letters and pauses background lookups. An active call can finish. The counter resets at midnight in India. Setting the limit to `0` removes it.
 
-**Where does my data go?** Uploaded letters go to Document AI for text extraction. The [server](src/server.ts) keeps the processed letter in memory for 15 minutes. [Callbacks](src/watch.ts) and [saved replays](src/replay.ts) use local files under `data/`. Review screenshots and form values before sharing a replay link.
+**Where does my data go?** Uploaded letters go to Document AI for text extraction. The [server](src/server.ts) keeps the processed letter in memory for 15 minutes. [Callbacks](src/watch.ts) and [saved replays](src/replay.ts) use local files under `data/`. The dashboard uses a random browser ID. Anyone using the same browser profile may see its callback history. Saved preferences live in that browser and go to the operator when you call. Forgetting preferences leaves existing reminders in place. Review screenshots before sharing a replay link.
 
 **Can I use it without a microphone?** Yes. [Try a call](#try-a-call) with a suggested question or press <kbd>#</kbd>, type your own and select **Say it**.
 

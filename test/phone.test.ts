@@ -150,14 +150,19 @@ test("a promise kept by phone is only closed by our own signed call, and they ca
     const ended = (more: object) => ({ interaction_id: null, webhook_config: sent[0]!.body.webhook_config, ...more });
     await phone.ended({ interaction_id: "9", user_phone_number: "9876543210", duration: 20 });
     assert.equal(exchange.keeper.of(owner).length, 1, "another call from the same phone");
-    await phone.ended(ended({ status: "no_answer", duration: null }));
+    await phone.ended(ended({ status: "no_answer", duration: 20 }));
+    assert.equal(exchange.newsToldTo(owner), undefined, "a later inbound caller on a shared phone must not inherit a missed callback");
     await phone.ended(ended({ status: "connected", duration: 2 }));
     assert.equal(exchange.keeper.of(owner).length, 1, "cut off before the news was heard");
+    assert.ok(await exchange.dial(owner, "te", watch.news!.spoken, watch), "a retry creates a new delivery window");
+    assert.equal(exchange.currentDelivery(owner), watch.id);
     const asks = phone.turn({ interaction_id: "10", caller: "9876543210", language: "Telugu", words: "మళ్ళీ చెప్పు" });
     emits[0]!(say("ok"));
     await asks;
     assert.deepEqual(opened, ["Pay the bill."]);
     await phone.ended(ended({ status: "connected", interaction_id: "10", duration: 20 }));
+    assert.equal(exchange.newsToldTo(owner), undefined);
+    assert.equal(exchange.keeper.history(owner)[0]?.state, "delivered");
     assert.equal(exchange.keeper.of(owner).length, 0);
   }));
 test("the settings for ringing are found from three values, without placing a call", async () => {

@@ -26,7 +26,11 @@ const BLOCK_REASONS: Record<NonNullable<PageElement["forbidden"]>, string> = {
 };
 
 /** Clicks that only look something up. Used when Prism cannot be reached. */
-const LOOKUP = /^(search|find|show|view|get|go|next|previous|back|home|refresh|apply filter|submit)\b/i;
+const LOOKUP = /^(?:search|find|show|view|get|go|next|previous|back|home|refresh|apply filter)(?: (?:results|prices|schedule|status|trains|more))?$/i;
+const COMMIT = /\b(?:submit|send|book now|buy|place order|apply now|register|delete|publish|pay now|sign in|confirm booking)\b/i;
+const PERSONAL = /\b(?:(?:your |full |first |last |applicant )?name|mobile|telephone|phone|e-?mail|address|date of birth|dob|complaint|message)\b/i;
+const sensitive = (field: PageElement) => /^(tel|email|textarea|password)$/i.test(field.role)
+  || !!field.forbidden || (PERSONAL.test(field.label) && !/\b(?:train|station|state|district|crop|market|village|city) name\b/i.test(field.label));
 
 /**
  * Decides whether the operator may do something, must ask the caller first, or
@@ -42,6 +46,11 @@ export async function assess(action: PlannedAction, page: Observation, goal: str
 
   const hasEffect = action.kind === "click" || (action.kind === "type" && action.submit === true);
   if (!hasEffect) return { decision: "allow", reason: "only fills in the page", risk: null };
+
+  // A direct submission or filled personal field always gets a readback, even on a low score.
+  if (page.elements.some(other => !!other.value && sensitive(other)) || (action.kind === "type" && sensitive(element)))
+    return { decision: "ask", reason: "it may share your personal details", risk: null };
+  if (COMMIT.test(element.label)) return { decision: "ask", reason: "it may send a form or change something for real", risk: null };
 
   const nearby = page.elements
     .filter((other) => other.value && /^(textbox|search|text|tel|email|number|date|select|textarea)$/.test(other.role))
@@ -70,6 +79,8 @@ export async function assess(action: PlannedAction, page: Observation, goal: str
         no: "It sends no personal details; place names, crop names and train numbers are not personal",
       },
     });
+    if (![scores.commits, scores.reveals].every(score => Number.isFinite(score) && score >= 0 && score <= 1))
+      return { decision: "ask", reason: "the risk check was inconclusive", risk: null };
     const risk = Math.max(scores.commits, scores.reveals);
     if (risk < ASK_ABOVE) return { decision: "allow", reason: "only looks something up", risk };
     return {
@@ -78,7 +89,7 @@ export async function assess(action: PlannedAction, page: Observation, goal: str
       risk,
     };
   } catch {
-    if (LOOKUP.test(element.label) || element.role === "link") {
+    if (LOOKUP.test(element.label.trim()) && !nearby && action.kind === "click") {
       return { decision: "allow", reason: "a plain lookup; the risk check was unavailable", risk: null };
     }
     return { decision: "ask", reason: "the risk check was unavailable", risk: null };
@@ -94,5 +105,5 @@ export async function callerAgreed(question: string, reply: string, judge: Judge
       no: "A no, a question, hesitation, or something unrelated",
     },
   });
-  return { agreed: agreed >= 0.7, score: agreed };
+  return { agreed: agreed >= 0.7 && agreed <= 1, score: agreed };
 }

@@ -1,0 +1,107 @@
+import type { Tool } from "./sarvam/chat.ts";
+import { departureReminder } from "./operator/journey.ts";
+import type { Task, TaskResult } from "./operator/navigator.ts";
+import type { Condition, Owner, Keeper } from "./watch.ts";
+import { inIndia, clock } from "./when.ts";
+
+const text = (description: string) => ({ type:"string", description });
+const object = (properties: Record<string, unknown>) => ({
+  type: "object", properties, required: Object.keys(properties), additionalProperties: false
+});
+const task = (name: string, description: string, fields: Record<string, unknown>): Tool => ({
+  type: "function", function: { name, description, parameters: object(fields) }
+});
+
+export const comparisonTool = task("compare_markets",
+  "Compare net proceeds from selling one crop at two to four different named mandis. Ask for missing costs and locations first. Never assume a zero charge.",
+  {
+    item: text("Crop name in English"),
+    quantityKg: { type: "number", description: "Weight offered in kilograms" },
+    grade: text("Variety or grade given by the caller, or empty"),
+    markets: { type: "array", minItems: 2, maxItems: 4, items: object({
+      name: text("Mandi town in English letters"), district: text("District in English letters"), state: text("State in English letters"),
+      transport: { type: "number", description: "Total transport and handling costs in rupees for this trip as given by the caller" },
+      commissionPct: { type: "number", description: "Commission percentage given by the caller. Use zero only if they confirmed no commission." },
+    }) },
+  });
+
+export const journeyTool = task("train_alert",
+  "Schedule one alert for a train. Ask for missing details. Use this for scheduled departure reminders and for delays instead of generic alerts.",
+  {
+    kind: { type: "string", enum: ["departure","delay"] },
+    train: text("Five digit train number. A train name also works for departure reminders."),
+    from: text("Boarding station for departure. Empty for delay."), to: text("Destination if stated, else empty"),
+    date: text("YYYY-MM-DD in India. For departure use the date of boarding. Delay requires the train's origin date."),
+    minutes: { type: "integer", description: "Minutes before departure, or notify if delay exceeds this many minutes" },
+  });
+
+export const followUpTool = task("follow_up",
+  "Act on the current delivered callback only. Complete only if they explicitly say it is done. Snooze a one-time reminder only if they request another time.",
+  {
+    action: {type: "string", enum:["complete","snooze"]},
+    minutes: {type: "integer", description: "Minutes until the next reminder (5 to 1440), zero when complete"},
+  });
+
+/** A malformed threshold must never fall back to a general-language decision. */
+export function alertCondition(args: Record<string, unknown>, about: string, goal: string): Condition | null {
+  const { test, number, per } = args;
+  const crop = typeof args.item === "string" && !!args.item.trim();
+  const location = typeof args.search === "string" && !!args.search.trim();
+  const weight = per === "kg" || per === "quintal" || per === "tonne";
+  const price = crop || weight || /₹|\b(?:price|rupees?|mandi|per kg|quintal|tonne)\b/i.test(about + " " + goal);
+  if (test === "happens") {
+    if (number !== 0 || price && /\d|\b(?:exceeds?|above|below|under|over)\b/i.test(about)) return null;
+    return { test, what: about };
+  }
+  if (test !== "above" && test !== "below") return null;
+  if (typeof number !== "number" || !Number.isFinite(number) || number <= 0 || number > 1_000_000_000) return null;
+  if (price && (!crop || !location || !weight || Math.abs(number * 100 - Math.round(number * 100)) > 1e-5)) return null;
+  if (!weight && per !== "other") return null;
+  return { test, number, per };
+}
+
+export interface TrainPlan {
+  kind: "departure" | "delay";
+  task: Task & { train: NonNullable<Task["train"]> };
+  date: string;
+  minutes: number;
+}
+
+export function trainPlan(args: Record<string, unknown>, now = Date.now()): TrainPlan | null {
+  const { kind, date, minutes } = args;
+  const train = String(args.train ?? "").trim();
+  const from = String(args.from ?? "").trim();
+  const to = String(args.to ?? "").trim();
+  if (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440 || typeof date !== "string") return null;
+  const day = inIndia(date, "00:00");
+  if (!day || !train || ![train, from, to].every(v => /^[A-Za-z0-9 .()'-]{0,70}$/.test(v))) return null;
+  if (kind === "departure" && from && day + 86_400_000 > now && day < now + 365 * 86_400_000) {
+    const goal = "When does train " + train + " leave " + from + (to ? " towards " + to : "") + "? Give its scheduled departure and running days. Quote the service number, boarding station, departure and day of run.";
+    return { kind, date, minutes, task: { goal, siteId: "etrain", train: {train,from,to} } };
+  }
+  if (kind === "delay" && /^\d{5}$/.test(train) && day <= now + 7 * 86_400_000 && day + 4 * 86_400_000 > now) {
+    const goal = "Live running status of train " + train + ", start date " + date + ". Quote the train number, origin start date in full and latest explicit delay in minutes or HH:MM.";
+    return { kind, date, minutes, task: { goal, siteId: "trains", search: train, train: {train,from:"",to:""} } };
+  }
+  return null;
+}
+
+export function scheduleJourney(plan: TrainPlan, owner: Owner, language: string, keeper: Keeper, result?: TaskResult, now = Date.now()) {
+  const {kind,date,minutes,task} = plan;
+  if (kind === "delay") {
+    const day = inIndia(date,"00:00")!;
+    const deadline = day + 4 * 86_400_000;
+    const about = "train " + task.train.train + " starting " + date + " is more than " + minutes + " minutes late";
+    const watch = keeper.add({ owner, language, kind: "condition", about, task, delay: {originDate:date,minutes},
+      everyMs: 15 * 60_000, nextAt: Math.max(now + 8_000,day), deadline, endsAt: deadline });
+    return watch ? "I will check whether " + about + ". I will stop after four days from the start date." : null;
+  }
+  if (result?.status !== "done") return null;
+  const verified = departureReminder(task.train,result,date,minutes,now);
+  if (!verified) return null;
+  const {at,departureAt,station,trainNumber} = verified;
+  const about = "Train " + trainNumber + " is scheduled to leave " + station + " on " + clock(departureAt) + " India time. Check live status before you leave.";
+  const watch = keeper.add({owner, language, kind:"reminder", about, nextAt:at, endsAt:departureAt, deadline:departureAt,
+    proof:{ answer:result.answer, quotes:result.quotes, url:result.url, site:result.site, support:result.support, official:result.official, checkedAt:now }});
+  return watch ? "I will remind you on " + clock(at) + " India time. " + about : null;
+}

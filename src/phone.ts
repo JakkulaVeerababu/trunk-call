@@ -123,7 +123,7 @@ export class PhoneDesk {
   }
 
   /** Sent by Voice Agents when a phone call is over. */
-  async ended(body: { interaction_id?: unknown; user_phone_number?: unknown; duration?: unknown; interaction_transcript?: unknown }): Promise<void> {
+  async ended(body: { interaction_id?: unknown; user_phone_number?: unknown; duration?: unknown; interaction_transcript?: unknown; status?: unknown }): Promise<void> {
     const id = String(body.interaction_id ?? "");
     const ours = ourCall(body);
     const number = ours?.to ?? mobile(body.user_phone_number);
@@ -134,9 +134,10 @@ export class PhoneDesk {
     line?.call.end("You hung up.");
     if (ours) {
       const owner: Owner = { kind: "phone", id: ours.to };
-      this.exchange.rungOff(owner);
-      // If they listened, the promise is kept. If nobody picked up, it rings again later.
-      if (ours.watch && seconds >= HEARD_SECONDS) this.exchange.keeper.pickUp(ours.watch, owner);
+      this.exchange.rungOff(owner, ours.watch);
+      // Connection duration suggests delivery only. Task completion needs explicit acknowledgment.
+      const missed = /no.?answer|failed|busy|unreachable|cancel/i.test(String(body.status ?? ""));
+      if (ours.watch && seconds >= HEARD_SECONDS && !missed) this.exchange.keeper.pickUp(ours.watch, owner);
       return;
     }
     const spoke = Array.isArray(body.interaction_transcript) && body.interaction_transcript.some((turn: { role?: string }) => turn?.role === "user");
@@ -201,8 +202,9 @@ export class PhoneDesk {
 
 function newCall(language: Language, emit: (event: CallEvent) => void, exchange: Exchange, owner: Owner): Call {
   const known = owner.id !== "unknown";
+  const deliveryId = known ? exchange.currentDelivery(owner) : undefined;
   // Without a way to ring people, the operator must not offer it.
-  return new Call(language, emit, {}, undefined, { silent: true, ...(known && canRingPhones() ? { owner, keeper: exchange.keeper } : {}) });
+  return new Call(language, emit, {}, undefined, { silent: true, ...(known && canRingPhones() ? { owner, keeper: exchange.keeper, deliveryId } : {}) });
 }
 
 const VOICE_AGENTS = "https://apps.sarvam.ai/api/outbounds/v1";

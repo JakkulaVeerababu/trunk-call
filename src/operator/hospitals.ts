@@ -21,19 +21,63 @@ interface Found {
   extratags?: Record<string, string> | null;
 }
 
-export type Ask = (query: Record<string, string>) => Promise<Found[]>;
+export type Ask = (query: Record<string, string>, signal?: AbortSignal) => Promise<Found[]>;
 
 /** OpenStreetMap's search is free for everyone, at one request a second. */
 let turn: Promise<unknown> = Promise.resolve();
-const askMap: Ask = (query) => {
+const askMap: Ask = (query, signal) => {
   const mine = turn.then(async () => {
-    const response = await fetch(`https://nominatim.openstreetmap.org/search?${new URLSearchParams({ format: "jsonv2", "accept-language": "en", ...query })}`, { headers: { "user-agent": "trunk-call/0.1" }, signal: AbortSignal.timeout(9000) });
+    signal?.throwIfAborted();
+    const response = await fetch(`https://nominatim.openstreetmap.org/search?${new URLSearchParams({ format: "jsonv2", "accept-language": "en", ...query })}`, { headers: { "user-agent": "trunk-call/0.1" }, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(5500)]) : AbortSignal.timeout(5500) });
     if (!response.ok) throw new Error(`The map returned ${response.status}`);
     return (await response.json()) as Found[];
   });
   turn = mine.catch(() => {}).then(() => new Promise((resolve) => setTimeout(resolve, 1000)));
   return mine;
 };
+
+// Keep only public town centres, never the caller's coordinates. Bound both age and size.
+type Point = { lat: number; lon: number };
+const centres = new Map<string, { point: Point; until: number }>();
+const placeId = ({ name, district, state }: Place) => [name, district, state].map(sound).join("|");
+
+function pointOf(row: Found): Point | null {
+  const lat = Number(row.lat);
+  const lon = Number(row.lon);
+  return row.lat?.trim() && row.lon?.trim() && Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
+}
+
+function storeCentre(place: Place, point: Point) {
+  const key = placeId(place);
+  centres.delete(key);
+  centres.set(key, { point, until: Date.now() + 86_400_000 });
+  if (centres.size > 500) centres.delete(centres.keys().next().value!);
+}
+
+function sameRegion(row: Found, place: Place): boolean {
+  const state = row.address?.state;
+  const district = row.address?.state_district ?? row.address?.county;
+  const region = (value: string) => sound(value.replace(/\bdistrict\b/gi, ""));
+  return (!state || !place.state || region(state) === region(place.state)) && (!district || !place.district || region(district) === region(place.district));
+}
+
+async function centreOf(place: Place, ask: Ask, signal?: AbortSignal): Promise<Point | null> {
+  const key = placeId(place);
+  const saved = centres.get(key);
+  if (ask === askMap && saved && saved.until > Date.now()) return saved.point;
+  const query = [place.name, place.district, place.state, "India"].filter(Boolean).join(", ");
+  const found = await ask({ q: query, featureType: "settlement", addressdetails: "1", countrycodes: "in", limit: "5" }, signal);
+  const matches = found.filter((x) => x.name && sound(x.name) === sound(place.name) && sameRegion(x, place) && pointOf(x));
+  const [first] = matches;
+  if (!first) return null;
+  const point = pointOf(first)!;
+  if (matches.some((x) => distanceKm(point, pointOf(x)!) > FARTHEST_KM)) return null;
+  if (ask === askMap) storeCentre(place, point);
+  return point;
+}
+
+const distanceKm = (from: Point, to: Point): number =>
+  111.2 * Math.hypot(to.lat - from.lat, (to.lon - from.lon) * Math.cos(((to.lat + from.lat) * Math.PI) / 360));
 
 const PUBLIC = /\b(gov|govt|gover?n?ment|civil hospital|(district|sub.?district|sub.?divisional|taluka?|taluq|area|rural|general) (hospital|headquarters)|community health|primary health|family health|chc|phc|uphc|gh|dh|sdh|medical college)\b/i;
 /** Other kinds of medicine, animals, and private hospitals with a public-sounding name. */
@@ -52,36 +96,43 @@ export const asksForHospital = (goal: string): boolean => /\b(hospitals?|health 
  * a small village has that name in English letters. The map knows both scripts, and
  * lists the bigger place first.
  */
-export async function townCalled(local: string, state: string, ask: Ask = askMap): Promise<Place | null> {
+export async function townCalled(local: string, state: string, ask: Ask = askMap, signal?: AbortSignal): Promise<Place | null> {
   // Names in English letters are left to the post office list, which copes with other spellings.
   if (!/[^\u0000-\u024f\s]/.test(local) || !state) return null;
-  const [first] = (await ask({ q: `${local}, ${state}, India`, featureType: "settlement", limit: "5", addressdetails: "1" })).sort((a, b) => (b.importance ?? 0) - (a.importance ?? 0));
+  const [first] = (await ask({ q: `${local}, ${state}, India`, featureType: "settlement", limit: "5", addressdetails: "1", countrycodes: "in" }, signal)).sort((a, b) => (b.importance ?? 0) - (a.importance ?? 0));
   const district = first?.address?.state_district ?? first?.address?.county;
-  return first && district && sound(first.address?.state ?? "") === sound(state) ? { name: first.name, district, state } : null;
+  if (!first?.name || !district || sound(first.address?.state ?? "") !== sound(state)) return null;
+  const place = { name: first.name, district, state };
+  const point = pointOf(first);
+  if (ask === askMap && point) storeCentre(place, point);
+  return place;
 }
 
 const FARTHEST_KM = 12;
 const kept = new JsonFile<[string, { at: number; page: StartPage }][]>(process.env.NODE_TEST_CONTEXT ? null : "hospitals.json");
 const known = kept.load([]).then((entries) => new Map(entries));
 
-export async function hospitalPage(place: Place, goal: string, ask: Ask = askMap): Promise<StartPage | null> {
+export async function hospitalPage(place: Place, goal: string, ask: Ask = askMap, signal?: AbortSignal): Promise<StartPage | null> {
   const wantsPublic = /\b(gov\w*|govt|public|free|phc|chc|civil|district)\b/i.test(goal);
-  const key = `${wantsPublic}|${place.name}|${place.district}|${place.state}`.toLowerCase();
+  const key = `centre-v2|${wantsPublic}|${place.name}|${place.district}|${place.state}`.toLowerCase();
   const saved = (await known).get(key);
-  if (saved && Date.now() - saved.at < 14 * 86_400_000) return saved.page;
+  if (ask === askMap && saved && Date.now() - saved.at < 14 * 86_400_000) return saved.page;
 
-  const search = (where: string) => ask({ q: `hospital near ${where}`, limit: "40", extratags: "1", countrycodes: "in" });
+  const search = (where: string) => ask({ q: `hospital near ${where}`, limit: "40", extratags: "1", addressdetails: "1", countrycodes: "in" }, signal);
+  const centre = await centreOf(place, ask, signal);
+  signal?.throwIfAborted();
   let around = await search(`${place.name}, ${place.district}, ${place.state}`);
   // Districts have been split and renamed, so try without. The answer names the district, and the caller can object.
   if (!around.length) around = await search(`${place.name}, ${place.state}`);
-  const [closest] = around;
-  if (!closest) return null;
-  // The map lists the closest first.
-  const km = (item: Found) => 111 * Math.hypot(Number(item.lat) - Number(closest.lat), (Number(item.lon) - Number(closest.lon)) * Math.cos((Number(closest.lat) * Math.PI) / 180));
-  const here = around.filter((item) => item.name.length > 2 && km(item) <= FARTHEST_KM);
-  const own = (item: Found) => sound(item.name).includes(sound(place.name));
-  // The town's own hospital is what people mean, even if a small health centre is a little closer.
-  const rank = (item: Found) => km(item) - (own(item) ? 6 : 0) - (/hospital|medical college|\b(dh|sdh)\b/i.test(item.name) ? 3 : 0);
+  // Search results are ranked by relevance, not by distance. The caller's requested
+  // town is the only valid origin. Without a point, require the town in the name.
+  const own = (item: Found) => sound(place.name).length >= 3 && sound(item.name).includes(sound(place.name));
+  const km = (item: Found) => centre && pointOf(item) ? distanceKm(centre, pointOf(item)!) : Infinity;
+  const here = around.filter((item) =>
+    item.name?.length > 2 && /^(node|way|relation)$/.test(item.osm_type) && Number.isSafeInteger(item.osm_id) && item.osm_id > 0 &&
+    sameRegion(item, place) && !OTHER.test(item.name) && (centre ? km(item) <= FARTHEST_KM : own(item)),
+  );
+  const rank = (item: Found) => (centre ? km(item) : 0) - (own(item) ? 6 : 0) - (/hospital|medical college|\b(dh|sdh)\b/i.test(item.name) ? 3 : 0);
   const fits = here.filter((item) => !wantsPublic || isPublic(item)).sort((a, b) => rank(a) - rank(b));
   // "Tufanganj Hospital" is the town's hospital, but the map does not say who runs it.
   const unsure = fits[0] ? undefined : here.find((item) => sound(item.name) === sound(`${place.name} hospital`));
@@ -91,6 +142,7 @@ export async function hospitalPage(place: Place, goal: string, ask: Ask = askMap
     url: `https://nominatim.openstreetmap.org/ui/details.html?osmtype=${best.osm_type[0]!.toUpperCase()}&osmid=${best.osm_id}`,
     note: `This is OpenStreetMap's page about "${best.name}", which plain code picked as the ${wantsPublic && !unsure ? "government " : ""}hospital near ${place.name}, ${place.state}. Finish now. Say its name, and from the Address the road if there is one, the town or village, and always the district, and the phone number if the page shows one. Do not mention distances or coordinates.${unsure ? " The map does not say whether the government runs it, so say that." : ""} Quote the name, the type "amenity:hospital" and the address lines.`,
   };
+  if (ask !== askMap) return page;
   const all = await known;
   all.set(key, { at: Date.now(), page });
   void kept.save([...all].slice(-2000));

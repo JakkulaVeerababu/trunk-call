@@ -17,6 +17,9 @@ export function topic(goal: string): string {
 
 /** Null when the name could mean several places, because then the caller has to choose. */
 export function routeKey(task: Task): string | null {
+  // A search topic sorts words and therefore loses direction. Never reuse a train
+  // result across routes or service dates. Timetable URLs have their own cache.
+  if (task.train || task.siteId === "etrain" || task.siteId === "trains") return null;
   const [best, second] = task.places ?? [];
   if (best) {
     const said = ` ${task.goal} ${task.words ?? ""} `.toLowerCase();

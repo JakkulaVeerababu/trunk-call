@@ -1,0 +1,54 @@
+import { languageById } from "./config.ts";
+import type { Letter } from "./letter.ts";
+import type { Keeper, Owner } from "./watch.ts";
+import { clock } from "./when.ts";
+
+export interface LineAction {
+  type?: string;
+  device?: unknown;
+  id?: unknown;
+  minutes?: unknown;
+  at?: unknown;
+  language?: unknown;
+}
+
+export type Upload = Letter & { device: string; scheduled?: string };
+const status = (ok: boolean, message: string) => ({ type: "task_status", ok, message });
+const day = 86_400_000;
+
+/** Resolve a browser command against the established owner, never a supplied user ID. */
+export function taskAction(keeper: Keeper, owner: Owner, cmd: LineAction, letters: Map<string, Upload>, now = Date.now()) {
+  const id = typeof cmd.id === "string" ? cmd.id : "";
+  const language = languageById(typeof cmd.language === "string" ? cmd.language : "en").id;
+  const failed = status(false, "That task is no longer available or the requested change is outside its time window.");
+  if (owner.kind !== "browser") return failed;
+  switch (cmd.type) {
+    case "demo_reminder": {
+      const at = now + 60_000;
+      const added = keeper.add({ owner, language, about: "One-minute browser callback", kind: "reminder", demo: true, nextAt: at, endsAt: at + 10 * 60_000 });
+      return added ? status(true, "Scheduled for one minute from now. Stay on this page and end any active call.") : status(false, "A test is already waiting or your task list is full.");
+    }
+    case "answer_demo": {
+      const test = keeper.of(owner).find(w => w.id === id && w.demo);
+      return test && keeper.pickUp(test.id, owner) ? status(true, "Your scheduled browser callback arrived. Mark it done or remind yourself later.") : failed;
+    }
+    case "letter_reminder": {
+      const letter = letters.get(id);
+      const at = cmd.at;
+      if (!letter || letter.device !== owner.id || !letter.deadline) return status(false, "Reopen the document and check the deadline first.");
+      if (letter.scheduled) return status(false, "A reminder for this upload was already created.");
+      if (typeof at !== "number" || !Number.isSafeInteger(at) || at <= now || at >= letter.deadline || at > now + 370 * day) return status(false, "Choose a future time before the document deadline.");
+      // Only a neutral description and times are persisted. Never retain the letter in a watch.
+      const saved = keeper.add({ owner, language, kind: "reminder", about: "Review your letter and finish its required steps", nextAt: at, deadline: letter.deadline, endsAt: letter.deadline });
+      if (!saved) return status(false, "No more reminders can be added right now.");
+      letter.scheduled = saved.id;
+      return status(true, "Reminder scheduled for " + clock(at) + " IST.");
+    }
+    case "cancel": return keeper.cancel(id, owner) ? status(true, "Callback cancelled.") : failed;
+    case "complete": return keeper.complete(id, owner) ? status(true, "Task marked complete.") : failed;
+    case "forget": return keeper.forget(id, owner) ? status(true, "Removed from your history.") : failed;
+    case "snooze": return typeof cmd.minutes === "number" && keeper.snooze(id, owner, cmd.minutes)
+      ? status(true, "Reminder rescheduled in " + cmd.minutes + " minutes.") : failed;
+    default: return failed;
+  }
+}

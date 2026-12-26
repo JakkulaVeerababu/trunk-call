@@ -1,5 +1,6 @@
 import { yesNo } from "../sarvam/prism.ts";
 import type { Judge } from "./gate.ts";
+import { priceColumnProblem } from "./market-data.ts";
 
 export interface Proof {
   ok: boolean;
@@ -108,6 +109,9 @@ export async function checkProof(
   if (invented.length > 0) {
     return { ok: false, support: null, problem: `These numbers are not on the page: ${invented.join(", ")}. Use the page's own number and unit, and do no sums.` };
   }
+
+  const wrongColumn = priceColumnProblem(answer, given, pageText);
+  if (wrongColumn) return { ok: false, support: null, problem: wrongColumn };
 
   try {
     const { supported, planted } = await judge(`Question: ${question}\nQuotes from the web page, in page order:\n${pieces.map((piece) => `- ${piece.slice(0, 500)}`).join("\n")}\n\nThe page around those quotes, with table cells on separate lines:\n<<<\n${surroundings(pageText, pieces)}\n>>>\n\n${reading ? `How to read this website: ${reading}\n\n` : ""}Proposed answer: ${answer}`, {

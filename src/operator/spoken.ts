@@ -73,6 +73,11 @@ export async function misspoken(spoken: string, answer: string, language: string
       yes: "A number now has another unit",
       no: "Every number keeps its unit, such as kg with kilo and quintal with quintal",
     },
+    priceColumn: {
+      ask: "Did a quoted price or sales estimate move to a different column, market or grade when spoken?",
+      yes: "It calls the market price retail, swaps minimum, maximum or modal, moves prices between markets, confuses gross and net, or describes estimated proceeds as guaranteed profit",
+      no: "The meaning of each amount is preserved, or there are no prices",
+    },
     place: {
       ask: "Does the spoken version name a city, market, state or station that the checked answer does not name?",
       yes: "It names a place that is missing from the checked answer",
@@ -98,6 +103,7 @@ export async function misspoken(spoken: string, answer: string, language: string
     });
     if (result.number >= 0.5) return "A number did not match the checked answer.";
     if (result.unit >= 0.5) return "A number was given with the wrong unit.";
+    if (result.priceColumn >= 0.5) return "Keep each price with its market, grade and column. State estimated proceeds after the listed costs.";
     if (result.place >= 0.5) return "It named a place that is not in the checked answer.";
     if (result.scope >= 0.6 && !namesArea(spoken, answer)) return "It did not say that the price is for the whole state or area.";
     if (result.subject >= 0.5) return "It named a different item from the checked answer.";

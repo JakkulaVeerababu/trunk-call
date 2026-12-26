@@ -25,6 +25,18 @@ test("when Prism is down, doubt means ask", async () => {
   assert.equal((await assess({ kind: "click", element: element("button", "Register") }, page, "g", broken)).decision, "ask");
   assert.equal((await assess({ kind: "click", element: element("button", "Search") }, page, "g", broken)).decision, "allow");
 });
+test("a submission needs consent even with a low score, a link or no model", async () => {
+  for (const judge of [broken, scores({ commits: 0.01, reveals: 0.01 })]) {
+    for (const label of ["Submit", "Submit application", "Delete account", "Send complaint"]) {
+      assert.equal((await assess({ kind: "click", element: element("link", label) }, page, "g", judge)).decision, "ask");
+    }
+    const filled = { ...page, elements: [element("tel", "Contact", { value: "example" })] };
+    assert.equal((await assess({ kind: "click", element: element("button", "Search") }, filled, "g", judge)).decision, "ask");
+    assert.equal((await assess({ kind: "type", submit: true, text: "example", element: element("text", "Your name") }, page, "g", judge)).decision, "ask");
+  }
+  assert.equal((await assess({ kind: "click", element: element("link", "Continue") }, page, "g", broken)).decision, "ask");
+});
+
 test("only a clear yes counts as agreement", async () => {
   assert.equal((await callerAgreed("Go ahead?", "haan", scores({ agreed: 0.95 }))).agreed, true);
   assert.equal((await callerAgreed("Go ahead?", "wait", scores({ agreed: 0.55 }))).agreed, false);

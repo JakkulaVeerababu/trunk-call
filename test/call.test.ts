@@ -3,7 +3,9 @@ import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, afterEach, before, test } from "node:test";
-import { Call, sentences, type CallEvent } from "../src/call.ts";
+import { Keeper } from "../src/watch.ts";
+import { isoDay } from "../src/when.ts";
+import { Call, sentences, type CallExtras, type CallEvent } from "../src/call.ts";
 import { languageById } from "../src/config.ts";
 import { Routes } from "../src/operator/routes.ts";
 import { closeSharedBrowser, OperatorBrowser } from "../src/operator/browser.ts";
@@ -80,10 +82,10 @@ const open = async () => {
   return browser;
 };
 
-function dial(languageId: string) {
+function dial(languageId: string, extras: CallExtras = {}) {
   const events: CallEvent[] = [];
   const watchers = new Set<() => void>();
-  const call = new Call(languageById(languageId), (event) => { events.push(event); for (const check of watchers) check(); }, { open }, undefined, { answer: { findPlaces: async () => [], findPages: async () => [], findPrice: async () => null, routes: new Routes(null) } });
+  const call = new Call(languageById(languageId), (event) => { events.push(event); for (const check of watchers) check(); }, { open }, undefined, { ...extras, answer: { findPlaces: async () => [], findPages: async () => [], findPrice: async () => null, routes: new Routes(null) } });
   const until = <T extends CallEvent["type"]>(type: T, match: (event: Extract<CallEvent, { type: T }>) => boolean = () => true) =>
     new Promise<Extract<CallEvent, { type: T }>>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(`No "${type}" event. Got: ${events.filter((event) => event.type !== "screen" && event.type !== "meter").map((event) => JSON.stringify(event)).join("\n")}`)), 25_000);
@@ -120,6 +122,7 @@ test("a whole Telugu call: ask, look up, question, proof, spoken answer", async 
   call.heard("టమాటా", false);
   const proof = await until("proof");
   assert.deepEqual(proof.quotes, ["Madanapalle Tomato 1,850"]);
+  assert.equal(proof.canReplay, false, "a lookup that asked for personal input stays private");
   await until("operator", (event) => event.text.includes("1850"));
   await new Promise((resolve) => setTimeout(resolve, 50));
   call.end("done");
@@ -137,7 +140,6 @@ test("without a clear yes, nothing is registered", async () => {
   operator = [() => callTool("look_up", { say: "Checking.", goal: "Register me", site_id: "prices" }), () => say("I could not do that.")];
   navigator = [
     (prompt) => callTool("click", { ref: refOf(prompt, "Register as a trader"), why: "Register you as a trader" }),
-    (prompt) => { assert.match(prompt, /did not agree/); assert.doesNotMatch(prompt, /REGISTERED/); return callTool("give_up", { reason: "You did not agree." }); },
   ];
   const { call, events, until } = dial("en");
   call.start();
@@ -147,6 +149,7 @@ test("without a clear yes, nothing is registered", async () => {
   await until("task", (event) => event.state === "failed");
   await until("operator", (event) => event.text.includes("could not"));
   assert.equal(events.some((event) => event.type === "proof"), false);
+  assert.equal(events.some((event) => event.type === "problem"), false, "no model retry after a refusal");
   call.end("done");
 });
 
@@ -178,6 +181,81 @@ test("if the spoken words change the price twice, the checked answer is read out
   await until("operator", (event) => event.text.includes("Tomato is 1850"));
   assert.equal(events.some((event) => event.type === "operator" && event.text.includes("1950")), false);
   call.end("done");
+});
+
+test("a spoken follow-up acts once on the answered reminder and never on the other task", async t => {
+  const owner = { kind: "browser", id: "d".repeat(36) } as const;
+  const keeper = new Keeper({ file: null, words: async text => text, ring: async () => true });
+  const add = (about: string) => keeper.add({ owner, language: "en", about, kind: "reminder" })!;
+  const first = add("check notice");
+  const second = add("pack bag");
+  await keeper.tick();
+  keeper.pickUp(first.id, owner);
+  const { call, until } = dial("en", { silent: true, keeper, owner, deliveryId: first.id });
+  t.after(() => call.end("done"));
+  operator = [body => {
+    assert.match(JSON.stringify(body), /"name":"follow_up"/);
+    return callTool("follow_up", { action: "snooze", minutes: 15 });
+  }];
+  call.start();
+  call.heard("Please ring again in 15 minutes.", false);
+  await until("operator", e => e.text.includes("15 minutes"));
+  assert.equal(first.state, "waiting");
+  assert.equal(second.state, "ringing");
+  operator = [body => {
+    assert.doesNotMatch(JSON.stringify((body as {tools?:unknown}).tools), /"name":"follow_up"/);
+    return say("You're welcome.");
+  }];
+  call.heard("Thank you", false);
+  await until("operator", e => e.text.includes("welcome"));
+});
+
+test("letter calls cannot send text to an unrelated search or persistent daily task", async t => {
+  const owner = { kind: "browser", id: "f".repeat(36) } as const;
+  const keeper = new Keeper({ file: null });
+  const letter = { device: owner.id, id: "notice", text: "fictional school", english: "example", spoken: "example", deadline: null, deadlineQuote: "", action: "", checklist: [] };
+  const { call, until } = dial("en", { silent: true, keeper, owner, letter });
+  t.after(() => call.end("done"));
+  operator = [body => {
+    const exposed = (body as unknown as {tools: {function: {name: string}}[]}).tools.map(tool => tool.function.name);
+    assert.deepEqual(exposed.sort(), ["end_call", "remind_me"]);
+    return callTool("call_me_daily", { what: "reminder", about: letter.text, time: "09:00" });
+  }];
+  call.start();
+  call.heard("Read my letter", false);
+  await until("operator", e => e.text.includes("separate call"));
+  assert.deepEqual(keeper.history(owner), []);
+});
+
+test("a spoken delay request becomes a train watch with its own origin day", async t => {
+  const owner = { kind: "browser", id: "e".repeat(36) } as const;
+  const keeper = new Keeper({ file: null });
+  const { call, until } = dial("en", { silent: true, keeper, owner, profile: { station: "Secunderabad" } });
+  t.after(() => call.end("done"));
+  operator = [body => {
+    assert.match(JSON.stringify(body.messages), /Secunderabad/);
+    return callTool("train_alert", { kind: "delay", train: "12760", from: "", to: "", date: isoDay(), minutes: 30 });
+  }];
+  call.start();
+  call.heard("If 12760 leaves today and is more than half an hour late, call me", false);
+  await until("operator", e => e.text.includes("30 minutes"));
+  assert.deepEqual(keeper.of(owner)[0]?.delay, { originDate: isoDay(), minutes: 30 });
+});
+
+test("hang-up resumes public lookups without transcripts and never resumes a form", async t => {
+  const owner = { kind: "browser", id: "c".repeat(36) } as const;
+  for (const name of ["look_up", "fill_form"]) {
+    const keeper = new Keeper({ file: null });
+    const { call, until } = dial("en", { silent: true, keeper, owner });
+    t.after(() => call.end("done"));
+    operator = [() => callTool(name, { say: "Checking.", goal: "public page", site_id: "prices" })];
+    call.start();
+    call.heard("some raw words", false);
+    await until("task", e => e.state === "started");
+    call.end("You hung up.");
+    assert.equal(keeper.of(owner).length, name === "look_up" ? 1 : 0);
+    assert.doesNotMatch(JSON.stringify(keeper.of(owner)), /some raw words/);
+  }
 });
 
 test("long replies are spoken sentence by sentence, without breaking prices", () => {

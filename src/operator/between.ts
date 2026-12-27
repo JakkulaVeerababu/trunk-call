@@ -1,3 +1,4 @@
+import { MONTHS, WEEKDAYS } from "../when.ts";
 import { sound } from "./sound.ts";
 import type { StartPage } from "./trains.ts";
 
@@ -126,21 +127,6 @@ export function trainRows(text: string): TrainRow[] {
   });
 }
 
-const WEEK = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
 const DAY = 24 * 60;
 /** Minutes of the day. The night goes on until four in the morning. */
 const PARTS: [RegExp, string, number, number][] = [
@@ -200,7 +186,7 @@ function dayMeant(goal: string, local: Date): { ahead: number; named: boolean } 
       return " ";
     },
   );
-  for (const [index, day] of WEEK.entries())
+  for (const [index, day] of WEEKDAYS.entries())
     if (new RegExp(`\\b${day}\\b`, "i").test(rest)) {
       const ahead = (index - local.getUTCDay() + 7) % 7;
       // "Tomorrow, Monday 28 December" is one day. "Next Monday" is not always the first one to come.
@@ -279,7 +265,7 @@ export function betweenAnswer(
       .slice(0, 2)
       .toSorted((a, b) => a.at - b.at);
   if (!chosen.length || chosen.some((one) => !known.includes(one))) return null;
-  const nameOf = (date: number) => WEEK[(local.getUTCDay() + date) % 7]!;
+  const nameOf = (date: number) => WEEKDAYS[(local.getUTCDay() + date) % 7]!;
   const each = chosen.map(({ row, date }) => {
     const nights = Math.floor((minuteOf(row.departs) + row.minutes) / DAY);
     return `${spokenName(row.name)}, number ${row.number}, leaves ${station(row.from, stationCode(route.from), route.from)} at ${row.departs}${date > ahead ? ` after midnight, so on ${nameOf(date)},` : ""} and reaches ${station(row.to, stationCode(route.to), route.to)} at ${row.arrives}${nights === 1 ? " the next day" : nights > 1 ? ` on ${nameOf(date + nights)}` : ""}`;

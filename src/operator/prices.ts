@@ -1,6 +1,7 @@
 import { OperatorBrowser } from "./browser.ts";
 import { marketSpelling, rupees, VEGETABLE_HEADING, vegetableRow } from "./market-data.ts";
 import type { Place } from "./placenames.ts";
+import { slug } from "./sites.ts";
 import { ageInDays } from "./spoken.ts";
 
 /**
@@ -12,11 +13,6 @@ export const CURRENT_DAYS = 10;
 /** Nothing newer anywhere: a price this old may still be told, with its date. */
 export const LAST_RESORT_DAYS = 30;
 
-const slug = (name: string) =>
-  name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
 /** "Dry Chillies" and "dry chilly" are both "dry chilli". */
 const stem = (words: string) =>
   words
@@ -107,7 +103,7 @@ const FARM = new Set(
   ].map(stem),
 );
 /** Sold by weight at a market, so its price needs a place and a unit. Earbuds need neither. */
-export const isFarmItem = (item: string): boolean =>
+const isFarmItem = (item: string): boolean =>
   !isShopItem(item) &&
   !/\b(?:oil|powder|juice|soap|shampoo|frother|maker|machine)\b/i.test(item) &&
   (FARM.has(stem(item)) ||

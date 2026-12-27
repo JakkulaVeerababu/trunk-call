@@ -1,4 +1,5 @@
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { numberSetting } from "./config.ts";
 import { dayLimits } from "./day-limits.ts";
 import { isoDay } from "./when.ts";
 
@@ -37,8 +38,11 @@ export class Budget {
       return readFileSync(new URL(`${day}.log`, this.folder), "utf8")
         .split("\n")
         .reduce((sum, line) => sum + (Number.parseFloat(line) || 0), 0);
-    } catch {
-      return 0;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return 0;
+      // The day's costs are not known, so nothing more is spent until somebody looks.
+      console.error("The spending log cannot be read:", (error as NodeJS.ErrnoException).code ?? "unknown");
+      return Number.POSITIVE_INFINITY;
     }
   }
 
@@ -52,7 +56,7 @@ export class Budget {
 
 /** Tests never touch the real numbers. */
 const testing = Boolean(process.env.NODE_TEST_CONTEXT);
-const baseLimit = Number(process.env.DAILY_RUPEES ?? 100);
+const baseLimit = numberSetting("DAILY_RUPEES", 100);
 export const budget = new Budget({
   folder: testing ? null : new URL("../data/spend/", import.meta.url),
   limit: (day) => dayLimits(day)?.rupees ?? baseLimit,

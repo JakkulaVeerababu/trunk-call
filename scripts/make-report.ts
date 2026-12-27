@@ -7,7 +7,12 @@ import { LANGUAGES } from "../src/config.ts";
 import { priceColumnProblem } from "../src/operator/market-data.ts";
 
 const root = new URL("../", import.meta.url);
-const outcomes = (await readFile(new URL("data/report/calls.jsonl", root), "utf8"))
+const saved = await readFile(new URL("data/report/calls.jsonl", root), "utf8").catch(() => {
+  console.error("There are no saved calls yet. Run npm run eval:calls -- all first. It uses Sarvam credits.");
+  console.error("The published results are in public/report.json.");
+  process.exit(1);
+});
+const outcomes = saved
   .trim()
   .split("\n")
   .map((line) => JSON.parse(line) as Outcome);

@@ -5,6 +5,7 @@ import { Negotiator } from "./operator/negotiation-turn.ts";
 import { namedLanguage } from "./operator/quick-turn.ts";
 import { reminderTime } from "./operator/scheme-reminder.ts";
 import { CHECK_AGAIN_MINUTES, reminderReply } from "./reminder-reply.ts";
+import { asciiDigits, DIGIT_WORDS } from "./spoken-digits.ts";
 import type { Keeper, Owner, Watch } from "./watch.ts";
 import { isoDay } from "./when.ts";
 
@@ -12,24 +13,16 @@ const minute = 60_000;
 const accessLife = 31 * 86400_000;
 const priceSources = new Set(["mandis", "prices", "stateprices", "keralaprices"]);
 const sayIn = (lang: string) => (en: string, te: string, hi: string) => (lang === "te" ? te : lang === "hi" ? hi : en);
-const numbers = new Map(
-  [
-    "zero one two three four five six seven eight nine",
-    "సున్నా ఒకటి రెండు మూడు నాలుగు ఐదు ఆరు ఏడు ఎనిమిది తొమ్మిది",
-    "शून्य एक दो तीन चार पाँच छह सात आठ नौ",
-  ].flatMap((row) => row.split(" ").map((w, i) => [w, String(i)] as const)),
-);
 const plain = (input: string) =>
-  input
+  asciiDigits(input)
     .normalize("NFC")
     .toLowerCase()
     .replace(/[\u200c\u200d]/gu, "")
-    .replace(/[०-९౦-౯]/gu, (d) => String(d.charCodeAt(0) - (d >= "౦" ? 0xc66 : 0x966)))
     .replace(/[.!।]+$/u, "")
     .replace(/[,，]/gu, " ")
     .trim()
     .split(/\s+/u)
-    .map((w) => numbers.get(w) ?? w)
+    .map((w) => DIGIT_WORDS.get(w) ?? w)
     .join(" ");
 const start = /^(?:start private tasks|private tasks|ప్రైవే(?:ట్|టు) పనులు(?: మొదలు)?|निजी काम शुरू करो|निजी काम)$/u;
 const list = /^(?:(?:list |show |read )?my tasks|what work have i given you|నా పనులు(?: చెప్పు)?|मेरे काम(?: बताओ)?)\??$/u;

@@ -9,7 +9,7 @@ function store() {
   if (!existsSync(deskPath)) throw new DeskError("No cooperative has been set up on this server yet.", 503);
   return (instance = new Cooperative(deskPath));
 }
-export function cooperativeAction(token: string, input: unknown) {
+function cooperativeAction(token: string, input: unknown) {
   if (typeof input === "object" && input && "action" in input && input.action === "pass") {
     const { number, consent } = input as Record<string, unknown>;
     if (typeof number !== "string") throw new DeskError("Enter a mobile number.");

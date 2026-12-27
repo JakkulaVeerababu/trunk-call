@@ -66,7 +66,7 @@ export function parseBenchmarks(input: unknown): Benchmark[] {
 export const priceFile = new URL("../../data/market-checks.json", import.meta.url);
 const lookup = (day: string, crop: string, grade: string) => [day, label(crop), label(grade)].join("|");
 let stored: { version: string; rows: Benchmark[]; byProduct: Map<string, Benchmark[]> } | undefined;
-export function benchmarkRows(): Benchmark[] {
+function benchmarkRows(): Benchmark[] {
   const file = statSync(priceFile, { throwIfNoEntry: false });
   if (!file) return [];
   if (file.size > 10_000_000) throw new Error("Oversized market export");

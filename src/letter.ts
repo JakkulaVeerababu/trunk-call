@@ -2,7 +2,7 @@ import type { Language } from "./config.ts";
 import { flat } from "./operator/proof.ts";
 import { chat } from "./sarvam/chat.ts";
 import { readDocument } from "./sarvam/document.ts";
-import { clock, inIndia, isoDay } from "./when.ts";
+import { clock, inIndia, isoDay, MONTHS, SHORT_MONTHS } from "./when.ts";
 import { inWords } from "./wording.ts";
 
 export interface Letter {
@@ -25,8 +25,6 @@ export function hidePrivate(text: string): string {
     .replace(/\b[A-Z]{5}\d{4}[A-Z]\b/gi, "[PAN hidden]")
     .replace(/(?<!\p{Nd})\p{Nd}{9,18}(?!\p{Nd})/gu, "[number hidden]");
 }
-
-const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
 /** Unicode decimal digits form consecutive sets of ten, sometimes in adjacent sets. */
 function digitValue(digit: string): number {
@@ -64,7 +62,7 @@ export function sameDate(iso: string, quote: string): boolean {
       : Number(a) === day && Number(b) === month && Number(c) === (c!.length === 2 ? year! % 100 : year);
   }
   // Require a real month name and year. The presence of Indic text alone proves neither.
-  const names = new Set([MONTHS[month! - 1]!]);
+  const names = new Set([SHORT_MONTHS[month! - 1]!]);
   for (const loc of ["en", "te", "hi", "ta", "kn", "ml", "mr", "gu", "bn", "pa", "or"]) {
     const value = new Intl.DateTimeFormat(loc + "-IN", { month: "long", timeZone: "UTC" }).format(
       new Date(Date.UTC(2020, month! - 1, 1)),
@@ -166,25 +164,10 @@ const numbersIn = (text: string) =>
       .matchAll(/\d+(?:\.\d+)?/g),
   ].map((match) => Number(match[0]));
 
-const FULL = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-
 /** 05/01/2027 is hard to say aloud. In India it is 5 January 2027. */
 export const datesInWords = (text: string) =>
   text.replace(/\b(\d{1,2})[/.-](\d{1,2})[/.-](20\d\d)\b/g, (all, day: string, month: string, year: string) =>
-    FULL[Number(month) - 1] && Number(day) <= 31 ? `${Number(day)} ${FULL[Number(month) - 1]} ${year}` : all,
+    MONTHS[Number(month) - 1] && Number(day) <= 31 ? `${Number(day)} ${MONTHS[Number(month) - 1]} ${year}` : all,
   );
 
 /** Avoid reading the same action twice when the summary already includes the full instruction. */

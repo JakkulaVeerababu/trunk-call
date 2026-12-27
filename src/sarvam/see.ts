@@ -1,10 +1,11 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { numberSetting } from "../config.ts";
 import { currentMeter } from "../meter.ts";
 import { type ChatReply, type ChatRequest, chat } from "./chat.ts";
 import { SarvamError } from "./http.ts";
 
 /** Pay-as-you-go allows 50 vision requests a minute across all calls. Stay a little under it. */
-const PER_MINUTE = Number(process.env.VISION_REQUESTS_PER_MINUTE ?? 45);
+const PER_MINUTE = numberSetting("VISION_REQUESTS_PER_MINUTE", 45);
 const recent: number[] = [];
 
 async function takeSlot(signal: AbortSignal): Promise<void> {

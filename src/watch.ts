@@ -3,6 +3,7 @@ import { type Language, languageById } from "./config.ts";
 import { publicTrucks } from "./cooperative.ts";
 import { assessEvidence, type Evidence } from "./evidence.ts";
 import { demoWords } from "./handset.ts";
+import { logError } from "./log.ts";
 import { currentMeter, Meter } from "./meter.ts";
 import { answerTask } from "./operator/answer.ts";
 import { type Briefing, briefingTime, briefWeather, morningReport } from "./operator/briefing.ts";
@@ -980,7 +981,7 @@ export class Keeper {
       }
       if (due.length || changed) await this.save();
     } catch (error) {
-      console.error("Callbacks:", error instanceof Error ? error.name : "unknown");
+      logError("Callbacks:", error instanceof Error ? error.name : "unknown");
     } finally {
       this.working = false;
     }
@@ -1016,7 +1017,7 @@ export class Keeper {
     } catch (error) {
       if (active.signal.aborted) return;
       if (watch.state === "waiting") watch.nextAt = Math.min(this.deps.now() + 5 * MINUTE, nextLimit);
-      console.error("Callbacks:", error instanceof Error ? error.name : "unknown");
+      logError("Callbacks:", error instanceof Error ? error.name : "unknown");
     } finally {
       meter.close();
       this.checking.delete(watch.id);

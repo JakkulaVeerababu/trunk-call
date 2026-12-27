@@ -1,3 +1,4 @@
+/** Pages of our own for the navigator, and a model that follows a script. */
 import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -23,8 +24,6 @@ after(async () => {
   server.close();
   await closeSharedBrowser();
 });
-
-/** Pages of our own for the navigator, and a model that follows a script. */
 
 /** Opens the practice page wherever the navigator asks to go. */
 export async function practiceBrowser() {

@@ -1,6 +1,7 @@
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, unlinkSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
+import { logError } from "./log.ts";
 
 const FOLDER = new URL("../data/", import.meta.url);
 
@@ -46,7 +47,7 @@ export class JsonFile<T> {
         return true;
       })
       .catch((error: Error) => {
-        console.error("Could not save:", error.name);
+        logError("Could not save:", error.name);
         return false;
       });
     this.queue = saved.then(() => {});
@@ -173,7 +174,7 @@ class Schedule<T> extends JsonFile<T> {
       return true;
     } catch {
       this.revision = -1;
-      console.error("Schedule write failed. New calls paused until recovery.");
+      logError("Schedule write failed. New calls paused until recovery.");
       return false;
     } finally {
       db?.close();

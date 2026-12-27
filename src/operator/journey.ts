@@ -1,4 +1,4 @@
-import { inIndia } from "../when.ts";
+import { inIndia, WEEKDAYS } from "../when.ts";
 import { distance } from "./letters.ts";
 import { sound } from "./sound.ts";
 import { isStation, serves, type TrainWanted, trainName } from "./trains.ts";
@@ -194,10 +194,11 @@ const spokenName = (header: string) =>
     .replace(/\bSpl\b/, "Special")
     .replace(/\bPass\b/, "Passenger");
 
-const WEEK = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 function daysInWords(runs: string): string {
   if (/daily/i.test(runs)) return "It runs daily.";
-  const days = WEEK.filter((day) => new RegExp("\\b" + day.slice(0, 3), "i").test(runs.replace(/^Running Days/i, "")));
+  const days = WEEKDAYS.filter((day) =>
+    new RegExp("\\b" + day.slice(0, 3), "i").test(runs.replace(/^Running Days/i, "")),
+  );
   return days.length ? "It runs on " + days.join(", ") + "." : runs + ".";
 }
 

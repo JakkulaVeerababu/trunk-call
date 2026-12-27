@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
-const url = new URL(process.argv[2] || "http://127.0.0.1:48763/");
+const url = new URL(process.argv[2] || "http://127.0.0.1:8787/");
 assert.ok(["localhost", "127.0.0.1"].includes(url.hostname) && url.protocol === "http:");
 const base = url.origin;
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH });

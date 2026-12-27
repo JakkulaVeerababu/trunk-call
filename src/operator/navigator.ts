@@ -117,7 +117,7 @@ export interface NavigatorDeps {
 }
 
 /** Plain code has chosen the rows by day and time already, which a judge cannot do from a few of them. */
-export const ROWS_ONLY = "What do the quoted rows say about these trains?";
+const ROWS_ONLY = "What do the quoted rows say about these trains?";
 
 /** Their answer can be another one an hour later. The price of a phone in a shop is not one of them. */
 const CHANGES =
@@ -317,7 +317,7 @@ function turnPrompt(task: Task, page: Observation, history: string[], facts: str
 }
 
 /** What the caller would be sending, for reading back. */
-export function filledIn(page: Observation): string[] {
+function filledIn(page: Observation): string[] {
   return page.elements
     .filter(
       (element) =>

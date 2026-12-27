@@ -1,5 +1,5 @@
 /** Places a real call by text and prints what happens. Usage: try-call.ts <language> "<question>" [answers to follow-up questions...] */
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { Call } from "../src/call.ts";
 import { languageById } from "../src/config.ts";
 import { closeSharedBrowser } from "../src/operator/browser.ts";
@@ -11,6 +11,7 @@ const at = () => `${((Date.now() - started) / 1000).toFixed(1).padStart(5)}s`;
 let shots = 0;
 let finished = false;
 let searching = false;
+await mkdir("data/calls", { recursive: true });
 const call = new Call(languageById(id), (event) => {
   if (event.type === "audio" || event.type === "meter") return;
   if (event.type === "screen") {

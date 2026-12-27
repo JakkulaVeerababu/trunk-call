@@ -1,6 +1,7 @@
 import type { Language } from "../config.ts";
 import { yesNo } from "../sarvam/prism.ts";
 import { shareIn, tokens } from "../turn-taking.ts";
+import { SHORT_MONTHS } from "../when.ts";
 import type { Judge } from "./gate.ts";
 import { englishLetters } from "./letters.ts";
 import { numbersOff } from "./numbers.ts";
@@ -41,8 +42,6 @@ export function otherTongue(spoken: string, language: Language): string | null {
     : null;
 }
 
-const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-
 /** Maund, about 37 to 40 kg, is easily mixed up with quintal, which is 100 kg. Whole words only. */
 const MAUND = /(?<![\p{L}\p{M}])(মণ|মন|मण|મણ|ਮਣ|ମହଣ|మణుగు|మణుగుకు|maunds?)(?![\p{L}\p{M}])/iu;
 
@@ -50,7 +49,7 @@ const MONTH =
   "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
 const DAY_MONTH = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}\\b(?:,?\\s+(20\\d{2})\\b)?`, "gi");
 const MONTH_DAY = new RegExp(`\\b${MONTH}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?!:)(?:,?\\s+(20\\d{2})\\b)?`, "gi");
-const monthNumber = (name: string) => MONTHS.indexOf(name.slice(0, 3).toLowerCase()) + 1;
+const monthNumber = (name: string) => SHORT_MONTHS.indexOf(name.slice(0, 3).toLowerCase()) + 1;
 
 const DAY_MS = 86_400_000;
 
@@ -87,11 +86,6 @@ function agesIn(text: string, now: Date): number[] {
 export function ageInDays(text: string, now = new Date()): number | null {
   const ages = agesIn(text, now);
   return ages.length ? Math.min(...ages) : null;
-}
-
-/** True when every date in the checked answer is before today. A forecast for tomorrow is not old. */
-export function isOlder(answer: string, now = new Date()): boolean {
-  return (ageInDays(answer, now) ?? 0) > 0;
 }
 
 const STATES =

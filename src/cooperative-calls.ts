@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { type Cooperative, DeskError, type DeskView } from "./cooperative-store.ts";
+import { asciiDigits, DIGIT_WORDS } from "./spoken-digits.ts";
 
 type Trip = DeskView["trips"][number];
 type Errand = DeskView["errands"][number];
@@ -29,19 +30,11 @@ export function isDeskMessage(x: unknown): x is DeskMessage {
   );
 }
 
-const numbers = new Map(
-  [
-    "zero one two three four five six seven eight nine",
-    "సున్నా ఒకటి రెండు మూడు నాలుగు ఐదు ఆరు ఏడు ఎనిమిది తొమ్మిది",
-    "शून्य एक दो तीन चार पाँच छह सात आठ नौ",
-  ].flatMap((row) => row.split(" ").map((word, index) => [word, String(index)] as const)),
-);
 const plain = (s: string) =>
-  s
+  asciiDigits(s)
     .normalize("NFC")
     .toLowerCase()
     .replace(/[\u200c\u200d]/gu, "")
-    .replace(/[०-९౦-౯]/gu, (d) => String(d.charCodeAt(0) - (d >= "౦" ? 0xc66 : 0x966)))
     .replace(/[,।?!]/gu, " ")
     .replace(/\.+$/u, "")
     .trim()
@@ -120,7 +113,7 @@ export class DeskCalls {
       const code = text
         .replace(prefix, "")
         .split(/[ .-]+/)
-        .map((x) => numbers.get(x) ?? x)
+        .map((x) => DIGIT_WORDS.get(x) ?? x)
         .join("");
       const credential = this.db.redeemPass(number, code);
       if (!credential)

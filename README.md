@@ -205,7 +205,7 @@ cp .env.example .env
 npm start
 ```
 
-In PowerShell, use `Copy-Item .env.example .env` for the copy step. Skip that step if you already have a `.env` file. The [example configuration](.env.example) binds the server to your local machine.
+On Linux, also run `npx playwright install-deps chromium` once. In PowerShell, use `Copy-Item .env.example .env` for the copy step. Skip that step if you already have a `.env` file. The [example configuration](.env.example) binds the server to your local machine.
 
 Open [the local demo](http://127.0.0.1:8787/#decision). With the default target, the sample trip should beat pickup by ₹760.
 
@@ -222,7 +222,7 @@ npm run verify          # types, lint, every test and the offline checks
 npm run test:callback   # a real one-minute callback in a browser
 ```
 
-The [offline suite](evals/offline.ts) checks 110 recorded prompts and 550 derived or synthetic cases. The [pilot suite](evals/pilot.ts) covers 793 cases including deadlines, consent, price calculations and cache expiry. The [callback test](scripts/check-callback.ts) waits for a one-minute browser timer. These checks run without paid calls.
+`npm test` runs about 600 [tests](test) against local pages and simulated Sarvam replies in about a minute. It needs the Chromium from `npm run setup`, but no key. The [offline suite](evals/offline.ts) checks 110 recorded prompts and 550 derived or synthetic cases. The [pilot suite](evals/pilot.ts) covers 793 cases including deadlines, consent, price calculations and cache expiry. The [callback test](scripts/check-callback.ts) waits for a one-minute browser timer. These checks run without paid calls.
 
 ## Privacy and operating limits
 

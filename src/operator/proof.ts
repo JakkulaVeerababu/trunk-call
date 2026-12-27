@@ -38,7 +38,7 @@ function sourceLines(pageText: string, wanted: string): string {
  * Tables store one row as many cells, so a copied row is often not one run of text.
  * Cuts such a quote into the longest runs that are on the page, or returns null if any word is not.
  */
-export function exactPieces(quote: string, page: string): string[] | null {
+function exactPieces(quote: string, page: string): string[] | null {
   if (page.includes(flat(quote))) return [quote.trim()];
   const words = quote.trim().split(/\s+/);
   const pieces: string[] = [];

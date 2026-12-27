@@ -9,6 +9,7 @@ import type { Exchange } from "./exchange.ts";
 import { FarmMemory, isFarmCommand } from "./farm-memory.ts";
 import { acknowledged, demoWords, HandsetTrials, isDemo, receivedIn } from "./handset.ts";
 import { PhonePasses } from "./invitations.ts";
+import { logError, logInfo } from "./log.ts";
 import { spend } from "./meter.ts";
 import { numbersAloud } from "./numbers-aloud.ts";
 import { warmBrowser } from "./operator/browser.ts";
@@ -54,11 +55,7 @@ async function bulletin(words: string, lang: string): Promise<string | null> {
   return "The cooperative desk is currently unavailable.";
 }
 
-/**
- * Connects a real phone number to the operator. A Sarvam Voice Agent answers
- * the phone, listens and speaks. For everything the caller says it asks us
- * here, and reads our words out. Setup: docs/phone.md.
- */
+/** What the voice agent gets back for each sentence. */
 export interface PhoneReply {
   /** Opaque single-use read-back handle for a digit-capable gateway. Never speak. */
   keypad_id?: string;
@@ -199,6 +196,11 @@ const signature = (to: string, watch: string): string =>
     .update(`${to} ${watch}`)
     .digest("hex");
 
+/**
+ * Connects a real phone number to the operator. A Sarvam Voice Agent answers
+ * the phone, listens and speaks. For everything the caller says it asks us
+ * here, and reads our words out. Setup: docs/phone.md.
+ */
 export class PhoneDesk {
   private members = new MemberLines();
   private farms = new FarmMemory(process.env.PHONE_SECRET ?? "");
@@ -798,7 +800,7 @@ export class PhoneDesk {
     const language = this.spoke.get(number) ?? languageById(process.env.PHONE_LANGUAGE);
     await new Promise((resolve) => setTimeout(resolve, this.ringBackAfterMs));
     const rang = await this.exchange.dial({ kind: "phone", id: number }, language.id, language.greeting);
-    console.log(`${new Date().toISOString()} A missed call was ${rang ? "rung back" : "not rung back"}`);
+    logInfo(`${new Date().toISOString()} A missed call was ${rang ? "rung back" : "not rung back"}`);
   }
 
   private connect(
@@ -847,7 +849,7 @@ export class PhoneDesk {
         `${((Date.now() - line.steps.from) / 1000).toFixed(1)} ${event.type === "rejected" ? "Rejected" : (/^[A-Za-z]+(?= )/.exec(event.text)?.[0] ?? "Refused")}`,
       );
     if (event.type === "task" && event.state !== "started" && line.steps) {
-      console.log(
+      logInfo(
         new Date().toISOString(),
         "lookup",
         event.stopped ? "stopped" : event.state,
@@ -975,7 +977,7 @@ export class PhoneDesk {
     try {
       this.farms.sweep();
     } catch {
-      console.error("Farm profile cleanup unavailable");
+      logError("Farm profile cleanup unavailable");
     }
     for (const line of this.open.values())
       if (Date.now() - line.usedAt > 120_000) line.call.end("The line went quiet.");
@@ -1045,7 +1047,7 @@ export async function ringPhone(
   try {
     if (!dailyDials.take(MAX_RINGS_PER_DAY)) return false;
   } catch {
-    console.error("Could not reserve a daily dial slot.");
+    logError("Could not reserve a daily dial slot.");
     return false;
   }
   const response = await fetch(`${VOICE_AGENTS}/orgs/${VOICE_ORG}/workspaces/${VOICE_WORKSPACE}/outbounds`, {
@@ -1069,7 +1071,7 @@ export async function ringPhone(
     }),
     signal: AbortSignal.timeout(15_000),
   });
-  if (!response.ok) console.error("The phone call was not placed:", response.status);
+  if (!response.ok) logError("The phone call was not placed:", response.status);
   if (response.ok && onAttempt) {
     const result = (await response.json().catch(() => null)) as { attempt_id?: unknown } | null;
     if (typeof result?.attempt_id === "string" && result.attempt_id) onAttempt(result.attempt_id);

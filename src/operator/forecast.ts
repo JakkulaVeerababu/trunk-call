@@ -1,3 +1,4 @@
+import { MONTHS, WEEKDAYS } from "../when.ts";
 import { OperatorBrowser } from "./browser.ts";
 import { centreOf } from "./hospitals.ts";
 import type { Place } from "./placenames.ts";
@@ -6,22 +7,8 @@ import type { Town } from "./towns.ts";
 
 /** Opens the forecast of one Indian place on Yr, and reads the row of one day from it. */
 const YR = "https://www.yr.no";
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const LONG_MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-const WEEK = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+/** Yr writes 27 Dec. */
+const SHORT = MONTHS.map((month) => month.slice(0, 3));
 
 export interface ForecastPage {
   url: string;
@@ -156,11 +143,11 @@ export function dayAsked(goal: string, now = new Date()): { day: Date; label: st
     return null;
   for (const [, date, name] of rest.matchAll(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${month}`, "g"))) {
     const found = Array.from({ length: 10 }, (_, ahead) => ahead).find(
-      (ahead) => at(ahead).getUTCDate() === Number(date) && MONTHS[at(ahead).getUTCMonth()]!.toLowerCase() === name,
+      (ahead) => at(ahead).getUTCDate() === Number(date) && SHORT[at(ahead).getUTCMonth()]!.toLowerCase() === name,
     );
     asked.add(found ?? -1);
   }
-  for (const [index, day] of WEEK.entries()) {
+  for (const [index, day] of WEEKDAYS.entries()) {
     // "Tomorrow, Sunday 27 December" is one day.
     const ahead = (index - local.getUTCDay() + 7) % 7;
     if (new RegExp(`\\b${day}s?\\b`, "i").test(rest))
@@ -171,7 +158,7 @@ export function dayAsked(goal: string, now = new Date()): { day: Date; label: st
   const day = at(days);
   return {
     day,
-    label: `${days === 0 ? "Today" : WEEK[day.getUTCDay()]} ${day.getUTCDate()} ${MONTHS[day.getUTCMonth()]}.`,
+    label: `${days === 0 ? "Today" : WEEKDAYS[day.getUTCDay()]} ${day.getUTCDate()} ${SHORT[day.getUTCMonth()]}.`,
   };
 }
 
@@ -200,7 +187,7 @@ export function forecastAnswer(
     .filter(Boolean);
   const where = lines.findIndex((line) => /\(India\), elevation -?\d+ m$/.test(line));
   const start = lines.findIndex(
-    (line) => line === asked.label || line === asked.label.replace("Today", WEEK[asked.day.getUTCDay()]!),
+    (line) => line === asked.label || line === asked.label.replace("Today", WEEKDAYS[asked.day.getUTCDay()]!),
   );
   if ((where < 1 && !village) || start < 0 || start < where) return null;
   const isDay = (line: string) =>
@@ -219,7 +206,7 @@ export function forecastAnswer(
     where < 1
       ? `${village!.name}, ${village!.district ? `${village!.district} district, ` : ""}${village!.state}`
       : placeLine(lines[where - 1]!, lines[where]!);
-  const date = `${WEEK[asked.day.getUTCDay()]}, ${asked.day.getUTCDate()} ${LONG_MONTHS[asked.day.getUTCMonth()]}`;
+  const date = `${WEEKDAYS[asked.day.getUTCDay()]}, ${asked.day.getUTCDate()} ${MONTHS[asked.day.getUTCMonth()]}`;
   const amount = rain ? Number(rain[1]) : 0;
   const wet = amount > 0 ? `${rain![1]} mm of rain is expected` : "no rain is expected";
   return {

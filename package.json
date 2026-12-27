@@ -2,7 +2,7 @@
   "name": "trunk-call",
   "version": "0.1.0",
   "private": true,
-  "description": "The whole internet, one phone call away. Speak your language; an AI operates a real browser for you.",
+  "description": "The internet, one phone call away, for anyone in India with a basic phone. An AI operator opens real websites and answers with proof.",
   "homepage": "https://13-234-200-110.sslip.io/",
   "repository": {
     "type": "git",
@@ -22,6 +22,9 @@
     "format": "biome check --write",
     "test": "node --test \"test/*.test.ts\"",
     "test:callback": "node scripts/check-callback.ts",
+    "test:ui": "node scripts/check-ui.mjs",
+    "test:film": "node scripts/check-film.mjs",
+    "test:live": "node scripts/check-live-ui.ts",
     "verify": "npm run check && npm run lint && npm test && npm run eval:offline && npm run eval:pilot && npm run eval:audit",
     "eval:offline": "node evals/offline.ts",
     "eval:pilot": "node evals/pilot.ts",
@@ -33,7 +36,10 @@
     "report": "node scripts/make-report.ts",
     "operations": "node scripts/operations.ts",
     "import:prices": "node scripts/import-market-checks.ts",
+    "probe:sites": "node scripts/probe-sites.ts",
     "try:phone": "node --env-file=.env scripts/try-phone.ts",
+    "try:call": "node --env-file=.env scripts/try-call.ts",
+    "try:voice": "node --env-file=.env scripts/voice-call.ts",
     "video": "node --env-file=.env scripts/make-video.ts"
   },
   "dependencies": {

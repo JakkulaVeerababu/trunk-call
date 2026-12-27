@@ -165,7 +165,7 @@ test("offline CLI reads only a synthetic installation and redacts parse errors",
   const folder = await mkdtemp(join(tmpdir(), "trunk-ops-cli-"));
   t.after(async () => rm(folder, { recursive: true, force: true }));
   for (const directory of ["src", "data", "scripts"]) await mkdir(join(folder, directory));
-  for (const relative of ["scripts/operations.ts", "src/operations.ts", "src/when.ts", "src/store.ts"])
+  for (const relative of ["scripts/operations.ts", "src/operations.ts", "src/when.ts", "src/log.ts", "src/store.ts"])
     await copyFile(new URL("../" + relative, import.meta.url), join(folder, relative));
   await writeFile(join(folder, "package.json"), JSON.stringify({ type: "module" }));
   const queue = join(folder, "data", "watches.json");

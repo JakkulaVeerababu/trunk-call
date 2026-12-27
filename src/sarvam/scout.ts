@@ -288,7 +288,7 @@ function rankOf(lead: Lead, question: string): number {
   }
   return 1;
 }
-export const byRank = (leads: Lead[], question: string): Lead[] =>
+const byRank = (leads: Lead[], question: string): Lead[] =>
   leads.filter((lead) => URL.canParse(lead.url)).toSorted((a, b) => rankOf(a, question) - rankOf(b, question));
 
 /** The best pages of what a search returned so far, or none if it did not find the person or the crop product they asked for. */

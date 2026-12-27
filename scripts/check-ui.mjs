@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 
-const base = new URL(process.argv[2] || "http://127.0.0.1:48763/");
+const base = new URL(process.argv[2] || "http://127.0.0.1:8787/");
 assert.equal(base.protocol, "http:");
 assert.ok(["localhost", "127.0.0.1"].includes(base.hostname));
 const { examples } = JSON.parse(await readFile(new URL("../public/samples/index.json", import.meta.url), "utf8"));

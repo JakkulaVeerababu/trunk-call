@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { type WebSocket, WebSocketServer } from "ws";
 import { budget } from "./budget.ts";
 import { Call, type CallExtras, newsNote } from "./call.ts";
-import { LANGUAGES, languageById, MAX_ACTIVE_CALLS, MAX_CALLS_PER_IP_PER_HOUR, PORT } from "./config.ts";
+import { LANGUAGES, languageById, MAX_ACTIVE_CALLS, MAX_CALLS_PER_IP_PER_HOUR, numberSetting, PORT } from "./config.ts";
 import { cooperativeRoute, cooperativeVoice, deskTurn, truckCount } from "./cooperative.ts";
 import { isDeskMessage } from "./cooperative-calls.ts";
 import { dayLimits } from "./day-limits.ts";
@@ -128,8 +128,9 @@ async function watchCall(request: IncomingMessage, response: ServerResponse, who
   watchOver(response, show);
 }
 
-/** Voice Agents calls these. Everything needs the shared secret, or our own signature at the end of a call that we placed. */
+/** How often each visitor asked for a receipt in the last minute. */
 const receiptChecks = new Map<string, { until: number; count: number }>();
+/** Voice Agents calls these. Everything needs the shared secret, or our own signature at the end of a call that we placed. */
 async function fromPhone(
   path: string,
   request: IncomingMessage,
@@ -239,8 +240,15 @@ const server = createServer((request, response) => {
   });
 });
 
+/** The path that somebody asked for, or null for one like "//", which is no address at all. */
+function addressOf(request: IncomingMessage): URL | null {
+  return URL.parse(request.url ?? "/", "http://localhost");
+}
+
 async function answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
-  const { pathname, searchParams } = new URL(request.url ?? "/", "http://localhost");
+  const address = addressOf(request);
+  if (!address) return void response.writeHead(400).end();
+  const { pathname, searchParams } = address;
   if (pathname === "/api/health") {
     const ready = exchange.keeper.healthy();
     return json(response, ready ? 200 : 503, { ready });
@@ -418,7 +426,7 @@ function sameOrigin(request: IncomingMessage): boolean {
 
 const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 server.on("upgrade", (request, socket, head) => {
-  const { pathname } = new URL(request.url ?? "/", "http://localhost");
+  const pathname = addressOf(request)?.pathname;
   if ((pathname !== "/call" && pathname !== "/line") || !sameOrigin(request) || !exchange.keeper.healthy())
     return void socket.destroy();
   sockets.handleUpgrade(request, socket, head, (client) =>
@@ -540,7 +548,7 @@ function extrasFor(hello: Hello): { extras: CallExtras; language?: string; expec
 }
 
 function connect(client: WebSocket, request: IncomingMessage): void {
-  const query = new URL(request.url ?? "/", "http://localhost").searchParams;
+  const query = addressOf(request)?.searchParams ?? new URLSearchParams();
   if (query.get("hello") !== "1") return begin(client, request, {}, query.get("lang"));
   // The page first says who it is. That is not part of the address, so it cannot end up in a log.
   const late = setTimeout(() => client.close(), 10_000);
@@ -640,7 +648,18 @@ function begin(client: WebSocket, request: IncomingMessage, hello: Hello, lang: 
 
 await exchange.keeper.loaded;
 exchange.keeper.start();
-server.listen({ port: PORT, host: process.env.TRUNK_BIND_HOST || undefined }, () => {
+/** A port that is taken is the most common reason why a first start fails. */
+const cannotListen = (setting: string, port: number) => (error: NodeJS.ErrnoException) => {
+  console.error(
+    error.code === "EADDRINUSE"
+      ? `Port ${port} is already in use. Stop the other program, or set ${setting} in .env to another number.`
+      : `Port ${port} cannot be opened: ${error.message}`,
+  );
+  process.exit(1);
+};
+server.once("error", cannotListen("PORT", PORT));
+// Only this computer, unless somebody asks for more. Live calls spend credits.
+server.listen({ port: PORT, host: process.env.TRUNK_BIND_HOST || "127.0.0.1" }, () => {
   const address = server.address();
   const bound = address && typeof address === "object" ? address.port : PORT;
   console.log(`Trunk Call is on http://localhost:${bound}`);
@@ -649,22 +668,25 @@ server.listen({ port: PORT, host: process.env.TRUNK_BIND_HOST || undefined }, ()
 });
 
 /** Point a public address here, not at PORT: only the phone line answers, so nobody else can use the app or its credits. */
-const PHONE_PORT = Number(process.env.PHONE_PORT) || 0;
+const PHONE_PORT = numberSetting("PHONE_PORT", 0);
 if (PHONE_PORT) {
   if (!process.env.NODE_TEST_CONTEXT) publishPhoneLatency(phones.latency);
   createServer((request, response) => {
-    const { pathname } = new URL(request.url ?? "/", "http://localhost");
+    const address = addressOf(request);
+    if (!address) return void response.writeHead(400).end();
     // Only our own proxy reaches this port, and it writes the visitor's address last.
     const visitor = String(request.headers["x-forwarded-for"] ?? "")
       .split(",")
       .at(-1)!
       .trim();
-    void fromPhone(pathname, request, response, visitor || undefined).catch((error: Error) => {
+    void fromPhone(address.pathname, request, response, visitor || undefined).catch((error: Error) => {
       console.error("Phone:", error instanceof Error ? error.name : "unknown");
       if (!response.headersSent) response.writeHead(500);
       response.end();
     });
-  }).listen(PHONE_PORT, "127.0.0.1", () => console.log(`The phone line is on http://127.0.0.1:${PHONE_PORT}`));
+  })
+    .once("error", cannotListen("PHONE_PORT", PHONE_PORT))
+    .listen(PHONE_PORT, "127.0.0.1", () => console.log(`The phone line is on http://127.0.0.1:${PHONE_PORT}`));
 }
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

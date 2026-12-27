@@ -27,7 +27,8 @@ export const PRACTICE_URL = `${(process.env.PUBLIC_URL || `http://localhost:${pr
 const NOT_A_NAME =
   /\b(villages?|towns?|city|district|dist|state|mandal|tehsil|taluka?|panchayat|weather|forecast|rain|temperature|today|tomorrow|now|pin ?codes?|postal|post office|near|in|at|of|the)\b/gi;
 
-const slug = (name: string) =>
+/** "Bitter Gourd" becomes "bitter-gourd", as websites write it in their addresses. */
+export const slug = (name: string) =>
   name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")

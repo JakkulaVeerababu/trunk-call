@@ -176,6 +176,15 @@ npm run eval:audit
 npm run test:callback
 ```
 
+These checks open the running app in a browser. Start it with `npm start` first. They need no key.
+
+| Command | Purpose |
+| --- | --- |
+| `npm run test:ui` | The main pages at 15 screen widths, with every sample recording. |
+| `npm run test:film` | The film, its captions and its chapters. |
+| `npm run test:live -- https://your-server.example` | A deployed copy, with one real browser callback. |
+| `npm run probe:sites` | What the operator can see on each website it knows. |
+
 The [offline matrix](../evals/offline.ts) runs **660 deterministic checks** across 11 language fixtures. It includes 110 recorded prompts and 550 derived or synthetic cases. These are component checks. The [callback test](../scripts/check-callback.ts) starts an isolated local server, schedules a real one-minute browser reminder and checks delivery, completion and history in Chromium.
 
 `npm run eval:places` checks live postal and weather sources for one place in each of India’s 36 states and union territories. It uses no Sarvam credits.

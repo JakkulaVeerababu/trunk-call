@@ -15,6 +15,7 @@ phone ──► Voice Agent ──► POST /phone/turn ──► the operator (s
 
 - A phone number rented in the Voice Agents dashboard (Deploy → Phone Numbers). This needs KYC by the account owner.
 - A public **https** address that leads to `PHONE_PORT` (8788), set as `PUBLIC_URL`. Only the phone line answers on that port. Do not make the main port public: anyone could then spend your credits. [A server that is always on](server.md) sets this up by itself.
+- `PHONE_PORT=8788` in `.env`. The line is commented out in the example.
 - A `PHONE_SECRET` of 40 to 64 letters and digits in `.env`. This command makes one: `node -e "console.log(require('node:crypto').randomBytes(24).toString('hex'))"`. It protects the operator tools. The public demo receipt checks a short-lived code separately and never dials a phone.
 
 ### Invitation-only line

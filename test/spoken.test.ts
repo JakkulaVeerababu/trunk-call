@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Judge } from "../src/operator/gate.ts";
-import { isOlder, misspoken } from "../src/operator/spoken.ts";
+import { ageInDays, misspoken } from "../src/operator/spoken.ts";
 import { keepsName, withLocalName } from "../src/wording.ts";
 
 const now = new Date("2026-12-25T10:00:00Z");
@@ -11,7 +11,7 @@ const judge = (scores: Record<string, number>): Judge =>
 
 test("knows an older date in every form a website uses", () => {
   for (const text of ["As on 24/12/2026", "December 21, 2026", "on 21st December", "2026-12-24", "Dec 24"])
-    assert.equal(isOlder(text, now), true, text);
+    assert.equal((ageInDays(text, now) ?? 0) > 0, true, text);
   for (const text of [
     "tomorrow, Saturday 26 December",
     "on 2 January",
@@ -23,7 +23,7 @@ test("knows an older date in every form a website uses", () => {
     "in the market 30 rupees",
     "platform 5",
   ])
-    assert.equal(isOlder(text, now), false, text);
+    assert.equal((ageInDays(text, now) ?? 0) > 0, false, text);
 });
 test("an older answer must be spoken with its date", async () => {
   assert.match(

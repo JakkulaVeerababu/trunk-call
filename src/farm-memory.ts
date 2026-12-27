@@ -2,6 +2,7 @@ import { createHmac, randomInt } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { readProfile } from "./evidence.ts";
+import { asciiDigits } from "./spoken-digits.ts";
 
 export interface Farm {
   village: string;
@@ -15,12 +16,11 @@ const crops = [
   ["brinjal", "brinjals", "వంకాయ", "बैंगन", "vankaya", "baingan"],
 ];
 const plain = (s: string) =>
-  s
+  asciiDigits(s)
     .trim()
     .normalize("NFC")
     .toLowerCase()
     .replace(/[.?!।]+$/u, "")
-    .replace(/[०-९౦-౯]/gu, (d) => String(d.charCodeAt(0) - (d >= "౦" ? 0xc66 : 0x966)))
     .replace(/\s+/g, " ");
 const prefix =
   /^(?:remember (?:my )?farm|farm profile|use (?:my )?farm|save (?:my )?farm|forget (?:my )?farm|నా పొలం|పొలం సేవ్|పొలం తొలగించు|मेरा खेत|खेत सहेजें|खेत हटाएँ)(?: |$)/u;

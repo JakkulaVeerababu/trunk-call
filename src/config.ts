@@ -1,12 +1,21 @@
-export const PORT = Number(process.env.PORT ?? 8787);
+/** A number from .env. An empty line means the usual value. A typing mistake such as "100 rupees" stops the start, because it would remove a limit. */
+export function numberSetting(name: string, usual: number): number {
+  const text = process.env[name]?.trim();
+  if (!text) return usual;
+  const value = Number(text);
+  if (!Number.isFinite(value) || value < 0) throw new Error(`${name} in .env must be a number, 0 or more.`);
+  return value;
+}
+
+export const PORT = numberSetting("PORT", 8787);
 export const SARVAM_BASE = "https://api.sarvam.ai";
 
 /** Limits that keep a public link from draining the credits. */
-export const MAX_ACTIVE_CALLS = Number(process.env.MAX_ACTIVE_CALLS ?? 4);
-export const MAX_CALL_MS = Number(process.env.MAX_CALL_MINUTES ?? 6) * 60_000;
+export const MAX_ACTIVE_CALLS = numberSetting("MAX_ACTIVE_CALLS", 4);
+export const MAX_CALL_MS = numberSetting("MAX_CALL_MINUTES", 6) * 60_000;
 /** Phone calls that we place. One that nobody answers is free, but it counts here. */
-export const MAX_RINGS_PER_DAY = Number(process.env.MAX_RINGS_PER_DAY ?? 40);
-export const MAX_CALLS_PER_IP_PER_HOUR = Number(process.env.MAX_CALLS_PER_IP_PER_HOUR ?? 12);
+export const MAX_RINGS_PER_DAY = numberSetting("MAX_RINGS_PER_DAY", 40);
+export const MAX_CALLS_PER_IP_PER_HOUR = numberSetting("MAX_CALLS_PER_IP_PER_HOUR", 12);
 
 export interface Language {
   id: string;

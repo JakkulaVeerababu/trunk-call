@@ -1,6 +1,13 @@
 /** Dates and times the way callers mean them, always in India. */
 const OFFSET_MS = 5.5 * 3_600_000;
 
+export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+export const MONTHS = "January February March April May June July August September October November December".split(
+  " ",
+);
+/** The first three letters: jan, feb, mar. */
+export const SHORT_MONTHS = MONTHS.map((month) => month.slice(0, 3).toLowerCase());
+
 /** "2026-12-26" and "07:30" to a moment. Null if it is not a real date. */
 export function inIndia(date: string, time: string): number | null {
   const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date.trim());

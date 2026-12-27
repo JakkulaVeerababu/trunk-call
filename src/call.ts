@@ -17,6 +17,7 @@ import {
 } from "./delegation.ts";
 import { type Assessment, assessEvidence, type Evidence, type Preferences } from "./evidence.ts";
 import { suggestedReminder } from "./letter.ts";
+import { logError } from "./log.ts";
 import { currentMeter, Meter, recordSpeechSeconds } from "./meter.ts";
 import { type AnswerDeps, answerTask } from "./operator/answer.ts";
 import {
@@ -1410,7 +1411,7 @@ export class Call {
       const audio = (fixed ? speakFixed : speak)(part, this.language, signal).catch((error: unknown) => {
         if (signal.aborted || reported || this.meter.signal.aborted) return null;
         reported = true;
-        console.error("Voice failed:", error instanceof Error ? error.name : "unknown");
+        logError("Voice failed:", error instanceof Error ? error.name : "unknown");
         this.emit({
           type: "problem",
           code: "voice",
@@ -2778,7 +2779,7 @@ export class Call {
     } catch (error) {
       if (task.signal.aborted) result = { status: "failed", reason: "The caller stopped the search.", steps: 0 };
       else {
-        console.error("Search failed:", error instanceof Error ? error.name : "unknown");
+        logError("Search failed:", error instanceof Error ? error.name : "unknown");
         this.emit({ type: "problem", code: "lookup", message: "The operator could not use the website just now." });
         result = { status: "failed", reason: "The website was temporarily unavailable.", steps: 0 };
       }
@@ -3354,7 +3355,7 @@ export class Call {
 
   private trouble(error: unknown): void {
     if (this.ended || this.meter.signal.aborted) return;
-    console.error("Call interrupted:", error instanceof Error ? error.name : "unknown");
+    logError("Call interrupted:", error instanceof Error ? error.name : "unknown");
     this.emit({
       type: "problem",
       code: "turn",

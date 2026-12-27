@@ -1,4 +1,4 @@
-import { isAbout, personIn, searchWeb, type Leads } from "../sarvam/scout.ts";
+import { CROP_READING, CROP_SEARCH, cropBrand, isAbout, namesBrand, personIn, searchWeb, type Leads } from "../sarvam/scout.ts";
 import { bounded, runTask, WEB_LOOKUP_MS, type NavigatorDeps, type Task, type TaskHooks, type TaskResult } from "./navigator.ts";
 import { findArticle } from "./encyclopedia.ts";
 import { distance, englishLetters } from "./letters.ts";
@@ -203,6 +203,8 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
   }
   const known = await deps.routes.recall(ready);
   signal?.throwIfAborted();
+  const brand = ready.siteId === ANY_SITE ? cropBrand(task.goal) : "";
+  if (brand) ready.goal += CROP_READING;
   if (known) return { ...ready, start: known };
   const direct = ready.places?.[0] && findSite(task.siteId)?.page?.(ready.places[0]);
   if (direct) return { ...ready, start: direct };
@@ -219,7 +221,7 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
   }
   if (ready.siteId === ANY_SITE && !ready.leads) {
     // A model may change a name when it writes it in English letters, so the search also gets it as it sounded.
-    const name = personIn(task.goal).length && task.said ? ` The caller said the name like this: "${task.said.slice(-120)}". On the web its vowels, doubled letters or word order may differ, so try the usual spellings too.` : "";
+    const name = personIn(task.goal).length && task.said ? ` The caller said the name like this: "${task.said.slice(-120)}". On the web its vowels, doubled letters or word order may differ, so try the usual spellings too.` : brand ? CROP_SEARCH : "";
     const found: Leads = await deps.findPages(task.goal + name, undefined, task.readOnlyWeb ? signal : undefined).catch(() => []);
     ready.leads = found;
     signal?.throwIfAborted();
@@ -286,7 +288,14 @@ export async function answerTask(task: Task, hooks: TaskHooks, overrides: Partia
     },
     { search: (query, signal) => deps.findPages(query, undefined, signal), ...deps.navigator },
   );
-  if (result.status === "done" && !ready.hint && worthKeeping(ready, asked)) await deps.routes.learn(ready, result.url);
-  else if (result.status === "failed" && ready.start) await deps.routes.forget(ready);
+  const plain = { ...ready, goal: ready.goal.replace(CROP_READING, "") };
+  // A wrong pesticide can cost a harvest. The caller has to hear which product this is about.
+  const brand = plain.goal === ready.goal ? "" : cropBrand(task.goal);
+  if (brand && result.status === "done" && !namesBrand(result.answer, brand)) {
+    if (ready.start) await deps.routes.forget(plain);
+    return { status: "failed", reason: `The pages I found are not about ${brand}, or do not say so. Could you spell the name, or say what is written on the packet?`, steps: result.steps };
+  }
+  if (result.status === "done" && !ready.hint && worthKeeping(ready, asked)) await deps.routes.learn(plain, result.url);
+  else if (result.status === "failed" && ready.start) await deps.routes.forget(plain);
   return result;
 }

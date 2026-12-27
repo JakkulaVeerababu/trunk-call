@@ -71,6 +71,9 @@ const DO_NOT = wordSet("చేయకండి చెయ్యకండి చే
 const AROUND = wordSet(`ok okay yes yeah sure please no then so once when whenever after you u have has get got find found the that this an a answer answers update updates result results information info details news comes come came is are ready done available it its with again later me back just can could will would i i'll hang up now and to know
   సరే సరేనండి ఓకే అలాగే అవును లేదు కాదు పర్వాలేదు అది అదే ఆ ఈ ఇది దాని దాన్ని దానికి నాకు నాకే మళ్ళీ మళ్లీ మల్లీ మళ్ళి తిరిగి తర్వాత తరువాత అప్పుడు అప్డేట్ అప్డేట్స్ సమాచారం జవాబు సమాధానం ఆన్సర్ ఇన్ఫర్మేషన్ రిజల్ట్ ఫలితం విషయం వివరాలు వచ్చిన వచ్చాక వస్తే వచ్చినప్పుడు రాగానే వెంటనే దొరికితే దొరికిన దొరికాక దొరకగానే తెలిసిన తెలిస్తే తెలిశాక తెలియగానే తెలుసుకుని తెలుసుకొని చూసి చూసిన కనుక్కుని కనుక్కొని అయిన అయితే అయ్యాక అయిపోయాక మీరు మీరే నువ్వు నువ్వే దయచేసి ప్లీజ్ బ్యాక్ ఒకసారి అండి tirigi malli naaku naku tarvata taruvata
   ठीक है हाँ हां जी अच्छा नहीं मुझे मुझको वापस वापिस फिर से दोबारा दुबारा बाद में तब जब जवाब जानकारी अपडेट उत्तर रिजल्ट मिलने मिल मिले मिलते मिलें ही जाए जाये जाएगा पर आने आए आ आते के का की को पता चले चलने चलते तो आप तुम उसके इसके कृपया प्लीज़ प्लीज बैक एक बार यह वह वो ये कर तैयार हो wapas vapas phir mujhe`);
+/** "Search, and then call me." With one of these the call word needs its own verb, because a phone can be searched for too. */
+const SEARCHING = wordSet("వెతికి వెతికిన వెతికాక వెతికితే వెతుకుతూ చూసాక చూశాక కనుక్కున్నాక ढूंढकर ढूँढकर ढूंढ़कर ढूँढ़कर खोजकर");
+const LINKS = wordSet("back బ్యాక్ మళ్ళీ మళ్లీ తిరిగి నాకు बैक वापस वापिस फिर से मुझे कर");
 /** "Hang up and call me back": the first half is not the request. */
 const HANGING_UP = /(?:కాల్|ఫోన్|call|phone) (?:కట్|cut) (?:చేసి|చేసేసి|chesi)|ఫోన్ పెట్టేసి|(?:फोन|फ़ोन|कॉल) (?:रखकर|काटकर|काट कर|रख कर)/gu;
 
@@ -85,10 +88,15 @@ export function asksForCall(text: string): boolean {
 export function returnChoice(text: string): "accept" | "decline" | null {
   if (/[?？]\s*$/u.test(text) && !/వా\s*[?？]\s*$|రా\s*[?？]\s*$/u.test(text)) return null;
   const said = tokens(text.normalize("NFC").toLowerCase().replace(HANGING_UP, " "));
-  if (!said.length || said.length > 18 || !said.every((word) => CALL.has(word) || DO.has(word) || DO_NOT.has(word) || AROUND.has(word) || word === "వద్దు" || word === "do")) return null;
+  if (!said.length || said.length > 18 || !said.every((word) => CALL.has(word) || DO.has(word) || DO_NOT.has(word) || AROUND.has(word) || SEARCHING.has(word) || word === "వద్దు" || word === "do")) return null;
   const call = said.findIndex((word) => CALL.has(word));
   if (call < 0) return null;
   const last = said.at(-1)!;
+  if (said.some((word) => SEARCHING.has(word))) {
+    // Which part a "no" belongs to is not for a list of words to say.
+    if (said.some((word) => DO_NOT.has(word) || word === "వద్దు" || word === "नहीं")) return null;
+    return said.some((word, at) => CALL.has(word) && DO.has(said.slice(at + 1).find((next) => !LINKS.has(next)) ?? "")) ? "accept" : null;
+  }
   // "No, call me back" agrees. "Do not call me back" and "వాపస్ call नहीं करना" refuse.
   if (said.some((word) => DO_NOT.has(word)) || said.slice(call).includes("नहीं") || last === "వద్దు" || /^(?:no callback|no call back)$/.test(said.join(" "))) return "decline";
   if (said.includes("వద్దు") && !said.some((word) => DO.has(word))) return "decline";

@@ -1,7 +1,7 @@
 import { currentMeter, spend } from "../meter.ts";
 import { setTimeout as wait } from "node:timers/promises";
 import { JsonFile } from "../store.ts";
-import { englishLetters } from "../operator/letters.ts";
+import { distance, englishLetters } from "../operator/letters.ts";
 import { isShopItem, isShopPrice } from "../operator/prices.ts";
 import { sound } from "../operator/sound.ts";
 import { apiKey } from "./http.ts";
@@ -158,6 +158,41 @@ export const isAbout = (lead: Lead, person: string[]): boolean => {
   return person.every((part) => words.has(bones(part)) || joined.includes(bones(part)));
 };
 
+const CROP_PRODUCT = "(?i:fertili[sz]ers?|pesticides?|fungicides?|insecticides?|herbicides?|weedicides?|weed ?killers?|bio ?stimulants?|growth (?:promoters?|regulators?)|crop (?:medicines?|sprays?|products?))\\b(?!\\s+(?:subsid|scheme|shop|store|dealer|office|compan|licen))";
+const FORMS = "SC|SL|EC|WP|WG|WDG|SG|SP|GR|DF|OD|FS|EW|CS|SE";
+const BRAND_NAME = "((?:[A-Z][A-Za-z0-9-]*\\s+){1,4})";
+/** "Amistar Top 325 SC fungicide", or "the fungicide Amistar Top". */
+const BRANDS = [new RegExp(`${BRAND_NAME}(?:\\d[\\d.]*\\s*%?\\s*)?(?:(?:${FORMS})\\s+)?${CROP_PRODUCT}`), new RegExp(`${CROP_PRODUCT}\\s+((?:[A-Z][A-Za-z0-9-]*\\b\\s*){1,4})`)];
+/** Question words, plain names and makers. The maker's name is often left out on the page. */
+const NO_BRAND = new RegExp(`^(?:What|Which|How|When|Where|Why|Who|Is|Are|Was|Do|Does|Did|Has|Can|Could|Should|Would|Will|May|Find|Tell|Give|Explain|Compare|The|A|An|Best|Indian?|Organic|Government|Urea|DAP|NPK|MOP|SSP|${FORMS}|Syngenta|Bayer|UPL|IFFCO|Tata|Rallis|Dhanuka|FMC|BASF|Corteva|Coromandel|PI)?$`);
+/** The brand in "What are the uses of Amistar Top fungicide?". Urea and other plain names have none. */
+export function cropBrand(question: string): string {
+  for (const pattern of BRANDS) {
+    const words = (pattern.exec(question)?.[1] ?? "").trim().split(/\s+/).filter((word) => !NO_BRAND.test(word));
+    if (words.length) return words.join(" ");
+  }
+  return "";
+}
+/** Speech recognition often writes such a brand as another word: Amistar becomes "Amistad", and Saaf becomes "Safe". */
+export const CROP_SEARCH = " This is a brand of crop protection or fertilizer in India, with this or a similar sounding name.";
+export const CROP_READING = " The name was heard by ear and may be spelled wrongly. Answer for the crop product with exactly this name. Only if the page has none, take the one whose name sounds almost the same, and never any other product. Begin with its name as the page writes it, and say what kind of product it is, such as a fungicide or a fertilizer.";
+const heardAs = (name: string) => sound(name).replace(/[cq]/g, "k").replace(/z/g, "s").replace(/g(?=[ei])/g, "j");
+const digits = (text: string): string[] => text.match(/\d+/g) ?? [];
+/** One sound in four may differ, and only a vowel in a short name. More than that is another product, also when half of the name is the same. */
+export function namesBrand(text: string, brand: string): boolean {
+  const wanted = heardAs(brand);
+  const words = englishLetters(text).split(/[^A-Za-z0-9]+/).filter(Boolean);
+  // M-45 and Z-78 are two products of one brand.
+  const numbers = digits(text);
+  if (!wanted || !digits(brand).every((number) => numbers.includes(number))) return false;
+  const long = brand.split(/[^A-Za-z0-9]+/).filter(Boolean).length;
+  const close = (name: string) => wanted.length <= 5 ? name.replace(/[aeiouy]/g, "") === wanted.replace(/[aeiouy]/g, "") && Math.abs(name.length - wanted.length) <= 1
+    : distance(name, wanted) <= Math.floor(wanted.length / 4);
+  // One name is often heard as two words, or two as one.
+  return words.some((_, at) => [long - 1, long, long + 1].some((size) => size > 0 && close(heardAs(words.slice(at, at + size).join("")))));
+}
+const leadNames = (lead: Lead, brand: string) => namesBrand(`${lead.title} | ${lead.text ?? lead.shows} | ${lead.url}`, brand);
+
 /** Importers sell the same thing for twice its price in India. */
 const IMPORTERS = /(^|\.)(ubuy|desertcart|ebay|aliexpress|alibaba|temu|etsy|walmart)\./i;
 const hostOf = (lead: Lead) => new URL(lead.url).hostname.replace(/^www\./, "").toLowerCase();
@@ -176,7 +211,7 @@ function rankOf(lead: Lead, question: string): number {
 }
 export const byRank = (leads: Lead[], question: string): Lead[] => leads.filter((lead) => URL.canParse(lead.url)).toSorted((a, b) => rankOf(a, question) - rankOf(b, question));
 
-/** The best pages of what a search returned so far, or none if it did not find the person they asked for. */
+/** The best pages of what a search returned so far, or none if it did not find the person or the crop product they asked for. */
 export function firstLeads(parts: Part[], question: string): Lead[] {
   const found = new Map<string, Lead>();
   for (const result of parts.flatMap((part) => part.output?.results ?? [])) {
@@ -185,7 +220,8 @@ export function firstLeads(parts: Part[], question: string): Lead[] {
     found.set(result.url, { url: result.url, title: String(result.title ?? "").slice(0, 120), shows: text.replace(/\s+/g, " ").slice(0, 200), text: text.slice(0, 1500) });
   }
   const person = personIn(question);
-  const good = [...found.values()].filter((lead) => URL.canParse(lead.url) && (!person.length || isAbout(lead, person)));
+  const brand = cropBrand(question);
+  const good = [...found.values()].filter((lead) => URL.canParse(lead.url) && (!person.length || isAbout(lead, person)) && (!brand || leadNames(lead, brand)));
   const often = new Map<string, number>();
   // Not more than two pages of one website before the others.
   const again = new Map(good.map((lead) => [lead, often.set(hostOf(lead), (often.get(hostOf(lead)) ?? 0) + 1).get(hostOf(lead))! > 2 ? 1 : 0]));
@@ -267,7 +303,8 @@ async function searchNow(question: string, signal: AbortSignal): Promise<Leads> 
         first.resolve(Object.assign(leads, { rest: rest.promise }));
       }
     }
-    return leadsFrom(parts);
+    // The agent's own order counts, but not for a brand that it did not find.
+    return cropBrand(question) ? firstLeads(parts, question) : leadsFrom(parts);
   })();
   all.then(rest.resolve, () => rest.resolve([]));
   return Promise.race([first.promise, all]);

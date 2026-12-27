@@ -20,6 +20,7 @@ import { answerTask, type AnswerDeps } from "./operator/answer.ts";
 import { type NavigatorDeps, type Task, type TaskEvent } from "./operator/navigator.ts";
 import { clearly } from "./clearly.ts";
 import { placesNamed } from "./operator/placenames.ts";
+import { cropBrand } from "./sarvam/scout.ts";
 import { isProduct, isShopPrice } from "./operator/prices.ts";
 import { misspoken, otherTongue } from "./operator/spoken.ts";
 import { type BoardAsk, boardAsk, boardAskFrom, boardTool, boardWords, contestName, contestPage, readBoard } from "./operator/leaderboard.ts";
@@ -151,7 +152,7 @@ const CALLBACK_TOOLS: Tool[] = [
     type: "function",
     function: {
       name: "call_me_when",
-      description: "Keep checking a website and ring the caller when something happens: a price goes above or below a number, rain is forecast, a result is announced. Never use for net proceeds on a whole load. Use net_alert after a market comparison for those.",
+      description: "Keep checking a website and ring the caller when something happens: a price goes above or below a number, rain is forecast, a result is announced. Also use it when they want you to find an answer first and then call them with it. Never use for net proceeds on a whole load. Use net_alert after a market comparison for those.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -159,9 +160,9 @@ const CALLBACK_TOOLS: Tool[] = [
         properties: {
           say: SAY,
           ...WATCH_TASK,
-          about: { type: "string", description: "What they are waiting for, in English, to follow the words 'when': onion in Gondal goes above 2000 rupees a quintal" },
-          test: { type: "string", enum: ["above", "below", "happens"], description: "above or below for a number, happens for anything else" },
-          number: { type: "number", description: "The number they gave. 0 with happens" },
+          about: { type: "string", description: "What they are waiting for, in English, to follow the words 'when': onion in Gondal goes above 2000 rupees a quintal. With test answer, only what they want to know: the uses of neem oil" },
+          test: { type: "string", enum: ["above", "below", "answer", "happens"], description: "above or below for a number. answer if the answer exists already and they want a call once you have found it: what something is used for, who somebody is, an address, what it costs today. happens only for what comes or changes later: rain, a result, an announcement" },
+          number: { type: "number", description: "The number they gave. 0 with answer and happens" },
           per: { type: "string", enum: ["kg", "quintal", "tonne", "other"], description: "The weight their price is for, as they said it" },
         },
       },
@@ -302,6 +303,7 @@ Rules:
 - On a callback use follow_up only if the person explicitly asks you to mark it done or to snooze the reminder. A greeting or a thank you is not confirmation.
 - For who is first, who is in the top positions, or the place of a person or team in the Sarvam hackathon, use hackathon_board. For its prizes, tracks, dates or rules, use look_up with site_id hackathon.
 - Never answer a question of fact from memory. Use look_up, then say only what it returned.
+- For a fertilizer, pesticide or other crop medicine, write its brand with capital letters and then its kind in the goal: What is the dose of Amistar Top fungicide for chilli? A name such as Safe or Contact is a brand there, and no ordinary word.
 - For the price of something sold in shops, such as a phone, earbuds, a fridge or a book, use look_up with site_id web, and put the brand, the exact model and India into the goal, and nothing more. Only if they name no model and ask for the latest one of a brand, the goal is: Which is the newest one of that kind from that brand sold in India, and what does it cost? Never choose the model yourself.
 - If you offered to ring them when a price falls, an amount they say now is that price. Use call_me_when with test below, per other, site_id web, an empty search and the same product. If they only say yes, ask below which price, and nothing else. It is checked for 14 days, so never ask until when.
 - For trains from one city to another use look_up at once with from and to. No train name is needed, and without a day they mean today.
@@ -1959,13 +1961,20 @@ export class Call {
       const request = String(args.goal ?? "").slice(0, 500);
       const goal = await toEnglish(request, this.language).catch(() => request);
       if (this.ended || signal.aborted) return;
-      const condition = alertCondition(args, about, goal);
+      // A watch would look every few hours for something that never happens, so an answer is searched for at once.
+      const lower = this.dropOffer > Date.now() && isProduct(args.site_id, String(args.item ?? ""));
+      const known = args.test === "answer" && !Number(args.number) && !lower && !!goal && !!about;
+      const condition = known ? null : alertCondition(args, about, goal);
       // "Yes" to the question below which price is no price yet, and the model then likes to take today's.
       const today = condition?.test === "below" && this.dropOffer > Date.now() && fullPrices(this.dropAnswer).includes(condition.number);
-      if ((!condition || today) && isProduct(args.site_id, String(args.item ?? ""))) return this.respond("Below how many rupees should I ring you?");
-      if (!condition) return this.respond("Please repeat the threshold. For a price alert I need the crop, market, amount, weight unit, and whether to call above or below it.");
-      saved = goal && about ? keeper.add({ ...base, kind: "condition", task: this.taskFrom(args, goal), condition, nextAt: Date.now() + 8000 }) : null;
-      english = saved ? `I will keep checking, and ring you when ${about}. You can hang up now.` : "I cannot take more callbacks just now.";
+      if (!known && (!condition || today) && isProduct(args.site_id, String(args.item ?? ""))) return this.respond("Below how many rupees should I ring you?");
+      if (!known && !condition) return this.respond("Please repeat the threshold. For a price alert I need the crop, market, amount, weight unit, and whether to call above or below it.");
+      if (known) {
+        saved = keeper.add({ ...base, kind: "answer", task: this.taskFrom(args, goal), endsAt: Date.now() + 86_400_000 });
+        this.unsolved = undefined;
+        this.clearDeferred(saved ? "accepted" : "closed");
+      } else saved = goal && about && condition ? keeper.add({ ...base, kind: "condition", task: this.taskFrom(args, goal), condition, nextAt: Date.now() + 8000 }) : null;
+      english = saved ? known ? `I will look for ${about} now, and ring you with the answer. You can hang up now.` : `I will keep checking, and ring you when ${about}. You can hang up now.` : "I cannot take more callbacks just now.";
     }
     if (this.ended) return;
     this.said = [];
@@ -2007,7 +2016,7 @@ export class Call {
     }
     const prompt = note(
       result.status === "done"
-        ? "Tell the caller this answer now, in their language, in at most two short sentences. They are waiting on the phone, so leave out everything they did not ask for. If the answer itself holds a quotation, give that in their language too, never as English words in their letters. Say nothing from earlier answers. Use only the numbers and facts in it, with every number in digits. If it is a price, a forecast or something else for one day, start with that day, spoken as day and month, and never call it today's unless it is today. A timetable, a rule and advice are not for one day, so give them no date. Add no number of your own, not even a count. Any other date stays with the fact it belongs to, such as since when someone holds an office. Keep the exact units. Only if it is a price that is an average for all India or the usual one in a whole state, say so and name the state, so nobody thinks it is the price in their own village. Then name the website it came from in two or three words, and only if official is false, that it is not a government one. " + (this.later.length ? "Then say that you will now check the other thing they asked for." : shop ? "Then ask in one short question below which price you should ring them, in case it falls. Name no price yourself." : "Then ask in two or three words if they need anything else.")
+        ? "Tell the caller this answer now, in their language, in at most two short sentences. They are waiting on the phone, so leave out everything they did not ask for. " + (cropBrand(goal) ? "Begin with the name of the product exactly as the answer writes it, because they may have said it a little differently. " : "") + "If the answer itself holds a quotation, give that in their language too, never as English words in their letters. Say nothing from earlier answers. Use only the numbers and facts in it, with every number in digits. If it is a price, a forecast or something else for one day, start with that day, spoken as day and month, and never call it today's unless it is today. A timetable, a rule and advice are not for one day, so give them no date. Add no number of your own, not even a count. Any other date stays with the fact it belongs to, such as since when someone holds an office. Keep the exact units. Only if it is a price that is an average for all India or the usual one in a whole state, say so and name the state, so nobody thinks it is the price in their own village. Then name the website it came from in two or three words, and only if official is false, that it is not a government one. " + (this.later.length ? "Then say that you will now check the other thing they asked for." : shop ? "Then ask in one short question below which price you should ring them, in case it falls. Name no price yourself." : "Then ask in two or three words if they need anything else.")
         : "Tell the caller honestly in one short sentence that you could not get it. Then ask for the one thing that would help most, such as the full name, the place or the work of that person. Never tell them to call again.",
     );
     // Use the exact calculated amounts. There is nothing for a language model to estimate.

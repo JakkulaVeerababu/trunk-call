@@ -545,6 +545,15 @@ test("a callback request does not talk over an answer that is being worded", asy
   assert.deepEqual(line.spoken(), []);
   assert.equal(line.saved().length, 0);
   line.call.end("done", false);
+  // From a hidden number nobody can be rung, but the answer is there.
+  const spoken: string[] = [];
+  const hidden = new Call(languageById("en"), (event) => { if (event.type === "operator") spoken.push(event.text); }, {}, undefined, { silent: true, requireCallbackConsent: true });
+  hidden.heard("call me back", false);
+  (hidden as unknown as { lastResult: string }).lastResult = "It is Sita.";
+  hidden.heard("call me back", false);
+  assert.match(spoken[0]!, /can’t call you back on this line/);
+  assert.match(spoken[1]!, /already have the answer. It is Sita/);
+  hidden.end("done", false);
 });
 
 test("a lookup belongs to the sentence that asked for it, not to the last one", async () => {

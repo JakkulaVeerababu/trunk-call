@@ -746,11 +746,6 @@ export class Call {
       this.shortReply("I won’t call back for this lookup.", "ఈ ప్రశ్న కోసం తిరిగి కాల్ చేయను.", "इस सवाल के लिए वापस कॉल नहीं करूँगी।");
       return;
     }
-    const { keeper, owner } = this.extras;
-    if (!keeper || !owner) {
-      this.shortReply("I can’t call you back on this line. Please stay on the call for the answer.", "ఈ లైన్‌లో తిరిగి కాల్ చేయలేను. జవాబు కోసం లైన్‌లోనే ఉండండి.", "इस लाइन पर वापस कॉल नहीं कर सकती। जवाब के लिए लाइन पर रहिए।");
-      return;
-    }
     // The answer is found and only needs its words. It comes by itself in a moment.
     if (this.untold === "wording") return;
     // Nothing is left to wait for, so they get the answer itself and not a call about it.
@@ -759,6 +754,11 @@ export class Call {
       const ready = this.language.id === "te" ? "జవాబు ఇప్పుడే ఉంది. " : this.language.id === "hi" ? "जवाब अभी मेरे पास है। " : this.language.id === "en" ? "I already have the answer. " : "";
       this.history.push({ role: "assistant", content: ready + line });
       void this.say(ready + line, false, false, true);
+      return;
+    }
+    const { keeper, owner } = this.extras;
+    if (!keeper || !owner) {
+      this.shortReply("I can’t call you back on this line. Please stay on the call for the answer.", "ఈ లైన్‌లో తిరిగి కాల్ చేయలేను. జవాబు కోసం లైన్‌లోనే ఉండండి.", "इस लाइन पर वापस कॉल नहीं कर सकती। जवाब के लिए लाइन पर रहिए।");
       return;
     }
     const retry = !offer && !this.task && this.unsolved ? { ...this.unsolved, expires: Number.POSITIVE_INFINITY, source: null } : undefined;

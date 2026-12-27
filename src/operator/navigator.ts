@@ -76,7 +76,7 @@ export interface Task {
   /** They named where they get on and off, but no train. */
   route?: { from: string; to: string };
   /** Reads the answer from the text of the start page with plain code. Null leaves it to the model. */
-  read?: (text: string) => { answer: string; quotes: string[] } | null;
+  read?: (text: string) => { answer: string; quotes: string[]; /** How the answer was chosen, for the proof check. */ why?: string } | null;
   /** Nobody watches this lookup, so pages need no pictures. */
   light?: boolean;
 }
@@ -96,6 +96,9 @@ export interface NavigatorDeps {
   open: () => Promise<OperatorBrowser>;
   search: (question: string, signal?: AbortSignal) => Promise<Lead[]>;
 }
+
+/** Plain code has chosen the rows by day and time already, which a judge cannot do from a few of them. */
+export const ROWS_ONLY = "What do the quoted rows say about these trains?";
 
 /** Their answer can be another one an hour later. */
 const CHANGES = /\b(latest|newest|recent|now|today|tonight|tomorrow|yesterday|current(ly)?|live|prices?|rates?|scores?|weather|forecast|running|status|delay)\b/i;
@@ -294,9 +297,9 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
   const tried = new Set<string>();
 
   /** Is this answer on the page, and is it new enough? The answer to give, or what is wrong with it. */
-  const verify = async (answer: string, quotes: string[], url: string, pageText: string): Promise<{ result: TaskResult } | { problem: string; old: number | null }> => {
+  const verify = async (answer: string, quotes: string[], url: string, pageText: string, why = ""): Promise<{ result: TaskResult } | { problem: string; old: number | null }> => {
     const source = sourceOf(url);
-    const proof = await during(checkProof({ question: [task.goal, ...facts].join(" "), answer, quotes, pageText, reading: [source.reading, url === task.start ? task.reading : ""].filter(Boolean).join(" ") || undefined }, deps.judge));
+    const proof = await during(checkProof({ question: why ? ROWS_ONLY : [task.goal, ...facts].join(" "), answer, quotes, pageText, reading: [source.reading, url === task.start || why ? task.reading : "", why].filter(Boolean).join(" ") || undefined }, deps.judge));
     if (!proof.ok || !answer) return { problem: proof.problem ?? "it was empty.", old: null };
     // An old price is wrong, however well the page proves it.
     const age = price ? ageInDays(`${answer}\n${quotes.join("\n")}`) : null;
@@ -462,7 +465,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
       const site = new URL(url).hostname.replace(/^www\./, "");
       log(`Went straight to the page on ${site}`);
       const plainDeparture = departure && !/\b(platform|arriv\w*|reach\w*|fare|date|tomorrow|today|yesterday)\b/i.test(task.goal);
-      let given = plainDeparture ? timetableAnswer(departure, text, url) : task.siteId === "villageweather" && !task.goal.includes("No place is called") ? forecastAnswer(task.goal, text, undefined, task.village) : task.read?.(text) ?? null;
+      let given: { answer: string; quotes: string[]; why?: string } | null = plainDeparture ? timetableAnswer(departure, text, url) : task.siteId === "villageweather" && !task.goal.includes("No place is called") ? forecastAnswer(task.goal, text, undefined, task.village) : task.read?.(text) ?? null;
       if (task.asides?.().length) given = null;
       let wrong = "";
       for (let turn = 0; turn < 2; turn += 1) {
@@ -473,7 +476,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
           given = { answer: read.answer, quotes: read.quotes };
         }
         const mismatch = departure && departureProblem(departure, given, text);
-        const checked = mismatch ? { problem: mismatch, old: null } : await verify(given.answer, given.quotes, url, text);
+        const checked = mismatch ? { problem: mismatch, old: null } : await verify(given.answer, given.quotes, url, text, given.why);
         if ("result" in checked) {
           if (!task.light) {
             const image = await during(opened.pictureOf(given.quotes[0]!.split("\n")[0]!.slice(0, 80)).catch(() => ""));

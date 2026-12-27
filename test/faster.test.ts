@@ -126,6 +126,8 @@ test("trains between two cities come from their rows, for the right day and time
   const morning = betweenAnswer(route, "When is the morning train from Lucknow to Delhi?", LIST, noon)!;
   assert.match(morning.answer, /^Tomorrow in the morning, from Lucknow to Delhi: Gomti Express, number 12419, leaves Lucknow at 05:45.*Tejas Express, number 82501, leaves Lucknow at 06:10 and reaches Delhi at 12:25/, "the morning of today is over");
   assert.doesNotMatch(morning.answer, /22541|12003|14205/);
+  assert.match(morning.why, /Today is Sunday, and it is 13:00 now. Trains in the morning leave between 04:00 and 12:00/);
+  assert.match(betweenAnswer(route, "What is the first train from Lucknow to Delhi tomorrow morning?", LIST, noon)!.answer, /: Gomti Express, number 12419, leaves Lucknow at 05:45/, "01:05 is still the night");
   assert.ok(morning.quotes.every((quote) => LIST.replace(/\s+/g, " ").includes(quote)), "every quote is on the page");
   const tuesday = betweenAnswer(route, "Which trains go from Lucknow to Delhi on Tuesday morning?", LIST, noon)!;
   assert.match(tuesday.answer, /^On Tuesday in the morning/);
@@ -144,7 +146,7 @@ test("trains between two cities come from their rows, for the right day and time
   const night = betweenAnswer(route, "Which trains go from Lucknow to Delhi tomorrow night?", LIST, noon)!;
   assert.match(night.answer, /14205, leaves Lucknow at 22:00 and reaches Old Delhi at 07:00 the next day/);
   assert.doesNotMatch(night.answer, /22541/, "it runs on Monday at 01:05, which is the night before, and not on Tuesday");
-  assert.match(betweenAnswer(route, "first train from Lucknow to Delhi tonight", LIST.replace("22:00", "23:50"), new Date("2026-12-27T18:05:00Z"))!.answer, /^Today at night.*23:50.*Anand Vihar Garib Rath, number 22541, leaves Lucknow at 01:05 after midnight, so on Monday/);
+  assert.match(betweenAnswer(route, "next train from Lucknow to Delhi tonight", LIST.replace("22:00", "23:50"), new Date("2026-12-27T18:05:00Z"))!.answer, /^Today at night.*23:50.*Anand Vihar Garib Rath, number 22541, leaves Lucknow at 01:05 after midnight, so on Monday/);
   // A station that we cannot name is never called by the city's name.
   assert.equal(betweenAnswer(route, "What is the last train from Lucknow to Delhi today?", LIST.replace("22:00\tDLI", "22:00\tXYZ"), noon), null);
 });

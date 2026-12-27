@@ -131,7 +131,7 @@ export async function misspoken(spoken: string, answer: string, language: string
     added: {
       ask: "Does the spoken version claim a fact that the checked answer does not contain?",
       yes: "It adds a condition, cause, detail or promise that is not in the checked answer, or turns one thing into another, such as approved hospitals into ambulances",
-      no: "Everything it claims about the subject is in the checked answer. A quotation given in the caller's language, in free words, is the same quotation. Naming the website, saying whether it belongs to the government, today's date, politeness and offering more help are not such claims",
+      no: "Everything it claims about the subject is in the checked answer. A quotation from the checked answer may be given in the caller's language, in free words. Naming the website, saying whether it belongs to the government, today's date, politeness and offering more help are not such claims",
     },
   };
   if (MAUND.test(spoken) && !/maund/i.test(answer)) return "A number was given with the wrong unit.";

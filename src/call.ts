@@ -1967,7 +1967,7 @@ export class Call {
     if (this.untold !== "wording") return;
     const prompt = note(
       result.status === "done"
-        ? "Tell the caller this answer now, in their language, in at most two short sentences. They are waiting on the phone, so leave out everything they did not ask for. Give a quotation in their language too, never as English words in their letters. Use only the numbers and facts in it, with every number in digits. If it is a price, a forecast or something else for one day, start with that day, spoken as day and month, and never call it today's unless it is today. A timetable, a rule and advice are not for one day, so give them no date. Add no number of your own, not even a count. Any other date stays with the fact it belongs to, such as since when someone holds an office. Keep the exact units. If it is an average for all India or the usual price in a whole state, say so and name the state, so nobody thinks it is the price in their own village. Then name the website it came from in two or three words, and only if official is false, that it is not a government one. " + (this.later.length ? "Then say that you will now check the other thing they asked for." : "Then ask in two or three words if they need anything else.")
+        ? "Tell the caller this answer now, in their language, in at most two short sentences. They are waiting on the phone, so leave out everything they did not ask for. If the answer itself holds a quotation, give that in their language too, never as English words in their letters. Say nothing from earlier answers. Use only the numbers and facts in it, with every number in digits. If it is a price, a forecast or something else for one day, start with that day, spoken as day and month, and never call it today's unless it is today. A timetable, a rule and advice are not for one day, so give them no date. Add no number of your own, not even a count. Any other date stays with the fact it belongs to, such as since when someone holds an office. Keep the exact units. Only if it is a price that is an average for all India or the usual one in a whole state, say so and name the state, so nobody thinks it is the price in their own village. Then name the website it came from in two or three words, and only if official is false, that it is not a government one. " + (this.later.length ? "Then say that you will now check the other thing they asked for." : "Then ask in two or three words if they need anything else.")
         : "Tell the caller honestly in one short sentence that you could not get it. Then ask for the one thing that would help most, such as the full name, the place or the work of that person. Never tell them to call again.",
     );
     // Use the exact calculated amounts. There is nothing for a language model to estimate.
@@ -1976,9 +1976,12 @@ export class Call {
     const localized = quick && result.status === "done" && !this.later.length
       ? quickWords(result.answer, this.language.id, result.site) : null;
     const direct = quick && result.status === "done" && !this.later.length && (this.language.id === "en" || !!localized);
+    // Earlier answers do not belong in this one, so the words are made from this question and its result alone.
+    const from = this.history.findLastIndex((one) => one.role === "user" && !String(one.content).startsWith("[Note"));
+    const about = [this.history[0]!, note(`They asked: ${goal}`), ...this.history.slice(Math.max(1, from))];
     const reply = result.book || direct ? null : await chat({
       model: "sarvam-105b-conversations",
-      messages: [...this.history, prompt],
+      messages: [...about, prompt],
       temperature: 0.2,
       maxTokens: 500,
       session: this.session,
@@ -1988,7 +1991,7 @@ export class Call {
     const verified = result.status === "done" ? result.answer + (result.book ? " This comes from Mandi Bhav India, a non-government website."
       : direct ? " Source, " + result.site + (result.official === false ? ", a non-government website." : ".") : "") : "";
     const line = result.status === "done"
-      ? reply?.text ? await this.faithful(reply.text, result.answer, prompt, goal, ` This comes from the website ${result.site}${result.official === false ? ", which is not a government website" : ""}.`) : localized ?? comparisonWords(result, this.language.id) ?? await inWords(verified, this.language, this.asked?.local).catch(() => verified)
+      ? reply?.text ? await this.faithful(reply.text, result.answer, [...about, prompt], goal, ` This comes from the website ${result.site}${result.official === false ? ", which is not a government website" : ""}.`) : localized ?? comparisonWords(result, this.language.id) ?? await inWords(verified, this.language, this.asked?.local).catch(() => verified)
       : reply?.text || (await toCaller(`I could not find it. ${result.reason}`, this.language).catch(() => result.reason));
     if (this.ended || signal.aborted || this.untold !== "wording") return;
     this.history.push({ role: "assistant", content: line });
@@ -2003,14 +2006,14 @@ export class Call {
    * The proven answer can still change while it is put into words, so what will be spoken is checked too.
    * One failed check gets a second try. After that the proven answer itself is translated and read out.
    */
-  private async faithful(spoken: string, answer: string, prompt: Message, goal: string, source = ""): Promise<string> {
+  private async faithful(spoken: string, answer: string, asked: Message[], goal: string, source = ""): Promise<string> {
     const check = async (text: string) => otherTongue(text, this.language) ?? await misspoken(text, answer + source, this.language.english, undefined, undefined, goal);
     const problem = await check(spoken);
     if (!problem) return spoken;
     this.emit({ type: "rejected", problem: `${problem} Saying it again.` });
     const retry = await chat({
       model: "sarvam-105b-conversations",
-      messages: [...this.history, prompt, { role: "assistant", content: spoken }, note(`Do not send that. ${problem} Write the whole reply again and correct this. Checked answer: ${answer}`)],
+      messages: [...asked, { role: "assistant", content: spoken }, note(`Do not send that. ${problem} Write the whole reply again and correct this. Checked answer: ${answer}`)],
       temperature: 0,
       maxTokens: 500,
       session: this.session,

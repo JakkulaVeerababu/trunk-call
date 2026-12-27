@@ -80,11 +80,11 @@ Run these commands in a checkout with dependencies installed. No provider creden
 | `npm test` | Local browser fixtures, simulated provider responses, microphone processing, document checks, scripted calls and callback state transitions. |
 | `npm run test:callback` | An isolated copy of the server on loopback with no existing schedules or keys. Chromium waits for a real one-minute timer, answers the ring, confirms the task and verifies the report. |
 | `npm run eval:offline` | A fixed regression matrix using public question text and synthetic variations. |
-| `npm run eval:audit` | Rechecks the saved English market answers against the quoted table columns. It leaves the [source report](../public/report.json) untouched. |
+| `npm run eval:audit` | Rechecks the saved English market answers against the quoted table columns. It leaves the [source report](../public/report.json) untouched. Add `-- report-2026-12-25.json` for the first run. |
 
 The [offline matrix](../evals/offline.ts) checks 110 recorded question stems, 110 privacy variations, 110 noisy text variations and 55 each for mixed language, place ambiguity, callback timing, documents, consent and failures. Its 660 cases use text and controlled outcomes. They do not measure accent recognition, end-to-end call accuracy or live site reliability.
 
-The [price audit](../evals/audit.ts) for 25 December 2026 flags entries **2, 12, 13, 32, 42 and 72**, counting from one. All six were graded correct in the original 110-call run. In entry 12, for example, the answer called ₹32/kg a retail price even though the quoted retail range was ₹35–42/kg. The new check distinguishes the two columns. Only 21 records in this snapshot have recognized vegetable or mandi source markers.
+The [price audit](../evals/audit.ts) of the [records of 25 December 2026](../public/report-2026-12-25.json) flags entries **2, 12, 13, 32, 42 and 72**, counting from one. All six were graded correct in the original 110-call run. In entry 12, for example, the answer called ₹32/kg a retail price even though the quoted retail range was ₹35–42/kg. The new check distinguishes the two columns. Only 21 records in this snapshot have recognized vegetable or mandi source markers.
 
 ## What to test with a live line
 

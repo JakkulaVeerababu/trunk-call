@@ -155,9 +155,9 @@ flowchart TD
 
 ## Report card
 
+<!-- numbers -->
 ### Recorded speech evaluation · 25 December 2026
 
-<!-- numbers -->
 **95 graded correct · 11 unanswered · 4 wrong** across 110 synthetic calls on 25 December 2026. They measure the build of that day. Estimated Sarvam usage was **₹38.08**, excluding web searches.
 
 A [second audit](evals/audit.ts) flagged **6 of the 95 positive grades** because the answers described wholesale market prices as retail prices. That leaves 89 positive grades without this flag. Independent review is still pending. Prism contributed to both answering and grading.

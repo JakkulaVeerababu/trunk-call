@@ -1,6 +1,6 @@
 /**
  * Regression checks for deterministic parts of Trunk Call. The inputs labelled
- * "recorded" are texts from the public call report. The other rows are derived
+ * "recorded" are texts from the public call report of 25 December 2026. The other rows are derived
  * or synthetic, with a fixed clock, synthetic identifiers and local doubles.
  * No API key, browser or speech audio is required. A pass is not a score for
  * real calls, translations, actual recognition, or the accuracy of a website.
@@ -19,7 +19,7 @@ import { delayAlert, departureReminder } from "../src/operator/journey.ts";
 import { asksWhereNow } from "../src/operator/trains.ts";
 import { nextAtTime } from "../src/when.ts";
 
-const report: { calls: { says: string; heard: string }[] } = JSON.parse(await readFile(new URL("../public/report.json", import.meta.url), "utf8"));
+const report: { calls: { says: string; heard: string }[] } = JSON.parse(await readFile(new URL("../public/report-2026-12-25.json", import.meta.url), "utf8"));
 const transcripts = new Map(report.calls.map((call) => [call.says, call.heard]));
 const languages = [...new Set(QUESTIONS.map(q => q.language))];
 assert.equal(languages.length, 11);

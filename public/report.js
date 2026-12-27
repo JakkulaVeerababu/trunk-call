@@ -62,10 +62,20 @@ function render(report, audited) {
     all.right + " right, " + all.none + " without an answer and " + all.wrong + " wrong.";
   $("day").textContent = report.day;
   const waits = timing(calls);
+  if (report.earlier) {
+    const old = report.earlier;
+    $("earlier").textContent = "The same questions on " + old.day + ": " + old.right + " right, " + old.none + " without an answer and " + old.wrong +
+      " wrong. " + (old.flagged ? old.flagged + " of those " + old.right + " gave a wholesale price as a retail price, which now counts as wrong. " : "") +
+      "Median wait " + seconds(old.p50) + ", P95 " + seconds(old.p95) + ". We knew these questions while we improved the operator, so new ones would be harder.";
+    const records = Object.assign(document.createElement("a"), { href: "/report-2026-12-25.json", download: "", textContent: "Download those records" });
+    $("earlier").append(" ", records);
+    $("earlier").hidden = false;
+  }
   $("graded").textContent = all.right + " / " + all.calls;
   $("p50").textContent = seconds(waits.p50);
   $("p95").textContent = seconds(waits.p95);
   $("usage").textContent = "₹" + report.rupees;
+  if (report.bill) $("cost-method").textContent = "Costs include web searches at an estimated ₹1.75 each. The test voices and the marking make it ₹" + report.bill + ".";
   $("timing-method").textContent = "The wait runs from the end of the test question to the last recorded operator text, including follow-ups. Audio playback was disabled. We counted " +
     waits.n + " calls with a recorded reply and a positive time. We excluded " + (calls.length - waits.n) +
     " calls, including " + calls.filter(timedOut).length + " explicit 100-second timeouts. P50 is the median. P95 uses the nearest-rank method.";

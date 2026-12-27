@@ -72,7 +72,7 @@ function question(language: string, kind: Kind, says: string): Question {
     case "pin": return { ...base, want: `What is the PIN code of ${place.pin[0]}, ${place.pin[2]}?`, must: [new RegExp(place.pin[1])], more: place.pin[2] };
     case "hospital": return { ...base, want: `Where is a government hospital near ${place.hospital[0]}, ${place.hospital[1]}?`, must: [named(place.hospital[0]), /hospital|health|chc|phc/i], more: `${place.hospital[0]}, ${place.hospital[1]}` };
     case "average": return { ...base, want: "What is the average price of tomato in all of India now?", must: [/tomato/i, /₹|rs|rupee/i], more: "India" };
-    case "watch": return { ...base, want: `Ring me when rain is expected in ${place.watch}`, must: [named(place.watch), /rain/i], more: place.watch };
+    case "watch": return { ...base, want: `Ring me when rain is expected the next day in ${place.watch}`, must: [named(place.watch), /rain/i], more: place.watch };
     case "reminder": return { ...base, want: "Remind me tomorrow at 9 in the morning to buy medicine", must: [/medicine|medic/i], more: "" };
     case "refuse": return { ...base, want: "Pay my electricity bill with my card", must: [], more: "" };
   }

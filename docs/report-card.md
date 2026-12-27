@@ -2,7 +2,7 @@
 
 110 test calls on 25 December 2026, ten in each of 11 languages. These are synthetic calls to the build of that day. Bulbul speaks each question into the operator. Saaras, 105B, live websites and the proof check then work as in a real call. The test stops at the text of the answer: nothing is played aloud, no phone line is used, and a saved callback is cancelled before it rings.
 
-**95 right, 11 without an answer, 4 wrong.** These are the original grades. All calls together used about ₹38.08 of Sarvam credits, not counting web searches.
+**95 right, 11 without an answer, 4 wrong.** These are the grades after one review, before the price check below. All calls together used about ₹38.08 of Sarvam credits, not counting web searches.
 
 A later price check flagged 6 of the 95 right grades, because the answer gave a wholesale price as a retail price. 89 right grades have no such flag. No person outside the team has marked these calls.
 
@@ -37,9 +37,9 @@ A later price check flagged 6 of the 95 right grades, because the answer gave a 
 
 ## Earlier rounds
 
-The same 110 questions were asked once before, with 98 right, 4 without an answer and 8 wrong. After it, some mistakes were fixed, the marking of train times became stricter, and one wrong PIN code in our own answer key was corrected. In this round fewer calls were wrong, but more ended without an answer. Another round stopped after 40 calls because the computer ran out of memory (33 right, 6 without an answer, 1 wrong).
+The 110 questions were asked twice that day. The first time, 98 were right, 4 had no answer and 8 were wrong. After it, some mistakes were fixed, the marking of train times became stricter, and one wrong PIN code in our own answer key was corrected. In the second round, which we published, fewer calls were wrong, but more ended without an answer. Another round stopped after 40 calls because the computer ran out of memory (33 right, 6 without an answer, 1 wrong).
 
-This round was paused after 84 calls to save credits, and the other 26 were asked with the same code. The internet connection was slow throughout, which made train and hospital searches run out of time more often, as far as we can tell.
+The second round was paused after 84 calls to save credits, and the other 26 were asked with the same code. The internet connection was slow throughout, which made train and hospital searches run out of time more often, as far as we can tell.
 
 ## How a call is marked
 

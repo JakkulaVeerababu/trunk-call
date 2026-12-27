@@ -1,7 +1,7 @@
 /** End-to-end browser callback with a real clock, isolated from caller data and Sarvam. */
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
@@ -73,10 +73,9 @@ try {
       await page.goto(url + "/report.html");
       await page.locator("#report").waitFor();
       const snapshot = await page.locator("#lead").innerText();
-      if (snapshot.includes("25 December 2026") && snapshot.includes("95 right")) {
-        assert.equal(await page.locator("#calls details").count(), 110);
-        assert.equal(await page.getByText("Price flag", { exact: true }).count(), 6);
-      }
+      const saved = JSON.parse(await readFile(new URL("../public/report.json", import.meta.url), "utf8")) as {day:string;all:{right:number};calls:unknown[]};
+      assert.ok(snapshot.includes(saved.day) && snapshot.includes(saved.all.right + " right"));
+      assert.equal(await page.locator("#calls details").count(), saved.calls.length);
       assert.deepEqual(errors, []);
       console.log("Browser rang in " + (elapsed / 1000).toFixed(1) + "s. Answer, completion and history verified.");
     } finally { await browser.close(); }

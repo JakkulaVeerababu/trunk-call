@@ -1,9 +1,9 @@
-/** Replay the public snapshot offline. IDs are one-based positions in report.calls. */
+/** Replay a public snapshot offline: the latest one, or the one that is named, such as report-2026-12-25.json. IDs are one-based positions in its calls. */
 import { readFileSync } from "node:fs";
 import { MANDI_HEADING, priceColumnProblem, QUINTAL, VEGETABLE_HEADING } from "../src/operator/market-data.ts";
 import type { Outcome } from "./calls.ts";
 
-const file = new URL("../public/report.json", import.meta.url);
+const file = new URL(`../public/${process.argv[2] ?? "report.json"}`, import.meta.url);
 const { day, calls }: { day: string; calls: Outcome[] } = JSON.parse(readFileSync(file, "utf8"));
 const flags: string[] = [];
 let vegetable = 0, mandi = 0, markedRight = 0;

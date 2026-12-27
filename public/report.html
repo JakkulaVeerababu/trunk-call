@@ -34,7 +34,8 @@
       <h2>Recorded run</h2>
       <span id="day"></span>
     </div>
-    <p>These tests used synthetic voices on a quiet line. They measure an earlier build. No live calls run on this page.</p>
+    <p>These tests used synthetic voices on a quiet line. They measure the build of that day. No live calls run on this page.</p>
+    <p id="earlier" hidden></p>
     <dl class="numbers">
       <div><dt>Graded right</dt><dd id="graded"></dd></div>
       <div><dt>Median wait · P50</dt><dd id="p50"></dd></div>
@@ -44,7 +45,7 @@
     <div class="audit"><p id="audit-summary"></p><button id="flags" type="button" hidden>Review flagged calls ↓</button></div>
     <details id="method"><summary>How we measured this</summary>
       <p id="timing-method"></p>
-      <p>Costs exclude web searches. The original grading used Sarvam Prism, which also helps the operator. Callback tests checked scheduling only. The price review compares saved English answers with source excerpts.</p>
+      <p><span id="cost-method">Costs exclude web searches.</span> The original grading used Sarvam Prism, which also helps the operator. Callback tests checked scheduling only. The price review compares saved English answers with source excerpts.</p>
       <a href="/report.json" download>Download the original records</a>
     </details>
   </section>

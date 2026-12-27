@@ -38,7 +38,7 @@ async function preview(inviteRequired = true, dailyLimitReached = false) {
         priceFlag:i === 1 ? "Check the column" : null,
       }));
       const all = {calls:5,right:4,none:1,wrong:0};
-      return route.fulfill({json:{day:"Test", rupees:2.5,all,calls,
+      return route.fulfill({json:{day:"Test", rupees:2.5, earlier:{day:"Before",right:3,none:1,wrong:1,p50:30,p95:null},all,calls,
         languages:[{name:"Hindi",...all}],kinds:[{name:"Market",...all}]}});
     }
     const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
@@ -180,6 +180,7 @@ test("report preserves original grades and excludes timed-out interim replies fr
     assert.equal(await page.innerText("#p50"),"25.0 s");
     assert.equal(await page.innerText("#p95"),"40.0 s");
     assert.equal(await page.innerText("#graded"),"4 / 5");
+    assert.match(await page.innerText("#earlier"),/on Before: 3 right, 1 without an answer and 1 wrong. Median wait 30.0 s, P95 —/);
     assert.match(await page.innerText("#audit-summary"),/3 of 5/);
     await page.click("#flags");
     assert.equal(await page.locator("#calls details:visible").count(),1);

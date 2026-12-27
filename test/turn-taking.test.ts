@@ -424,6 +424,8 @@ test("cut sentences, waiting words and callbacks are recognised in what callers 
   assert.ok(otherTongue("ద కంపెనీ హ్యాస్ రిలీజ్డ్ ఇట్ అండ్ విల్ అప్డేట్ సూన్", languageById("te")));
   assert.ok(otherTongue("The price is 20 rupees", languageById("te")));
   assert.equal(otherTongue("ఈ రోజు ధర కిలోకు 20 రూపాయలు. Agmarknet లో ఉంది.", languageById("te")), null);
+  assert.ok(otherTongue("Samsung Buds ధరను చూస్తున్నాను.", languageById("en")));
+  assert.equal(otherTongue("The latest Samsung Buds cost 16,999 rupees.", languageById("en")), null);
   assert.match(otherTongue("ఇది బిజినెస్ टुडे సమాచారం", languageById("te"))!, /letters of another language/);
   assert.equal(otherTongue("आज का भाव 20 रुपये किलो है।", languageById("hi")), null);
   assert.equal(otherTongue("आजचा भाव 20 रुपये किलो आहे।", languageById("mr")), null);

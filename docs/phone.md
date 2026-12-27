@@ -89,6 +89,14 @@ People stop to think. The voice agent then sends the first half of the sentence,
 
 [The tests](../test/turn-taking.test.ts) replay these calls with invented names.
 
+## Numbers
+
+The voice agent reads our words aloud, but it turns digits into words by itself. In a real call it said 59,999 for a price of 69,999. So [our server writes every number in words](../src/numbers-aloud.ts) before the voice agent gets it: prices, times, dates, codes and phone numbers in Telugu, Hindi and English. Other languages keep their digits, because we cannot check their number words yet. The call record and the web page always show digits.
+
+## When a price falls
+
+After the price of something sold in shops, the operator asks below which price it should ring. The alert holds the exact model. Code compares the full price with the limit, and leaves out monthly instalments, old prices and discounts. If it is not certain, it waits for the next check. It checks for 14 days.
+
 ## Watch a call
 
 When a caller says “watch code”, the operator reads out four digits. They open the call on the web page under `/watch`. [Enable the web page](server.md#the-web-page) first. The page asks this phone line for the live view at `PUBLIC_URL/phone/live` using that four-digit code. The callback receipt below uses a separate eight-digit code.

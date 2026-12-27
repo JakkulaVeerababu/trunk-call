@@ -1,6 +1,6 @@
 # Building and operating Trunk Call
 
-[All guides](README.md) · [Project and quickstart](../README.md#quickstart) · [Phone setup](phone.md) · [Server operations](server.md) · [Field tests](field-tests.md)
+[All guides](README.md) · [Project and quickstart](../README.md#run-it-yourself) · [Phone setup](phone.md) · [Server operations](server.md) · [Field tests](field-tests.md)
 
 ## Caller controls
 
@@ -12,7 +12,7 @@ With the caller’s permission, another person can watch the lookup on a separat
 
 ### Try the callback in one minute
 
-On the [public keypad](https://13-234-200-110.sslip.io/keypad.html#tasks) or a [local instance](../README.md#quickstart), select **My tasks → Ring me in 1 min**. Leave the tab open. You can reload it while you wait. When the keypad rings, select **Answer** and check that the task says **Delivered**. Select **Snooze** to try again or **Mark done** to move the task into **History**. The timeline shows the scheduled time, attempts and acknowledgment. The demo uses the server scheduler and a browser chime. It requires no API key, microphone or phone number.
+On the [public keypad](https://13-234-200-110.sslip.io/keypad.html#tasks) or a [local instance](../README.md#run-it-yourself), select **My tasks → Ring me in 1 min**. Leave the tab open. You can reload it while you wait. When the keypad rings, select **Answer** and check that the task says **Delivered**. Select **Snooze** to try again or **Mark done** to move the task into **History**. The timeline shows the scheduled time, attempts and acknowledgment. The demo uses the server scheduler and a browser chime. It requires no API key, microphone or phone number.
 
 ### From a question to a decision
 
@@ -220,7 +220,7 @@ The [export script](../scripts/make-video.ts) writes videos to `data/video/REPLA
 
 **Where does my data go?** Uploaded letters go to Document AI for text extraction. The [server](../src/server.ts) keeps the processed letter in memory for 15 minutes. [Callbacks](../src/watch.ts) and [saved replays](../src/replay.ts) use local files under `data/`. The dashboard uses a random browser ID. Anyone using the same browser profile may see its callback history. Saved preferences live in that browser and go to the operator when you call. Forgetting preferences leaves existing reminders in place. Review screenshots before sharing a replay link. A phone call can be [watched](#watch-a-phone-call-live) only after the caller asks for a code, and the live viewing code expires with the call. The phone provider may retain its own records.
 
-**Can I use it without a microphone?** Yes. With live access, [try a call](../README.md#try-a-call) with a suggested question or press <kbd>#</kbd>, type your own and select **Say it**.
+**Can I use it without a microphone?** Yes. With live access, [try a call](../README.md#try-it-now) with a suggested question or press <kbd>#</kbd>, type your own and select **Say it**.
 
 <details>
 <summary><strong>Troubleshooting</strong></summary>

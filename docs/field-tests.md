@@ -58,7 +58,7 @@ Additional metrics appear after five observations using the new form. The median
 
 ## Three minutes at the keypad
 
-Use the [local setup](../README.md#quickstart) for the current build. Start with a fresh browser profile and select **Open keypad** on the home page. The callback and recorded call review work without a Sarvam key. Live conversation, web lookups and document reading use credits.
+Use the [local setup](../README.md#run-it-yourself) for the current build. Start with a fresh browser profile and select **Open keypad** on the home page. The callback and recorded call review work without a Sarvam key. Live conversation, web lookups and document reading use credits.
 
 | Time | Presenter | What the audience can verify |
 | --- | --- | --- |

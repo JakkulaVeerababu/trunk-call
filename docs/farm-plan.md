@@ -2,6 +2,28 @@
 
 Start with **Compare mandis** on the [live keypad](https://13-234-200-110.sslip.io/keypad.html), or tell the operator the load, crop, markets, districts, states, freight and commission. Ask for a fresh comparison. Live lookups and voice calls can consume credits. The [sample](https://13-234-200-110.sslip.io/#decision) uses fixed quotes and never places a call.
 
+## The sample trip, step by step
+
+> “Will I earn at least ₹500 more if I take my tomatoes to Chittoor? Call me either way before 10 AM. I need to book the truck.”
+
+A buyer collects 500 kg of tomatoes at ₹29/kg, so the farmer earns **₹14,500** without travelling. The market pays ₹34/kg, minus the truck and a 2% commission.
+
+| Sale of 500 kg | Truck for ₹1,400 | Truck for ₹2,200 |
+| --- | ---: | ---: |
+| Gross sale | ₹17,000 | ₹17,000 |
+| Commission | ₹340 | ₹340 |
+| Truck | ₹1,400 | ₹2,200 |
+| **Take-home amount** | **₹15,260** | **₹14,460** |
+| Compared with the buyer | ₹760 more | ₹40 less |
+
+The farmer can pay **up to ₹1,660 for the truck** and still take home ₹500 more. Try it in the [30-second demo](https://13-234-200-110.sslip.io/#decision), which uses sample prices, a fast clock and [saved Bulbul speech](../public/decision.js):
+
+- **Keep the ₹500 target.** The page rings at 8:30 AM of the sample day, because the market is ₹760 ahead.
+- **Raise the target to ₹800.** At the final check, 9:45 AM, the operator reports a ₹40 shortfall.
+- **Select “Try a day with no verified prices”.** It says which evidence is missing, and gives no estimate.
+
+Both estimates assume that the whole load sells at the quoted price. In a live call, add “call me either way” before you confirm. The operator then makes a final check 15 minutes before the deadline. [See the monitoring rules](pilot.md#try-a-fresh-comparison).
+
 ## Decide whether to travel
 
 Confirm a pickup bid such as “Compare pickup at ₹29 per kg with ₹0 deductions.” After the read-back, try each question individually.

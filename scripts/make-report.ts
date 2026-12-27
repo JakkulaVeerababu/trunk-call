@@ -87,6 +87,7 @@ const summed = (label: string, calls: Saved[]) => {
     wrong: of("wrong"),
     flagged: calls.filter((one) => one.result === "right" && columnProblem(one)).length,
     timed: n,
+    late: calls.filter(timedOut).length,
     p50,
     p95,
   };
@@ -153,12 +154,12 @@ const lateWords = late
 const cost = `about ₹${rupees} of Sarvam credits, ${bill ? `with web searches at an estimated ₹1.75 each. The voices of the test callers and the marking make it ₹${bill}` : "not counting web searches"}`;
 /** The first run and the later ones were not marked by quite the same rule, so both numbers are always given together. */
 const stricter = earlier?.flagged
-  ? `${earlier.flagged} of those ${earlier.right} gave a wholesale price as a retail price, which now counts as wrong.`
+  ? `On ${earlier.day}, ${earlier.flagged} of the ${earlier.right} right answers gave a wholesale price as a retail price, which now counts as wrong.`
   : "";
 const seconds = (value: number | undefined) => (value === undefined ? "none" : `${value.toFixed(1)} s`);
 const known = "We knew these questions while we improved the operator, so new questions would be harder.";
 const [weakest, next] = report.kinds.toSorted((a, b) => a.right / a.calls - b.right / b.calls);
-const weak = `Weakest tasks: ${[weakest!, next!].map((one) => `${one.name.toLowerCase()} (${one.right} of ${one.calls})`).join(" and ")}.`;
+const weak = `${earlier ? `Weakest tasks on ${day}` : "Weakest tasks"}: ${[weakest!, next!].map((one) => `${one.name.toLowerCase()} (${one.right} of ${one.calls})`).join(" and ")}.`;
 const table = (first: string, rows: ReturnType<typeof row>[]) =>
   [
     `| ${first} | Calls | Right | No answer | Wrong | Usual wait |`,
@@ -220,21 +221,32 @@ Run it again with \`npm run eval:calls -- all\` and then \`npm run report\`. ${b
 `,
 );
 const readme = new URL("README.md", root);
-const summary = `### Recorded speech evaluation · ${day}
+/** These need no website. */
+const easy = outcomes.filter((one) => ["watch", "reminder", "refuse"].includes(one.kind)).length;
+const line = (one: ReturnType<typeof summed>, spent: string) =>
+  `| ${one.day} | **${one.right}** | ${one.none} | ${one.wrong} | ${seconds(one.p50)} | ${seconds(one.p95)} | ${spent} |`;
+const care = [
+  "The callers are synthetic voices on a quiet line. Real calls are harder.",
+  `${weak} ${known}`,
+  ...(earlier ? [`${stricter} [What else changed](docs/report-card.md#earlier-rounds) between the two days.`] : []),
+  disputed
+    ? `A [second check](evals/audit.ts) found that ${disputed} of the ${report.all.right} right answers gave a wholesale price as a retail price. Under today’s stricter rules these ${disputed} count as wrong.`
+    : "An answer that gives a wholesale price as a retail price counts as wrong.",
+  "Sarvam Prism helped with both the answers and the marking. No person outside the team has marked these calls yet.",
+  `The wait ends at the last text of the operator, before it is spoken. ${earlier ? `Calls that ran out of time after 100 seconds are left out: ${earlier.late} on ${earlier.day} and ${late} on ${day}.` : late ? `${late} ${late === 1 ? "call that ran" : "calls that ran"} out of time after 100 seconds ${late === 1 ? "is" : "are"} left out.` : "No call ran out of time."} [The wait on a telephone](docs/phone.md#measuring-a-response) is measured separately.`,
+];
+const summary = `We asked ${report.all.calls} spoken questions, ten in each of ${report.languages.length} languages, and marked every answer. ${report.all.calls - easy} of them need a website. The other ${easy} set a reminder, set an alert or ask for a payment that the operator must refuse, and they are easier.
 
-**${report.all.right} graded correct · ${report.all.none} unanswered · ${report.all.wrong} wrong** across ${report.all.calls} synthetic calls on ${day}. They measure the build of that day. Estimated Sarvam usage was **₹${rupees}**${bill ? `, web searches included, or ₹${bill} with the test voices and the marking` : ", excluding web searches"}.
-${
-  earlier
-    ? `
-The same questions on ${earlier.day} gave **${earlier.right} correct · ${earlier.none} unanswered · ${earlier.wrong} wrong**, with a median of ${earlier.p50?.toFixed(1)} seconds and a 95th percentile of ${earlier.p95?.toFixed(1)} seconds ([records](public/report-${FIRST}.json)). ${stricter} [What else changed](docs/report-card.md#earlier-rounds) in the test is written down.
-`
-    : ""
-}
-${disputed ? `A [second audit](evals/audit.ts) flagged **${disputed} of the ${report.all.right} positive grades** because the answers described wholesale market prices as retail prices. That leaves ${report.all.right - disputed} positive grades without this flag.` : "An answer that gives a wholesale price as a retail price counts as wrong. The marking uses the same check as the [price audit](evals/audit.ts)."} Independent review is still pending. Sarvam Prism, the yes-or-no judging model, helped with both answering and grading.
+| Test calls | Right | No answer | Wrong | Usual wait | 19 of 20 waited less than | Sarvam credits |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+${[
+  ...(earlier ? [line(earlier, "₹38.08, without web searches")] : []),
+  line(summed(day, report.calls), bill ? `₹${rupees}, with web searches` : `₹${rupees}, without web searches`),
+].join("\n")}
 
-${weak} ${known}
+**Read these numbers with care.**
 
-Median response time was **${all.p50?.toFixed(1)} seconds** and the 95th percentile was **${all.p95?.toFixed(1)} seconds** across ${all.n} timed replies. ${late ? `We excluded ${late} ${late === 1 ? "timeout" : "timeouts"} of 100 seconds.` : "No call timed out."} Timing ended at the last recorded operator text with playback disabled. [Handset timing](docs/phone.md#measuring-a-response) requires a separate measurement.`;
+${care.map((one) => `- ${one}`).join("\n")}`;
 const page = await readFile(readme, "utf8");
 const numbers = /<!-- numbers -->[\s\S]*?<!-- \/numbers -->/;
 if (!numbers.test(page)) throw new Error("README.md has lost the marks around its numbers.");

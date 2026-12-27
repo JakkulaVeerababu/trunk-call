@@ -2,7 +2,7 @@
   "name": "trunk-call",
   "version": "0.1.0",
   "private": true,
-  "description": "The internet, one phone call away, for anyone in India with a basic phone. An AI operator opens real websites and answers with proof.",
+  "description": "Everyday internet tasks, done by one phone call from a basic phone. An AI operator opens real websites and checks its answer against the page.",
   "license": "MIT",
   "homepage": "https://13-234-200-110.sslip.io/",
   "repository": {

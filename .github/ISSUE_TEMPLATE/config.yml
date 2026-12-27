@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem privately
+    url: https://github.com/JakkulaVeerababu/trunk-call/security/advisories/new
+    about: Anything that could expose a caller or spend credits. Please do not open a public issue.
+  - name: Try the live app
+    url: https://13-234-200-110.sslip.io/
+    about: Sample calls and a browser callback, without a key or a phone number.

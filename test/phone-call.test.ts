@@ -523,7 +523,7 @@ test("the late check of an earlier lookup does not decide about the next one", a
 
 test("a name on the leaderboard is read by Prism first, and the podium is not", async () => {
   stub = {
-    judge: (_said, state) => ({ told: /A caller asks a telephone[^]*Lakshmi/.test(state) ? 0.95 : 0.03 }),
+    judge: (_said, state) => ({ told: /A caller asks a telephone[\s\S]*Lakshmi/.test(state) ? 0.95 : 0.03 }),
     operator: () => tool("hackathon_board", { ask: "person", number: 0, name: "Lakshmi Devi from Kondapur" }),
   };
   const line = phone();
@@ -746,14 +746,13 @@ test("Prism reads every word that led to a lookup, also after long stories, a co
       ["good hospital in Guntur", "my wife has TB", "no, in Vijayawada"],
     ].map(async (sentences) => {
       const line = phone(/[a-z]/.test(sentences[0]!) ? "English" : "Telugu");
-      let talked = 0;
       stub = {
         judge: (said, state): Record<string, number> => ({
           told: reads(state) && /my wife|నా భార్య|bharya/.test(state) ? 0.95 : 0.03,
           change: /no, in/.test(said) ? 0.95 : 0.03,
           own: 0.1,
         }),
-        operator: (last) => (/గుంటూరు దగ్గర/.test(last) ? (talked++, say("చెప్పండి.")) : hospital(last)),
+        operator: (last) => (/గుంటూరు దగ్గర/.test(last) ? say("చెప్పండి.") : hospital(last)),
       };
       const seen = watchWith(line, await line.turn("watch code"));
       for (const words of sentences) {
@@ -1045,7 +1044,7 @@ test("a question about the place goes on in public, and one about the caller doe
     ).map(async ([question, answer, open]) => {
       stub = {
         judge: (_said, state): Record<string, number> => ({
-          told: /A caller asks a telephone[^]*cancer/.test(state) ? 0.9 : 0.03,
+          told: /A caller asks a telephone[\s\S]*cancer/.test(state) ? 0.9 : 0.03,
         }),
         operator: (last) =>
           /could not/.test(last)

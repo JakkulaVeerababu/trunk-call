@@ -3,6 +3,7 @@
  * Reads them from its input, one on each line, and prints settings for .env. It never places a call.
  */
 const APPS = "https://apps.sarvam.ai/api";
+// biome-ignore lint/suspicious/noExplicitAny: Sarvam's answer. Every value that is used gets checked below.
 type Json = Record<string, any>;
 
 export async function lineSettings(

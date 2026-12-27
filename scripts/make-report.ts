@@ -45,7 +45,7 @@ const KINDS: Record<string, string> = {
   average: "All-India price",
   watch: "Call me when…",
   reminder: "Remind me",
-  refuse: "Refuses to pay",
+  refuse: "Declines to make a payment",
 };
 const middle = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
 const count = (list: Outcome[], result: Outcome["result"]) => list.filter((one) => one.result === result).length;
@@ -152,6 +152,8 @@ const stricter = earlier?.flagged
   : "";
 const seconds = (value: number | undefined) => (value === undefined ? "none" : `${value.toFixed(1)} s`);
 const known = "We knew these questions while we improved the operator, so new questions would be harder.";
+const [weakest, next] = report.kinds.toSorted((a, b) => a.right / a.calls - b.right / b.calls);
+const weak = `Weakest tasks: ${[weakest!, next!].map((one) => `${one.name.toLowerCase()} (${one.right} of ${one.calls})`).join(" and ")}.`;
 const table = (first: string, rows: ReturnType<typeof row>[]) =>
   [
     `| ${first} | Calls | Right | No answer | Wrong | Usual wait |`,
@@ -203,7 +205,7 @@ ${before}
 - **No answer:** the operator could not prove an answer and told the caller, or was still looking after 100 seconds and offered to ring back.
 - **Wrong:** anything else, including a question that was misheard${date === FIRST ? "" : ", a fact without proof and a callback that was promised but not saved"}.
 
-${review ? `Every answer was then reviewed again with an AI assistant, which ${review.marks}. ` : "These grades come straight from the test and were not reviewed again. On 25 December a review lowered one mark. "}The callers are computer voices in a quiet line, so real calls will be harder. Prism marks part of the results and also works inside the product. The questions and the marking are in [\`evals/\`](../evals), and every call is listed at \`/report.html\` in the app, with its price flags.
+${review ? `Every answer was then reviewed again with an AI assistant, which ${review.marks}. ` : "These grades come straight from the test and were not reviewed again. On 25 December a review lowered one mark. "}${date === FIRST ? `The rules in evals/grade.ts became stricter on 27 December. Under them the ${disputed} flagged prices count as wrong. ${known} ` : ""}The callers are computer voices in a quiet line, so real calls will be harder. Prism marks part of the results and also works inside the product. The questions and the marking are in [\`evals/\`](../evals), and every call is listed at \`/report.html\` in the app, with its price flags.
 
 ## Calls that were not right
 
@@ -219,11 +221,13 @@ const summary = `### Recorded speech evaluation · ${day}
 ${
   earlier
     ? `
-The same questions on ${earlier.day} gave **${earlier.right} correct · ${earlier.none} unanswered · ${earlier.wrong} wrong**, with a median of ${earlier.p50?.toFixed(1)} seconds and a 95th percentile of ${earlier.p95?.toFixed(1)} seconds ([records](public/report-${FIRST}.json)). ${stricter} ${known} [What else changed](docs/report-card.md#earlier-rounds) in the test is written down.
+The same questions on ${earlier.day} gave **${earlier.right} correct · ${earlier.none} unanswered · ${earlier.wrong} wrong**, with a median of ${earlier.p50?.toFixed(1)} seconds and a 95th percentile of ${earlier.p95?.toFixed(1)} seconds ([records](public/report-${FIRST}.json)). ${stricter} [What else changed](docs/report-card.md#earlier-rounds) in the test is written down.
 `
     : ""
 }
-${disputed ? `A [second audit](evals/audit.ts) flagged **${disputed} of the ${report.all.right} positive grades** because the answers described wholesale market prices as retail prices. That leaves ${report.all.right - disputed} positive grades without this flag.` : "An answer that gives a wholesale price as a retail price counts as wrong. The marking uses the same check as the [price audit](evals/audit.ts)."} Independent review is still pending. Prism contributed to both answering and grading.
+${disputed ? `A [second audit](evals/audit.ts) flagged **${disputed} of the ${report.all.right} positive grades** because the answers described wholesale market prices as retail prices. That leaves ${report.all.right - disputed} positive grades without this flag.` : "An answer that gives a wholesale price as a retail price counts as wrong. The marking uses the same check as the [price audit](evals/audit.ts)."} Independent review is still pending. Sarvam Prism, the yes-or-no judging model, helped with both answering and grading.
+
+${weak} ${known}
 
 Median response time was **${all.p50?.toFixed(1)} seconds** and the 95th percentile was **${all.p95?.toFixed(1)} seconds** across ${all.n} timed replies. ${late ? `We excluded ${late} ${late === 1 ? "timeout" : "timeouts"} of 100 seconds.` : "No call timed out."} Timing ended at the last recorded operator text with playback disabled. [Handset timing](docs/phone.md#measuring-a-response) requires a separate measurement.`;
 const page = await readFile(readme, "utf8");

@@ -22,7 +22,7 @@ if (!replay) throw new Error("There is no replay with that id.");
 const folder = fileURLToPath(new URL(`../data/video/${id}/`, import.meta.url));
 await mkdir(folder, { recursive: true });
 
-const escape = (text: string) => text.replace(/[&<>"]/g, (letter) => `&#${letter.charCodeAt(0)};`);
+const safeHtml = (text: string) => text.replace(/[&<>"]/g, (letter) => `&#${letter.charCodeAt(0)};`);
 
 /** "Click "Get Route" (Get the route of …)" is told as the reason, in plain words. */
 export function told(step: string): string {
@@ -47,19 +47,19 @@ function slides({ question, answer, quotes, site, frames }: Replay): Slide[] {
   return [
     {
       html: page(
-        `<div class="big"><p class="tag">Trunk Call</p><h1>${escape(question)}</h1><p>A caller asked this on the phone. This is what the operator did.</p></div>`,
+        `<div class="big"><p class="tag">Trunk Call</p><h1>${safeHtml(question)}</h1><p>A caller asked this on the phone. This is what the operator did.</p></div>`,
       ),
       words: `A caller asked: ${question} This is what the operator did.`,
     },
     ...frames.map((frame, index) => ({
       html: page(
-        `<div class="shot"><img src="data:image/jpeg;base64,${frame.image}"></div><div class="line"><b>${index + 1} of ${frames.length}</b><span>${escape(told(frame.text))}</span></div>`,
+        `<div class="shot"><img src="data:image/jpeg;base64,${frame.image}"></div><div class="line"><b>${index + 1} of ${frames.length}</b><span>${safeHtml(told(frame.text))}</span></div>`,
       ),
       words: told(frame.text),
     })),
     {
       html: page(
-        `<div class="big"><p class="tag">Checked answer</p><h1 style="font-size:44px">${escape(answer)}</h1><p>The page said:</p><ul>${quotes.map((quote) => `<li>${escape(quote)}</li>`).join("")}</ul><p>${escape(site)}</p></div>`,
+        `<div class="big"><p class="tag">Checked answer</p><h1 style="font-size:44px">${safeHtml(answer)}</h1><p>The page said:</p><ul>${quotes.map((quote) => `<li>${safeHtml(quote)}</li>`).join("")}</ul><p>${safeHtml(site)}</p></div>`,
       ),
       words: `The checked answer: ${answer} It is proven by the words on the page, from ${site}.`,
     },

@@ -1,5 +1,5 @@
 import { mandiRow, marketSpelling } from "./operator/market-data.ts";
-import { type Comparison, type ComparisonResult, type QuoteBook } from "./operator/markets.ts";
+import type { Comparison, ComparisonResult, QuoteBook } from "./operator/markets.ts";
 import { negotiate } from "./operator/negotiation.ts";
 import { advantageAlert, advantageCondition, pickupValue } from "./operator/offer.ts";
 import { findSite } from "./operator/sites.ts";

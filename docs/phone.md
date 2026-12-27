@@ -1,21 +1,5 @@
 # Connecting a real phone number
 
-## Resume a market comparison
-
-After giving the load and both markets, say **“Save my comparison”**, **“పోలిక దాచండి”** or **“तुलना सहेजें”**. Call back on the same mobile within ten minutes. Say **“Resume comparison”**, **“పోలిక కొనసాగించండి”** or **“तुलना जारी रखो”** and give the eight digits in private. Use only the comparison code. Never share a bank code. Trunk Call retrieves the inputs once, opens the market pages again and checks the current prices. Confirm any subsequent pickup or callback separately.
-
-Saving replaces an earlier draft on the same mobile. A restart, expiry, five failed attempts or **“Forget my comparison”** removes it. Private tasks use their own access procedure. The comparison code cannot unlock a task. If a call drops before you save the comparison you will need to give the inputs again.
-
-## Measuring a response
-
-For a real check, use the configured phone line and ask **“When does Godavari Express leave Visakhapatnam?”** Start a stopwatch at the last word. Note the first sound, the first useful answer and whether it was correct. Include missing and slow responses. The [callback exercise](https://13-234-200-110.sslip.io/showcase.html#handset) uses a stored sample, which cannot measure live lookup time.
-
-On the server, read `sudo cat /opt/trunk-call/data/phone-latency.json` after waiting two seconds. The report covers the current process lifetime and resets on restart. The phone service measures from receipt of a recognized operator turn through a returned answer, including any wait polls. It distinguishes progress, clarification, failed replies, interruptions, empty polls, first evidence and successful replies. The per-source figures cover lookup attempts. Watch for long silence and low completion alongside timing percentiles.
-
-Counters cover this run and each percentile uses at most 256 recent observations. The snapshot contains aggregates only. It cannot identify a caller or measure carrier delay, recognition before the server receives text, speech synthesis or the time someone actually hears the answer. Use the observer's stopwatch for that. Several simultaneous calls will be mixed in this report.
-
-On the web keypad, first audio can include a progress message. Reply audio excludes those cues but can include a clarifying question. Evidence records the arrival of a source. None of those automatically establishes that the caller understood the answer. For an immediate repeat of the same checked train timetable or forecast, this call can reuse the original result for under one minute within the same India calendar day. The original source timestamp stays visible.
-
 Trunk Call works in a browser without any of this. With it, people can call from a keypad phone, hang up and be rung back, get their "call me when" news by phone, and be rung every day at a time they choose.
 
 A **Sarvam Voice Agent** answers the phone. It listens and speaks, and nothing more. For every sentence it asks our server, and reads out our words. So a phone caller gets the same safety rules and the same proof checks as a browser caller.
@@ -25,11 +9,13 @@ phone ──► Voice Agent ──► POST /phone/turn ──► the operator (s
                      ◄── words to say ◄──
 ```
 
+**On this page:** [set it up](#1-before-you-start) · [try it without a phone](#try-it-without-a-phone) · [fix a problem](#if-something-is-wrong) · [limits](#limits) · what callers can say: [private tasks](#private-tasks-on-a-shared-phone), [save a comparison](#resume-a-market-comparison), [watch a call](#watch-a-call), [price alerts](#when-a-price-falls)
+
 ## 1. Before you start
 
 - A phone number rented in the Voice Agents dashboard (Deploy → Phone Numbers). This needs KYC by the account owner.
 - A public **https** address that leads to `PHONE_PORT` (8788), set as `PUBLIC_URL`. Only the phone line answers on that port. Do not make the main port public: anyone could then spend your credits. [A server that is always on](server.md) sets this up by itself.
-- A long random `PHONE_SECRET` in `.env` protects the operator tools. The public demo receipt checks a short-lived code separately and never dials a phone.
+- A `PHONE_SECRET` of 40 to 64 letters and digits in `.env`. This command makes one: `node -e "console.log(require('node:crypto').randomBytes(24).toString('hex'))"`. It protects the operator tools. The public demo receipt checks a short-lived code separately and never dials a phone.
 
 ### Invitation-only line
 
@@ -38,6 +24,8 @@ For a private demonstration, set `PHONE_ACCESS=invite` on the phone process and 
 The operator rejects unknown numbers before a lookup and skips automatic missed-call returns for them. The provider may already have picked up and billed the incoming call before it reaches our server. Browser invitations, caller registration and the four-digit viewing code have separate purposes. A viewing code never authorizes a paid call.
 
 ## 2. Create the agent
+
+The quickest way is to paste [this message](genie-message.md) into Genie, the assistant in Sarvam Voice Agents that builds an agent for you. It makes the agent, both tools and the webhook. To do it by hand, continue here.
 
 Name: `Trunk Call`. Allow all the languages you want to serve. First message: the greeting of your main language. Instructions:
 
@@ -76,37 +64,21 @@ sudo trunk-call ring   # paste the key, the organisation ID and the workspace ID
 
 From a Windows computer, `deploy\send-ring.ps1` asks for the same three values. Neither one places a call. Without these settings the operator never offers to ring anyone.
 
-## When a caller pauses in the middle of a sentence
+## Try it without a phone
 
-People stop to think. The voice agent then sends the first half of the sentence, and a second or two later the whole sentence again. It drops our reply to the first half, so nobody hears it. We measured this on our own calls, and [the rules](../src/turn-taking.ts) follow from it:
+Both commands ask one real question, so they use Sarvam credits.
 
-- A longer reading of the same sentence replaces the first one. A lookup or a callback that began with the half is undone, and an older lookup goes on.
-- An answer that nobody can have heard yet is given again. An answer that the voice agent did not read out is repeated once.
-- While a website is open or a question waits, words wait two seconds for the rest of their sentence. A yes, a no, a stop or “call me back” waits three, because 20 of the 21 cut sentences in our calls came whole within 2.6 seconds. If the rest still comes too late, the operator says that it has already gone ahead.
-- “I am still checking” is rare, because each of these lines costs one more request.
-- “Okay” and “hello?” do not start a new question. “Call me back when you have the answer” is understood in the caller’s own words, and a callback is never promised unless it is saved.
-- One misheard word does not change the language of the call. A full sentence, or the name of the language, does.
+```sh
+npm run try:phone -- "गोंडल में प्याज का भाव क्या है?" Hindi
+```
 
-[The tests](../test/turn-taking.test.ts) replay these calls with invented names.
+Or send the request yourself, while the server runs:
 
-## Numbers
-
-The voice agent reads our words aloud, but it turns digits into words by itself. In a real call it said 59,999 for a price of 69,999. So [our server writes every number in words](../src/numbers-aloud.ts) before the voice agent gets it: prices, times, dates, codes and phone numbers in Telugu, Hindi and English. Other languages keep their digits, because we cannot check their number words yet. The call record and the web page always show digits.
-
-## When a price falls
-
-After the price of something sold in shops, the operator asks below which price it should ring. The alert holds the exact model. Code compares the full price with the limit, and leaves out monthly instalments, old prices and discounts. If it is not certain, it waits for the next check. It checks for 14 days.
-
-## Watch a call
-
-When a caller says “watch code”, the operator reads out four digits. They open the call on the web page under `/watch`. [Enable the web page](server.md#the-web-page) first. The page asks this phone line for the live view at `PUBLIC_URL/phone/live` using that four-digit code. The callback receipt below uses a separate eight-digit code.
-
-- A code belongs to one call and ends with it. Up to 20 people can watch one call.
-- After 30 different wrong codes in ten minutes an address has to wait. After 120 from all addresses together, every address with a wrong try has to wait. Others can still watch. The code of a call that just ended does not count.
-- Watchers see the public question, the website, the steps, the checked answer and its proof. They never see what was said on the phone, the caller’s number, a form, a reminder, a lookup with a long number in it, or what a farmer pays and earns in a market comparison.
-- Sarvam Prism reads the question and the caller’s words before watchers see anything of a lookup, and again when the caller adds something. It also gets what they said earlier in the call. This usually costs less than one paisa. One private word, such as a name or an illness, hides the whole lookup. So does a check without an answer. `npm run eval:private` tests this check.
-- “Stop watching” works the moment it is heard, also while the operator is busy, and clears the watchers’ screens.
-- A lookup from before the code, or from while nobody could watch, is not shown afterwards. Only the one that is running when the first code is given can be seen.
+```sh
+set -a; . ./.env; set +a
+curl -X POST localhost:8787/phone/turn -H "x-phone-secret: $PHONE_SECRET" -H "content-type: application/json" \
+  -d '{"interaction_id":"1","caller":"+919000000000","language":"Hindi","words":"गोंडल में प्याज का भाव क्या है?"}'
+```
 
 ## If something is wrong
 
@@ -123,17 +95,11 @@ The server prints one line for each request from the phone, without what was sai
 - Only Indian mobile numbers are rung, and only the number that made the request.
 - A missed call is returned at most once an hour for each number. The agent picks up at once, so a "missed" call may last a few seconds, and the caller's own network decides whether that costs them anything.
 - Price and weather news rings between 7 in the morning and 9 at night. Reminders and daily calls ring at the time the caller chose.
-- A phone rings at most 3 times for the same news, 20 minutes apart.
+- A phone rings at most 3 times for the same news, 20 minutes apart. Pickup price alerts, morning briefs and “Not yet” reminders ring once only.
+- Each caller can have 5 waiting tasks.
 - Each caller can have 2 daily calls. They last 30 days, and stop early after 3 days in a row without an answer.
 - A daily call that would be more than 2 hours late is skipped. If no answer can be proved that day, the call says so.
 - The server places at most `MAX_RINGS_PER_DAY` calls a day (40).
-
-## Try it without a phone
-
-```sh
-curl -X POST localhost:8787/phone/turn -H "x-phone-secret: $PHONE_SECRET" -H "content-type: application/json" \
-  -d '{"interaction_id":"1","caller":"+919000000000","language":"Hindi","words":"गोंडल में प्याज का भाव क्या है?"}'
-```
 
 ## Private tasks on a shared phone
 
@@ -161,6 +127,27 @@ Keep this code out of the browser receipt box. The phone service stores a keyed 
 
 Speak only the Trunk Call task code. Never give a bank PIN or one-time password. Anyone with the phone and code may hear these tasks. Voice Agents handles the audio and may retain transcripts. A task code cannot protect against someone listening in or reviewing provider records. Use this feature only where you can speak privately.
 
+## Resume a market comparison
+
+After giving the load and both markets, say **“Save my comparison”**, **“పోలిక దాచండి”** or **“तुलना सहेजें”**. Call back on the same mobile within ten minutes. Say **“Resume comparison”**, **“పోలిక కొనసాగించండి”** or **“तुलना जारी रखो”** and give the eight digits in private. Use only the comparison code. Never share a bank code. Trunk Call retrieves the inputs once, opens the market pages again and checks the current prices. Confirm any subsequent pickup or callback separately.
+
+Saving replaces an earlier draft on the same mobile. A restart, expiry, five failed attempts or **“Forget my comparison”** removes it. Private tasks use their own access procedure. The comparison code cannot unlock a task. If a call drops before you save the comparison you will need to give the inputs again.
+
+## Watch a call
+
+When a caller says “watch code”, the operator reads out four digits. They open the call on the web page under `/watch`. [Enable the web page](server.md#the-web-page) first. The page asks this phone line for the live view at `PUBLIC_URL/phone/live` using that four-digit code. The callback receipt below uses a separate eight-digit code.
+
+- A code belongs to one call and ends with it. Up to 20 people can watch one call.
+- After 30 different wrong codes in ten minutes an address has to wait. After 120 from all addresses together, every address with a wrong try has to wait. Others can still watch. The code of a call that just ended does not count.
+- Watchers see the public question, the website, the steps, the checked answer and its proof. They never see what was said on the phone, the caller’s number, a form, a reminder, a lookup with a long number in it, or what a farmer pays and earns in a market comparison.
+- Sarvam Prism reads the question and the caller’s words before watchers see anything of a lookup, and again when the caller adds something. It also gets what they said earlier in the call. This usually costs less than one paisa. One private word, such as a name or an illness, hides the whole lookup. So does a check without an answer. `npm run eval:private` tests this check.
+- “Stop watching” works the moment it is heard, also while the operator is busy, and clears the watchers’ screens.
+- A lookup from before the code, or from while nobody could watch, is not shown afterwards. Only the one that is running when the first code is given can be seen.
+
+## When a price falls
+
+After the price of something sold in shops, the operator asks below which price it should ring. The alert holds the exact model. Code compares the full price with the limit, and leaves out monthly instalments, old prices and discounts. If it is not certain, it waits for the next check. It checks for 14 days.
+
 ## One-time callback demonstration
 
 Ask the voice agent to forward each utterance verbatim with the provider's caller ID and stable interaction ID. If the caller interrupts while a lookup is working, send the new words to `/phone/turn`. Do not answer consent questions for the caller.
@@ -173,3 +160,30 @@ Ask the voice agent to forward each utterance verbatim with the provider's calle
 The code is held temporarily in memory. The website accepts only a code for receipt lookup. It never takes a destination number to dial. A browser reminder is a separate, free experiment.
 
 The server checks the signed callback metadata and matches the [Sarvam outbound report](https://docs.sarvam.ai/api-reference/instant-outbound/webhook-payload) against the saved attempt ID when available. A busy or unanswered line closes the demo. A delayed report can still update the receipt. Acknowledgment requires a connected result plus an explicit response in the caller’s transcript or the matching interaction. A separate call from the same number cannot complete the demo.
+
+## When a caller pauses in the middle of a sentence
+
+People stop to think. The voice agent then sends the first half of the sentence, and a second or two later the whole sentence again. It drops our reply to the first half, so nobody hears it. We measured this on our own calls, and [the rules](../src/turn-taking.ts) follow from it:
+
+- A longer reading of the same sentence replaces the first one. A lookup or a callback that began with the half is undone, and an older lookup goes on.
+- An answer that nobody can have heard yet is given again. An answer that the voice agent did not read out is repeated once.
+- While a website is open or a question waits, words wait two seconds for the rest of their sentence. A yes, a no, a stop or “call me back” waits three, because 20 of the 21 cut sentences in our calls came whole within 2.6 seconds. If the rest still comes too late, the operator says that it has already gone ahead.
+- “I am still checking” is rare, because each of these lines costs one more request.
+- “Okay” and “hello?” do not start a new question. “Call me back when you have the answer” is understood in the caller’s own words, and a callback is never promised unless it is saved.
+- One misheard word does not change the language of the call. A full sentence, or the name of the language, does.
+
+[The tests](../test/turn-taking.test.ts) replay these calls with invented names.
+
+## Numbers
+
+The voice agent reads our words aloud, but it turns digits into words by itself. In a real call it said 59,999 for a price of 69,999. So [our server writes every number in words](../src/numbers-aloud.ts) before the voice agent gets it: prices, times, dates, codes and phone numbers in Telugu, Hindi and English. Other languages keep their digits, because we cannot check their number words yet. The call record and the web page always show digits.
+
+## Measuring a response
+
+For a real check, use the configured phone line and ask **“When does Godavari Express leave Visakhapatnam?”** Start a stopwatch at the last word. Note the first sound, the first useful answer and whether it was correct. Include missing and slow responses. The [callback exercise](https://13-234-200-110.sslip.io/showcase.html#handset) uses a stored sample, which cannot measure live lookup time.
+
+On the server, read `sudo cat /opt/trunk-call/data/phone-latency.json` after waiting two seconds. The report covers the current process lifetime and resets on restart. The phone service measures from receipt of a recognized operator turn through a returned answer, including any wait polls. It distinguishes progress, clarification, failed replies, interruptions, empty polls, first evidence and successful replies. The per-source figures cover lookup attempts. Watch for long silence and low completion alongside timing percentiles.
+
+Counters cover this run and each percentile uses at most 256 recent observations. The snapshot contains aggregates only. It cannot identify a caller or measure carrier delay, recognition before the server receives text, speech synthesis or the time someone actually hears the answer. Use the observer's stopwatch for that. Several simultaneous calls will be mixed in this report.
+
+On the web keypad, first audio can include a progress message. Reply audio excludes those cues but can include a clarifying question. Evidence records the arrival of a source. None of those automatically establishes that the caller understood the answer. For an immediate repeat of the same checked train timetable or forecast, this call can reuse the original result for under one minute within the same India calendar day. The original source timestamp stays visible.

@@ -1,8 +1,8 @@
 <h1 align="center"><img src="public/illustrations/mark.svg" width="34" height="34" alt=""> Trunk Call</h1>
 
 <p align="center">
-  <strong>A voice agent that keeps working after you hang up.</strong><br>
-  Ask in your own language on a basic phone. Trunk Call checks the web and calls you back.
+  <strong>The internet, one phone call away, for anyone in India with a basic phone.</strong><br>
+  Ask in any of 11 languages. An AI operator opens real websites, answers with proof, and calls you back when it takes time.
 </p>
 
 <p align="center">
@@ -11,10 +11,14 @@
   <a href="https://13-234-200-110.sslip.io/story.html"><strong>Watch 1-minute video</strong></a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/JakkulaVeerababu/trunk-call/actions/workflows/ci.yml"><img src="https://github.com/JakkulaVeerababu/trunk-call/actions/workflows/ci.yml/badge.svg?branch=main" alt="Automatic checks on the main branch"></a>
+</p>
+
 <a href="https://13-234-200-110.sslip.io/"><img src="docs/media/trunk-call-home.png" width="100%" alt="Open Trunk Call. A keypad phone greets the caller in Telugu as a train crosses farmland."></a>
 
 <p align="center">
-  <strong>Sarvam Year-End Hackathon 2026</strong> · Stop&nbsp;Procrastinating<br>
+  <strong>Sarvam Year-End Hackathon 2026</strong> · Track: Stop&nbsp;Procrastinating<br>
   <sub><a href="#try-a-call">Try a call</a> · <a href="#how-it-works">Architecture</a> · <a href="#report-card">Evaluation</a> · <a href="#quickstart">Quickstart</a> · <a href="#privacy-and-operating-limits">Privacy</a></sub>
 </p>
 
@@ -76,7 +80,7 @@ On a basic phone, **a voice connection is enough**. The server does the browsing
 | [Get a browser callback](https://13-234-200-110.sslip.io/keypad.html?lang=te&sample=train#tasks)<br><sub>Server timer and saved audio</sub> | Choose **Ring me in 1 min**. Refresh the page to check that the timer is still running. Keep the tab open, answer the chime and check **History**. |
 | [Negotiate a sale](https://13-234-200-110.sslip.io/tour.html#pickup)<br><sub>Sample worksheet</sub> | Change the fare, practise a buyer conversation or see what happens if the truck cancels. |
 | [Ask a live question](https://13-234-200-110.sslip.io/keypad.html)<br><sub>Shared Sarvam credits</sub> | Select a language, press **Call** and speak. To type, press <kbd>#</kbd> and select **Say it**. |
-| [Check a handset callback](https://13-234-200-110.sslip.io/showcase.html#handset)<br><sub>Phone service and a saved answer</sub> | Dial the [configured number](#connect-a-phone) from your own mobile. Say “Callback demo” and confirm one attempt. Keep the receipt code private. |
+| [Check a handset callback](https://13-234-200-110.sslip.io/showcase.html#handset)<br><sub>Phone service and a saved answer</sub> | If you have the dial-in number (judges: it is in our submission notes), call it from your own mobile. Say “Callback demo” and confirm one attempt. Keep the receipt code private. |
 
 <details>
 <summary><strong>Listen in Telugu, explore all 11 keypad languages or watch a walkthrough</strong></summary>
@@ -170,12 +174,14 @@ flowchart TD
 
 **95 graded correct · 11 unanswered · 4 wrong** across 110 synthetic calls on 25 December 2026. They measure the build of that day. Estimated Sarvam usage was **₹38.08**, excluding web searches.
 
-A [second audit](evals/audit.ts) flagged **6 of the 95 positive grades** because the answers described wholesale market prices as retail prices. That leaves 89 positive grades without this flag. Independent review is still pending. Prism contributed to both answering and grading.
+A [second audit](evals/audit.ts) flagged **6 of the 95 positive grades** because the answers described wholesale market prices as retail prices. That leaves 89 positive grades without this flag. Independent review is still pending. Sarvam Prism, the yes-or-no judging model, helped with both answering and grading.
+
+Weakest tasks: hospital nearby (5 of 11) and train time (6 of 11). We knew these questions while we improved the operator, so new questions would be harder.
 
 Median response time was **15.7 seconds** and the 95th percentile was **66.6 seconds** across 107 timed replies. We excluded 3 timeouts of 100 seconds. Timing ended at the last recorded operator text with playback disabled. [Handset timing](docs/phone.md#measuring-a-response) requires a separate measurement.
 <!-- /numbers -->
 
-[Latest records](public/report.json) · [Original December 25 dataset](public/report-2026-12-25.json) · [Grading rules](evals/grade.ts)
+[Latest records](public/report.json) · [Original December 25 dataset](public/report-2026-12-25.json) · [Current grading rules](evals/grade.ts), stricter than on 25 December
 
 <details>
 <summary><strong>Run an independent field or sponsor pilot</strong></summary>
@@ -212,20 +218,16 @@ Follow the [phone setup guide](docs/phone.md) to connect a Sarvam Voice Agent, a
 ### Tests and evaluations
 
 ```bash
-npm run check
-npm test
-npm run eval:offline
-npm run eval:pilot
-npm run eval:audit
-npm run test:callback
+npm run verify          # types, lint, every test and the offline checks
+npm run test:callback   # a real one-minute callback in a browser
 ```
 
 The [offline suite](evals/offline.ts) checks 110 recorded prompts and 550 derived or synthetic cases. The [pilot suite](evals/pilot.ts) covers 793 cases including deadlines, consent, price calculations and cache expiry. The [callback test](scripts/check-callback.ts) waits for a one-minute browser timer. These checks run without paid calls.
 
 ## Privacy and operating limits
 
-- **Shared phones.** Say **Start private tasks** before creating sensitive reminders. A private callback opens with a generic greeting. Use the original mobile and the private code to [recover an update](docs/phone.md).
-- **Interrupted comparisons.** Say **Save my comparison** before disconnecting. Resume on the same mobile within ten minutes using a single-use code. The operator checks prices again. A restart clears the saved inputs.
+- **Shared phones.** Say **Start private tasks** before creating sensitive reminders. A private callback opens with a generic greeting. Use the original mobile and the private code to [recover an update](docs/phone.md#private-tasks-on-a-shared-phone).
+- **[Interrupted comparisons](docs/phone.md#resume-a-market-comparison).** Say **Save my comparison** before disconnecting. Resume on the same mobile within ten minutes using a single-use code. The operator checks prices again. A restart clears the saved inputs.
 - **Documents and viewing.** Uploaded letters go to Document AI. Processed text stays in memory for 15 minutes. Keep [watch codes](src/viewing.ts) private and review screenshots before sharing. Other users of the same browser profile may see its history.
 - **Availability.** Callbacks depend on consent, the delivery window, phone availability and the [shared budget](src/budget.ts). Cost estimates can lag in-flight requests. Never share passwords, banking details or one-time bank codes.
 
@@ -233,9 +235,11 @@ The [offline suite](evals/offline.ts) checks 110 recorded prompts and 550 derive
 
 **Found a problem?** [Report a reproducible example](https://github.com/JakkulaVeerababu/trunk-call/issues) with the language, a fictional request, the expected answer and what happened. Remove phone numbers, credentials and private documents.
 
+**Want to help?** Read [how to contribute](CONTRIBUTING.md). Report a weakness [in private](SECURITY.md).
+
 <p align="center">
   <a href="https://13-234-200-110.sslip.io/"><strong>Open Trunk Call</strong></a>
   &nbsp; · &nbsp; <a href="https://13-234-200-110.sslip.io/story.html">Watch the video</a>
   &nbsp; · &nbsp; <a href="https://13-234-200-110.sslip.io/schemes.html">Scheme guide</a>
-  &nbsp; · &nbsp; <a href="docs/engineering.md">Developer documentation</a>
+  &nbsp; · &nbsp; <a href="docs/README.md">All guides</a>
 </p>

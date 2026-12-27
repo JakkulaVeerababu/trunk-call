@@ -1,0 +1,15 @@
+name: Idea
+description: A task that people should be able to finish by phone
+labels: [enhancement]
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: Who needs it, and what would they say on the phone?
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Which public website has the answer?
+      description: It must be readable without signing in.

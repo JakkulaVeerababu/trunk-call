@@ -3,6 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "description": "The whole internet, one phone call away. Speak your language; an AI operates a real browser for you.",
+  "homepage": "https://13-234-200-110.sslip.io/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JakkulaVeerababu/trunk-call.git"
+  },
+  "bugs": "https://github.com/JakkulaVeerababu/trunk-call/issues",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -12,26 +18,30 @@
     "start": "node --env-file-if-exists=.env src/server.ts",
     "dev": "node --watch --env-file-if-exists=.env src/server.ts",
     "check": "tsc --noEmit",
-    "video": "node --env-file=.env scripts/make-video.ts",
-    "try:phone": "node --env-file=.env scripts/try-phone.ts",
-    "eval:calls": "node --env-file=.env evals/calls.ts",
-    "report": "node scripts/make-report.ts",
+    "lint": "biome ci --reporter=summary",
+    "format": "biome check --write",
+    "test": "node --test \"test/*.test.ts\"",
     "test:callback": "node scripts/check-callback.ts",
+    "verify": "npm run check && npm run lint && npm test && npm run eval:offline && npm run eval:pilot && npm run eval:audit",
     "eval:offline": "node evals/offline.ts",
     "eval:pilot": "node evals/pilot.ts",
-    "operations": "node scripts/operations.ts",
-    "import:prices": "node scripts/import-market-checks.ts",
     "eval:audit": "node evals/audit.ts",
     "eval:places": "node evals/places.ts",
+    "eval:calls": "node --env-file=.env evals/calls.ts",
     "eval:spoken": "node --env-file=.env evals/spoken.ts",
     "eval:private": "node --env-file=.env evals/private.ts",
-    "test": "node --test \"test/*.test.ts\""
+    "report": "node scripts/make-report.ts",
+    "operations": "node scripts/operations.ts",
+    "import:prices": "node scripts/import-market-checks.ts",
+    "try:phone": "node --env-file=.env scripts/try-phone.ts",
+    "video": "node --env-file=.env scripts/make-video.ts"
   },
   "dependencies": {
     "playwright": "^1.66.1",
     "ws": "^8.23.4"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.12",
     "@types/node": "^26.6.12",
     "@types/ws": "^8.18.2",
     "typescript": "^7.1.2"

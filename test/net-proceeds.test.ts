@@ -14,7 +14,6 @@ import {
   thresholdSummary,
 } from "../src/operator/market-turn.ts";
 import {
-  type Comparison,
   compareMarkets,
   comparisonWords,
   type NetCondition,

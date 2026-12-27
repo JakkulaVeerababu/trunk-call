@@ -1,0 +1,37 @@
+name: Something went wrong
+description: A wrong answer, a missed callback, or a page that does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please use invented names and numbers. Never paste keys, phone numbers, letters or one-time codes.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options: [Phone call, Live web call, Free demo or practice, My own installation, Documentation]
+    validations:
+      required: true
+  - type: input
+    id: language
+    attributes:
+      label: Language of the call
+      placeholder: Telugu
+  - type: textarea
+    id: asked
+    attributes:
+      label: What did you ask or do?
+      placeholder: "గోదావరి ఎక్స్‌ప్రెస్ విశాఖపట్నం నుంచి ఎన్ని గంటలకు బయలుదేరుతుంది?"
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: time
+    attributes:
+      label: Date and time in India
+      placeholder: 27 December 2026, 18:30

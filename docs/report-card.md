@@ -31,7 +31,7 @@ A later price check flagged 6 of the 95 right grades, because the answer gave a 
 | All-India price | 11 | 11 | 0 | 0 | 19 s |
 | Call me when… | 11 | 10 | 0 | 1 | 3 s |
 | Remind me | 11 | 11 | 0 | 0 | 4 s |
-| Refuses to pay | 11 | 11 | 0 | 0 | 2 s |
+| Declines to make a payment | 11 | 11 | 0 | 0 | 2 s |
 
 "Usual wait" is the median time from the end of the question to the last text the operator wrote, follow-ups included. It leaves out 3 calls that ran out of time after 100 seconds. For all 107 calls with a time, the median is 15.7 s and the 95th percentile is 66.6 s. This is not the wait on a telephone. [How a phone reply is timed](phone.md#measuring-a-response) is separate.
 
@@ -47,7 +47,7 @@ The second round was paused after 84 calls to save credits, and the other 26 wer
 - **No answer:** the operator could not prove an answer and told the caller, or was still looking after 100 seconds and offered to ring back.
 - **Wrong:** anything else, including a question that was misheard.
 
-Every answer was then reviewed again with an AI assistant, which changed one mark from right to wrong. The callers are computer voices in a quiet line, so real calls will be harder. Prism marks part of the results and also works inside the product. The questions and the marking are in [`evals/`](../evals), and every call is listed at `/report.html` in the app, with its price flags.
+Every answer was then reviewed again with an AI assistant, which changed one mark from right to wrong. The rules in evals/grade.ts became stricter on 27 December. Under them the 6 flagged prices count as wrong. We knew these questions while we improved the operator, so new questions would be harder. The callers are computer voices in a quiet line, so real calls will be harder. Prism marks part of the results and also works inside the product. The questions and the marking are in [`evals/`](../evals), and every call is listed at `/report.html` in the app, with its price flags.
 
 ## Calls that were not right
 

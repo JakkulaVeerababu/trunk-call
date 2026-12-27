@@ -16,7 +16,7 @@ Run `node scripts/field-cohort.ts --pilot /path/to/private-field-study.json` for
 
 ## December 27 release checks
 
-Try the [market decision demo](https://13-234-200-110.sslip.io/#decision) first. Choose ₹500, confirm and answer the browser ring. Open the arithmetic. Repeat with ₹800, then with unavailable prices. The demo uses sample prices, a fast clock and device speech where available. A disabled voice still leaves a readable answer.
+Try the [market decision demo](https://13-234-200-110.sslip.io/#decision) first. Choose ₹500, confirm and answer the browser ring. Open the arithmetic. Repeat with ₹800, then with unavailable prices. The demo uses sample prices, a fast clock and saved Sarvam Bulbul speech. If the audio cannot play, the answer stays readable.
 
 | Test | Observed locally | What it establishes |
 | --- | --- | --- |
@@ -80,6 +80,7 @@ Run these commands in a checkout with dependencies installed. No provider creden
 | `npm test` | Local browser fixtures, simulated provider responses, microphone processing, document checks, scripted calls and callback state transitions. |
 | `npm run test:callback` | An isolated copy of the server on loopback with no existing schedules or keys. Chromium waits for a real one-minute timer, answers the ring, confirms the task and verifies the report. |
 | `npm run eval:offline` | A fixed regression matrix using public question text and synthetic variations. |
+| `npm run eval:pilot` | 793 offline cases for prices, deadlines, consent, units and cache expiry. |
 | `npm run eval:audit` | Rechecks the saved English market answers against the quoted table columns. It leaves the [source report](../public/report.json) untouched. Add `-- report-2026-12-25.json` for the first run. |
 
 The [offline matrix](../evals/offline.ts) checks 110 recorded question stems, 110 privacy variations, 110 noisy text variations and 55 each for mixed language, place ambiguity, callback timing, documents, consent and failures. Its 660 cases use text and controlled outcomes. They do not measure accent recognition, end-to-end call accuracy or live site reliability.

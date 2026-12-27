@@ -207,7 +207,13 @@ test("when every line is taken, the next caller is told so", async () => {
 
 /** Every setting for placing calls, and Sarvam's side played by the test. */
 async function withPhoneLine(
-  run: (sent: { url: string; headers: Record<string, string>; body: any }[]) => Promise<void>,
+  run: (
+    sent: {
+      url: string;
+      headers: Record<string, string>;
+      body: Record<string, unknown> & { webhook_config: { url: string; metadata: Record<string, string> } };
+    }[],
+  ) => Promise<void>,
 ) {
   const settings = {
     VOICE_ORG: "org",
@@ -222,7 +228,11 @@ async function withPhoneLine(
   };
   const before = Object.fromEntries(Object.keys(settings).map((name) => [name, process.env[name]]));
   const realFetch = globalThis.fetch;
-  const sent: { url: string; headers: Record<string, string>; body: any }[] = [];
+  const sent: {
+    url: string;
+    headers: Record<string, string>;
+    body: Record<string, unknown> & { webhook_config: { url: string; metadata: Record<string, string> } };
+  }[] = [];
   Object.assign(process.env, settings);
   globalThis.fetch = (async (url: string, init: { headers: Record<string, string>; body: string }) => {
     sent.push({ url, headers: init.headers, body: JSON.parse(init.body) });

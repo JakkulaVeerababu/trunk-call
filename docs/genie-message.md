@@ -1,5 +1,7 @@
 # The message to paste into Genie
 
+Genie is the assistant in Sarvam Voice Agents that builds an agent for you. This message makes the agent, its two tools and the webhook of the [phone guide](phone.md).
+
 Replace `PUBLIC_URL` first. Genie asks for the secret in a masked field: paste `PHONE_SECRET` from `.env` there, never in the chat.
 
 ```text

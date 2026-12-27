@@ -1,5 +1,5 @@
 import { currentMeter } from "../meter.ts";
-import { type ChatReply, type ChatRequest, type Tool } from "../sarvam/chat.ts";
+import type { ChatReply, ChatRequest, Tool } from "../sarvam/chat.ts";
 import { yesNo } from "../sarvam/prism.ts";
 import { type Lead, type Leads, searchWeb } from "../sarvam/scout.ts";
 import { see } from "../sarvam/see.ts";
@@ -638,7 +638,7 @@ export async function runTask(
     hooks.signal.addEventListener("abort", stop, { once: true });
     try {
       if (!task.page) await during(opened.goto(start, 12_000, true));
-      let { url, text } = await during(opened.visibleDocument());
+      const { url, text } = await during(opened.visibleDocument());
       const problem =
         /^https:/.test(url) && text.trim().length >= 40
           ? await during(unfitFor(url, "", text, deps.judge))

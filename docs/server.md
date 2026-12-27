@@ -2,20 +2,6 @@
 
 The phone line needs a computer that never sleeps. This puts it on a small Ubuntu server.
 
-## Scheduled task storage
-
-Each service owns a separate `data/schedule.sqlite`. At first startup the server validates the previous `data/watches.json`, commits the queue and its revision, then retires the old file. It waits for storage before serving requests and persists phone reservations before sending a dial request. One writer per installation is supported. A stale writer or failed transaction pauses new calls. A missing database after migration or two conflicting queues requires operator review.
-
-See [scheduled checks and recovery drills](recovery.md) for the per-installation monitor and seven days of verified local snapshots.
-
-Run `node scripts/schedule-check.ts` from each installation as its service user. It prints counts only. Before restarting, wait for active calls and imminent telephone deliveries to finish. Verify both services, the counts and the website’s `/api/health` response after the update. Keep `/internal/*` blocked at the reverse proxy. A green health result means the queue loaded and has reported no write failure. It does not test Sarvam.
-
-The scheduler permits two background searches at once. Each receives an isolated ₹3 estimated spending limit and a 170-second cancellation signal. A timed-out check backs off for five minutes or until an earlier agreed final check. Voice Agent telephony, provider-side charges and post-response token counts can fall outside this estimate. Daily limits still apply.
-
-### Recovery
-
-Stop the affected service first. Keep a restricted backup of the current database, marker and any journal. Prefer a storage-compatible release. If a legacy release is essential, check pending tasks before running `node scripts/schedule-check.ts --export-stopped` as the service user while stopped. It refuses to overwrite a file or export a pending morning brief or ringing task. Resolve those tasks first. The export contains private data. Archive the database and `schedule.migrated` marker together outside the active directory before starting the older release. Reconcile any in-flight dials with the provider. Import only the latest queue when moving forward again. Never restore a pre-dial snapshot over newer reservations.
-
 ## 1. Create the server
 
 On AWS EC2, in the Mumbai region: Ubuntu 24.04, 64-bit x86, 2 GB of memory (`t3.small`), 16 GB of disk, with ports 22, 80 and 443 open. Under **Advanced details → User data**, paste:
@@ -35,7 +21,7 @@ Connect to the server and run:
 sudo trunk-call keys
 ```
 
-It asks for the Sarvam key and the phone secret without showing them, gets an https address, tests itself, and prints the three addresses to put in Voice Agents.
+It asks for the Sarvam key and the phone secret (40 to 64 letters and digits, [how to make one](phone.md#1-before-you-start)) without showing them, gets an https address, tests itself, and prints the three addresses to put in Voice Agents.
 
 If the keys are already in `.env` on a Windows computer, this sends them without any pasting:
 
@@ -63,7 +49,7 @@ Visitors can make live calls, have a letter explained, watch the short film, try
 - Web calls and document readings share 25 new requests per IP address in a rolling hour. Two simultaneous calls are allowed, each up to four minutes. Answering a scheduled browser callback does not consume a new hourly slot. The separate phone service keeps its own daily allowance.
 - It cannot read the phone line's files, and it may use 1000 MB of memory at most.
 
-For a one-day judging window, only the web process may be configured with `TRUNK_WEB_DAY_LIMITS=YYYY-MM-DD,requestsPerIPPerHour,estimatedDailyRupees`. Use positive integers. The ledger checks the India date at each request and automatically uses the normal limits on other dates. The per-call and simultaneous call limits stay in place. Keep this setting out of the phone service.
+For a one-day judging window, only the web process may be configured with `TRUNK_WEB_DAY_LIMITS=YYYY-MM-DD,requestsPerIPPerHour,estimatedDailyRupees`. Use positive integers. The ledger checks the India date at each request and automatically uses the normal limits on other dates. The per-call and simultaneous call limits stay in place. An update keeps this setting.
 
 ## Invitations
 
@@ -80,3 +66,17 @@ The web page and the phone line are open unless you lock them. To let only invit
 4. To revoke a code, remove its digest from both files and restart both services. A restart ends every temporary session and phone pass. Codes remain reusable until removed. Browser sign-out revokes that browser session only. Previously requested callback jobs have their own lifecycle and must be cancelled separately.
 
 With the lock on, `GET /api/info` should report `inviteRequired: true` and `ready: false` to an anonymous visitor. In an invited browser, verify `invited: true`, `ready: true` and the daily budget status before a real call. Keep invitation codes out of URLs, analytics, commit history and support screenshots.
+
+## Scheduled task storage
+
+Each service owns a separate `data/schedule.sqlite`. At first startup the server validates the previous `data/watches.json`, commits the queue and its revision, then retires the old file. It waits for storage before serving requests and persists phone reservations before sending a dial request. One writer per installation is supported. A stale writer or failed transaction pauses new calls. A missing database after migration or two conflicting queues requires operator review.
+
+See [scheduled checks and recovery drills](recovery.md) for the per-installation monitor and seven days of verified local snapshots.
+
+Run `node scripts/schedule-check.ts` from each installation as its service user. It prints counts only. Before restarting, wait for active calls and imminent telephone deliveries to finish. Verify both services, the counts and the website’s `/api/health` response after the update. Keep `/internal/*` blocked at the reverse proxy. A green health result means the queue loaded and has reported no write failure. It does not test Sarvam.
+
+The scheduler permits two background searches at once. Each receives an isolated ₹3 estimated spending limit and a 170-second cancellation signal. A timed-out check backs off for five minutes or until an earlier agreed final check. Voice Agent telephony, provider-side charges and post-response token counts can fall outside this estimate. Daily limits still apply.
+
+### Recovery
+
+Stop the affected service first. Keep a restricted backup of the current database, marker and any journal. Prefer a storage-compatible release. If a legacy release is essential, check pending tasks before running `node scripts/schedule-check.ts --export-stopped` as the service user while stopped. It refuses to overwrite a file or export a pending morning brief or ringing task. Resolve those tasks first. The export contains private data. Archive the database and `schedule.migrated` marker together outside the active directory before starting the older release. Reconcile any in-flight dials with the provider. Import only the latest queue when moving forward again. Never restore a pre-dial snapshot over newer reservations.

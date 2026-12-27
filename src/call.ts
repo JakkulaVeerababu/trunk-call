@@ -61,7 +61,7 @@ import {
   recalculate,
   validComparison,
 } from "./operator/markets.ts";
-import { type NavigatorDeps, type Task, type TaskEvent } from "./operator/navigator.ts";
+import type { NavigatorDeps, Task, TaskEvent } from "./operator/navigator.ts";
 import { type TradeContext, tradeContext } from "./operator/negotiation.ts";
 import { comparisonNumbers, Negotiator } from "./operator/negotiation-turn.ts";
 import { advantageCondition, evaluateOffer, type Pickup, validPickup } from "./operator/offer.ts";

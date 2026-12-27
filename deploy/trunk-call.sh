@@ -74,6 +74,8 @@ web_on() {
   [ -d "$WEB/.git" ] || git clone -q --depth 1 "$(git -C "$APP" remote get-url origin)" "$WEB"
   cd "$WEB" && npm ci --omit=dev --no-fund --no-audit && web_browser
   install -d -o trunkweb -g trunkweb "$WEB/data"
+  # A limit for one judging day outlives an update.
+  limits=$(sed -n 's/^TRUNK_WEB_DAY_LIMITS=//p' "$WEB/.env" 2>/dev/null | head -1)
   umask 077
   cat > "$WEB/.env" <<SETTINGS
 SARVAM_API_KEY=$key
@@ -89,6 +91,7 @@ DAILY_RUPEES=$WEB_RUPEES
 MAX_ACTIVE_CALLS=2
 MAX_CALL_MINUTES=4
 MAX_CALLS_PER_IP_PER_HOUR=$WEB_REQUESTS_PER_HOUR
+${limits:+TRUNK_WEB_DAY_LIMITS=$limits}
 SETTINGS
   chown trunkweb:trunkweb "$WEB/.env"
   umask 022
@@ -141,9 +144,11 @@ case "${1:-}" in
   keys)
     echo "Paste each value and press Enter. Nothing is shown while you paste."
     key=$(ask "Sarvam API key" '^[A-Za-z0-9_-]{20,120}$' "20 or more letters, digits, - or _")
-    secret=$(ask "Phone secret (the one saved in Sarvam)" '^[A-Za-z0-9]{40,64}$' "48 letters and digits")
+    secret=$(ask "Phone secret (the one saved in Sarvam)" '^[A-Za-z0-9]{40,64}$' "40 to 64 letters and digits")
     name=$(public_name)
     voice=$(grep '^VOICE_' "$ENV_FILE" 2>/dev/null || true)
+    kept=$(grep -E '^(TRUNK_BULLETIN_WEB|MAX_RINGS_PER_DAY|TRUNK_WEB_DAY_LIMITS)=' "$ENV_FILE" 2>/dev/null || true)
+    language=$(setting PHONE_LANGUAGE || true)
     hashes=$(setting WEB_INVITE_HASHES || true)
     callers=$(setting PHONE_INVITE_HASHES || true)
     web_access=$(setting WEB_ACCESS || true)
@@ -153,7 +158,7 @@ case "${1:-}" in
 SARVAM_API_KEY=$key
 PHONE_SECRET=$secret
 PHONE_PORT=8788
-PHONE_LANGUAGE=te
+PHONE_LANGUAGE=${language:-te}
 TRUNK_BIND_HOST=127.0.0.1
 PHONE_ACCESS=${phone_access:-open}
 PHONE_INVITE_HASHES=$callers
@@ -164,6 +169,7 @@ PUBLIC_URL=https://$name
 DAILY_RUPEES=100
 MAX_ACTIVE_CALLS=2
 $voice
+$kept
 SETTINGS
     chown trunkcall:trunkcall "$ENV_FILE"
     umask 022

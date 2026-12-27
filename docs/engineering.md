@@ -1,6 +1,6 @@
 # Building and operating Trunk Call
 
-[Project and quickstart](../README.md#quickstart) · [Phone setup](phone.md) · [Server operations](server.md) · [Field tests](field-tests.md)
+[All guides](README.md) · [Project and quickstart](../README.md#quickstart) · [Phone setup](phone.md) · [Server operations](server.md) · [Field tests](field-tests.md)
 
 ## Caller controls
 
@@ -136,7 +136,7 @@ A caller hears silence while we look, so every step of a lookup was timed on rea
 
 The web keypad works on its own. To answer calls from a telephone, follow the [phone setup guide](phone.md) and configure a number in Sarvam Voice Agents.
 
-1. Set `PHONE_PORT=8788`, a random `PHONE_SECRET` of at least 20 characters and your HTTPS `PUBLIC_URL` in `.env`.
+1. Set `PHONE_PORT=8788`, a random `PHONE_SECRET` of 40 to 64 letters and digits and your HTTPS `PUBLIC_URL` in `.env`.
 2. Route that HTTPS address to `127.0.0.1:8788`. Keep the web app on port `8787` private.
 3. Configure the [agent instructions](genie-message.md), tools and end-of-call webhook. For outbound calls, add the `VOICE_*` credentials.
 
@@ -171,6 +171,7 @@ Run the type check and local tests after installing dependencies and Chromium. T
 npm run check
 npm test
 npm run eval:offline
+npm run eval:pilot
 npm run eval:audit
 npm run test:callback
 ```
@@ -188,7 +189,7 @@ Set `SARVAM_API_KEY` in `.env`. Audio call evaluations require FFmpeg. Video exp
 | --- | --- |
 | `node --env-file=.env scripts/check-sarvam.ts` | Check the speech, language, vision and judgment services. |
 | `npm run eval:calls -- en:train` | Run the English train question from the demo. |
-| `npm run eval:spoken` | Check 27 examples across nine languages for changes in spoken meaning. |
+| `npm run eval:spoken` | Check examples in nine languages for changes in spoken meaning. |
 | `npm run eval:private` | Check with 26 examples that personal questions stay hidden from people who watch a call. |
 | `npm run eval:calls -- all` | Start a full run. **This replaces `data/report/calls.jsonl`.** |
 | `npm run eval:calls -- rest` | Resume an interrupted run. |
@@ -220,6 +221,6 @@ The [export script](../scripts/make-video.ts) writes videos to `data/video/REPLA
 | **No line** | Set `SARVAM_API_KEY` in the root `.env` and restart. [Local status](http://localhost:8787/api/info) reports whether a key is present. It cannot validate the key. |
 | Chromium fails to start | Run `npm run setup` or set `BROWSER_PATH` to an installed browser executable. |
 | The microphone stays off | Allow microphone access for `localhost` or use <kbd>#</kbd>. |
-| Phone requests return `404` | Check the endpoint, port and `x-phone-secret` header. Confirm that `PHONE_SECRET` is at least 20 characters long. |
+| Phone requests return `404` | Check the endpoint, port and `x-phone-secret` header. Confirm that `PHONE_SECRET` has 40 to 64 letters and digits, and is the same on both sides. |
 
 </details>

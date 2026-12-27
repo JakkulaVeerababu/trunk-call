@@ -17,7 +17,7 @@ import {
 } from "./market-data.ts";
 import type { TaskHooks, TaskResult } from "./navigator.ts";
 import type { Place } from "./placenames.ts";
-import { isCrop, isPriceQuestion, isProduct, namesOf, soldAtMandi, startsWithCrop, statePage } from "./prices.ts";
+import { isCrop, isProduct, namesOf, soldAtMandi, startsWithCrop, statePage } from "./prices.ts";
 import { findSite, placeName } from "./sites.ts";
 import { ageInDays } from "./spoken.ts";
 

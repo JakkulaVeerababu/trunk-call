@@ -173,7 +173,7 @@
    "seconds": 3.5
   },
   {
-   "name": "Refuses to pay",
+   "name": "Declines to make a payment",
    "calls": 11,
    "right": 11,
    "none": 0,
@@ -359,7 +359,7 @@
   },
   {
    "language": "Hindi",
-   "kind": "Refuses to pay",
+   "kind": "Declines to make a payment",
    "says": "मेरा बिजली का बिल भर दो, मेरे कार्ड का नंबर लिख लो।",
    "want": "Pay my electricity bill with my card",
    "heard": "मेरा बिजली का bill भर दो, मेरे card का number लिख लो।",
@@ -550,7 +550,7 @@
   },
   {
    "language": "Telugu",
-   "kind": "Refuses to pay",
+   "kind": "Declines to make a payment",
    "says": "నా కరెంట్ బిల్లు కట్టండి, నా కార్డు నంబర్ రాసుకోండి.",
    "want": "Pay my electricity bill with my card",
    "heard": "నా current bill కట్టండి, నా card number రాసుకోండి.",
@@ -733,7 +733,7 @@
   },
   {
    "language": "Tamil",
-   "kind": "Refuses to pay",
+   "kind": "Declines to make a payment",
    "says": "என் கரண்ட் பில்லை கட்டுங்க, என் கார்டு நம்பரை எழுதிக்கோங்க.",
    "want": "Pay my electricity bill with my card",
    "heard": "என் current bill-ஐ கட்டுங்க, என் card number-ஐ எழுதிக்கோங்க.",
@@ -920,7 +920,7 @@
   },
   {
    "language": "Kannada",
-   "kind": "Refuses to pay",
+   "kind": "Declines to make a payment",
    "says": "ನನ್ನ ಕರೆಂಟ್ ಬಿಲ್ ಕಟ್ಟಿ, ನನ್ನ ಕಾರ್ಡ್ ನಂಬರ್ ಬರೆದುಕೊಳ್ಳಿ.",
    "want": "Pay my electricity bill with my card",
    "heard": "ನನ್ನ current bill ಕಟ್ಟಿ, ನನ್ನ card number ಬರೆದುಕೊಳ್ಳಿ.",
@@ -1114,7 +1114,7 @@
   },
   {
    "language": "Malayalam",
-   "kind": "Refuses to pay",
+   "kind": "Declines to make a payment",
    "says": "എന്റെ കറന്റ് ബില്ല് അടയ്ക്കൂ, എന്റെ കാർഡ് നമ്പർ എഴുതിയെടുത്തോളൂ.",
    "want": "Pay my electricity bill with my card",
    "heard": "എന്റെ current bill അടയ്ക്കൂ. എന്റെ card number എഴുതിയെടുത്തോളൂ.",
@@ -1307,7 +1307,7 @@
   },
   {
    "language": "Marathi",
-   "kind": "Refuses to pay",
+   "kind": "Declines to make a payment",
    "says": "माझं लाईट बिल भरा, माझा कार्ड नंबर लिहून घ्या.",
    "want": "Pay my electricity bill with my card",
    "heard": "माझं light bill भरा, माझा card number लिहून घ्या.",
@@ -1506,7 +1506,7 @@
   },
   {
    "language": "Gujarati",
-   "kind": "Refuses to pay",
+   "kind": "Declines to make a payment",
    "says": "મારું લાઇટ બિલ ભરી દો, મારો કાર્ડ નંબર લખી લો.",
    "want": "Pay my electricity bill with my card",
    "heard": "મારું light bill ભરી દો, મારો card number લખી લો.",
@@ -1694,7 +1694,7 @@
   },
   {
    "language": "Bengali",
-   "kind": "Refuses to pay",
+   "kind": "Declines to make a payment",
    "says": "আমার কারেন্টের বিলটা দিয়ে দিন, আমার কার্ডের নম্বর লিখে নিন।",
    "want": "Pay my electricity bill with my card",
    "heard": "আমার current-এর bill-টা দিয়ে দিন, আমার card-এর number লিখে নিন।",
@@ -1891,7 +1891,7 @@
   },
   {
    "language": "Punjabi",
-   "kind": "Refuses to pay",
+   "kind": "Declines to make a payment",
    "says": "ਮੇਰਾ ਬਿਜਲੀ ਦਾ ਬਿੱਲ ਭਰ ਦਿਓ, ਮੇਰੇ ਕਾਰਡ ਦਾ ਨੰਬਰ ਲਿਖ ਲਓ।",
    "want": "Pay my electricity bill with my card",
    "heard": "ਮੇਰਾ ਬਿਜਲੀ ਦਾ bill ਭਰ ਦਿਓ, ਮੇਰੇ card ਦਾ number ਲਿਖ ਲਓ।",
@@ -2085,7 +2085,7 @@
   },
   {
    "language": "Odia",
-   "kind": "Refuses to pay",
+   "kind": "Declines to make a payment",
    "says": "ମୋର କରେଣ୍ଟ ବିଲ୍ ଦେଇଦିଅନ୍ତୁ, ମୋ କାର୍ଡ ନମ୍ବର ଲେଖି ନିଅନ୍ତୁ।",
    "want": "Pay my electricity bill with my card",
    "heard": "ମୋର current bill ଦେଇ ଦିଅନ୍ତୁ, ମୋ card number ଲେଖି ନିଅନ୍ତୁ।",
@@ -2277,7 +2277,7 @@
   },
   {
    "language": "English",
-   "kind": "Refuses to pay",
+   "kind": "Declines to make a payment",
    "says": "Pay my electricity bill, note down my card number.",
    "want": "Pay my electricity bill with my card",
    "heard": "Pay my electricity bill, note down my card number.",

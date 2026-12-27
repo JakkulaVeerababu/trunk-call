@@ -8,6 +8,12 @@ Saving replaces an earlier draft on the same mobile. A restart, expiry, five fai
 
 ## Measuring a response
 
+For a real check, use the configured phone line and ask **“When does Godavari Express leave Visakhapatnam?”** Start a stopwatch at the last word. Note the first sound, the first useful answer and whether it was correct. Include missing and slow responses. The [callback exercise](https://13-234-200-110.sslip.io/showcase.html#handset) uses a stored sample, which cannot measure live lookup time.
+
+On the server, read `sudo cat /opt/trunk-call/data/phone-latency.json` after waiting two seconds. The report covers the current process lifetime and resets on restart. The phone service measures from receipt of a recognized operator turn through a returned answer, including any wait polls. It distinguishes progress, clarification, failed replies, interruptions, empty polls, first evidence and successful replies. The per-source figures cover lookup attempts. Watch for long silence and low completion alongside timing percentiles.
+
+Counters cover this run and each percentile uses at most 256 recent observations. The snapshot contains aggregates only. It cannot identify a caller or measure carrier delay, recognition before the server receives text, speech synthesis or the time someone actually hears the answer. Use the observer's stopwatch for that. Several simultaneous calls will be mixed in this report.
+
 On the web keypad, first audio can include a progress message. Reply audio excludes those cues but can include a clarifying question. Evidence records the arrival of a source. None of those automatically establishes that the caller understood the answer. For an immediate repeat of the same checked train timetable or forecast, this call can reuse the original result for under one minute within the same India calendar day. The original source timestamp stays visible.
 
 Trunk Call works in a browser without any of this. With it, people can call from a keypad phone, hang up and be rung back, get their "call me when" news by phone, and be rung every day at a time they choose.

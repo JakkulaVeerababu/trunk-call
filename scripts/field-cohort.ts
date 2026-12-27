@@ -1,9 +1,21 @@
 /** Run offline as the web service account with local, reviewed, non-overlapping exports. */
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { reviewStudy } from "../public/field.study.js";
 import { observed } from "../src/outcomes.ts";
 import { isoDay } from "../src/when.ts";
-try {
-  const [flag,...paths]=process.argv.slice(2);
+const [flag,...paths]=process.argv.slice(2);
+if (flag === "--pilot") {
+  // A private, read-only review cannot reach the publication branch.
+  try {
+    const path = paths[0];
+    if (!path || paths.length !== 1 || (await stat(path)).size > 100_000) throw Error();
+    const input:unknown = JSON.parse(await readFile(path,"utf8"));
+    console.log(JSON.stringify(reviewStudy(input),null,2));
+  } catch {
+    console.error("Review failed. Supply one intact private study export. Nothing was published.");
+    process.exitCode=1;
+  }
+} else try {
   if(flag!=="--reviewed" || !paths.length || new Set(paths).size!==paths.length) throw Error();
   const rows:unknown[]=[];
   const seen=new Set<string>();

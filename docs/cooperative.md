@@ -2,6 +2,14 @@
 
 Open [the desk](https://13-234-200-110.sslip.io/cooperative.html) at `/cooperative.html`. Try the three-load calculator without signing in. A ₹2,000 truck carrying 500, 700 and 800 kg costs those members ₹500, ₹700 and ₹800 respectively. The browser can do this example without sending anything to the server.
 
+## Review a real sponsor proposal
+
+Sign in as the cooperative coordinator. Open **Sponsored usage**, choose a period of one to 28 days in India time, set a request count within the group's capacity and enter the price per request or for the whole period. Start on a day with no earlier usage. Review the ceiling before saving. No outreach, charge or change to the daily call budget occurs.
+
+Ask the prospective sponsor which community they would cover, whether the proposed ceiling is acceptable and what result would justify renewal. Record only their actual response and date, with their permission. A trial agreement or stated interest in renewal does not count as money received. Record a payment only after reviewing evidence separately. Avoid entering identifying details. Keep private exports outside source control.
+
+After the pilot closes, enter the reviewed allocations as described below. The report waits for cost coverage on all usage before comparing assigned costs with modeled revenue or a reported payment. Those differences exclude unassigned overhead. They cannot establish profitability. Review the period before the displayed expiry date and remove the pilot when no longer needed.
+
 ## Sponsored requests and operating costs
 
 The coordinator’s **Sponsored usage** tab covers the last 30 India calendar days. A request counts when someone joins a truck, sends a family task or asks for help. A repeated submission with the same request identifier only counts once. Replies, route agreements and reported completions may refer to earlier requests. The daily quota resets at midnight IST. The report contains aggregate counts and costs. Members cannot see the group report.

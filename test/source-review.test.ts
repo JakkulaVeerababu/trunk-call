@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { agmarknetRows, stageAgmarknet } from "../src/operator/agmarknet.ts";
+import { readOfficialCsv,reviewOfficialRows } from "../src/operator/market-export.ts";
 import { crossChecks, parseBenchmarks, verifyBenchmarks } from "../src/operator/benchmarks.ts";
 
 const resource = "9ef84268-d588-465a-a308-a864a43d0070";
@@ -10,6 +11,23 @@ const single = { state:"Andhra Pradesh", district:"Annamayya", market:"Madanapal
 const envelope = { index_name:resource, count:"1", total:1, offset:"0", records:[single] };
 const book = { request:{item:"Tomato"}, offers:[{ market:{ name:"Madanapalle Mandi", district:"Annamayya", state:"Andhra Pradesh" },
   grade:"Red · FAQ", date:day, modal:280001 }] };
+
+test("an operator can preview a whole government CSV without a credential or a live write",()=>{
+  const header='State,District,Market,Commodity,Variety,Grade,Arrival Date,Min Price,Max Price,Modal Price';
+  const line='"Andhra Pradesh",Annamayya,Madanapalli,"Tomato",Red,"FAQ",27/12/2026,2400,3200,2800.01';
+  const csv="\uFEFF"+header+"\r\n"+line+"\r\n";
+  const parsed=readOfficialCsv(csv,day);
+  assert.deepEqual(readOfficialCsv(csv.replace("27/12/2026","27-12-2026"),day),parsed);
+  assert.deepEqual(parsed,agmarknetRows([single],day));
+  assert.equal(crossChecks(book,parsed).length,1);
+  assert.deepEqual(reviewOfficialRows(parsed,day),{records:1,destinations:1,oldest:day,newest:day,reportDay:day});
+  for(const invalid of [header, csv.replace("Grade","Market"),csv.replace("FAQ",""),csv.replace("FAQ","FAQ\n"),csv.replace('Red','"Red"extra'),csv.replace("27/12/2026","28/12/2026"),csv+line+",",csv+'"' +line,csv.replace("2400","4000"),csv.replace("Tomato","=1+1")]){
+    assert.throws(()=>readOfficialCsv(invalid,day));
+  }
+  assert.throws(()=>reviewOfficialRows(parsed,"2027-01-03"));
+  assert.throws(()=>reviewOfficialRows(parsed,"2026-12-26"));
+  assert.throws(()=>reviewOfficialRows([],day));
+});
 
 test("official export preserves variety, grade, market, date and paise without inflating duplicate evidence", () => {
   const rows = agmarknetRows(envelope, day);

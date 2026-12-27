@@ -99,7 +99,7 @@ function copyDatabase(from:string, to:string, cooperative:boolean) {
   try { fsyncSync(fd); } finally { closeSync(fd); }
 }
 
-function verify(folder:string, expected:string) {
+export function verify(folder:string, expected:string) {
   directory(folder);
   const meta = join(folder,manifest);
   check(regular(meta)<2048);

@@ -10,14 +10,40 @@
   </nav>
 </header>
 <main class="shell"><div class="intro"><div><p class="kicker">Field trials &nbsp; / &nbsp; This device only</p><h1>Can someone finish the task?</h1>
-<p class="sub">Record one attempt per participant with their consent. Results stay in this tab. Export a copy before closing or reloading.</p></div><div class="stamp">PRIVATE <br>LOCAL ONLY</div></div>
+<p class="sub">Record a single observation or follow the private study below. Results stay in this tab. Export a copy before closing or reloading.</p></div><div class="stamp">PRIVATE <br>LOCAL ONLY</div></div>
+<details id="study-setup" class="card pad">
+<summary>Private study · 10 participants × 3 tasks</summary>
+<p>Each volunteer gets a random ID and three tasks. Ask them to compare two markets, check a pickup offer and receive a handset callback. This recorder never places calls or uploads results.</p>
+<p class="thin">Start once. Save a private file after each person. Use the latest file to resume. Export any earlier single observations before starting.</p>
+<div class="pair"><button class="loud" id="new-study" type="button">Start private study</button>
+<label>Resume private file<input type="file" id="resume-study" accept=".json,application/json"></label></div>
+<p role="status" id="study-error" class="warn"></p>
+</details>
+<section id="study-active" class="card" hidden>
+<div class="cap serial"><span>Private study</span><span id="study-progress"></span></div>
+<div class="pad stack">
+<div class="pair"><label>Participant<select id="person"></select></label><label>Task · trial ID<select id="protocol-task"></select></label></div>
+<p class="notice" id="study-goal"></p>
+<p class="thin">Explain that this is voluntary. The observer records outcomes, timings and any itemised costs for private review. Live calls can use credits and the voice provider may retain audio. Participants can stop or withdraw. Keep names, contact details and recordings out of the file.</p>
+<div class="row"><button id="save-study" class="loud" type="button">Save private file</button><button id="withdraw-person" type="button">Withdraw participant</button></div>
+<details><summary>Review private results</summary><p id="study-review"></p>
+<p class="thin">Internal targets require 28 independent completions, 28 correct teach-backs, 10 acknowledged handset callbacks, zero errors across 20 checked calculations and a median useful reply within 10 seconds across at least 24 timings. A perfect 10 out of 10 describes this sample only.</p></details>
+<p id="study-status" class="thin" role="status"></p>
+</div></section>
+<br>
 <div class="layout"><section class="card"><div class="cap serial">One observation</div>
 <form class="pad stack" id="trial">
 <label class="check"><input type="checkbox" id="consent" required> The participant agreed to this anonymous test and understood the task.</label>
+<label class="check" id="phone-permission" hidden><input type="checkbox" id="call-consent"> They also agreed to one handset callback on their own phone.</label>
 <div class="pair">
 <label>Channel<select id="channel"><option>Handset</option><option>Live web</option><option>Free practice</option></select></label>
 <label>Language<select id="language"><option>Telugu</option><option>Hindi</option><option>English</option><option>Tamil</option><option>Kannada</option><option>Malayalam</option><option>Marathi</option><option>Bengali</option><option>Punjabi</option><option>Gujarati</option><option>Odia</option><option>Mixed</option></select></label></div>
 <label>Request<select id="task"><option>Market comparison</option><option>Price alert</option><option>Train lookup</option><option>Weather</option><option>Reminder</option><option>Document</option><option>Other task</option></select></label>
+<div class="pair" id="study-checks" hidden>
+<label>Explained result in own words<select id="teach-back"><option>Not observed</option><option>Understood</option><option>Did not understand</option></select></label>
+<label>Independent arithmetic check<select id="math"><option>Not checked</option><option>Correct</option><option>Error</option><option>No calculation</option><option>Not applicable</option></select></label>
+</div>
+<p class="thin" id="study-guide" hidden>Include failures. For a completed task, ask the participant to confirm completion. Recalculate financial results separately and check the source. Count a receipt only when the recipient acknowledges hearing the update.</p>
 <div class="pair">
 <label>Result<select id="result" required><option value="">Choose…</option><option>Independent</option><option>With help</option><option>Unanswered</option><option>Incorrect</option><option>Disconnected</option></select></label>
 <label>Callback<select id="ring"><option>Not requested</option><option>Scheduled only</option><option>Rang, no answer</option><option>Answered</option><option>Acknowledged</option><option>Failed</option></select></label></div>
@@ -44,7 +70,7 @@
 <div class="row"><button id="mark-audio" type="button" disabled>Heard first audio</button><button id="mark-useful" type="button" disabled>Heard answer</button></div>
 <p class="thin" role="status" id="timing">Obtain consent to enable the timer.</p>
 </div></section>
-<section class="card"><div class="cap serial">Results on this device</div><div class="pad stack">
+<section class="card" id="single-results"><div class="cap serial">Results on this device</div><div class="pad stack">
 <label>Report for<select id="filter"><option>Handset</option><option>Live web</option><option>Free practice</option></select></label>
 <div class="stats" id="stats" aria-live="polite"></div>
 <p id="detail" class="thin"></p>
@@ -52,7 +78,7 @@
 <button type="button" id="review-export" disabled>Export consented results for review</button>
 <p class="thin">The review file stays on your device. It includes only consenting handset and live web trials in the selected channel. Keep it private.</p>
 <p id="message" role="status" class="notice">No observations yet. A simulated run does not count as a human field trial.</p>
-<details><summary>Trial procedure</summary><p>Give a volunteer a goal in their preferred language, such as “Find which market leaves you more for 500 kg of tomatoes after these charges.” Ask them to try unaided. Record any help and include unsuccessful attempts.</p><p>For callbacks, record the furthest step observed. Choose Acknowledged when the recipient confirms completion. The answered fraction includes only callbacks that rang. A browser chime only verifies the browser. Export each channel separately.</p></details>
+<details><summary>Trial procedure</summary><p>Give a volunteer a goal in their preferred language, such as “Find which market leaves you more for 500 kg of tomatoes after these charges.” Ask them to try unaided. Record any help and include unsuccessful attempts.</p><p>For callbacks, record the furthest step observed. Choose Acknowledged when the recipient confirms hearing the answer. The answered fraction includes only callbacks that rang. A browser chime only verifies the browser. Export each channel separately.</p></details>
 </div></section></div></div>
 <div class="row after"><p class="thin">Export your observations before closing this tab.</p><a href="/report.html">View the test report →</a></div>
 </main><script src="/field.js" type="module"></script></body></html>

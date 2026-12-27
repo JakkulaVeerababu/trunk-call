@@ -21,6 +21,7 @@ import { priceColumnProblem } from "./operator/market-data.ts";
 import { closeSharedBrowser } from "./operator/browser.ts";
 import { SITES } from "./operator/sites.ts";
 import { allowed, canRingPhones, mobile, ourCall, PhoneDesk } from "./phone.ts";
+import { publishPhoneLatency } from "./phone-latency.ts";
 import { loadReplay } from "./replay.ts";
 import { readable } from "./sarvam/document.ts";
 import { hasApiKey } from "./sarvam/http.ts";
@@ -163,10 +164,11 @@ async function fromPhone(path: string, request: IncomingMessage, response: Serve
     return json(response, 503, { say:"Please call again later.", status:"ended" });
   if (path === "/phone/turn" || path === "/phone/wait") {
     if (!known) return json(response,404,{});
-    const began = Date.now();
+    const began = phones.latency.now();
     const reply = await (path === "/phone/turn" ? phones.turn(body) : phones.wait(body));
+    phones.latency.route(path === "/phone/turn" ? "turn" : "wait", began);
     // Enough to see where a call went wrong, without what was said or who called.
-    console.log(new Date().toISOString(), path, "call", reply.status, Date.now()-began, "ms");
+    console.log(new Date().toISOString(), path, "call", reply.status, Math.round(phones.latency.now()-began), "ms");
     return json(response, 200, reply);
   }
   if (path === "/phone/ended") {
@@ -504,6 +506,7 @@ server.listen({ port: PORT, host: process.env.TRUNK_BIND_HOST || undefined }, ()
 /** Point a public address here, not at PORT: only the phone line answers, so nobody else can use the app or its credits. */
 const PHONE_PORT = Number(process.env.PHONE_PORT) || 0;
 if (PHONE_PORT) {
+  if (!process.env.NODE_TEST_CONTEXT) publishPhoneLatency(phones.latency);
   createServer((request, response) => {
     const { pathname } = new URL(request.url ?? "/", "http://localhost");
     // Only our own proxy reaches this port, and it writes the visitor's address last.

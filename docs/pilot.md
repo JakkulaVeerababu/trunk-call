@@ -1,5 +1,11 @@
 # Trunk Call field pilot
 
+## Review an official daily report
+
+Use the [official daily variety report](https://www.data.gov.in/resource/variety-wise-daily-market-prices-data-commodity) for the needed state and district or an authorized [data.gov.in key](https://data.gov.in/apis/9ef84268-d588-465a-a308-a864a43d0070). The Windows helper `deploy/market-review.ps1` accepts `-Mode File` for CSV or JSON and `-Mode Key` for a one-time masked prompt. Use `-PreviewOnly` to stop after local validation. For deployment, pass `-Server ubuntu@HOST -KeyPath PATH_TO_KEY` and verify the normalized report against the original before typing **INSTALL**. Only the rows travel to the application servers. The prompt never stores the government key. Confirm both installations succeed.
+
+The CSV must carry state, district, market, commodity, variety, grade, arrival date, minimum, maximum and modal prices in rupees per quintal. Preserve the original column names, day-first dates and units. A missing grade, malformed record or an export whose latest date is over six days old fails review. A passing import covers only matching dates and grades in that snapshot. Refresh it before relying on newer quotes. Never supply example data to either live installation.
+
 [Try the pickup example](https://13-234-200-110.sslip.io/tour.html#pickup) · [Split a truck fare](https://13-234-200-110.sslip.io/cooperative.html) · [Review an application](https://13-234-200-110.sslip.io/schemes.html) · [Operator setup](cooperative.md)
 
 ## A three-minute walkthrough without a key

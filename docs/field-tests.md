@@ -2,6 +2,18 @@
 
 A useful demo starts with a task the caller can finish. Show the source, leave the line, and let the return call demonstrate the outcome.
 
+## Run a private study
+
+Open the [field recorder](https://13-234-200-110.sslip.io/field.html#study-setup) in one browser. Expand **Private study** and choose **Start private study** once. A study has ten random participant IDs. The browser assigns three unique trial IDs per person. No call or upload starts here.
+
+1. Explain what the observer records, that calls may use credits and normal phone charges, and that participation is optional. Ask separately for permission to receive a callback. Skip anyone who declines. Do not store names, mobile numbers, receipt codes, identity documents, recordings or transcripts.
+2. Have the caller compare the same grade and load at two markets. Write down the time from the end of their question to the first progress audio and to the first useful answer. Check the quote date, units and calculation independently. A missing price is an incomplete observation.
+3. Give the same caller a pickup offer and actual deductions. Ask which option leaves more money and why. Record whether they can explain the answer in their own words. Do not coach them during an independent attempt.
+4. After specific permission, let the caller request a handset callback. A confirmed receipt requires the recipient to acknowledge hearing it. Record a missed call or disconnect as observed. Never count a browser rehearsal as a handset result.
+5. Save the private JSON file after each person. On return, load the latest file under **Resume private file**. Withdrawal erases observations for that participant in this tab. Replace or remove your earlier saved copies too. Keep the file outside the repository and delete it when the agreed review finishes.
+
+Run `node scripts/field-cohort.ts --pilot /path/to/private-field-study.json` for an aggregate review on the operator's device. This format cannot be sent through the publication command. The internal targets are 28 independent completions and 28 correct explanations out of 30, 10 acknowledged callbacks out of 10, all 20 calculations checked with zero errors and a median useful reply within 10 seconds with at least 24 timings. Ten successful callbacks cannot establish a population-wide delivery rate. Keep slow and failed attempts in the study. Report the number of missing timings and reasons separately.
+
 ## December 27 release checks
 
 Try the [market decision demo](https://13-234-200-110.sslip.io/#decision) first. Choose ₹500, confirm and answer the browser ring. Open the arithmetic. Repeat with ₹800, then with unavailable prices. The demo uses sample prices, a fast clock and device speech where available. A disabled voice still leaves a readable answer.

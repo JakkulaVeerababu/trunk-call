@@ -178,6 +178,18 @@ flowchart LR
 
 ## Report card
 
+### Run an independent pilot
+
+| Question | How to check it |
+| --- | --- |
+| Can a first-time caller finish and explain the decision? | [Start a private 30-task study](https://13-234-200-110.sslip.io/field.html#study-setup) with [consenting volunteers](docs/field-tests.md#run-a-private-study). |
+| How long until the caller hears the answer? | Compare [handset stopwatch measurements and server timings](docs/phone.md#measuring-a-response). |
+| Did an official market report support the price? | [Review the publication](docs/pilot.md#review-an-official-daily-report) and confirm the same market, crop, grade and date. |
+| Would a cooperative pay for it? | [Review a proposal](docs/cooperative.md#review-a-real-sponsor-proposal) and distinguish agreed trials, assigned costs and actual reported payment. |
+| Can a second machine read a backup? | [Verify an encrypted copy](docs/recovery.md#encrypted-windows-copy) in isolation before any recovery. |
+
+These tools support an evaluation. They do not establish adoption, revenue, live response times or independent price coverage on their own.
+
 **December 27 · [Callback and privacy checks](docs/field-tests.md#december-27-release-checks)** cover missed calls, consent, delivery failures and the time to the first operator response. These are controlled tests. The December 25 speech results below remain a separate historical measurement.
 
 <!-- numbers -->

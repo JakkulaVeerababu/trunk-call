@@ -24,6 +24,13 @@
 .one-use{font-size:clamp(24px,4vw,36px);font-variant-numeric:tabular-nums;letter-spacing:.08em}
 .menu button[hidden]{display:none}
 #passForm>*+*{margin-top:14px}
+.pilot>*+*,.pilot details form{margin-top:16px}
+.pilot form,.pilot label,.pilot input,.pilot select{min-width:0}
+.pilot .row{justify-content:flex-start;gap:10px}
+.pilot .row button,.pilot form button{max-width:100%;white-space:normal}
+.pilot details{border-top:1px dashed var(--edge);padding-top:14px}
+.pilot summary{cursor:pointer;font-weight:650}
+.pilot .notice{font-variant-numeric:tabular-nums}
 @media(max-width:540px){
   .menu{display:grid;grid-template-columns:1fr 1fr;gap:6px}
   .menu button{border-color:var(--edge);padding-inline:5px}

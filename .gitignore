@@ -4,5 +4,8 @@ node_modules/
 !.env.example
 data/
 recordings/
+private-field-study*.json
+private-pilot-*.json
+*.dpapi
 *.log
 .DS_Store

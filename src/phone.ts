@@ -14,6 +14,7 @@ import { Recovery } from "./recover.ts";
 import { cooperativeVoice } from "./cooperative.ts";
 import { MemberLines } from "./cooperative-line.ts";
 import { PrivateTasks, startsPrivate, taskRequest } from "./private-tasks.ts";
+import { PhoneLatency, type HandsetTurn, type PhoneLookup } from "./phone-latency.ts";
 
 async function bulletin(words:string, lang:string):Promise<string|null> {
   if (!/^(?:co-?operative|సహకార(?: సంఘం|ి)?|सहकारी(?: समिति)?)\s+(?:offers?|trucks?|ధరలు|లారీలు|भाव|ट्रक)[ 0-9०-९౦-౯.,?!।-]{0,30}$/iu.test(words)) return null;
@@ -44,6 +45,8 @@ export interface PhoneReply {
 }
 
 interface Line {
+  timing?: HandsetTurn;
+  lookup?: PhoneLookup;
   call: Call;
   /** What others may see of this call, once the caller gives them the code. */
   show: Show;
@@ -122,8 +125,10 @@ export class PhoneDesk {
   private most: number;
   private makeCall: typeof newCall;
   private ringBackAfterMs: number;
+  readonly latency: PhoneLatency;
 
-  constructor(exchange: Exchange, most: number, makeCall = newCall, ringBackAfterMs = RING_BACK_AFTER_MS) {
+  constructor(exchange: Exchange, most: number, makeCall = newCall, ringBackAfterMs = RING_BACK_AFTER_MS, latency = new PhoneLatency()) {
+    this.latency = latency;
     this.exchange = exchange;
     this.most = most;
     this.makeCall = makeCall;
@@ -133,6 +138,7 @@ export class PhoneDesk {
 
   /** The caller said something. */
   async turn(body: { interaction_id?: unknown; caller?: unknown; language?: unknown; words?: unknown; dtmf?:unknown; keypad_id?:unknown }): Promise<PhoneReply> {
+    const began = this.latency.now();
     const id = String(body.interaction_id ?? "");
     const words = String(body.words ?? "").trim();
     if (body.dtmf!==undefined || body.keypad_id!==undefined) {
@@ -144,6 +150,7 @@ export class PhoneDesk {
       if (!prompt || prompt.id!==body.keypad_id) return rejected;
       if (body.dtmf==="3") return {say:prompt.question,keypad_id:prompt.id,status:"listening"};
       if (!live.call.keypadAnswer(body.keypad_id,body.dtmf)) return rejected;
+      this.startTurn(live, began);
       return this.next(live,FIRST_WAIT_MS);
     }
     if (!id || !words) return { say: "", status: "listening" };
@@ -213,7 +220,10 @@ export class PhoneDesk {
       }
       const action=this.recovery.turn(id,number,words,line.language.id,line.call.recoverable?.());
       if ("say" in action) return {say:action.say,status:"listening"};
-      if (!budget.reached() && !line.busy && line.call.resumeComparison(action.draft)) return this.next(line,FIRST_WAIT_MS);
+      if (!budget.reached() && !line.busy && line.call.resumeComparison(action.draft)) {
+        this.startTurn(line, began);
+        return this.next(line,FIRST_WAIT_MS);
+      }
       return {say:"I couldn't restart this comparison. Please try a fresh lookup later.",status:"listening"};
     }
     if (taskMode) {
@@ -232,6 +242,7 @@ export class PhoneDesk {
     const unread = line.lines.splice(0).filter((one) => !one.passing).map((one) => one.text).join(" ");
     // A question they have not heard yet cannot have been answered.
     const unheard = unread !== "" && line.call.waitingForCaller();
+    if (unread) this.latency.response(line.timing, unheard ? "question" : line.busy ? "progress" : "answer", false);
     const command = unheard ? line.call.watchCommand(words) : null;
     if (unheard && !command) {
       line.usedAt = Date.now();
@@ -261,6 +272,7 @@ export class PhoneDesk {
         return {say:reply,status:"listening"};
       }
     }
+    this.startTurn(line, began);
     line.call.heard(command ?? words, false);
     if (!unread) return this.next(line, FIRST_WAIT_MS);
     line.usedAt = Date.now();
@@ -271,7 +283,13 @@ export class PhoneDesk {
   /** Nothing new was said: waits for the operator's next words. */
   async wait(body: { interaction_id?: unknown }): Promise<PhoneReply> {
     const line = this.open.get(String(body.interaction_id ?? ""));
-    return line ? this.next(line, WAIT_MS) : { say: "", status: "ended" };
+    return line ? this.next(line, WAIT_MS, true) : { say: "", status: "ended" };
+  }
+
+  /** Subsequent polls continue this turn. Another accepted question interrupts it. */
+  private startTurn(line: Line, began: number) {
+    this.latency.abandon(line.timing);
+    line.timing = this.latency.begin(began);
   }
 
   /** Sent by Voice Agents when a phone call is over. */
@@ -361,9 +379,38 @@ export class PhoneDesk {
       line.language = languageById(event.language);
       if (line.owner.id !== "unknown") this.spoke.set(line.owner.id, line.language);
     }
-    if (event.type === "operator") line.lines.push({ text: event.text, passing: !!event.passing });
-    else if (event.type === "task") line.busy = event.state === "started";
+    if (event.type === "operator") {
+      if (event.text && !event.passing) this.latency.readyReply(line.timing);
+      line.lines.push({ text: event.text, passing: !!event.passing });
+    }
+    else if (event.type === "task") {
+      line.busy = event.state === "started";
+      if (line.timing) {
+        line.timing.settled = !line.busy;
+        line.timing.failed = event.state === "failed";
+        if (line.busy) line.timing.ready = undefined;
+      }
+      if (event.state === "started") {
+        this.latency.finish(line.lookup, "stopped");
+        line.lookup = this.latency.lookup(event.site);
+      } else {
+        this.latency.finish(line.lookup, event.stopped ? "stopped" : event.state);
+        line.lookup = undefined;
+      }
+    }
+    else if (event.type === "proof") {
+      this.latency.proof(line.timing);
+      if (line.lookup) line.lookup.proof = true;
+      return;
+    }
+    else if (event.type === "problem") {
+      if (line.timing && (event.code === "turn" || event.code === "lookup")) line.timing.failed = true;
+      return;
+    }
     else if (event.type === "ended") {
+      this.latency.finish(line.lookup, "stopped");
+      line.lookup = undefined;
+      if (!line.wake || !line.lines.some(one => !one.passing)) this.latency.abandon(line.timing);
       this.recovery.close(id);
       this.farms.forgetTurn(id);
       this.privateTasks.close(id);
@@ -375,7 +422,7 @@ export class PhoneDesk {
     if (event.type !== "task") line.wake?.();
   }
 
-  private async next(line: Line, limitMs: number): Promise<PhoneReply> {
+  private async next(line: Line, limitMs: number, wait = false): Promise<PhoneReply> {
     line.usedAt = Date.now();
     if (!line.lines.length && !line.ended) {
       // Only the newest request gets the words. An older one was given up by the phone network.
@@ -402,7 +449,14 @@ export class PhoneDesk {
     if (say) line.call.delivered();
     const prompt=line.call.keypadPrompt?.();
     const keypad=prompt && !line.owner.taskKey && lasting.some(item=>item.text===prompt.question) ? {keypad_id:prompt.id} : {};
-    return { say, ...keypad, status: line.ended ? "ended" : line.call.waitingForCaller() || (!line.busy && !line.call.working()) ? "listening" : "working" };
+    const question = !line.ended && line.call.waitingForCaller();
+    const status = line.ended ? "ended" : question || (!line.busy && !line.call.working()) ? "listening" : "working";
+    // Some planner acknowledgements precede a task without a passing flag.
+    // A lookup in progress is never the final answer to the caller.
+    const result = !say ? "empty" : !lasting.length ? "progress" : question ? "question" :
+      status === "working" && !line.timing?.settled ? "progress" : "answer";
+    this.latency.response(line.timing, result, wait);
+    return { say, ...keypad, status };
   }
 
   private sweep(): void {

@@ -75,6 +75,19 @@ Each `data/recovery/YYYY-MM-DD/` contains the scheduler database, its migration 
 
 These are local recovery points. Loss of the disk can destroy them. Keep any separately managed encrypted copies subject to the same access, deletion and retention controls. This tool does not copy configuration, logs, provider credentials, budgets, market imports or field observations. The daily snapshot may be nearly a day old. Never assume it reflects the latest caller consent or outbound reservations.
 
+## Encrypted Windows copy
+
+On a trusted Windows computer with Node.js, an existing verified SSH host entry and the deployment identity, run the following with the actual server and key path.
+
+```powershell
+powershell.exe -NoProfile -File deploy/private-vault.ps1 -Action Sync -Server ubuntu@HOST -KeyPath PATH_TO_KEY
+powershell.exe -NoProfile -File deploy/private-vault.ps1 -Action Verify -Day YYYY-MM-DD
+```
+
+The separate Windows copy is under **%LOCALAPPDATA%\Trunk Call\Recovery**. A run fetches the current Indian date's already verified snapshots over the authenticated SSH session. The client protects each archive with Windows DPAPI for the signed-in user. The drill decrypts the file and checks the manifest, hashes and SQLite structure in a temporary private folder, then removes the temporary database copies. The script retains seven dates when both new copies verify. It requires the original Windows account and its protection keys. Keep access to that account secure. A lost profile can make the copies unusable.
+
+For disaster recovery, use `-Action Extract -Service trunk-call-web -Day YYYY-MM-DD -Destination C:\private\new-web` or the corresponding phone service and a separate new folder. This places sensitive unencrypted files there. Follow the reconciliation process below before using any recovered queue. No live application is started. Never put the destination under the checkout. If scheduling sync, use an interactive task for this account. It can only run while the user is signed in, online and able to reach the SSH host. Check the latest success in `verified.txt` before relying on it.
+
 ## Rehearse recovery
 
 Run the following as the owner of the selected snapshot. Replace the date with an existing verified date. The destination must be a newly created, empty, owner-only directory outside the installation. It stays private after verification.

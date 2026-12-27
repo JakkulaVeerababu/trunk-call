@@ -181,6 +181,10 @@ function form(parent, input, title, success) {
       } else {
         field.type = kind;
         if (kind === "text") field.maxLength = options.max ?? 48;
+        if (kind === "date") {
+          field.min = options.min;
+          field.max = options.max;
+        }
         if (kind === "datetime-local") {
           const local = t => new Date(t + 19800000).toISOString().slice(0, 16);
           field.min = local(Date.now() + 120000);
@@ -190,6 +194,7 @@ function form(parent, input, title, success) {
       if (kind === "checkbox") label.prepend(field);
       else label.append(field);
       append(label);
+      return field;
     }
   };
 }
@@ -408,9 +413,122 @@ function voice(admin) {
   help.append(info("Changes require a separate “confirm”. Say “no” to skip. Say “stop” to close. Access ends after four minutes or when you hang up."));
 }
 
+const decisions={
+  considering:"Considering the proposal",
+  declined:"Declined",
+  trial:"Agreed to a trial",
+  renew:"Interested in renewing"
+};
+const shiftDay=(day,n)=>new Date(Date.parse(day+"T00:00:00Z")+n*86400000).toISOString().slice(0,10);
+function pilotPlan(ledger){
+  const card=panel("Test a sponsorship price");
+  card.classList.add("pilot");
+  card.append(info("Plan one private pilot for 1–28 days in India. This records a hypothesis. It does not contact a partner, charge money or change the desk quota."));
+  if(!view.quota.limit){
+    card.append(notice("The group quota is paused. Set a positive allowance before planning a pilot."));
+    return;
+  }
+  const f=form(card,{action:"pilotPlan"},"Save proposal","Proposal saved. Record a response only after talking to the partner.");
+  const start=f.field("start","First day · IST","date",{min:ledger.earliest,max:ledger.latest});
+  const end=f.field("end","Last day · inclusive","date",{min:ledger.earliest,max:shiftDay(ledger.latest,27)});
+  const unit=f.field("unit","Price basis","select",{"":"Select a unit",request:"Per sponsored request",period:"One fee for the pilot"});
+  const price=f.field("pricePaise","Proposed price per unit (₹)","money");
+  const count=f.field("proposed","Proposed number of requests","kg",{max:28*view.quota.limit});
+  const preview=notice("");
+  preview.setAttribute("role","status");
+  count.parentElement.after(preview);
+  const update=()=>{
+    end.min=start.value||ledger.earliest;
+    if(start.value)end.max=shiftDay(start.value,27);
+    const period=1+(end.valueAsNumber-start.valueAsNumber)/86400000;
+    const valid=start.validity.valid&&end.validity.valid&&period>=1&&period<=28;
+    count.max=view.quota.limit*(valid?period:28);
+    const total=Math.round(price.valueAsNumber*100)*(unit.value==="request"?count.valueAsNumber:1);
+    const complete=valid&&unit.value&&price.validity.valid&&count.validity.valid;
+    preview.textContent=!valid?"Start on or after "+ledger.earliest+". The first day must have no prior requests.":
+      period+" days · capacity "+count.max+" requests. "+(!complete?"Enter the price and volume to preview the proposal.":
+        total>100_000_000?"Reduce the total to ₹10,00,000 or less.":"Proposed total "+money(total)+".");
+  };
+  card.addEventListener("input",update);
+  update();
+}
+
+function exportPilot(pilot){
+  if(!view?.account.coordinator||view.sponsor?.pilot!==pilot||busy)return;
+  const record={
+    format:"trunk-call-pilot-v1",currency:"INR",amountUnit:"paise",timezone:"Asia/Kolkata",
+    provenance:"Usage comes from this desk. Costs are operator allocations. Decisions and payments are coordinator reports without independent verification.",
+    definitions:"Trial agreement and renewal interest are separate from payment. Modeled totals cap usage at proposed volume. Differences use assigned costs only.",
+    review:pilot.review
+  };
+  const url=URL.createObjectURL(new Blob([JSON.stringify(record,null,2)],{type:"application/json"}));
+  const link=make("a");
+  link.href=url;
+  link.download="private-pilot-"+pilot.review.asOf+".json";
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function pilotReview(ledger){
+  const pilot=ledger.pilot;
+  if(!pilot)return pilotPlan(ledger);
+  const {review,id,revision}=pilot;
+  const {plan,requests,covered,assignedPaise,unitCostPaise,modeledPaise,modeledDifferencePaise,paymentDifferencePaise}=review;
+  const {responses,payment}=plan, last=responses.at(-1);
+  const ref={pilotId:id,revision};
+  const summary=panel("Private pilot · "+review.phase);
+  summary.classList.add("pilot");
+  summary.append(info(plan.start+" to "+plan.end+" inclusive · IST"),
+    notice(requests+" requests recorded · "+plan.proposed+" proposed"),
+    info("Proposal · "+money(plan.pricePaise)+(plan.unit==="request"?" per request":" for the period")+" · "+money(review.proposedPaise)+" total at planned volume."),
+    info("Cost coverage · "+covered+" of "+requests+" requests."+(covered?" Assigned "+money(assignedPaise)+" · "+money(unitCostPaise)+" per covered request.":" No costs assigned yet.")));
+  const difference=(label,p)=>label+" · "+(p===0?"matches assigned costs":money(Math.abs(p))+(p>0?" over":" short of")+" assigned costs");
+  if(modeledPaise==null)summary.append(info("Cost comparison needs a closed period, at least one request and reviewed costs for every active day."));
+  else summary.append(info("Modeled price at actual usage · "+money(modeledPaise)+(plan.unit==="request"?" capped at the proposal.":".")+" "+difference("Model",modeledDifferencePaise)+"."));
+  summary.append(info("Assigned costs exclude any unallocated expenses. Modeled prices are estimates. No payments are processed here."));
+  const decision=post(summary,"Partner response");
+  if(!last)decision.append(info("No partner response recorded."));
+  for(const r of responses)decision.append(info(r.date+" · "+decisions[r.decision]));
+  decision.append(notice(payment?"Payment reported · "+money(payment.receivedPaise)+" on "+payment.date:"No payment reported."),
+    info("Coordinator reports only. Trial approval and renewal interest do not establish a paid contract."));
+  if(paymentDifferencePaise!=null)decision.append(info(difference("Reported payment",paymentDifferencePaise)+"."));
+  const controls=make("div","","row");
+  controls.append(button("Download private JSON",()=>exportPilot(pilot)),
+    action("Remove pilot",{...ref,action:"pilotErase",confirm:true},"Pilot removed. Desk usage is unchanged.",
+      "Permanently remove the proposal, responses and payment report? Usage and cost allocations stay on the desk."));
+  summary.append(controls,info("The desk removes this pilot on "+plan.expires+" IST. Keep any local copy private and delete it separately."));
+
+  const record=panel("Record partner feedback");
+  record.classList.add("pilot");
+  record.append(info("Use a real conversation and the actual date. Keep all names, contact details, receipts and financial identifiers off the desk."));
+  const dates={min:last?.date??plan.created,max:ledger.today};
+  if(responses.length<10){
+    const options={"":"Select a response",...decisions};
+    if(last)delete options[last.decision];
+    if(ledger.today<=plan.end||!requests||!responses.some(r=>r.decision==="trial"))delete options.renew;
+    if(dates.min>plan.end)delete options.trial;
+    const f=form(record,{...ref,action:"pilotResponse"},"Record response","Partner response recorded privately.");
+    f.field("decision","Partner’s decision","select",options);
+    f.field("date","Response date · IST","date",dates);
+    f.field("consent","The partner gave this response and permitted this private record.","checkbox");
+    f.line("Renewal interest requires a completed trial with actual requests. Up to ten changes per pilot.");
+  }else record.append(info("The ten-response limit has been reached."));
+  if(!payment&&["trial","renew"].includes(last?.decision)){
+    const part=make("details");
+    part.append(make("summary","Record an actual payment"));
+    record.append(part);
+    const f=form(part,{...ref,action:"pilotPayment"},"Record payment report","Payment report recorded. No funds were transferred.");
+    f.line("One reviewed payment up to "+money(review.proposedPaise)+". Do not enter promises or invoices awaiting payment.");
+    f.field("receivedPaise","Amount actually received (₹)","money",{max:review.proposedPaise/100});
+    f.field("date","Payment date · IST","date",dates);
+    f.field("reviewed","I checked the payment outside Trunk Call and confirmed receipt.","checkbox");
+    f.field("consent","The partner permitted this private payment record.","checkbox");
+  }
+}
+
 function sponsor(){
   const ledger=view.sponsor;
-  if(!ledger)return;
+  if(!ledger||!view.account.coordinator)return;
+  pilotReview(ledger);
   const overview=panel("Sponsored requests · Last 30 days");
   const money=p=>p==null?"Awaiting reviewed costs":"₹"+(p/100).toFixed(2);
   overview.append(notice(ledger.requests+" requests · "+ledger.remaining+" left today"),

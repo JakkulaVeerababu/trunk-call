@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { isoDay } from "./when.ts";
-import {countSponsored,recordAllocation,rollLedger,sponsorReport} from "./sponsorship.ts";
+import {applyPilot,countSponsored,recordAllocation,rollLedger,sponsorReport} from "./sponsorship.ts";
 
 const DAY = 86_400_000;
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -64,6 +64,7 @@ interface Sale extends Post {
 }
 interface Desk {
   usage?:Parameters<typeof sponsorReport>[0]["usage"];
+  pilot?:Parameters<typeof sponsorReport>[0]["pilot"];
   family?: boolean;
   name: string; quota: number; day: string; used: number;
   offers: Offer[]; trips: Trip[]; requests: Request[]; sales: Sale[];
@@ -135,6 +136,15 @@ function mutate(d: Desk, a: Account, input: Input, now: number) {
   const memberOnly = () => check(!a.coordinator, "Use your member account for this.", 403);
   const coordinatorOnly = () => check(a.coordinator, "Coordinator access required.", 403);
   switch (input.action) {
+    case "pilotPlan":
+    case "pilotResponse":
+    case "pilotPayment":
+    case "pilotErase": {
+      coordinatorOnly();
+      const problem=applyPilot(d,input,randomUUID());
+      if(problem)throw new DeskError(problem);
+      break;
+    }
     case "offer": {
       coordinatorOnly();
       check(d.offers.length < 50, "Withdraw an older listing first.");
@@ -431,7 +441,7 @@ export class Cooperative {
         if (desk.receipts[key]) {
           check(desk.receipts[key].hash === hash, "Please start a new request.", 409);
         } else {
-          check(Object.keys(desk.receipts).length < 5000 || input.action === "erase" || input.action === "leave" ||
+          check(Object.keys(desk.receipts).length < 5000 || input.action === "erase" || input.action === "pilotErase" || input.action === "leave" ||
             input.action === "cancel" || input.action === "withdraw", "Daily change limit reached.", 429);
           mutate(desk, account, input, now);
           desk.receipts[key] = { timestamp: now, hash };

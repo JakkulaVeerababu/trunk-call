@@ -5,6 +5,7 @@ import { join, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { maintenance } from "../scripts/maintenance.ts";
+import { bundle,unpack } from "../scripts/vault.ts";
 import { scheduleFile, currentSchedule } from "../src/store.ts";
 import { Cooperative } from "../src/cooperative-store.ts";
 import { isoDay } from "../src/when.ts";
@@ -28,6 +29,27 @@ async function fixture(t:TestContext) {
   const drill = (path=dest) => maintenance(data,["drill",day,path],now);
   return { data,dest,root,today,run,drill,queue,folder };
 }
+
+test("private off-host drill checks the service, date, file set, hashes and clean destination",async t=>{
+  const {data,root,run,dest}=await fixture(t);
+  await run();
+  const blob=bundle(root,"trunk-call",day);
+  assert.ok(unpack(blob,"trunk-call",day).verified);
+  assert.throws(()=>unpack(blob,"trunk-call-web",day));
+  assert.throws(()=>unpack(blob,"trunk-call","2026-12-28"));
+  assert.throws(()=>unpack(blob,"trunk-call",day,data));
+  assert.throws(()=>bundle(root,"other",day));
+  const broken=JSON.parse(blob);
+  broken.items["schedule.sqlite"]="eA==";
+  assert.throws(()=>unpack(JSON.stringify(broken),"trunk-call",day,dest));
+  assert.equal(existsSync(join(dest,"schedule.sqlite")),false);
+  const extra=JSON.parse(blob);
+  extra.items["../new.txt"]="aA==";
+  assert.throws(()=>unpack(JSON.stringify(extra),"trunk-call",day,dest));
+  unpack(blob,"trunk-call",day,dest);
+  assert.deepEqual(currentSchedule(pathToFileURL(dest+sep)),[privateRow]);
+  assert.throws(()=>unpack(blob,"trunk-call",day,dest));
+});
 
 test("maintenance snapshots on IST boundary, respects source, excludes tickets and proves recovery separately",async t=>{
   const {data,today,dest,run,drill,queue,folder}=await fixture(t);

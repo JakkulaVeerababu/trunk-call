@@ -3,6 +3,21 @@ import type { Judge } from "./gate.ts";
 import { englishLetters } from "./letters.ts";
 import { numbersOff } from "./numbers.ts";
 import { sound } from "./sound.ts";
+import type { Language } from "../config.ts";
+import { shareIn, tokens } from "../turn-taking.ts";
+
+/** Small English words written in the letters of Telugu or Hindi. One can be a loan word, but three make an English sentence. */
+const ENGLISH_IN = {
+  te: new Set("ద అండ్ ఆఫ్ ఈజ్ ఆర్ వాజ్ వర్ హ్యాస్ హ్యావ్ హ్యాడ్ విల్ సేస్ సెడ్ బిఫోర్ ఆఫ్టర్ బీన్ ఫ్రమ్ విత్ ఫర్ దట్ దిస్ ఆన్ ఇన్ టు ఇట్ హిస్ హర్ దేర్ బై ఆల్సో విచ్".split(" ")),
+  hi: new Set("द एंड ऑफ इज आर वाज वर हैज हैव हैड विल सेज सेड बिफोर आफ्टर बीन फ्रॉम विद फॉर दैट दिस ऑन इट हिज हर देयर बाय ऑल्सो विच".split(" ")),
+};
+
+/** The model sometimes reads an English page aloud as it stands. The caller asked in their own language. */
+export function otherTongue(spoken: string, language: Language): string | null {
+  if (language.id === "en") return null;
+  const small = language.id === "te" || language.id === "hi" ? new Set(tokens(spoken).filter((word) => ENGLISH_IN[language.id as "te" | "hi"].has(word))).size : 0;
+  return shareIn(spoken, language.id) < 0.35 || small >= 3 ? `That was English and not ${language.english}. Say it in simple everyday ${language.english}, in its own script.` : null;
+}
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 

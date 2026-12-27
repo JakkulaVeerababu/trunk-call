@@ -76,6 +76,19 @@ sudo trunk-call ring   # paste the key, the organisation ID and the workspace ID
 
 From a Windows computer, `deploy\send-ring.ps1` asks for the same three values. Neither one places a call. Without these settings the operator never offers to ring anyone.
 
+## When a caller pauses in the middle of a sentence
+
+People stop to think. The voice agent then sends the first half of the sentence, and a second or two later the whole sentence again. It drops our reply to the first half, so nobody hears it. We measured this on our own calls, and [the rules](../src/turn-taking.ts) follow from it:
+
+- A longer reading of the same sentence replaces the first one. A lookup or a callback that began with the half is undone, and an older lookup goes on.
+- An answer that nobody can have heard yet is given again. An answer that the voice agent did not read out is repeated once.
+- While a website is open or a question waits, words wait two seconds for the rest of their sentence. A yes, a no, a stop or “call me back” waits three, because 20 of the 21 cut sentences in our calls came whole within 2.6 seconds. If the rest still comes too late, the operator says that it has already gone ahead.
+- “I am still checking” is rare, because each of these lines costs one more request.
+- “Okay” and “hello?” do not start a new question. “Call me back when you have the answer” is understood in the caller’s own words, and a callback is never promised unless it is saved.
+- One misheard word does not change the language of the call. A full sentence, or the name of the language, does.
+
+[The tests](../test/turn-taking.test.ts) replay these calls with invented names.
+
 ## Watch a call
 
 When a caller says “watch code”, the operator reads out four digits. They open the call on the web page under `/watch`. [Enable the web page](server.md#the-web-page) first. The page asks this phone line for the live view at `PUBLIC_URL/phone/live` using that four-digit code. The callback receipt below uses a separate eight-digit code.

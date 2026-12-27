@@ -44,6 +44,8 @@ type Row = Readonly<Watch>;
 type Change = { id: string; before: string; expires: number } &
   ({ action: "cancel" | "done" | "snooze" | "forget" } | { action: "move" | "target"; value: number });
 interface Session {
+  /** How often the code was asked for again. */
+  reminded?: number;
   number: string;
   expires: number;
   recover: boolean;
@@ -134,21 +136,27 @@ export class PrivateTasks {
     const reply = (say: string) => ({ say, status: "listening" as const });
     this.recent.set(id, now + 30 * minute);
     let session = this.sessions.get(id);
+    const askCode = () => reply(say(
+      "Say your eight-digit Trunk Call task code in private. Never give a bank code.",
+      "ఎవరూ లేనప్పుడు ఎనిమిది అంకెల ట్రంక్ కాల్ టాస్క్ కోడ్ చెప్పండి. బ్యాంక్ కోడ్ చెప్పకండి.",
+      "अकेले में आठ अंकों का ट्रंक कॉल काम का कोड बोलें। बैंक कोड न दें।"));
+    const asked = !!session && !session.owner;
     if (!this.valid(number) || (session && (session.number !== number || session.expires <= now))) return stop(failed);
     if (end.test(text)) return stop(noChange);
     if (!session) {
       session = { number, expires: now + minute, recover: !list.test(text), delivery };
       this.sessions.set(id, session);
-      if (list.test(text) || missed.test(text) || /^(?:hello|hi|హలో|नमस्ते)$/u.test(text)) return reply(say(
-        "Say your eight-digit Trunk Call task code in private. Never give a bank code.",
-        "ఎవరూ లేనప్పుడు ఎనిమిది అంకెల ట్రంక్ కాల్ టాస్క్ కోడ్ చెప్పండి. బ్యాంక్ కోడ్ చెప్పకండి.",
-        "अकेले में आठ अंकों का ट्रंक कॉल काम का कोड बोलें। बैंक कोड न दें।"));
+      if (list.test(text) || missed.test(text) || /^(?:hello|hi|హలో|नमस्ते)$/u.test(text)) return askCode();
     }
     let opened = false;
     if (!session.owner) {
       const lock = this.failures.get(number);
       if (lock && lock.until > now && lock.count >= 5) return stop(failed);
       const code = digits(text);
+      // They only finished the sentence before, or did not catch the question.
+      if (asked && !/\d/.test(code) && (session.reminded = (session.reminded ?? 0) + 1) <= 2) return askCode();
+      // They paused in the middle of the code. No task can have so short a code.
+      if (/^\d{1,7}$/.test(code)) return reply(say("Please say all eight digits together.", "ఎనిమిది అంకెలు కలిపి చెప్పండి.", "आठों अंक एक साथ बोलिए।"));
       const owner: Owner = { kind: "phone", id: number, taskKey: this.key(number, code) };
       const target = session.delivery;
       if (!/^\d{8}$/.test(code) || !keeper.privateTasks(owner).some(w => !target || w.id === target)) {

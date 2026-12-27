@@ -1,3 +1,4 @@
+import { WHOLE } from "./pace.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate as tick } from "node:timers/promises";
@@ -326,6 +327,7 @@ test("browser callback and real handset transport with simulated dialer each get
   let active: Call | undefined;
   const desk = new PhoneDesk(exchange, 1, (language, emit, ex, who, show) =>
     active = new Call(language, emit, {}, undefined, { owner: who, keeper: ex.keeper, silent: true, show }));
+  desk.pace = WHOLE;
   t.after(() => active?.end("done", false));
   const say = async (words: string) => (await desk.turn({ words, language: "English", interaction_id: "negotiation", caller: mobile })).say;
   assert.match(await say("Is the trip worth it?"), /Chittoor leads by ₹760/);

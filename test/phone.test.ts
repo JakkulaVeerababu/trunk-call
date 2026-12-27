@@ -1,3 +1,4 @@
+import { WHOLE } from "./pace.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CallEvent } from "../src/call.ts";
@@ -21,7 +22,9 @@ function desk(most = 2, asking = () => false) {
     spoken.push(language.id);
     return { openedWith: (news: { english: string }) => opened.push(news.english), speakIn: (next: { id: string }) => spoken.push(next.id), heard: (words: string) => heard.push(words), waitingForCaller: asking, watchCommand: () => null, working: () => false, delivered: () => {}, end: () => emit({ type: "ended", reason: "x" } as CallEvent) };
   }) as never;
-  return { desk: new PhoneDesk(exchange, most, make, 0), exchange, heard, emits, spoken, placed, opened };
+  const phone = new PhoneDesk(exchange, most, make, 0);
+  phone.pace = WHOLE;
+  return { desk: phone, exchange, heard, emits, spoken, placed, opened };
 }
 const say = (text: string) => ({ type: "operator", text }) as CallEvent;
 const task = (state: string) => ({ type: "task", state, goal: "g" }) as CallEvent;
@@ -42,6 +45,7 @@ test("digits require a live interaction, current prompt and same caller, once on
     }
   })) as never;
   const phone=new PhoneDesk(new Exchange(null),2,make,0);
+  phone.pace=WHOLE;
   const base={interaction_id:"call",caller:"9876543210",language:"en"};
   const digit={...base,dtmf:"1",keypad_id:prompt.id};
   await phone.turn(digit);
@@ -108,11 +112,23 @@ test("an answer that was not read out yet is never lost when the caller speaks",
   emits[0]!({ type: "operator", text: "I am still checking.", passing: true });
   emits[0]!(task("done"));
   emits[0]!(say("It is 20 rupees."));
-  assert.deepEqual(await phone.turn({ interaction_id: "1", words: "hello?" }), { say: "It is 20 rupees.", status: "working" });
-  assert.deepEqual(heard, ["onion price", "hello?"]);
-  const reply = phone.wait({ interaction_id: "1" });
-  emits[0]!(say("Anything else?"));
-  assert.deepEqual(await reply, { say: "Anything else?", status: "listening" });
+  // Nothing to answer, so they get what they wait for and the operator is not asked again.
+  assert.deepEqual(await phone.turn({ interaction_id: "1", words: "hello?" }), { say: "It is 20 rupees.", status: "listening" });
+  assert.deepEqual(heard, ["onion price"]);
+  const next = phone.turn({ interaction_id: "1", words: "tomato price" });
+  emits[0]!(say("It is 30 rupees."));
+  assert.deepEqual(await next, { say: "It is 30 rupees.", status: "listening" });
+  const other = phone.turn({ interaction_id: "1", words: "and potatoes" });
+  emits[0]!(task("started"));
+  emits[0]!(say("Let me look."));
+  await other;
+  emits[0]!(task("done"));
+  emits[0]!(say("It is 40 rupees."));
+  // A new question together with an unread answer: both come in one reply.
+  const both = phone.turn({ interaction_id: "1", words: "who made you" });
+  emits[0]!(say("I am a computer program."));
+  assert.deepEqual(await both, { say: "It is 40 rupees. I am a computer program.", status: "listening" });
+  assert.deepEqual(heard, ["onion price", "tomato price", "and potatoes", "who made you"]);
 });
 test("words said before a question was read out never answer it", async () => {
   let asking = false;

@@ -165,10 +165,13 @@ async function fromPhone(path: string, request: IncomingMessage, response: Serve
   if (path === "/phone/turn" || path === "/phone/wait") {
     if (!known) return json(response,404,{});
     const began = phones.latency.now();
+    let gone = false;
+    response.once("close", () => { gone = !response.writableFinished; });
     const reply = await (path === "/phone/turn" ? phones.turn(body) : phones.wait(body));
     phones.latency.route(path === "/phone/turn" ? "turn" : "wait", began);
     // Enough to see where a call went wrong, without what was said or who called.
-    console.log(new Date().toISOString(), path, "call", reply.status, Math.round(phones.latency.now()-began), "ms");
+    console.log(new Date().toISOString(), path, "call", gone ? "given up" : reply.status, Math.round(phones.latency.now()-began), "ms");
+    if (gone) return phones.lost(body, reply);
     return json(response, 200, reply);
   }
   if (path === "/phone/ended") {
@@ -432,6 +435,9 @@ function connect(client: WebSocket, request: IncomingMessage): void {
   });
 }
 
+/** After this long without a word, a call gives its line to somebody who waits for one. */
+const QUIET_LINE_MS = 45_000;
+
 function begin(client: WebSocket, request: IncomingMessage, hello: Hello, lang: string | null): void {
   const send = (event: object) => {
     if (client.readyState === client.OPEN) client.send(JSON.stringify(event));
@@ -443,7 +449,12 @@ function begin(client: WebSocket, request: IncomingMessage, hello: Hello, lang: 
   };
   if (!invitations.access(request)) return refuse(INVITE);
   if (!hasApiKey()) return refuse("The operator is not connected yet. You can still try the free demo.");
-  if (active.size >= MAX_ACTIVE_CALLS) return refuse("All lines are busy. Please try again in a few minutes.");
+  if (active.size >= MAX_ACTIVE_CALLS) {
+    // A page that somebody left open must not keep the next caller out.
+    const [idle] = [...active].map((call) => ({ call, quiet: call.quietFor() })).filter((one) => one.quiet > QUIET_LINE_MS).sort((a, b) => b.quiet - a.quiet);
+    if (!idle) return refuse("All lines are busy. Please try again in a few minutes.");
+    idle.call.end("The line was quiet, and somebody else was waiting for it. Call again at any time.");
+  }
   if (budget.reached()) return refuse(LIMIT_WORDS);
   const { extras, language: chosen, expected } = extrasFor(hello);
   if (!expected && tooMany(callerAddress(request))) return refuse("Too many calls from here in the last hour. Please try again later.");

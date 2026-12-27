@@ -1,3 +1,4 @@
+import { WHOLE } from "./pace.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -262,6 +263,7 @@ test("phone path issues a code, saves an actual PM-KISAN reminder, shields the o
   const exchange = new Exchange(null, async (_n, _l, message) => !!outgoing.push(message));
   await exchange.keeper.loaded;
   const phone = new PhoneDesk(exchange, 4, undefined, 0);
+  phone.pace = WHOLE;
   const turn = async (id: string, words: string, caller=number) =>
     (await phone.turn({ interaction_id:id, caller, words, language:"English" })).say;
   const finish = (interaction_id: string) => phone.ended({ interaction_id, user_phone_number:number, duration:0 });

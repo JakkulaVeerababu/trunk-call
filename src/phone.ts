@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { PhonePasses } from "./invitations.ts";
 import { budget } from "./budget.ts";
-import { Call, type CallEvent } from "./call.ts";
+import { Call, type CallEvent, type Retracted } from "./call.ts";
 import { LANGUAGES, languageById, type Language, MAX_RINGS_PER_DAY } from "./config.ts";
 import type { Exchange } from "./exchange.ts";
 import { spend } from "./meter.ts";
@@ -15,6 +15,8 @@ import { cooperativeVoice } from "./cooperative.ts";
 import { MemberLines } from "./cooperative-line.ts";
 import { PrivateTasks, startsPrivate, taskRequest } from "./private-tasks.ts";
 import { PhoneLatency, type HandsetTurn, type PhoneLookup } from "./phone-latency.ts";
+import { returnChoice, stopRequest } from "./operator/quick-turn.ts";
+import { clearlySpeaks, continues, isHello, isListening, PACE, type Pace, sameSentence, type Spoken, tooSoon } from "./turn-taking.ts";
 
 async function bulletin(words:string, lang:string):Promise<string|null> {
   if (!/^(?:co-?operative|సహకార(?: సంఘం|ి)?|सहकारी(?: समिति)?)\s+(?:offers?|trucks?|ధరలు|లారీలు|भाव|ट्रक)[ 0-9०-९౦-౯.,?!।-]{0,30}$/iu.test(words)) return null;
@@ -44,6 +46,20 @@ export interface PhoneReply {
   status: "working" | "listening" | "ended";
 }
 
+type Asked = { interaction_id?: unknown; caller?: unknown; language?: unknown; words?: unknown; dtmf?: unknown; keypad_id?: unknown };
+
+/** Words of the operator, with the number of the caller's sentence they belong to. */
+interface Said {
+  text: string;
+  /** Only fills a wait. */
+  passing: boolean;
+  /** What a lookup found. */
+  result?: boolean;
+  /** Not from the operator, so the same words from the caller bring it again. */
+  outside?: boolean;
+  turn: number;
+}
+
 interface Line {
   timing?: HandsetTurn;
   lookup?: PhoneLookup;
@@ -52,8 +68,26 @@ interface Line {
   show: Show;
   language: Language;
   owner: Owner;
-  /** Not read out yet. Passing words only fill a wait. */
-  lines: { text: string; passing: boolean }[];
+  /** Not read out yet. */
+  lines: Said[];
+  /** An answer that waits for the reply to what the caller said meanwhile. */
+  kept: Said[];
+  /** Counts the caller's sentences. */
+  turn: number;
+  /** The sentence that the running lookup came from. */
+  taskTurn: number;
+  said?: Spoken;
+  /** The last sentence that the operator really got. Only that one can be taken back. */
+  given: number;
+  /** A sentence that still waits for its second half. */
+  held?: { words: string; local: boolean };
+  /** What the voice agent got last. It is not certain that the caller heard it. */
+  told?: { at: number; lines: Said[]; reply: PhoneReply; lost?: boolean; again?: boolean };
+  /** When something was last said in this turn, and how many times it only filled a wait. */
+  spokeAt: number;
+  cues: number;
+  /** A language that they may have changed to. */
+  maybe?: string;
   busy: boolean;
   ended: boolean;
   wake: (() => void) | null;
@@ -126,6 +160,10 @@ export class PhoneDesk {
   private makeCall: typeof newCall;
   private ringBackAfterMs: number;
   readonly latency: PhoneLatency;
+  /** The last reply in a call that has no operator, such as the callback demonstration. */
+  private readonly plain = new Map<string, { reply: PhoneReply; at: number; again?: boolean }>();
+  /** Tests that speak many sentences in one moment choose their own. */
+  pace: Pace = PACE;
 
   constructor(exchange: Exchange, most: number, makeCall = newCall, ringBackAfterMs = RING_BACK_AFTER_MS, latency = new PhoneLatency()) {
     this.latency = latency;
@@ -137,7 +175,19 @@ export class PhoneDesk {
   }
 
   /** The caller said something. */
-  async turn(body: { interaction_id?: unknown; caller?: unknown; language?: unknown; words?: unknown; dtmf?:unknown; keypad_id?:unknown }): Promise<PhoneReply> {
+  async turn(body: Asked): Promise<PhoneReply> {
+    const reply = await this.answer(body);
+    const id = String(body.interaction_id ?? "");
+    if (reply.status === "ended") this.plain.delete(id);
+    if (reply.status !== "listening" || !reply.say || !body.words) return reply;
+    // Some replies never pass through the operator. They can be missed as well.
+    const line = this.open.get(id);
+    if (line && line.told?.reply !== reply) line.told = { at: Date.now(), lines: [{ text: reply.say, passing: false, outside: true, turn: line.turn }], reply };
+    else if (!line && (this.plain.size < 2000 || this.plain.has(id))) this.plain.set(id, { reply, at: Date.now() });
+    return reply;
+  }
+
+  private async answer(body: Asked): Promise<PhoneReply> {
     const began = this.latency.now();
     const id = String(body.interaction_id ?? "");
     const words = String(body.words ?? "").trim();
@@ -203,12 +253,30 @@ export class PhoneDesk {
         return { say: issued.say, status: "listening" };
       }
       line = this.connect(id, body, words);
-    } else {
-      const language = languageOf(body.language, words, line.language);
-      if (language.id !== line.language.id) line.call.speakIn((line.language = language));
     }
+    const now = Date.now();
+    const again = !!line.said && sameSentence(line.said, words, now, this.pace);
+    const language = this.steady(line, languageOf(body.language, words, line.language), words, again);
+    if (language.id !== line.language.id) line.call.speakIn((line.language = language));
     if (line.owner.id !== "unknown") this.spoke.set(line.owner.id, line.language);
-    if (!taskMode && this.recovery.handles(id,words)) {
+    const recovering = !taskMode && this.recovery.handles(id, words);
+    if (taskMode || recovering) {
+      const { told, held, said } = line;
+      // A code that they are just saying is not given up for a word after it. The reply to it follows.
+      if (held?.local && !again && (isHello(words) || (/\d/.test(held.words) && !/\d/.test(words)))) return { say: "", status: "working" };
+      // A yes to a question that they cannot have heard yet.
+      if (told?.reply.status === "listening" && isListening(words) && !(said && continues(said.words, words)) && tooSoon(told.at, words, now, this.pace)) {
+        told.at = now;
+        return told.reply;
+      }
+      this.settle(line, words, again, now, false);
+      // Half a code would fail, and half a "yes, but" would agree.
+      const rest = (/\d/.test(words) || isListening(words)) && this.hold(line, words, this.pace.decide, true);
+      if (rest && await rest) return { say: "", status: "working" };
+      if (line.ended) return this.next(line, 0);
+      line.lines = line.lines.filter((one) => !one.passing);
+    }
+    if (recovering) {
       line.show.close(true);
       line.usedAt=Date.now();
       this.farms.forgetTurn(id);
@@ -216,7 +284,7 @@ export class PhoneDesk {
           (!this.recovery.saving(words) && (line.busy || line.call.working() || budget.reached())) ||
           this.exchange.newsToldTo(line.owner)) {
         this.recovery.close(id);
-        return {say:"Finish the current question on the same mobile first.",status:"listening"};
+        return this.first(line, "Finish the current question on the same mobile first.");
       }
       const action=this.recovery.turn(id,number,words,line.language.id,line.call.recoverable?.());
       if ("say" in action) return {say:action.say,status:"listening"};
@@ -233,21 +301,35 @@ export class PhoneDesk {
       this.farms.forgetTurn(id);
       if (startsPrivate(words)) return { say: "Say start private tasks at the beginning of a new call.", status: "listening" };
       if (line.busy || line.lines.length || line.call.working() || line.call.waitingForCaller())
-        return { say: "Please finish your current question first.", status: "listening" };
+        return this.first(line, "Please finish your current question first.");
       const response = await this.privateTasks.turn(id, number ?? "", words, line.language.id, this.exchange.keeper, returning);
       if (response.status === "ended") line.call.end("Private task access ended.", false);
       return response;
     }
-    // An answer they have not heard yet is read out first. The reply to these words follows.
-    const unread = line.lines.splice(0).filter((one) => !one.passing).map((one) => one.text).join(" ");
+    const undone = this.settle(line, words, again, now);
+    // While a website is open or a question waits, half a sentence could stop or answer the wrong thing.
+    const deciding = !!line.call.deciding?.(words);
+    const risky = line.busy || deciding || line.call.waitingForCaller() || (!again && line.call.working());
+    const urgent = stopRequest(words) && line.call.filling?.();
+    const pause = deciding || stopRequest(words) || returnChoice(words) ? this.pace.decide : this.pace.hold;
+    const rest = !undone?.took && risky && !urgent && !line.call.watchCommand?.(words) && this.hold(line, words, pause);
+    if (rest && await rest) return { say: "", status: "working" };
+    if (line.ended) return this.next(line, 0);
+    // An answer they have not heard yet is read out first, together with the reply to these words.
+    const waiting = line.lines.splice(0).filter((one) => !one.passing);
+    const unread = waiting.map((one) => one.text).join(" ");
     // A question they have not heard yet cannot have been answered.
     const unheard = unread !== "" && line.call.waitingForCaller();
     if (unread) this.latency.response(line.timing, unheard ? "question" : line.busy ? "progress" : "answer", false);
     const command = unheard ? line.call.watchCommand(words) : null;
+    if (undone?.took) {
+      // The operator has the whole answer now, and goes on where it was.
+      if (unread) return this.tell(line, waiting, unheard || !line.busy ? "listening" : "working");
+      this.startTurn(line, began);
+      return this.next(line, FIRST_WAIT_MS);
+    }
     if (unheard && !command) {
-      line.usedAt = Date.now();
-      line.call.delivered();
-      return { say: unread, status: "listening" };
+      return this.tell(line, waiting, "listening");
     }
     if (isFarmCommand(words)) {
       line.show.close(true);
@@ -272,24 +354,146 @@ export class PhoneDesk {
         return {say:reply,status:"listening"};
       }
     }
+    if (!command && !line.call.waitingForCaller()) {
+      // "Okay", "hello?" or "call me back with it", while the answer is already here.
+      const more = line.call.working();
+      if (unread && !line.busy && (isListening(words) || (!undone && !more && returnChoice(words) === "accept"))) return this.tell(line, waiting, more ? "working" : "listening");
+      // They only wait. A reply to that would come between them and the answer.
+      if (!unread && line.busy && isListening(words)) {
+        if (isHello(words)) line.call.reassure?.();
+        else line.spokeAt ||= Date.now();
+        return this.next(line, WAIT_MS, false, isHello(words));
+      }
+    }
     this.startTurn(line, began);
-    line.call.heard(command ?? words, false);
+    line.kept.push(...waiting);
+    line.given = line.turn;
+    line.call.heard(command ?? words, false, line.turn);
     if (!unread) return this.next(line, FIRST_WAIT_MS);
-    line.usedAt = Date.now();
+    // One reply with both, because the voice agent often does not ask for a second one.
+    const turn = line.turn;
+    const reply = await this.next(line, this.pace.together);
+    if (line.turn !== turn) return { say: "", status: "working" };
+    return this.tell(line, [...line.kept.splice(0), ...(reply.say ? line.told?.lines ?? [] : [])], reply.status);
+  }
+
+  /** What the voice agent is told to say now. */
+  private tell(line: Line, lines: Said[], status: PhoneReply["status"]): PhoneReply {
+    const reply: PhoneReply = { say: lines.map((one) => one.text).join(" "), status };
+    line.usedAt = line.spokeAt = Date.now();
+    line.told = { at: line.usedAt, lines, reply };
+    this.replied(line);
     line.call.delivered();
-    return { say: unread, status: line.ended ? "ended" : "working" };
+    return reply;
+  }
+
+  private replied(line: Line): void {
+    if (line.said && !line.said.replied) line.said = { ...line.said, at: Date.now(), replied: true };
+  }
+
+  /** Whether they changed their language, or one word was only misheard. */
+  private steady(line: Line, next: Language, words: string, again: boolean): Language {
+    if (next.id === line.language.id || !line.said) {
+      line.maybe = undefined;
+      return next;
+    }
+    const named = words.trim().replace(/[.!?।]+$/, "").toLowerCase();
+    if (named === next.english.toLowerCase() || named === next.native || clearlySpeaks(next, words) || (line.maybe === next.id && !again && this.pace.merge > 0)) {
+      line.maybe = undefined;
+      return next;
+    }
+    line.maybe = next.id;
+    return line.language;
+  }
+
+  /** An answer that still waits comes before the refusal, or nobody would ever hear it. */
+  private first(line: Line, refusal: string): PhoneReply {
+    const waiting = line.lines.splice(0);
+    return waiting.length ? this.tell(line, [...waiting, { text: refusal, passing: false, outside: true, turn: line.turn }], "listening") : { say: refusal, status: "listening" };
+  }
+
+  /**
+   * Begins a new sentence. Puts back what they cannot have heard, and forgets the first half of a sentence
+   * that now came whole. Returns what became of that half, if the operator had got it.
+   */
+  private settle(line: Line, words: string, again: boolean, now: number, restore = true): Retracted | null {
+    const { told, held } = line;
+    line.told = line.held = undefined;
+    const question = line.call.waitingForCaller();
+    const older = question && line.busy && line.taskTurn < line.turn;
+    const undone = again && line.given === line.turn ? line.call.retract?.(words) ?? { took: false, stopped: true } : null;
+    if (restore && told && (undone?.took || told.lost || tooSoon(told.at, words, now, this.pace)))
+      line.lines.unshift(...told.lines.filter((one) => !one.passing && (one.outside ? told.lost && !again
+        : one.result || question || undone?.took || told.lost || one.turn < line.turn)));
+    line.lines.unshift(...line.kept.splice(0));
+    // Replies to the first half would answer something they did not mean. The next question of a form that runs
+    // since before is none of those, and neither is the answer to an older question.
+    if (undone && !undone.took) line.lines = line.lines.filter((one) => one.turn !== line.turn || (one.result ? !undone.stopped : older && !one.passing));
+    if (!again && held && !held.local && !stopRequest(words) && !isListening(held.words) && !(question && line.lines.some((one) => !one.passing))) {
+      // Something else followed, so what they said before was a whole sentence too.
+      line.given = line.turn;
+      line.call.heard(held.words, false, line.turn);
+    }
+    line.said = { words, at: now };
+    line.turn += 1;
+    if (undone?.took) line.given = line.turn;
+    return undone;
+  }
+
+  /** Waits for the rest of a sentence. True if other words came, so these need no reply of their own. */
+  private hold(line: Line, words: string, ms: number, local = false): Promise<boolean> | false {
+    if (!ms) return false;
+    const { turn } = line;
+    line.held = { words, local };
+    line.giveUp?.();
+    return new Promise((resolve) => setTimeout(() => {
+      if (line.turn === turn) line.held = undefined;
+      resolve(line.turn !== turn);
+    }, ms));
   }
 
   /** Nothing new was said: waits for the operator's next words. */
   async wait(body: { interaction_id?: unknown }): Promise<PhoneReply> {
-    const line = this.open.get(String(body.interaction_id ?? ""));
-    return line ? this.next(line, WAIT_MS, true) : { say: "", status: "ended" };
+    const id = String(body.interaction_id ?? "");
+    const line = this.open.get(id);
+    if (!line) {
+      const last = this.plain.get(id);
+      if (last?.reply.status !== "listening") return { say: "", status: "ended" };
+      const say = last.again ? "" : last.reply.say;
+      last.again = true;
+      return { ...last.reply, say };
+    }
+    // A question that comes now must not be answered with words from before it.
+    if (line.held !== undefined) {
+      await new Promise((resolve) => setTimeout(resolve, this.pace.hold));
+      return { say: "", status: "working" };
+    }
+    const { told } = line;
+    // The network dropped the last reply, so its words come again.
+    if (told?.lost && !told.again && !line.ended) {
+      told.again = true;
+      line.lines.unshift(...told.lines.filter((one) => !one.passing));
+    }
+    // It asks again after an answer only when it has not read that answer out.
+    if (told && !told.again && told.reply.status === "listening" && !line.lines.length && !line.ended && !line.busy && !line.call.working()) {
+      told.again = true;
+      told.at = line.usedAt = Date.now();
+      return told.reply;
+    }
+    return this.next(line, WAIT_MS, true);
+  }
+
+  /** The voice agent hung up on this request before our reply reached it. */
+  lost(body: { interaction_id?: unknown }, reply: PhoneReply): void {
+    const told = this.open.get(String(body.interaction_id ?? ""))?.told;
+    if (told?.reply === reply) told.lost = true;
   }
 
   /** Subsequent polls continue this turn. Another accepted question interrupts it. */
   private startTurn(line: Line, began: number) {
     this.latency.abandon(line.timing);
     line.timing = this.latency.begin(began);
+    line.spokeAt = line.cues = 0;
   }
 
   /** Sent by Voice Agents when a phone call is over. */
@@ -310,6 +514,7 @@ export class PhoneDesk {
     const seconds = Number(body.duration) || 0;
     // ₹3.50 for each minute begun, and ₹0.20 for each half minute on the phone network.
     spend("Voice Agents", Math.ceil(seconds / 60) * 3.5 + Math.ceil(seconds / 30) * 0.2);
+    this.plain.delete(id);
     const line = this.open.get(id);
     line?.call.end("You hung up.");
     if (this.members.handles(id)) {
@@ -364,7 +569,7 @@ export class PhoneDesk {
 
   private connect(id: string, body: { caller?: unknown; language?: unknown }, words: string, privateOwner?: Owner): Line {
     const owner: Owner = privateOwner ?? { kind: "phone", id: mobile(body.caller) ?? "unknown" };
-    const line: Line = { call: null as unknown as Call, show: this.viewings.start(), language: languageOf(body.language, words), owner, lines: [], busy: false, ended: false, wake: null, giveUp: null, usedAt: Date.now() };
+    const line: Line = { call: null as unknown as Call, show: this.viewings.start(), language: languageOf(body.language, words), owner, lines: [], kept: [], turn: 0, taskTurn: 0, given: 0, spokeAt: 0, cues: 0, busy: false, ended: false, wake: null, giveUp: null, usedAt: Date.now() };
     line.call = this.makeCall(line.language, (event) => this.note(id, line, event), this.exchange, owner, line.show);
     const news = this.exchange.newsToldTo(owner);
     if (news) line.call.openedWith(news);
@@ -381,10 +586,11 @@ export class PhoneDesk {
     }
     if (event.type === "operator") {
       if (event.text && !event.passing) this.latency.readyReply(line.timing);
-      line.lines.push({ text: event.text, passing: !!event.passing });
+      line.lines.push({ text: event.text, passing: !!event.passing, ...(event.result ? { result: true } : {}), turn: event.turn ?? (event.result ? line.taskTurn : line.turn) });
     }
     else if (event.type === "task") {
       line.busy = event.state === "started";
+      if (line.busy) line.taskTurn = line.turn;
       if (line.timing) {
         line.timing.settled = !line.busy;
         line.timing.failed = event.state === "failed";
@@ -422,19 +628,27 @@ export class PhoneDesk {
     if (event.type !== "task") line.wake?.();
   }
 
-  private async next(line: Line, limitMs: number, wait = false): Promise<PhoneReply> {
+  /** Words that only fill a wait are said when they are the first, and then seldom. Each one costs a round trip. */
+  private cueAt(line: Line, soon: boolean): number {
+    if (!line.lines.length) return Number.POSITIVE_INFINITY;
+    return soon || !line.spokeAt ? 0 : line.spokeAt + (line.cues ? this.pace.laterCue : this.pace.cue);
+  }
+
+  private async next(line: Line, limitMs: number, wait = false, soon = false): Promise<PhoneReply> {
     line.usedAt = Date.now();
-    if (!line.lines.length && !line.ended) {
+    const end = line.usedAt + limitMs;
+    while (!line.ended && !line.lines.some((one) => !one.passing)) {
+      const until = Math.min(end, this.cueAt(line, soon)) - Date.now();
+      if (until <= 0) break;
       // Only the newest request gets the words. An older one was given up by the phone network.
       line.giveUp?.();
       const current = await new Promise<boolean>((resolve) => {
-        const timer = setTimeout(() => resolve(true), limitMs);
-        const wake = () => {
+        const timer = setTimeout(() => resolve(true), until);
+        line.wake = () => {
           clearTimeout(timer);
           // A moment more, for a second sentence or a task that starts with the first.
           setTimeout(() => resolve(true), 60);
         };
-        line.wake = wake;
         line.giveUp = () => {
           clearTimeout(timer);
           resolve(false);
@@ -445,8 +659,14 @@ export class PhoneDesk {
     }
     const ready = line.lines.splice(0);
     const lasting = ready.filter((one) => !one.passing);
-    const say = (lasting.length ? lasting : ready).map((one) => one.text).join(" ");
-    if (say) line.call.delivered();
+    // Of several words that only fill a wait, the first is enough.
+    const lines = lasting.length ? lasting : ready.slice(0, 1);
+    const say = lines.map((one) => one.text).join(" ");
+    if (say) {
+      line.call.delivered();
+      line.usedAt = line.spokeAt = Date.now();
+      if (!lasting.length) line.cues += 1;
+    }
     const prompt=line.call.keypadPrompt?.();
     const keypad=prompt && !line.owner.taskKey && lasting.some(item=>item.text===prompt.question) ? {keypad_id:prompt.id} : {};
     const question = !line.ended && line.call.waitingForCaller();
@@ -456,11 +676,15 @@ export class PhoneDesk {
     const result = !say ? "empty" : !lasting.length ? "progress" : question ? "question" :
       status === "working" && !line.timing?.settled ? "progress" : "answer";
     this.latency.response(line.timing, result, wait);
-    return { say, ...keypad, status };
+    const reply: PhoneReply = { say, ...keypad, status };
+    if (say) line.told = { at: Date.now(), lines, reply };
+    if (!wait) this.replied(line);
+    return reply;
   }
 
   private sweep(): void {
     this.recovery.sweep();
+    for (const [id, last] of this.plain) if (Date.now() - last.at > 1_800_000) this.plain.delete(id);
     for(const [key,row] of this.heard) if(row.until<=Date.now()) this.heard.delete(key);
     this.members.sweep();
     this.privateTasks.sweep();

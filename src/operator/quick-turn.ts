@@ -1,4 +1,5 @@
 import { LANGUAGES, type Language } from "../config.ts";
+import { tokens } from "../turn-taking.ts";
 import type { Task } from "./navigator.ts";
 
 const scheduledDays = [
@@ -61,12 +62,42 @@ export function writtenLanguage(words: string, current: Language): Language | un
 export const stopRequest = (text: string) =>
   /^(?:please )?(?:stop(?: now| searching| looking| the search| that| talking)?|cancel (?:the |this )?(?:lookup|search)|ఆపు|ఆపండి|వెతకడం ఆపండి|రద్దు చేయండి|रुको|रुकिए|बंद करो|बस करो|खोज रोकें|ఆగు|aapu|aapandi|ruk jao)$/u.test(plain(text));
 
-/** No substring matches, loose yes/no interpretation or inference from silence. */
+const wordSet = (words: string) => new Set(tokens(words));
+const CALL = wordSet("call calls phone ring callback కాల్ ఫోన్ ఫోను ఫోన్లు కాల్బ్యాక్ कॉल फोन फ़ोन कॉलबैक");
+const DO = wordSet(`చేయండి చెయ్యండి చేయి చెయ్యి చెయ్ చేయ్ చేసెయ్ చేసేయండి చేసేయ్ చెయ్యవా చేయవా చేయగలవా చేయగలరా చేస్తావా చేస్తారా కొట్టు కొట్టండి cheyyandi cheyandi cheyyi cheyi chey
+  करो करें करिए करना करिएगा कीजिए कीजिये कीजिएगा दो दीजिए देना लगाओ लगाना karo karen karna`);
+const DO_NOT = wordSet("చేయకండి చెయ్యకండి చేయకు చెయ్యకు చేయొద్దు చెయ్యొద్దు చేయవద్దు cheyyakandi cheyoddu मत don't dont not never");
+/** Words around such a request that change nothing about it. A time, a number or a condition is not among them. */
+const AROUND = wordSet(`ok okay yes yeah sure please no then so once when whenever after you u have has get got find found the that this an a answer answers update updates result results information info details news comes come came is are ready done available it its with again later me back just can could will would i i'll hang up now and to know
+  సరే సరేనండి ఓకే అలాగే అవును లేదు కాదు పర్వాలేదు అది అదే ఆ ఈ ఇది దాని దాన్ని దానికి నాకు నాకే మళ్ళీ మళ్లీ మల్లీ మళ్ళి తిరిగి తర్వాత తరువాత అప్పుడు అప్డేట్ అప్డేట్స్ సమాచారం జవాబు సమాధానం ఆన్సర్ ఇన్ఫర్మేషన్ రిజల్ట్ ఫలితం విషయం వివరాలు వచ్చిన వచ్చాక వస్తే వచ్చినప్పుడు రాగానే వెంటనే దొరికితే దొరికిన దొరికాక దొరకగానే తెలిసిన తెలిస్తే తెలిశాక తెలియగానే తెలుసుకుని తెలుసుకొని చూసి చూసిన కనుక్కుని కనుక్కొని అయిన అయితే అయ్యాక అయిపోయాక మీరు మీరే నువ్వు నువ్వే దయచేసి ప్లీజ్ బ్యాక్ ఒకసారి అండి tirigi malli naaku naku tarvata taruvata
+  ठीक है हाँ हां जी अच्छा नहीं मुझे मुझको वापस वापिस फिर से दोबारा दुबारा बाद में तब जब जवाब जानकारी अपडेट उत्तर रिजल्ट मिलने मिल मिले मिलते मिलें ही जाए जाये जाएगा पर आने आए आ आते के का की को पता चले चलने चलते तो आप तुम उसके इसके कृपया प्लीज़ प्लीज बैक एक बार यह वह वो ये कर तैयार हो wapas vapas phir mujhe`);
+/** "Hang up and call me back": the first half is not the request. */
+const HANGING_UP = /(?:కాల్|ఫోన్|call|phone) (?:కట్|cut) (?:చేసి|చేసేసి|chesi)|ఫోన్ పెట్టేసి|(?:फोन|फ़ोन|कॉल) (?:रखकर|काटकर|काट कर|रख कर)/gu;
+
+/** They speak of being rung, whatever else they say with it. */
+export function asksForCall(text: string): boolean {
+  const said = tokens(text.replace(HANGING_UP, " "));
+  if (said.includes("కట్") || said.includes("cut")) return false;
+  return said.some((word) => CALL.has(word)) && (said.some((word) => DO.has(word) || DO_NOT.has(word)) || (said.includes("me") && !said.includes("give")));
+}
+
+/** Every word has to belong to such a request. No substring matches, loose yes/no interpretation or inference from silence. */
 export function returnChoice(text: string): "accept" | "decline" | null {
-  const s = plain(text);
-  if (/^(?:please )?(?:do not call(?: me)? back|don't call(?: me)? back|don’t call(?: me)? back|no callback|తిరిగి కాల్ చేయకండి|వద్దు తిరిగి కాల్ చేయకండి|वापस कॉल मत करना|कॉल मत करना|वापस फोन मत करना)$/u.test(s)) return "decline";
-  if (/^(?:yes,? |please )?(?:call me back(?: with (?:the|that) answer)?|ring me back|call back with the answer|తిరిగి కాల్ చేయండి|నాకు తిరిగి కాల్ చేయండి|నాకు మళ్ళీ ఫోన్ చేయండి|తర్వాత కాల్ చేయండి|tirigi call cheyyandi|मुझे वापस कॉल करें|वापस कॉल करें|मुझे वापस कॉल करो|कॉल बैक करो|वापस फोन करें)(?: please)?$/u.test(s)) return "accept";
-  return null;
+  if (/[?？]\s*$/u.test(text) && !/వా\s*[?？]\s*$|రా\s*[?？]\s*$/u.test(text)) return null;
+  const said = tokens(text.normalize("NFC").toLowerCase().replace(HANGING_UP, " "));
+  if (!said.length || said.length > 18 || !said.every((word) => CALL.has(word) || DO.has(word) || DO_NOT.has(word) || AROUND.has(word) || word === "వద్దు" || word === "do")) return null;
+  const call = said.findIndex((word) => CALL.has(word));
+  if (call < 0) return null;
+  const last = said.at(-1)!;
+  // "No, call me back" agrees. "Do not call me back" and "వాపస్ call नहीं करना" refuse.
+  if (said.some((word) => DO_NOT.has(word)) || said.slice(call).includes("नहीं") || last === "వద్దు" || /^(?:no callback|no call back)$/.test(said.join(" "))) return "decline";
+  if (said.includes("వద్దు") && !said.some((word) => DO.has(word))) return "decline";
+  const all = said.join(" ");
+  // "I will call back later" and "मुझे कॉल करना है": the caller is the one who will call.
+  if (/करना (?:है|हो)/u.test(all) || (!said.includes("me") && said.slice(0, call).some((word) => word === "i" || word === "i'll"))) return null;
+  if (said.some((word) => DO.has(word))) return "accept";
+  // English has no separate verb: "call me back when you get the answer".
+  return said.includes("me") || (/\bcall back\b/.test(all) && !said.includes("later")) ? "accept" : null;
 }
 
 const localNames = new Map([

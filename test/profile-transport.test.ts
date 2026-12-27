@@ -1,3 +1,4 @@
+import { WHOLE } from "./pace.ts";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {mkdtempSync,rmSync} from "node:fs";
@@ -62,6 +63,7 @@ test("phone preference and bulletin commands stay outside model turns and never 
   let dials=0;
   const exchange=new Exchange(null,async()=>{dials++;return false});
   const phone=new PhoneDesk(exchange,1);
+  phone.pace=WHOLE;
   t.after(async()=>{ await phone.ended({interaction_id:"t",duration:60,interaction_transcript:[{role:"user"}]}); });
   const ask=(words:string)=>phone.turn({interaction_id:"t",caller:a,language:"English",words});
   assert.match((await ask("remember farm Kalikiri tomatoes 1400")).say,/30 days/);

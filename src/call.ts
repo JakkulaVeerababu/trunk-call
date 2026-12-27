@@ -1,5 +1,5 @@
 import { compareMarkets, comparisonWords, validComparison, netCondition, recalculate, type Comparison, type QuoteBook, type ComparisonResult } from "./operator/markets.ts";
-import { namedLanguage, writtenLanguage, stopRequest, returnChoice, quickTask, quickWords } from "./operator/quick-turn.ts";
+import { asksForCall, namedLanguage, writtenLanguage, stopRequest, returnChoice, quickTask, quickWords } from "./operator/quick-turn.ts";
 import { schemeAnswer } from "./operator/schemes.ts";
 import { SchemeReminders } from "./operator/scheme-reminder.ts";
 import { advantageDraft, pickupDraft, comparisonDraft, confirmedAlert, requestedThreshold, revisionDraft, reviseMarkets, thresholdSummary } from "./operator/market-turn.ts";
@@ -13,13 +13,14 @@ import { alertCondition, comparisonTool, netAlertTool, reviseMarketsTool, follow
 import type { Upload } from "./task-actions.ts";
 import { suggestedReminder } from "./letter.ts";
 import { MAX_CALL_MS, type Language } from "./config.ts";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { currentMeter, Meter, recordSpeechSeconds } from "./meter.ts";
 import { callerAgreed } from "./operator/gate.ts";
 import { answerTask, type AnswerDeps } from "./operator/answer.ts";
 import { type NavigatorDeps, type Task, type TaskEvent } from "./operator/navigator.ts";
 import { clearly } from "./clearly.ts";
 import { placesNamed } from "./operator/placenames.ts";
-import { misspoken } from "./operator/spoken.ts";
+import { misspoken, otherTongue } from "./operator/spoken.ts";
 import { type BoardAsk, boardAsk, boardAskFrom, boardTool, boardWords, contestName, contestPage, readBoard } from "./operator/leaderboard.ts";
 import { englishLetters } from "./operator/letters.ts";
 import { ANY_SITE, findSite, SITES } from "./operator/sites.ts";
@@ -46,7 +47,8 @@ export type CallEvent =
   | { type: "partial"; text: string }
   | { type: "caller"; text: string }
   /** `passing` words fill a wait. They need not be said once something newer is ready. */
-  | { type: "operator"; text: string; passing?: true }
+  /** `result` words are what a lookup found, so they are never dropped before the caller heard them. `turn` is the sentence they answer. */
+  | { type: "operator"; text: string; passing?: true; result?: true; turn?: number }
   | { type: "audio"; mp3: string; passing?: true }
   | { type: "stop_audio" }
   /** `private` ones are about the caller, `checked` ones surely are not, and `costs` ones hold what the caller pays. `stopped` ones were ended by the caller. */
@@ -82,11 +84,48 @@ export interface CallExtras {
   show?: Pick<Show, "apart" | "code" | "open" | "close">;
 }
 
+type Later = { words: string; apart: boolean; run: <T>(work: () => T) => T };
+
+/** What came of taking back half a sentence. */
+export interface Retracted {
+  /** The half had already answered a question, and the whole of it was passed on. It needs no turn of its own. */
+  took: boolean;
+  /** What the half had found, or was about to find, is of no use any more. */
+  stopped: boolean;
+}
+
+/** A sentence of the caller, and what was going on before it. */
+interface Mark {
+  words: string;
+  /** Its number on the phone line. */
+  turn?: number;
+  deliveryId?: string;
+  /** Starts the lookup from before again. */
+  rerun?: () => void;
+  /** It allowed a step that cannot be taken back. */
+  agreed?: boolean;
+  task: AbortController | null; pending: Pending | null; own: AbortController; history: number; completion: boolean;
+  said: string[]; letters: string[]; aloud: { words: string; apart: boolean }[]; later: Later[];
+  /** The whole sentence, when its first half was already taken as an answer. */
+  whole?: string;
+  watches: Set<string>; deferred?: { task: Task; comparison?: Comparison; expires: number; source: AbortController };
+}
+
+/** Which sentence something belongs to, also after a wait. */
+const sentence = new AsyncLocalStorage<Mark | undefined>();
+
+interface Reply {
+  text: string;
+  audio: Buffer | null;
+  /** The sentence it came with, which can turn out to be only the first half. */
+  from?: Mark;
+}
+
 interface Pending {
   keypad?: string;
   kind: "ask" | "confirm" | "net";
   question: string;
-  resolve(value: { text: string; audio: Buffer | null } | null): void;
+  resolve(value: Reply | null): void;
   /** The question is said again, so the time to answer begins again. */
   renew(): void;
 }
@@ -246,6 +285,10 @@ ${SITES.map((site) => `- ${site.id}: ${site.goodFor}`).join("\n")}
 Callers live in villages, towns and cities all over India. Take every place seriously, however small, and never say you only cover big cities. Names of places must sound like what follows "as it sounds". Fix only the spelling, and never swap in another place. If it is another name for a well-known town, use the official one: Rajamahendri is Rajahmundry. Many villages share a name, so if they name a small place without its district, ask for the district first. If they do not name a place and the answer depends on it, ask where they are.
 
 Rules:
+- You have already greeted them. Never greet them or introduce yourself again, unless they ask who you are.
+- If their words make no sense, say that you did not catch it and ask them to say the name or place again. Do not guess, and do not describe yourself.
+- If they give only a name, a place or one more detail, join it to what was asked just before and use look_up at once. Who somebody is needs no further detail, so never ask what they want to know about that person.
+- If they ask you to ring or call them back, use a callback tool. Never say that you will call, and never just say okay, unless you used the tool. If the time or the subject is missing, ask for it.
 - When a caller corrects you, discard the old request and keep only the corrected details.
 - For sale proceeds use compare_markets. Get the quantity in kg, crop, variety if given, 2 to 4 markets with district and state, and transport plus commission for each. Ask before assuming zero transport or commission. Preserve each explicitly supplied spoilage percentage as spoilagePct for that market. These are estimates before other costs.
 - After comparing, for a changed weight, trip cost, commission or spoilage percentage use revise_markets. Only pass corrected fields, with original market names. Keep all other costs and losses unchanged. For a different crop, variety, place or fresh lookup compare again.
@@ -305,7 +348,7 @@ export class Call {
   /** A finished result that the caller has not heard yet. */
   private untold: "no" | "wording" | "worded" = "no";
   /** Other things they asked for while a website was open. `apart` ones were asked after everybody was sent away. */
-  private later: { words: string; apart: boolean }[] = [];
+  private later: Later[] = [];
   private apart = false;
   /** Questions whose results have not reached the caller. */
   private unheard: { task: Task; comparison?: Comparison; worded: boolean }[] = [];
@@ -357,6 +400,17 @@ export class Call {
   private voiceJobs = 0;
   private planAbort = new AbortController();
   private stoppedAt = 0;
+  /** What was going on before the caller's last words, in case they were only the first half of a sentence. */
+  private mark?: Mark;
+  /** Whose words the lookup came from. */
+  private lookupMark?: object;
+  /** Starts the running lookup again. Never one that fills a form. */
+  private rerun?: () => void;
+  /** The last checked answer of this call, for a caller who asks to be rung with it. */
+  private lastResult?: string;
+  /** A public lookup that failed, which can still be tried again later. */
+  private unsolved?: { task: Task; comparison?: Comparison };
+  private lastWords = Date.now();
   private deferredExpiry?: NodeJS.Timeout;
   private deferred?: { task: Task; comparison?: Comparison; expires: number; source: AbortController };
   private playing = false;
@@ -436,14 +490,26 @@ export class Call {
   }
 
   /** What the caller said, from speech recognition or the keyboard. */
-  heard(text: string, spoken: boolean): void {
+  heard(text: string, spoken: boolean, turn?: number): void {
     const words = text.trim().slice(0, 600);
     if (!words || this.ended) return;
     // Noise and the operator's own voice in the room can come back as our name or a single sound.
     if (spoken && isNoise(words)) return;
     this.clearProgress();
+    this.lastWords = Date.now();
     const answeringCompletion = this.askingCompletion;
     this.askingCompletion = false;
+    const own = new AbortController();
+    if (this.extras.silent) this.mark = {
+      words, turn, deliveryId: this.extras.deliveryId, rerun: this.task ? this.rerun : undefined, task: this.task, pending: this.pending, own, history: this.history.length, completion: answeringCompletion,
+      said: this.said, letters: this.letters, aloud: [...this.aloud], later: this.later, deferred: this.deferred,
+      watches: new Set(this.waiting().map((watch) => watch.id)),
+    };
+    // Whatever these words start, also much later, belongs to them.
+    sentence.run(this.extras.silent ? this.mark : undefined, () => this.react(words, spoken, own, answeringCompletion));
+  }
+
+  private react(words: string, spoken: boolean, own: AbortController, answeringCompletion: boolean): void {
     if (this.playing || this.voiceJobs) this.interrupt();
     this.emit({ type: "caller", text: words });
     const audio = spoken && this.clip.length ? Buffer.concat(this.clip) : null;
@@ -493,7 +559,14 @@ export class Call {
       }
       const choice = returnChoice(words);
       if (choice && (this.deferred || this.task || this.extras.requireCallbackConsent)) {
-        this.inCall(() => this.returnDecision(choice));
+        this.inCall(() => {
+          if (choice === "decline" || !this.unanswered) return this.returnDecision(choice);
+          // The question before it is still being read. The callback is about that one.
+          this.unanswered += 1;
+          const generation = this.stoppedAt;
+          this.turns = this.turns.then(() => { if (generation === this.stoppedAt && !own.signal.aborted) this.returnDecision(choice); })
+            .catch((error) => this.trouble(error)).then(() => { this.unanswered -= 1; return this.nextAsked(); }).catch((error) => this.trouble(error));
+        });
         return;
       }
     }
@@ -501,21 +574,126 @@ export class Call {
     // At once, also while the operator is busy with the words before.
     if (watching?.want === "close") this.extras.show?.close(true);
     this.inCall(() => {
-      if (this.pending) void this.answerPending(words, audio, watching).catch(error => this.trouble(error));
+      if (this.pending) void this.answerPending(words, audio, watching, own.signal).catch(error => this.trouble(error));
       else {
         this.unanswered += 1;
         this.onSlowTurn();
         const generation = this.stoppedAt;
+        const current = () => generation === this.stoppedAt && !own.signal.aborted;
         this.turns = this.turns
-          .then(() => generation === this.stoppedAt ? this.turn(words, watching) : undefined)
-          .catch(error => { if (generation === this.stoppedAt) this.trouble(error); })
+          .then(() => current() ? this.turn(words, watching, false, own.signal) : undefined)
+          .catch(error => { if (current()) this.trouble(error); })
           .then(() => { this.unanswered -= 1; return this.nextAsked(); })
           .catch(error => this.trouble(error));
       }
     });
   }
 
+  /**
+   * The last words were only the first half of a sentence, and the whole of it comes next.
+   * Whatever began because of that half is undone. A lookup from before goes on.
+   */
+  retract(whole = ""): Retracted {
+    const before = this.mark;
+    this.mark = undefined;
+    if (!before || this.ended) return { took: false, stopped: false };
+    const answered = !!before.pending && this.pending !== before.pending;
+    // "Yes" and then "yes, please": the decision stands, and so does what was done with it.
+    if (whole && answered && before.pending!.kind === "net" && confirmedAlert(before.words) && confirmedAlert(whole)) {
+      this.mark = before;
+      return { took: true, stopped: false };
+    }
+    this.clearProgress();
+    before.own.abort();
+    const older = !!before.task && this.task === before.task && !before.task.signal.aborted;
+    if (whole && older && answered) {
+      this.mark = before;
+      before.whole = whole;
+      // The field may be filled already, so the one who fills the form hears about it too.
+      const { question } = before.pending!;
+      const correction = (words: string) => `Correction. They were asked: ${question} Their complete answer replaces the first part of it: ${words}`;
+      const place = this.asides.push(correction(englishLetters(whole))) - 1;
+      const { asides } = this;
+      this.inCall(() => {
+        void toEnglish(whole, this.language).then((meaning) => { asides[place] = correction(`${englishLetters(whole)} (${meaning})`); }).catch(() => {});
+        if (before.agreed) void this.sayEnglish("I had already gone ahead when I heard the rest of that. Please tell me if something is wrong.");
+      });
+      return { took: true, stopped: false };
+    }
+    // The next question of a form that runs since before stays open.
+    if (this.pending && this.pending !== before.pending && !(older && this.pending.kind !== "net")) this.pending.resolve(null);
+    const stopped = this.lookupMark === before;
+    if (stopped) {
+      this.clearDeferred();
+      this.unheard = [];
+      this.untold = "no";
+      this.asked = null;
+      this.lastResult = undefined;
+      this.form = false;
+      if (this.task && this.task !== before.task) {
+        this.task.abort();
+        this.task = null;
+        this.emit({ type: "task", state: "failed", goal: "Stopped, because you were still speaking", stopped: true });
+      }
+    }
+    if (this.task === before.task) this.starting = false;
+    const { keeper, owner } = this.extras;
+    if (keeper && owner) for (const watch of this.waiting()) {
+      if (before.watches.has(watch.id) || !keeper.cancel(watch.id, owner)) continue;
+      this.reportWatches();
+      // The lookup was stopped for this callback, so the whole sentence can still ask for it.
+      if (watch.kind === "answer" && watch.task && !this.task) this.unsolved = { task: watch.task, comparison: watch.comparison };
+    }
+    this.said = before.said;
+    this.letters = before.letters;
+    this.aloud = before.aloud;
+    this.later = before.later;
+    this.askingCompletion = before.completion;
+    this.extras.deliveryId = before.deliveryId;
+    if (answered && before.pending!.kind === "net") this.history.push(note(`They were asked: ${before.pending!.question} Only half of their answer was heard, so nothing is saved. Their whole answer comes next. If they change an amount or a time, use the tool again with it.`));
+    // The half stopped a lookup, or left it for a callback. Only the whole sentence can say whether they meant that.
+    if (before.task?.signal.aborted && !this.task && before.rerun && !stopRequest(whole) && returnChoice(whole) !== "accept") {
+      this.history.push(note("The lookup from before goes on."));
+      before.rerun();
+    }
+    const { deferred } = before;
+    if (deferred && !this.deferred && !this.task && Number.isFinite(deferred.expires) && deferred.expires > Date.now()) {
+      this.deferred = deferred;
+      this.deferredExpiry = setTimeout(() => this.clearDeferred(), deferred.expires - Date.now()).unref();
+    }
+    // Without a reply, the half sentence is simply forgotten.
+    if (this.history.length === before.history + 1 && this.history.at(-1)?.role === "user") this.history.pop();
+    else if (this.history.length > before.history) this.history.push(note("The caller was still speaking and has not heard your last reply. Their whole sentence comes next, and it replaces the words before it."));
+    return { took: false, stopped };
+  }
+
+  /** Words that decide something now, which half a sentence must not do. */
+  deciding(words: string): boolean {
+    return (this.askingCompletion && reminderReply(words) !== null) || (!!this.pending && this.pending.kind !== "ask");
+  }
+
+  /** A form is being filled, so a stop cannot wait. */
+  filling(): boolean {
+    return this.form;
+  }
+
+  /** Whoever caused this has meanwhile said it differently, so it must not be spoken. */
+  private stale(): boolean {
+    return this.ended || !!sentence.getStore()?.own.signal.aborted;
+  }
+
+  /** They wonder whether anybody is there while a website is open. */
+  reassure(): void {
+    if (this.task && !this.ended && !this.pending) this.emit({ type: "operator", text: STILL[this.language.id] ?? CHECKING[this.language.id]!, passing: true });
+  }
+
+  /** How long nothing was said and nothing was going on, in milliseconds. */
+  quietFor(now = Date.now()): number {
+    return this.ended || this.working() || this.pending || this.playing || this.voiceJobs ? 0 : now - this.lastWords;
+  }
+
   private shortReply(en: string, te: string, hi: string): void {
+    if (this.stale()) return;
     const line = this.language.id === "te" ? te : this.language.id === "hi" ? hi : this.language.id === "en" ? en : null;
     if (line) {
       this.history.push({ role: "assistant", content: line });
@@ -569,21 +747,39 @@ export class Call {
       return;
     }
     const { keeper, owner } = this.extras;
-    if (!keeper || !owner || !offer || offer.expires < Date.now() || this.pending || this.secret ||
-        this.later.length || (this.task && this.task !== offer.source)) {
+    if (!keeper || !owner) {
+      this.shortReply("I can’t call you back on this line. Please stay on the call for the answer.", "ఈ లైన్‌లో తిరిగి కాల్ చేయలేను. జవాబు కోసం లైన్‌లోనే ఉండండి.", "इस लाइन पर वापस कॉल नहीं कर सकती। जवाब के लिए लाइन पर रहिए।");
+      return;
+    }
+    // The answer is found and only needs its words. It comes by itself in a moment.
+    if (this.untold === "wording") return;
+    // Nothing is left to wait for, so they get the answer itself and not a call about it.
+    if (!this.task && !this.pending && !this.secret && this.lastResult) {
+      const line = this.lastResult;
+      const ready = this.language.id === "te" ? "జవాబు ఇప్పుడే ఉంది. " : this.language.id === "hi" ? "जवाब अभी मेरे पास है। " : this.language.id === "en" ? "I already have the answer. " : "";
+      this.history.push({ role: "assistant", content: ready + line });
+      void this.say(ready + line, false, false, true);
+      return;
+    }
+    const retry = !offer && !this.task && this.unsolved ? { ...this.unsolved, expires: Number.POSITIVE_INFINITY, source: null } : undefined;
+    const wanted = offer ?? retry;
+    if (!wanted || wanted.expires < Date.now() || this.pending || this.secret ||
+        this.later.length || (this.task && this.task !== wanted.source)) {
       this.clearDeferred();
-      this.shortReply("There’s no eligible lookup to call you back about.", "తిరిగి కాల్ చేయడానికి సరైన ప్రశ్న లేదు.", "वापस कॉल करने के लिए कोई जाँच बाकी नहीं है।");
+      if (this.task || this.pending || this.secret) this.shortReply("I can’t ring you back about this one. Please stay on the line.", "దీని కోసం తిరిగి కాల్ చేయలేను. దయచేసి లైన్‌లో ఉండండి.", "इसके लिए वापस कॉल नहीं कर सकती। कृपया लाइन पर रहिए।");
+      else this.shortReply("What should I find out and call you back about? Please ask your question first.", "దేని గురించి తిరిగి కాల్ చేయాలి? ముందు మీ ప్రశ్న చెప్పండి.", "किस बारे में वापस कॉल करूँ? पहले अपना सवाल बताइए।");
       return;
     }
     const saved = keeper.add({
       owner, language: this.language.id, kind: "answer",
-      about: offer.task.goal.replace(/[.?!]+$/, ""), task: offer.task, comparison: offer.comparison,
+      about: wanted.task.goal.replace(/[.?!]+$/, ""), task: wanted.task, comparison: wanted.comparison,
       endsAt: Date.now() + 86_400_000,
     });
     if (!saved) {
       this.shortReply("The callback list is full. No callback was set.", "జాబితా నిండింది. తిరిగి కాల్ చేయలేను.", "सूची भर गई है। वापस कॉल तय नहीं हुई।");
       return;
     }
+    this.unsolved = undefined;
     this.clearDeferred("accepted");
     this.stopSearch(false);
     this.reportWatches();
@@ -683,9 +879,15 @@ export class Call {
   private onSlowTurn(): void {
     if (this.extras.letter || this.form || this.secret || this.pending || this.playing ||
         this.voiceJobs || this.unanswered !== 1 || this.task || Date.now() - this.lastProgress < 8_000) return;
-    this.progressTimer = setTimeout(() => {
+    const cue = (waited = false) => {
       if (this.ended || this.playing || this.voiceJobs || this.pending || this.secret ||
           this.form || !this.working() || this.meter.signal.aborted) return;
+      // On the phone each of these takes one more round trip through the voice agent, which then says
+      // it before every reply. So it is only for a lookup, or for a reply that really takes long.
+      if (this.extras.silent && !this.task && !waited) {
+        this.progressTimer = setTimeout(() => cue(true), 1900).unref();
+        return;
+      }
       const text = CHECKING[this.language.id];
       if (!text) return;
       this.lastProgress = Date.now();
@@ -697,13 +899,16 @@ export class Call {
         if (!signal.aborted && !this.ended && this.working() && !this.playing && !this.voiceJobs)
           this.emit({type:"audio", mp3, passing:true});
       }).catch(() => { /* A missing cue never interrupts the answer. */ });
-    }, 650).unref();
+    };
+    this.progressTimer = setTimeout(cue, 650).unref();
   }
 
-  private say(text: string, fixed = false, passing = false): Promise<void> {
-    if (!text || this.ended) return this.speech;
+  private say(text: string, fixed = false, passing = false, result = false): Promise<void> {
+    if (!text || this.stale()) return this.speech;
     this.clearProgress();
-    this.emit({ type: "operator", text, ...(passing ? { passing } : {}) });
+    if (!passing) this.lastWords = Date.now();
+    const turn = sentence.getStore()?.turn;
+    this.emit({ type: "operator", text, ...(passing ? { passing } : {}), ...(result ? { result } : {}), ...(turn === undefined ? {} : { turn }) });
     if (this.extras.silent) return this.speech;
     const round = this.speechRound;
     // One clip per sentence, all started now and played in order, so the first words come sooner.
@@ -731,7 +936,7 @@ export class Call {
   private async sayEnglish(english: string): Promise<string> {
     const signal = this.planAbort.signal;
     const text = await toCaller(english, this.language).catch(() => english);
-    if (!signal.aborted) void this.say(text);
+    if (!signal.aborted && !this.stale()) void this.say(text);
     return text;
   }
 
@@ -747,8 +952,8 @@ export class Call {
   }
 
   /** Said while a website is open: do they change or stop what we look up, or ask for something else as well? */
-  private async wish(words: string): Promise<{ want: "wait" | "change" | "other" | "hide"; own: boolean }> {
-    const { change = 0, other = 0, quit = 0, hide = 0, own: tells = 1, delicate = 1 }: Record<string, number> = await yesNo<string>(`An operator is looking this up for a caller: ${this.goal}\nThe operator said: I am still checking. You can wait on the line, or I can call you back.\nThe caller now says: ${words}`, {
+  private async wish(words: string): Promise<{ want: "wait" | "change" | "other" | "hide" | "callback"; own: boolean }> {
+    const { change = 0, other = 0, quit = 0, hide = 0, ring = 0, own: tells = 1, delicate = 1 }: Record<string, number> = await yesNo<string>(`An operator is looking this up for a caller: ${this.goal}\nThe operator said: I am still checking. You can wait on the line, or I can call you back.\nThe caller now says: ${words}`, {
       change: {
         ask: "Does the caller correct what is being looked up?",
         yes: "They replace a detail with another one, or say they meant something else",
@@ -770,10 +975,18 @@ export class Call {
         no: "Only a place, crop, day, train or another detail of the question, or small talk",
       },
       delicate: DELICATE,
+      ...(this.deferred && this.canRing() ? {
+        ring: {
+          ask: "Does the caller ask to be called back when the answer to this lookup is ready?",
+          yes: "They ask the operator to ring or phone them once the answer, update or information is there",
+          no: "They wait, do not want a call, name a time or a condition for a call, or talk about something else",
+        },
+      } : {}),
       ...this.hiding(),
     }).catch(() => ({}));
     const own = Math.max(tells, delicate) >= 0.5;
     if (hide >= 0.7) return { want: "hide", own };
+    if (ring >= 0.8 && quit < 0.7 && !this.form) return { want: "callback", own };
     if (quit >= 0.7 || (!this.form && change >= 0.7 && change >= other)) return { want: "change", own };
     return { want: other >= 0.7 && !this.form ? "other" : "wait", own };
   }
@@ -784,9 +997,10 @@ export class Call {
     while (!this.task && !this.ended && this.untold !== "wording" && this.later.length) {
       this.unanswered += 1;
       // One that goes wrong must not hold up the ones after it.
-      const { words, apart } = this.later.shift()!;
+      const { words, apart, run } = this.later.shift()!;
       this.apart = apart;
-      await this.turn(words).catch((error) => this.trouble(error));
+      // It came from an earlier sentence, whatever they are saying now.
+      await run(() => this.turn(words, null, false, sentence.getStore()?.own.signal)).catch((error) => this.trouble(error));
       this.apart = false;
       this.unanswered -= 1;
     }
@@ -801,9 +1015,9 @@ export class Call {
   }
 
   /** `watching` is what they said about the watch code, and `shared` tells that it was done already. */
-  private async turn(heard: string, watching: WatchWish | null = null, shared = false): Promise<void> {
+  private async turn(heard: string, watching: WatchWish | null = null, shared = false, whole?: AbortSignal): Promise<void> {
     if (this.ended) return;
-    const signal = this.planAbort.signal;
+    const signal = whole ? AbortSignal.any([this.planAbort.signal, whole]) : this.planAbort.signal;
     const words = clearly(heard, this.language.id);
     // Asked for by name, so it is done at once, also while a website is open.
     if (watching) {
@@ -814,7 +1028,7 @@ export class Call {
         if (!also || this.ended) return;
         // Without a clear part of its own, the model gets the whole sentence.
         if (watching.want === "ask" || !watching.rest) shared = true;
-        else return this.turn(watching.rest, this.watchingWish(watching.rest), true);
+        else return this.turn(watching.rest, this.watchingWish(watching.rest), true, whole);
       }
     }
     if (!this.task && !this.extras.letter) {
@@ -934,6 +1148,7 @@ export class Call {
       this.history.push({ role: "user", content: words });
       return this.share(false);
     }
+    if (wish === "callback") return this.returnDecision("accept");
     const other = wish === "other";
     if (running && this.task === running && wish === "change") {
       this.letters = [];
@@ -1002,7 +1217,11 @@ export class Call {
       console.warn("The planner asked for an unknown tool:", reply.calls[0]!.name.replace(/\W/g, "").slice(0, 40));
       reply = await plan([note("That tool does not exist. Use one of the tools you have. For anything from the internet that is look_up.")]);
     }
-    if (this.ended) return;
+    // Saying okay to a callback without saving one leaves them waiting for a call that never comes.
+    if (!this.ended && !this.extras.letter && !this.task && this.canRing() && !reply.calls[0] && asksForCall(words) && !/[?？]/.test(reply.text)) {
+      reply = await plan([note("No callback is saved. If they want one, use a callback tool now, or ask for the missing time or subject. Do not say that you will call without a tool.")]);
+    }
+    if (this.ended || signal.aborted) return;
     const call = reply.calls[0];
     if (!call && !reply.text) return this.trouble(new Error("Empty planner turn"));
     this.history.push(reply.raw);
@@ -1016,7 +1235,7 @@ export class Call {
     if (this.extras.letter && !LETTER_TOOLS.some(tool => tool.function.name === call.name))
       return this.respond("I can explain the letter and schedule a reminder here. For other requests please start a separate call.");
     if (!this.extras.letter && !offered(call.name)) return this.respond("Please repeat what you want me to look up.");
-    if (["call_me_when", "remind_me", "call_me_daily", "stop_waiting"].includes(call.name)) return this.promise(call.name, call.args);
+    if (["call_me_when", "remind_me", "call_me_daily", "stop_waiting"].includes(call.name)) return this.promise(call.name, call.args, signal);
     if (this.extras.show && call.name === shareTool.function.name) return this.share(call.args.on !== false);
     if (call.name === "follow_up") return this.followUp(call.args);
     if (call.name === "train_alert") return this.trainAlert(call.args);
@@ -1058,10 +1277,11 @@ export class Call {
   }
 
   private async respond(english: string): Promise<void> {
+    if (this.stale()) return;
     this.history.push(note(english));
     this.reportWatches();
     const words = await this.sayEnglish(english);
-    this.history.push({ role: "assistant", content: words });
+    if (!this.stale()) this.history.push({ role: "assistant", content: words });
   }
 
   /** They ask for the watch code, or want nobody to watch any more. */
@@ -1092,7 +1312,7 @@ export class Call {
   }
 
   private wait(words: string): void {
-    this.later = [...this.later, this.marked(words)].slice(-MOST_LATER);
+    this.later = [...this.later, { ...this.marked(words), run: AsyncLocalStorage.snapshot() }].slice(-MOST_LATER);
   }
 
   private keep(words: string): void {
@@ -1268,7 +1488,9 @@ export class Call {
     if (this.ended) return;
     if (!prompt) return this.respond("I could not read back all the terms. Nothing was saved.");
     const reply = await this.askAndWait("net", readback.en, prompt);
-    if (this.ended) return;
+    // What follows belongs to the answer, and not to the words before the question.
+    if (reply?.from) sentence.enterWith(reply.from);
+    if (this.stale()) return;
     this.history.push({ role: "assistant", content: prompt });
     if (reply) this.history.push({ role: "user", content: reply.text });
     if (!reply || !confirmedAlert(reply.text) || this.quotes !== book)
@@ -1337,7 +1559,9 @@ export class Call {
     if (!spoken) return this.respond("I could not read the details. Nothing was scheduled.");
     const day = isoDay();
     const reply = await this.askAndWait("net", question.en, spoken);
-    if (this.ended) return;
+    // What follows belongs to the answer, and not to the words before the question.
+    if (reply?.from) sentence.enterWith(reply.from);
+    if (this.stale()) return;
     if (!reply || !confirmedAlert(reply.text) || this.quotes !== book || !currentBook(book, Date.now()) || day !== isoDay() ||
         (briefing.filter && (this.pickup?.perKg !== briefing.filter.pickup.perKg || this.pickup?.deductions !== briefing.filter.pickup.deductions)))
       return this.shortReply("No morning brief saved.", "ఉదయం నివేదిక సేవ్ కాలేదు.", "सुबह की रिपोर्ट तय नहीं हुई।");
@@ -1371,7 +1595,9 @@ export class Call {
     const spoken = localized ?? await inWords(question, this.language).catch(() => question);
     if (this.ended) return;
     const reply = await this.askAndWait("net", question, spoken);
-    if (this.ended) return;
+    // What follows belongs to the answer, and not to the words before the question.
+    if (reply?.from) sentence.enterWith(reply.from);
+    if (this.stale()) return;
     this.history.push({ role: "assistant", content: spoken });
     if (reply) this.history.push({ role: "user", content: reply.text });
     if (!reply || !confirmedAlert(reply.text)) return this.respond("I did not set an alert. You can ask again with any corrections.");
@@ -1398,6 +1624,10 @@ export class Call {
     this.quotes = undefined;
     const task = new AbortController();
     this.task = task;
+    this.lookupMark = sentence.getStore();
+    this.lastResult = this.unsolved = undefined;
+    const run = AsyncLocalStorage.snapshot();
+    this.rerun = () => run(() => void this.leaderboard(ask).catch((error) => this.trouble(error)));
     this.asked = null;
     this.replay = null;
     this.letters = [];
@@ -1426,7 +1656,8 @@ export class Call {
       this.emit({ type: "task", state: standing.status === "found" ? "done" : "failed", goal });
       this.history.push(note(`Result from the live leaderboard: ${answer}`), { role: "assistant", content: line });
       this.caption("answer", answer, line);
-      void this.say(line);
+      if (standing.status === "found") this.lastResult = line;
+      void this.say(line, false, false, true);
     } catch (error) {
       if (task.signal.aborted || this.ended) return;
       this.emit({ type: "task", state: "failed", goal });
@@ -1440,6 +1671,10 @@ export class Call {
   private async lookUp(asked: Task, options: { quick?: boolean; comparison?: Comparison; reuse?: boolean; journey?: TrainPlan; form?: boolean } = {}): Promise<void> {
     const { goal, siteId } = asked;
     this.clearDeferred();
+    this.lookupMark = sentence.getStore();
+    this.lastResult = this.unsolved = undefined;
+    const run = AsyncLocalStorage.snapshot();
+    this.rerun = options.form || options.journey || this.extras.letter ? undefined : () => run(() => void this.lookUp(asked, options).catch((error) => this.trouble(error)));
     if (siteId === ANY_SITE && !asked.train && !options.form && !options.journey && !this.extras.letter) {
       asked.readOnlyWeb = true;
     }
@@ -1468,7 +1703,7 @@ export class Call {
       this.deferred = { task: asked, comparison: options.comparison, source: task, expires: Number.POSITIVE_INFINITY };
     const canReturn = () => this.deferred?.source === task && !this.secret && !personal && !this.later.length && this.waiting().length < MOST_PER_OWNER;
     const prompted = !!this.extras.requireCallbackConsent;
-    const invitation = () => this.language.id === "te" ? "తిరిగి కాల్ కావాలంటే, తిరిగి కాల్ చేయండి అని చెప్పండి." : this.language.id === "hi" ? "बाद में जवाब चाहिए तो कहिए, वापस कॉल करें।" : "To get the answer later, say call me back.";
+    const invitation = () => this.language.id === "te" ? "ఇంకా చూస్తున్నాను. లైన్‌లో ఉండలేకపోతే, తిరిగి కాల్ చేయండి అని చెప్పండి." : this.language.id === "hi" ? "अभी देख रही हूँ। रुक न सकें तो कहिए, वापस कॉल करें।" : "To get the answer later, say call me back.";
     let offered = false, lastCue = 0;
     const update = (early: boolean) => {
       if (this.pending || this.playing || this.voiceJobs || this.ended || this.task !== task || task.signal.aborted ||
@@ -1552,6 +1787,7 @@ export class Call {
       this.deferredExpiry = setTimeout(() => this.clearDeferred(), 60_000).unref();
       this.emit({ type: "callback_offer", state: "available" });
     } else this.clearDeferred();
+    if (result.status === "failed" && this.asked && !personal && !this.secret && this.canRing()) this.unsolved = { task: this.asked, comparison: options.comparison };
     if (result.status === "done") {
       const { answer, quotes, url, site, official, support, steps } = result;
       // A search that needed the caller's own details is never offered as a replay.
@@ -1613,12 +1849,12 @@ export class Call {
   }
 
   /** Promises to ring the caller later, or takes such a promise back. */
-  private async promise(name: string, args: Record<string, unknown>): Promise<void> {
+  private async promise(name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<void> {
     const { keeper, owner } = this.extras;
     if (!keeper || !owner) return;
     const written = String(args.about ?? "").trim().replace(/[.?!]+$/, "").slice(0, 200);
     const about = /[^\u0000-\u024f\u2000-\u20cf]/.test(written) ? (await toEnglish(written, this.language).catch(() => written)).replace(/[.?!]+$/, "") : written;
-    if (this.ended) return;
+    if (this.ended || signal.aborted) return;
     const base = { owner, language: this.language.id, about };
     let english: string;
     let saved: Watch | null = null;
@@ -1633,7 +1869,7 @@ export class Call {
       const reminder = args.what === "reminder";
       const time = String(args.time ?? "").trim();
       const goal = reminder ? "" : await toEnglish(String(args.goal ?? "").slice(0, 500), this.language).catch(() => String(args.goal ?? "").slice(0, 500));
-      if (this.ended) return;
+      if (this.ended || signal.aborted) return;
       if (keeper.of(owner).filter((watch) => watch.kind === "daily").length >= MOST_DAILY) english = `You already have ${MOST_DAILY} daily calls. Stop one first, and then I can add this.`;
       else if (!about || (!reminder && !goal) || !nextAtTime(time)) english = "I did not catch what to tell you every day, or at what time. Could you say it again?";
       else {
@@ -1661,7 +1897,7 @@ export class Call {
     } else {
       const request = String(args.goal ?? "").slice(0, 500);
       const goal = await toEnglish(request, this.language).catch(() => request);
-      if (this.ended) return;
+      if (this.ended || signal.aborted) return;
       const condition = alertCondition(args, about, goal);
       if (!condition) return this.respond("Please repeat the threshold. For a price alert I need the crop, market, amount, weight unit, and whether to call above or below it.");
       saved = goal && about ? keeper.add({ ...base, kind: "condition", task: this.taskFrom(args, goal), condition, nextAt: Date.now() + 8000 }) : null;
@@ -1673,7 +1909,7 @@ export class Call {
     const line = this.extras.letter ? "" : String(args.say ?? "").trim();
     // A daily call is always read back in our own words, with its exact time.
     const spoken = saved && saved.kind !== "daily" && line && !(await misspoken(line, english, this.language.english)) ? line : await inWords(english, this.language, name === "stop_waiting" ? cancelled : String(args.local ?? ""));
-    if (this.ended) return;
+    if (this.ended || signal.aborted) return;
     this.history.push(note(saved || name === "stop_waiting" ? `Done: ${english}` : `Not saved: ${english}`), { role: "assistant", content: spoken });
     this.reportWatches();
     await this.say(spoken);
@@ -1718,18 +1954,19 @@ export class Call {
       session: this.session,
       timeoutMs: 10_000, retries: 0, signal,
     }).catch(() => null);
-    if (signal.aborted || this.ended) return;
+    if (signal.aborted || this.ended || this.untold !== "wording") return;
     const verified = result.status === "done" ? result.answer + (result.book ? " This comes from Mandi Bhav India, a non-government website."
       : direct ? " Source, " + result.site + (result.official === false ? ", a non-government website." : ".") : "") : "";
     const line = result.status === "done"
       ? reply?.text ? await this.faithful(reply.text, result.answer, prompt, goal) : localized ?? comparisonWords(result, this.language.id) ?? await inWords(verified, this.language, this.asked?.local).catch(() => verified)
       : reply?.text || (await toCaller(`I could not find it. ${result.reason}`, this.language).catch(() => result.reason));
-    if (this.ended || signal.aborted) return;
+    if (this.ended || signal.aborted || this.untold !== "wording") return;
     this.history.push({ role: "assistant", content: line });
+    if (result.status === "done" && !this.secret && !this.form) this.lastResult = line;
     this.untold = this.extras.silent ? "worded" : "no";
     if (this.extras.silent) for (const one of this.unheard) one.worded = true;
     else this.unheard = [];
-    await this.say(line);
+    await this.say(line, false, false, true);
   }
 
   /**
@@ -1737,7 +1974,7 @@ export class Call {
    * One failed check gets a second try. After that the proven answer itself is translated and read out.
    */
   private async faithful(spoken: string, answer: string, prompt: Message, goal: string): Promise<string> {
-    const check = (text: string) => misspoken(text, answer, this.language.english, undefined, undefined, goal);
+    const check = async (text: string) => otherTongue(text, this.language) ?? await misspoken(text, answer, this.language.english, undefined, undefined, goal);
     const problem = await check(spoken);
     if (!problem) return spoken;
     this.emit({ type: "rejected", problem: `${problem} Saying it again.` });
@@ -1757,10 +1994,15 @@ export class Call {
     const reply = await this.askAndWait("ask", question);
     if (!reply) return "(no answer)";
     const clean = reply.audio ? await fieldValue(reply.audio, question, this.language).catch(() => null) : null;
-    const letters = englishLetters(reply.text);
-    if (letters === reply.text) return clean ?? letters;
-    const meaning = await toEnglish(reply.text, this.language).catch(() => "");
-    return `${clean ?? meaning} (as it sounds: ${letters})`;
+    const written = async (text: string) => {
+      const letters = englishLetters(text);
+      if (letters === text) return clean ?? letters;
+      const meaning = await toEnglish(text, this.language).catch(() => "");
+      return `${clean ?? meaning} (as it sounds: ${letters})`;
+    };
+    const answer = await written(reply.text);
+    // The rest of the sentence may have come while the first half was read.
+    return reply.from?.whole ? written(reply.from.whole) : answer;
   }
 
   private async confirmWithCaller(action: string, reason: string, filled: string[] = []): Promise<boolean> {
@@ -1770,11 +2012,20 @@ export class Call {
     if (active !== this.task || active?.signal.aborted || this.ended) return false;
     const reply = await this.askAndWait("confirm", question, spoken);
     if (!reply) return false;
-    return (await callerAgreed(question, reply.text).catch(() => ({ agreed: false }))).agreed;
+    for (let { text } = reply; ;) {
+      const { agreed } = await callerAgreed(question, text).catch(() => ({ agreed: false }));
+      // "Yes" can go on as "yes, but change the name first".
+      const whole = reply.from?.whole;
+      if (!whole || whole === text) {
+        if (agreed && reply.from) reply.from.agreed = true;
+        return agreed;
+      }
+      text = whole;
+    }
   }
 
   /** Starts listening for the answer before the question is spoken, so a quick reply is never lost. */
-  private askAndWait(kind: Pending["kind"], english: string, ready?: string): Promise<{ text: string; audio: Buffer | null } | null> {
+  private askAndWait(kind: Pending["kind"], english: string, ready?: string): Promise<Reply | null> {
     if (this.ended || this.task?.signal.aborted) return Promise.resolve(null);
     return new Promise((resolve) => {
       let timer: NodeJS.Timeout;
@@ -1783,7 +2034,7 @@ export class Call {
         timer = setTimeout(() => finish(null), 45_000);
       };
       renew();
-      const finish = (value: { text: string; audio: Buffer | null } | null) => {
+      const finish = (value: Reply | null) => {
         clearTimeout(timer);
         if (this.pending === pending) this.pending = null;
         resolve(value);
@@ -1806,17 +2057,18 @@ export class Call {
   }
 
   /** The caller may ask us to repeat, or change their mind, instead of answering. */
-  private async answerPending(text: string, audio: Buffer | null, watching: WatchWish | null = null): Promise<void> {
+  private async answerPending(text: string, audio: Buffer | null, watching: WatchWish | null, whole: AbortSignal): Promise<void> {
     this.reading += 1;
     try {
-      await this.readAnswer(text, audio, watching);
+      await this.readAnswer(text, audio, watching, whole);
     } finally {
       this.reading -= 1;
     }
   }
 
-  private async readAnswer(text: string, audio: Buffer | null, watching: WatchWish | null): Promise<void> {
+  private async readAnswer(text: string, audio: Buffer | null, watching: WatchWish | null, whole: AbortSignal): Promise<void> {
     const pending = this.pending;
+    const from = sentence.getStore();
     if (!pending) return;
     const again = () => {
       if (this.pending !== pending) return;
@@ -1826,7 +2078,7 @@ export class Call {
     const answered = (words: string, sound: Buffer | null, stop: number) => {
       // The model can use it again for a later question.
       this.replies.push(`${pending.question} ${words}`);
-      if (stop < 0.7 || pending.kind !== "ask") return pending.resolve({ text: words, audio: sound });
+      if (stop < 0.7 || pending.kind !== "ask") return pending.resolve({ text: words, audio: sound, from });
       this.task?.abort();
       this.emit({ type: "task", state: "failed", goal: "Stopped at your request", stopped: true });
       pending.resolve(null);
@@ -1836,13 +2088,13 @@ export class Call {
     if (watching) {
       // Nothing is said before all of it is understood. A line that comes early would end the wait on the phone.
       const { want, also, stop, repeat } = await this.understood(watching, text);
-      if (this.ended) return;
+      if (this.ended || whole.aborted) return;
       // Only a part of its own can be an answer, unless they meant no code at all.
       const answer = want ? watching.rest : text;
       const next = want && also ? this.watchingWish(answer) : null;
       if (next) {
         await this.share(want === "open", false);
-        return this.readAnswer(answer, null, next);
+        return this.readAnswer(answer, null, next, whole);
       }
       if (this.pending === pending && also && answer && repeat < 0.7) answered(answer, null, stop);
       if (want) await this.share(want === "open", false);
@@ -1850,11 +2102,12 @@ export class Call {
       return again();
     }
     if (pending.kind === "net") {
-      pending.resolve({ text, audio: null });
+      pending.resolve({ text, audio: null, from });
       return;
     }
     const { stop = 0, repeat = 0, hide = 0 }: Record<string, number> = await yesNo<string>(`The operator asked: ${pending.question}\nThe caller replied: ${text}`, { ...this.replying(), ...this.hiding() }).catch(() => ({}));
-    if (this.pending !== pending) return;
+    // Half an answer leaves the question open for the whole of it.
+    if (this.pending !== pending || whole.aborted) return;
     if (hide >= 0.7) return this.share(false).then(again);
     if (repeat >= 0.7 && (stop < 0.7 || pending.kind !== "ask")) return again();
     answered(text, audio, stop);
@@ -1881,6 +2134,10 @@ const CHECKING: Record<string,string> = {
   ta:"ஒரு நிமிடம், பார்க்கிறேன்.", kn:"ಒಂದು ಕ್ಷಣ, ನೋಡುತ್ತಿದ್ದೇನೆ.", ml:"ഒരു നിമിഷം, നോക്കുകയാണ്.",
   mr:"एक क्षण, मी पाहत आहे.", gu:"એક ક્ષણ, હું તપાસી રહી છું.", bn:"একটু অপেক্ষা করুন, দেখছি।",
   pa:"ਇੱਕ ਪਲ, ਮੈਂ ਵੇਖ ਰਿਹਾ ਹਾਂ।", od:"ଟିକେ ଅପେକ୍ଷା କରନ୍ତୁ, ଦେଖୁଛି।",
+};
+
+const STILL: Record<string, string> = {
+  en: "I am still checking. Please stay on the line.", te: "వింటున్నాను. ఇంకా చూస్తున్నాను, దయచేసి లైన్‌లో ఉండండి.", hi: "मैं सुन रही हूँ। अभी देख रही हूँ, कृपया लाइन पर रहिए।",
 };
 
 const TRY_AGAIN: Record<string, string> = {

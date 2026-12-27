@@ -74,6 +74,11 @@ export class Recovery {
         "आठ अंकों का कोड अकेले में बोलें। भाव फिर जाँचूँगी। बैंक का कोड न दें।");
     }
     const code=(match?.[1]??text).replace(/[\s,-]/g,"");
+    // They paused in the middle of the code.
+    if(prompt && !match && /^\d{1,7}$/.test(code)){
+      this.prompts.set(id,prompt);
+      return say("Please say all eight digits together.","ఎనిమిది అంకెలు కలిపి చెప్పండి.","आठों अंक एक साथ बोलिए।");
+    }
     const held=this.entries.get(key);
     if (!held || !/^\d{8}$/.test(code) || !timingSafeEqual(held.digest,this.digest(key,code))) {
       if(held && ++held.attempts>=5)this.clear(key);

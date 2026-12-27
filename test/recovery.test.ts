@@ -1,3 +1,4 @@
+import { WHOLE } from "./pace.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate as tick } from "node:timers/promises";
@@ -138,6 +139,7 @@ test("PhoneDesk reopens both market pages with today's rates and keeps recovery 
     calls.push(call);
     return call;
   }, 0);
+  desk.pace = WHOLE;
   t.after(() => calls.forEach(call => call.end("test", false)));
   const turn = async (id: string, words: string, caller = phone, language = "en") => {
     let reply = await desk.turn({ interaction_id: id, caller, language, words });
@@ -187,6 +189,7 @@ test("an unread prompt, a busy line or a changed phone cannot spend a valid reco
       return true;
     },
   }) as unknown as Call, 0);
+  desk.pace = WHOLE;
   const turn = (id: string, words: string, caller = phone) => desk.turn({ interaction_id: id, caller, words, language: "en" });
   const code = digits(await turn("original", "save my comparison"));
   const resume = "resume my comparison " + code;

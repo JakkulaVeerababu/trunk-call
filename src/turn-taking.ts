@@ -1,0 +1,100 @@
+import type { Language } from "./config.ts";
+
+/**
+ * When a caller pauses in the middle of a sentence, the voice agent sends us the
+ * first part, and a moment later the whole sentence again. It throws away our
+ * reply to the first part, so that reply was never heard. These are the rules
+ * for telling such pieces from a new sentence.
+ */
+export interface Pace {
+  /** Words that follow the ones before this soon are the same sentence, now complete. */
+  merge: number;
+  /** While something is already going on, words wait this long for the rest of their sentence. */
+  hold: number;
+  /** Words that decide something, such as yes, stop or call me back, wait longer. In our calls 20 of 21 cut sentences came whole within 2.6 seconds. */
+  decide: number;
+  /** A reply cannot have been heard yet when the next words come this soon after it. */
+  unheard: number;
+  /** Silence before "I am still looking" is said, the first time and after that. */
+  cue: number;
+  laterCue: number;
+  /** An answer that is ready waits this long for the reply to what the caller just said. */
+  together: number;
+}
+
+export const PACE: Pace = { merge: 3000, hold: 2000, decide: 3000, unheard: 3000, cue: 9000, laterCue: 20_000, together: 5000 };
+
+const letters = (words: string): string => words.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+/** Single words, without the invisible joiners that recognition adds in the middle of some of them. */
+export const tokens = (words: string): string[] =>
+  words.normalize("NFC").toLowerCase().replace(/[\u200c\u200d]/g, "").replace(/’/g, "'").split(/[^\p{L}\p{M}\p{N}']+/u).filter(Boolean);
+
+/** The new words are the earlier ones with more after them. The end of a cut sentence is often heard wrongly. */
+export function continues(before: string, words: string): boolean {
+  const [first, all] = [letters(before), letters(words)];
+  return first.length > 0 && all.length > first.length && all.startsWith(first.slice(0, Math.ceil(first.length * 0.8)));
+}
+
+/** The caller's last words, when they came, and then when our reply to them was handed over. */
+export interface Spoken {
+  words: string;
+  at: number;
+  replied?: boolean;
+}
+
+/** A second reading of the same sentence is not shorter, so "hello?" never replaces a question. */
+export function sameSentence(before: Spoken, words: string, now: number, pace = PACE): boolean {
+  const gap = now - before.at;
+  if (gap >= pace.merge * 2) return false;
+  if (continues(before.words, words)) return true;
+  return (!before.replied || gap < pace.merge) && letters(words).length >= letters(before.words).length * 0.8;
+}
+
+/** Speaking takes about a second for 17 letters, and our reply needs about two seconds to reach their ear. */
+export function tooSoon(toldAt: number, words: string, now: number, pace = PACE): boolean {
+  const speaking = Math.min(pace.unheard * 2, 1900 + words.length * 59);
+  return pace.unheard > 0 && now - toldAt < Math.max(pace.unheard, speaking);
+}
+
+const set = (words: string) => new Set(tokens(words));
+
+const HELLO = set("hello helo hallo hai హలో హల్లో ఉన్నారా వింటున్నారా వినిపిస్తుందా हैलो हेलो हलो ஹலோ ஹெலோ ಹಲೋ ಹೆಲೋ ഹലോ હેલો হ্যালো ਹੈਲੋ ਹਲੋ ହେଲୋ ହ୍ୟାଲୋ हॅलो");
+const LISTENING = new Set([...HELLO, ...set(`
+  ok okay yes yeah hmm hm fine sure alright right i'm i am will wait waiting listening holding here on the line go ahead please are you there
+  సరే సరేనండి సరేనా ఓకే అలాగే అలాగేనండి ఊ ఆ హా అవును అవునా అవునండి మంచిది ఓహో అండి వింటున్నా వింటున్నాను చెప్పండి చెప్పు ఉన్నా ఉన్నాను ఉంటా ఉంటాను లైన్లో లైన్ లో వెయిట్ చేస్తా చేస్తాను చేస్తున్నా చేస్తున్నాను ఆగుతా ఆగుతాను నేను మీరు
+  ठीक है हाँ हां जी अच्छा ओके बोलिए बोलो बताइए सुन रहा रही रहे हूँ हूं हैं हो मैं आप क्या लाइन पर रुकता रुकती इंतज़ार इंतजार कर
+  சரி ஓகே ஆமா ஆமாம் சொல்லுங்க இருக்கேன் இருக்கீங்களா ಸರಿ ಓಕೆ ಹೌದು ಹೇಳಿ ഓക്കെ ശരി അതെ പറയൂ ઠીક છે હા ઓકે બોલો ঠিক আছে হ্যাঁ ওকে বলুন ਠੀਕ ਹੈ ਹਾਂ ਹਾਂਜੀ ਜੀ ਓਕੇ ਦੱਸੋ ଠିକ ଅଛି ହଁ ଓକେ କୁହନ୍ତୁ ठीक आहे हो बरं सांगा`)]);
+
+/** "Hello?", "are you there?": they hear nothing and worry. */
+export const isHello = (words: string): boolean => {
+  const said = tokens(words);
+  return said.length > 0 && said.length <= 5 && said.some((word) => HELLO.has(word)) && said.every((word) => LISTENING.has(word));
+};
+
+/** They only show that they are still there: "సరే", "ok, I will wait". Nothing to look up, and nothing to change. */
+export const isListening = (words: string): boolean => {
+  const said = tokens(words);
+  return said.length > 0 && said.length <= 6 && said.every((word) => LISTENING.has(word));
+};
+
+const ENGLISH = set("what is are how when where who which why can could please my me i you your tell want will does do did give need find call check much many show get know if they he she we it there about from with was were have has not no this that");
+const SCRIPT: Record<string, RegExp> = {
+  te: /\p{Script=Telugu}/u, hi: /\p{Script=Devanagari}/u, mr: /\p{Script=Devanagari}/u, ta: /\p{Script=Tamil}/u, kn: /\p{Script=Kannada}/u,
+  ml: /\p{Script=Malayalam}/u, gu: /\p{Script=Gujarati}/u, bn: /\p{Script=Bengali}/u, pa: /\p{Script=Gurmukhi}/u, od: /\p{Script=Oriya}/u, en: /\p{Script=Latin}/u,
+};
+
+/** How much of the text is written in the letters of a language, from 0 to 1. */
+export function shareIn(words: string, language: string): number {
+  const all = words.match(/\p{L}/gu) ?? [];
+  return all.length ? all.filter((letter) => SCRIPT[language]?.test(letter)).length / all.length : 0;
+}
+
+/**
+ * One misheard word must not move the whole call to another language. A real
+ * sentence does it at once, and anything shorter only when it happens twice.
+ */
+export function clearlySpeaks(language: Language, words: string): boolean {
+  const said = new Set(tokens(words));
+  if (shareIn(words, language.id) < 0.65) return false;
+  return language.id === "en" ? said.size >= 3 && [...said].filter((word) => ENGLISH.has(word)).length >= 2 : said.size >= 4;
+}

@@ -1,3 +1,4 @@
+import { WHOLE } from "./pace.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate as tick } from "node:timers/promises";
@@ -200,6 +201,7 @@ test("simulated phone transport preserves Telugu dialogue and asks again before 
       {owner:who, keeper:network.keeper, show, silent:true, requireCallbackConsent:true});
     return active;
   });
+  desk.pace = WHOLE;
   t.after(()=>active?.end("done", false));
   let requests = 0;
   t.mock.method(globalThis,"fetch",async()=>{ requests++; throw new Error("Network unavailable"); });

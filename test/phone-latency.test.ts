@@ -1,3 +1,4 @@
+import { WHOLE } from "./pace.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Call, CallEvent } from "../src/call.ts";
@@ -21,6 +22,7 @@ function fixture() {
         end: () => emit({ type: "ended", reason: "private reason" }),
       } as unknown as Call;
     }, 0, latency);
+  desk.pace = WHOLE;
   return { latency, desk, at: (t: number) => { now = t; }, asking: (value: boolean) => { question = value; },
     emit: (event: CallEvent, number = example.caller) => listeners.get(number)!(event) };
 }

@@ -1,3 +1,4 @@
+import { WHOLE } from "./pace.ts";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { Call, type CallEvent } from "../src/call.ts";
@@ -53,6 +54,7 @@ function phone(language = "English", navigator: object = { open: async () => { t
     return call;
   }) as never;
   const desk = new PhoneDesk(exchange, 1, make, 0);
+  desk.pace = WHOLE;
   const heard: string[] = [];
   const kept = (reply: PhoneReply) => { if (reply.say) heard.push(reply.say); return reply; };
   return {

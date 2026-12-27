@@ -34,7 +34,9 @@ else {
   $("site").textContent = replay.site;
   $("answer").textContent = replay.answer;
   $("when").textContent = new Date(replay.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
-  $("quotes").replaceChildren(...replay.quotes.map((quote) => Object.assign(document.createElement("li"), { textContent: quote })));
+  $("quotes").replaceChildren(
+    ...replay.quotes.map((quote) => Object.assign(document.createElement("li"), { textContent: quote })),
+  );
   if (/^https?:/.test(replay.url)) $("link").href = replay.url;
   $("back").onclick = () => (pause(), show(at - 1));
   $("next").onclick = () => (pause(), show(at + 1));

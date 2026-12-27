@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test, type TestContext } from "node:test";
+import { type TestContext, test } from "node:test";
 import { budget } from "../src/budget.ts";
 import type { Call } from "../src/call.ts";
 import { Exchange } from "../src/exchange.ts";
@@ -16,11 +16,18 @@ async function setup(t: TestContext) {
   t.mock.method(budget, "reached", () => false);
   const spend = t.mock.method(budget, "add", () => {});
   const settings = {
-    VOICE_ORG: "org", VOICE_WORKSPACE: "workspace", VOICE_AGENT: "agent", VOICE_AGENT_VERSION: "1",
-    VOICE_CONNECTION: "line", VOICE_NUMBER: "+918000000000", VOICE_API_KEY: "test-only",
-    PUBLIC_URL: "https://phone.example", PHONE_SECRET: "local-test-secret-for-handset-outcomes", PHONE_ACCESS: "open",
+    VOICE_ORG: "org",
+    VOICE_WORKSPACE: "workspace",
+    VOICE_AGENT: "agent",
+    VOICE_AGENT_VERSION: "1",
+    VOICE_CONNECTION: "line",
+    VOICE_NUMBER: "+918000000000",
+    VOICE_API_KEY: "test-only",
+    PUBLIC_URL: "https://phone.example",
+    PHONE_SECRET: "local-test-secret-for-handset-outcomes",
+    PHONE_ACCESS: "open",
   };
-  const before = Object.keys(settings).map(key => [key, process.env[key]] as const);
+  const before = Object.keys(settings).map((key) => [key, process.env[key]] as const);
   t.after(() => {
     for (const [key, value] of before) {
       if (value === undefined) delete process.env[key];
@@ -37,10 +44,20 @@ async function setup(t: TestContext) {
     return Response.json({ attempt_id: attempt });
   });
   const exchange = new Exchange(null);
-  const desk = new PhoneDesk(exchange, 2, (_language, emit) => ({
-    heard() { emit({ type: "operator", text: "OK" }); },
-    waitingForCaller: () => true, delivered() {}, end() {},
-  } as unknown as Call), 0);
+  const desk = new PhoneDesk(
+    exchange,
+    2,
+    (_language, emit) =>
+      ({
+        heard() {
+          emit({ type: "operator", text: "OK" });
+        },
+        waitingForCaller: () => true,
+        delivered() {},
+        end() {},
+      }) as unknown as Call,
+    0,
+  );
   const turn = (words: string, interaction_id = "consent") =>
     desk.turn({ interaction_id, caller: owner.id, language: "English", words });
   assert.equal((await turn("callback demo")).status, "listening");
@@ -55,7 +72,11 @@ async function setup(t: TestContext) {
   assert.deepEqual(ourCall({ webhook_config }), { to: owner.id, watch: job.id });
   const finish = (overrides: Record<string, unknown> = {}) => {
     const payload = {
-      webhook_config, attempt_id: attempt, interaction_id: "outbound", status: "connected", duration: 12,
+      webhook_config,
+      attempt_id: attempt,
+      interaction_id: "outbound",
+      status: "connected",
+      duration: 12,
       ...overrides,
     };
     return desk.ended(payload);
@@ -73,7 +94,7 @@ async function setup(t: TestContext) {
   return { desk, exchange, turn, state, finish, checkFinal, spend, advance };
 }
 
-test("an unrelated inbound call cannot confirm a handset demo that rang unanswered", async t => {
+test("an unrelated inbound call cannot confirm a handset demo that rang unanswered", async (t) => {
   const { desk, exchange, turn, state, finish, checkFinal } = await setup(t);
   assert.equal(exchange.currentDelivery(owner), undefined);
   assert.equal(exchange.newsToldTo(owner), undefined);
@@ -85,7 +106,7 @@ test("an unrelated inbound call cannot confirm a handset demo that rang unanswer
   await checkFinal("missed");
 });
 
-test("an outbound transcript confirms only the matching dial attempt, including across webhook replays", async t => {
+test("an outbound transcript confirms only the matching dial attempt, including across webhook replays", async (t) => {
   const { state, finish, checkFinal, spend } = await setup(t);
   await finish({ attempt_id: "different-attempt", interaction_transcript: received });
   assert.equal(state(), "sent");
@@ -98,14 +119,19 @@ test("an outbound transcript confirms only the matching dial attempt, including 
   await checkFinal("acknowledged");
 });
 
-test("a reported connection without a caller acknowledgement stays connected", async t => {
+test("a reported connection without a caller acknowledgement stays connected", async (t) => {
   const { turn, finish, checkFinal } = await setup(t);
   await turn("Received.", "unrelated-inbound-call");
-  await finish({ interaction_transcript: [{role: "agent", en_text: "Received."}, {role:"user", en_text:"I never received it."}] });
+  await finish({
+    interaction_transcript: [
+      { role: "agent", en_text: "Received." },
+      { role: "user", en_text: "I never received it." },
+    ],
+  });
   await checkFinal("connected");
 });
 
-test("a matching interaction and a connected attempt confirm a response without storing speech", async t => {
+test("a matching interaction and a connected attempt confirm a response without storing speech", async (t) => {
   const { turn, state, finish, checkFinal } = await setup(t);
   await turn("Received.", "outbound");
   assert.equal(state(), "sent");
@@ -114,25 +140,51 @@ test("a matching interaction and a connected attempt confirm a response without 
 });
 
 test("natural receipt replies and local punctuation are recognized without accepting questions or negation", () => {
-  for (const words of ["నాకు అందింది.", "అందింది అండి", "అందిందండి!", "సరే, అందింది.", "అవునండి, నాకు అందింది", "అందింది. ధన్యవాదాలు.", "Yes, I got it!", "I received the call.", "Received, thanks.", "जी, मिल गया।"])
-    assert.equal(acknowledged(words),true,words);
-  for (const words of ["It wasn't received", "I never got it", "Received?", "Yes.", "నాకు అందలేదు", "అందింది కాదు", "अभी नहीं मिला", "Say received", "yes, thank you"])
-    assert.equal(acknowledged(words),false,words);
+  for (const words of [
+    "నాకు అందింది.",
+    "అందింది అండి",
+    "అందిందండి!",
+    "సరే, అందింది.",
+    "అవునండి, నాకు అందింది",
+    "అందింది. ధన్యవాదాలు.",
+    "Yes, I got it!",
+    "I received the call.",
+    "Received, thanks.",
+    "जी, मिल गया।",
+  ])
+    assert.equal(acknowledged(words), true, words);
+  for (const words of [
+    "It wasn't received",
+    "I never got it",
+    "Received?",
+    "Yes.",
+    "నాకు అందలేదు",
+    "అందింది కాదు",
+    "अभी नहीं मिला",
+    "Say received",
+    "yes, thank you",
+  ])
+    assert.equal(acknowledged(words), false, words);
 });
 
-test("the caller's original Telugu reply can verify a connected attempt", async t => {
-  const {finish,checkFinal}=await setup(t);
-  await finish({interaction_transcript:[{role:"user",text:"నాకు అందింది.",en_text:"I have obtained it."}]});
+test("the caller's original Telugu reply can verify a connected attempt", async (t) => {
+  const { finish, checkFinal } = await setup(t);
+  await finish({ interaction_transcript: [{ role: "user", text: "నాకు అందింది.", en_text: "I have obtained it." }] });
   await checkFinal("acknowledged");
 });
 
-test("an agent prompt and a translation that lost a refusal cannot confirm a callback", async t => {
-  const {finish,checkFinal}=await setup(t);
-  await finish({interaction_transcript:[{role:"agent",text:"అందింది"},{role:"user",text:"నాకు అందలేదు",en_text:"I got it."}]});
+test("an agent prompt and a translation that lost a refusal cannot confirm a callback", async (t) => {
+  const { finish, checkFinal } = await setup(t);
+  await finish({
+    interaction_transcript: [
+      { role: "agent", text: "అందింది" },
+      { role: "user", text: "నాకు అందలేదు", en_text: "I got it." },
+    ],
+  });
   await checkFinal("connected");
 });
 
-test("a delayed provider report can resolve a timed-out receipt without a second call", async t => {
+test("a delayed provider report can resolve a timed-out receipt without a second call", async (t) => {
   const { finish, checkFinal, advance, state } = await setup(t);
   await advance();
   assert.equal(state(), "unconfirmed");
@@ -140,8 +192,8 @@ test("a delayed provider report can resolve a timed-out receipt without a second
   await checkFinal("acknowledged");
 });
 
-test("failed delivery cannot be confirmed through an unrelated transcript", async t => {
+test("failed delivery cannot be confirmed through an unrelated transcript", async (t) => {
   const { finish, checkFinal } = await setup(t);
-  await finish({ status: "failed", interaction_id:null, duration:null, interaction_transcript:received });
+  await finish({ status: "failed", interaction_id: null, duration: null, interaction_transcript: received });
   await checkFinal("unavailable");
 });

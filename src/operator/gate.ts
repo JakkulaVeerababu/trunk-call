@@ -27,17 +27,23 @@ const BLOCK_REASONS: Record<NonNullable<PageElement["forbidden"]>, string> = {
 };
 
 /** "Train No./Name" or "Medicine name" is the name of a thing. Any other "name" may be a person's. */
-const THING = /\bname of (?:the )?(?:train|station|place|village|town|city|state|district|crop|commodity|market|mandi|medicine|product|scheme|post office|branch|bank|hospital|mandal|block)\b(?=\s*(?:$|[*:(,/]))|\b(?:train|station|place|village|town|city|state|district|crop|commodity|market|mandi|medicine|product|scheme|post office|branch|bank|hospital|mandal|block|tehsil|taluk|panchayat|variety|generic)(?:\s*(?:no|number|code)\b\.?\s*(?:[/,-]|or|and)?)?\s*name\b/gi;
+const THING =
+  /\bname of (?:the )?(?:train|station|place|village|town|city|state|district|crop|commodity|market|mandi|medicine|product|scheme|post office|branch|bank|hospital|mandal|block)\b(?=\s*(?:$|[*:(,/]))|\b(?:train|station|place|village|town|city|state|district|crop|commodity|market|mandi|medicine|product|scheme|post office|branch|bank|hospital|mandal|block|tehsil|taluk|panchayat|variety|generic)(?:\s*(?:no|number|code)\b\.?\s*(?:[/,-]|or|and)?)?\s*name\b/gi;
 /** Clicks that only look something up. Used when Prism cannot be reached. */
-const LOOKUP = /^(?:search|find|show|view|get|go|next|previous|back|home|refresh|apply filter)(?: (?:results|prices|schedule|status|trains|more))?$/i;
-const COMMIT = /\b(?:submit|send|book now|buy|place order|apply now|register|delete|publish|pay now|sign in|confirm booking)\b/i;
+const LOOKUP =
+  /^(?:search|find|show|view|get|go|next|previous|back|home|refresh|apply filter)(?: (?:results|prices|schedule|status|trains|more))?$/i;
+const COMMIT =
+  /\b(?:submit|send|book now|buy|place order|apply now|register|delete|publish|pay now|sign in|confirm booking)\b/i;
 const PERSONAL = /\b(?:name|mobile|telephone|phone|e-?mail|address|date of birth|dob|complaint|message)\b/i;
-const sensitive = (field: PageElement) => /^(tel|email|textarea|password)$/i.test(field.role)
-  || !!field.forbidden || PERSONAL.test(field.label.replace(THING, ""));
+const sensitive = (field: PageElement) =>
+  /^(tel|email|textarea|password)$/i.test(field.role) ||
+  !!field.forbidden ||
+  PERSONAL.test(field.label.replace(THING, ""));
 
 /** The caller's own details are on the page, or are about to be typed into it. */
 export const holdsPersonal = (action: PlannedAction, page: Observation): boolean =>
-  page.elements.some((other) => !!other.value && sensitive(other)) || (action.kind !== "click" && (sensitive(action.element) || longNumber(action.text ?? "")));
+  page.elements.some((other) => !!other.value && sensitive(other)) ||
+  (action.kind !== "click" && (sensitive(action.element) || longNumber(action.text ?? "")));
 
 /**
  * Decides whether the operator may do something, must ask the caller first, or
@@ -47,7 +53,12 @@ export const holdsPersonal = (action: PlannedAction, page: Observation): boolean
  * 2. Sarvam Prism then scores anything that could have an effect in the real world.
  * 3. If Prism cannot answer, the caller is asked. Doubt never means "go ahead".
  */
-export async function assess(action: PlannedAction, page: Observation, goal: string, judge: Judge = yesNo): Promise<Verdict> {
+export async function assess(
+  action: PlannedAction,
+  page: Observation,
+  goal: string,
+  judge: Judge = yesNo,
+): Promise<Verdict> {
   const { element } = action;
   if (element.forbidden) return { decision: "block", reason: BLOCK_REASONS[element.forbidden], risk: null };
 
@@ -55,9 +66,13 @@ export async function assess(action: PlannedAction, page: Observation, goal: str
   if (!hasEffect) return { decision: "allow", reason: "only fills in the page", risk: null };
 
   // A direct submission or filled personal field always gets a readback, even on a low score.
-  if (page.elements.some(other => !!other.value && sensitive(other)) || (action.kind === "type" && sensitive(element)))
+  if (
+    page.elements.some((other) => !!other.value && sensitive(other)) ||
+    (action.kind === "type" && sensitive(element))
+  )
     return { decision: "ask", reason: "it may share your personal details", risk: null };
-  if (COMMIT.test(element.label)) return { decision: "ask", reason: "it may send a form or change something for real", risk: null };
+  if (COMMIT.test(element.label))
+    return { decision: "ask", reason: "it may send a form or change something for real", risk: null };
 
   const nearby = page.elements
     .filter((other) => other.value && /^(textbox|search|text|tel|email|number|date|select|textarea)$/.test(other.role))
@@ -86,7 +101,7 @@ export async function assess(action: PlannedAction, page: Observation, goal: str
         no: "It sends no personal details; place names, crop names and train numbers are not personal",
       },
     });
-    if (![scores.commits, scores.reveals].every(score => Number.isFinite(score) && score >= 0 && score <= 1))
+    if (![scores.commits, scores.reveals].every((score) => Number.isFinite(score) && score >= 0 && score <= 1))
       return { decision: "ask", reason: "the risk check was inconclusive", risk: null };
     const risk = Math.max(scores.commits, scores.reveals);
     if (risk < ASK_ABOVE) return { decision: "allow", reason: "only looks something up", risk };
@@ -104,7 +119,11 @@ export async function assess(action: PlannedAction, page: Observation, goal: str
 }
 
 /** Did the caller really say yes? Silence, doubt and "wait" all count as no. */
-export async function callerAgreed(question: string, reply: string, judge: Judge = yesNo): Promise<{ agreed: boolean; score: number }> {
+export async function callerAgreed(
+  question: string,
+  reply: string,
+  judge: Judge = yesNo,
+): Promise<{ agreed: boolean; score: number }> {
   const { agreed } = await judge(`The operator asked: ${question}\nThe caller replied: ${reply}`, {
     agreed: {
       ask: "Did the caller clearly agree to go ahead?",
@@ -120,18 +139,21 @@ export async function callerAgreed(question: string, reply: string, judge: Judge
  * question, and the model likes to bend the last answer until it fits.
  */
 export async function fromMemory(before: string, words: string, reply: string, judge: Judge = yesNo): Promise<boolean> {
-  const { asks, fact } = await judge(`What was said on this call so far. The operator's answers in it were checked:\n${before || "(nothing yet)"}\n\nThe caller now says: ${words}\nThe operator is about to reply: ${reply}`, {
-    asks: {
-      ask: "Does the caller now ask for information that the checked answers above do not give?",
-      yes: "It is their first question, or about another day, time of day, place, person or thing than the checked answers, such as the same price in another town",
-      no: "They ask to repeat or explain a checked answer, greet, thank, agree, ask what the service can do, ask for a call or a reminder, or tell something",
+  const { asks, fact } = await judge(
+    `What was said on this call so far. The operator's answers in it were checked:\n${before || "(nothing yet)"}\n\nThe caller now says: ${words}\nThe operator is about to reply: ${reply}`,
+    {
+      asks: {
+        ask: "Does the caller now ask for information that the checked answers above do not give?",
+        yes: "It is their first question, or about another day, time of day, place, person or thing than the checked answers, such as the same price in another town",
+        no: "They ask to repeat or explain a checked answer, greet, thank, agree, ask what the service can do, ask for a call or a reminder, or tell something",
+      },
+      fact: {
+        ask: "Does the reply state a concrete fact about the world as the answer?",
+        yes: "It gives a time, price, number, name, place, weather or rule",
+        no: "It only asks back, says that it will look, says that it cannot or does not know, or talks about the service itself",
+      },
     },
-    fact: {
-      ask: "Does the reply state a concrete fact about the world as the answer?",
-      yes: "It gives a time, price, number, name, place, weather or rule",
-      no: "It only asks back, says that it will look, says that it cannot or does not know, or talks about the service itself",
-    },
-  });
+  );
   // A question about the same answer came out near 0.55, and every new question above 0.9.
   return asks >= 0.75 && fact >= 0.5;
 }

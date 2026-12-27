@@ -69,7 +69,12 @@ const show = {
     curtain("");
   },
   step: (sight) => print(sight.at, sight.text),
-  gate: (sight) => print(sight.at, `${GATE[sight.decision] ?? sight.decision}: ${sight.action}`, sight.decision === "allow" ? "" : "held"),
+  gate: (sight) =>
+    print(
+      sight.at,
+      `${GATE[sight.decision] ?? sight.decision}: ${sight.action}`,
+      sight.decision === "allow" ? "" : "held",
+    ),
   held: (sight) => print(sight.at, `Answer held back: ${sight.text}`, "held"),
   proof(sight) {
     renderProof(sight);
@@ -80,7 +85,10 @@ const show = {
   result(sight) {
     if (sight.found) return;
     print(sight.at, sight.stopped ? "The caller stopped this search" : "No answer that could be proved", "held");
-    if (!$("shot").getAttribute("src")) curtain(sight.stopped ? "The caller stopped this search." : "The operator found no answer it could prove, and says so.");
+    if (!$("shot").getAttribute("src"))
+      curtain(
+        sight.stopped ? "The caller stopped this search." : "The operator found no answer it could prove, and says so.",
+      );
   },
   private() {
     clear();
@@ -89,7 +97,8 @@ const show = {
   ended(sight) {
     if (sight?.stopped) clear();
     state("Ended");
-    if (!$("shot").getAttribute("src")) curtain(sight?.stopped ? sight.note ?? "The caller stopped sharing." : "The caller hung up.");
+    if (!$("shot").getAttribute("src"))
+      curtain(sight?.stopped ? (sight.note ?? "The caller stopped sharing.") : "The caller hung up.");
   },
 };
 
@@ -118,11 +127,17 @@ async function watch(code) {
   let watched = false;
   for (let lost = 0; lost < RETRIES && line === mine; ) {
     try {
-      const response = await fetch("/phone/live", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }), signal: mine.signal });
+      const response = await fetch("/phone/live", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code }),
+        signal: mine.signal,
+      });
       if (!response.ok) {
         const { problem } = await response.json().catch(() => ({}));
         // It ended while we were away, and we cannot know whether the caller wanted that.
-        if (watched && (response.status === 410 || response.status === 404)) show.ended({ stopped: true, note: "This call can no longer be watched." });
+        if (watched && (response.status === 410 || response.status === 404))
+          show.ended({ stopped: true, note: "This call can no longer be watched." });
         else leave(problem ?? "The phone line does not answer. Please try again.");
         return;
       }

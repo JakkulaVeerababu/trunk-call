@@ -35,7 +35,10 @@ export async function fieldValue(pcm: Buffer, question: string, language: Langua
     "output_rules",
     `The speaker is answering this question for a website form: "${question}". Return only the final value they want in the field, in English letters, with no other words. Use the corrected version if they change their mind. Return UNCLEAR if they did not answer.`,
   );
-  const response = await sarvamPost<{ text: string; output?: { text?: string } }>("/v2/dictate", form, { timeoutMs: 15_000, retries: 1 });
+  const response = await sarvamPost<{ text: string; output?: { text?: string } }>("/v2/dictate", form, {
+    timeoutMs: 15_000,
+    retries: 1,
+  });
   recordDictateSeconds(seconds);
   const value = response.output?.text?.trim() ?? "";
   return value && !/^unclear\b/i.test(value) ? value.slice(0, 200) : null;

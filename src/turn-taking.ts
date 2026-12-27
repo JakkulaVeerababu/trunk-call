@@ -22,12 +22,30 @@ export interface Pace {
   together: number;
 }
 
-export const PACE: Pace = { merge: 3000, hold: 2000, decide: 3000, unheard: 3000, cue: 9000, laterCue: 20_000, together: 5000 };
+export const PACE: Pace = {
+  merge: 3000,
+  hold: 2000,
+  decide: 3000,
+  unheard: 3000,
+  cue: 9000,
+  laterCue: 20_000,
+  together: 5000,
+};
 
-const letters = (words: string): string => words.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+const letters = (words: string): string =>
+  words
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]/gu, "");
 /** Single words, without the invisible joiners that recognition adds in the middle of some of them. */
 export const tokens = (words: string): string[] =>
-  words.normalize("NFC").toLowerCase().replace(/[\u200c\u200d]/g, "").replace(/’/g, "'").split(/[^\p{L}\p{M}\p{N}']+/u).filter(Boolean);
+  words
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/[\u200c\u200d]/g, "")
+    .replace(/’/g, "'")
+    .split(/[^\p{L}\p{M}\p{N}']+/u)
+    .filter(Boolean);
 
 /** The new words are the earlier ones with more after them. The end of a cut sentence is often heard wrongly. */
 export function continues(before: string, words: string): boolean {
@@ -58,17 +76,27 @@ export function tooSoon(toldAt: number, words: string, now: number, pace = PACE)
 
 const set = (words: string) => new Set(tokens(words));
 
-const HELLO = set("hello helo hallo hai హలో హల్లో ఉన్నారా వింటున్నారా వినిపిస్తుందా हैलो हेलो हलो ஹலோ ஹெலோ ಹಲೋ ಹೆಲೋ ഹലോ હેલો হ্যালো ਹੈਲੋ ਹਲੋ ହେଲୋ ହ୍ୟାଲୋ हॅलो");
-const LISTENING = new Set([...HELLO, ...set(`
+const HELLO = set(
+  "hello helo hallo hai హలో హల్లో ఉన్నారా వింటున్నారా వినిపిస్తుందా हैलो हेलो हलो ஹலோ ஹெலோ ಹಲೋ ಹೆಲೋ ഹലോ હેલો হ্যালো ਹੈਲੋ ਹਲੋ ହେଲୋ ହ୍ୟାଲୋ हॅलो",
+);
+const LISTENING = new Set([
+  ...HELLO,
+  ...set(`
   ok okay yes yeah hmm hm fine sure alright right i'm i am will wait waiting listening holding here on the line go ahead please are you there
   సరే సరేనండి సరేనా ఓకే అలాగే అలాగేనండి ఊ ఆ హా అవును అవునా అవునండి మంచిది ఓహో అండి వింటున్నా వింటున్నాను చెప్పండి చెప్పు ఉన్నా ఉన్నాను ఉంటా ఉంటాను లైన్లో లైన్ లో వెయిట్ చేస్తా చేస్తాను చేస్తున్నా చేస్తున్నాను ఆగుతా ఆగుతాను నేను మీరు
   ठीक है हाँ हां जी अच्छा ओके बोलिए बोलो बताइए सुन रहा रही रहे हूँ हूं हैं हो मैं आप क्या लाइन पर रुकता रुकती इंतज़ार इंतजार कर
-  சரி ஓகே ஆமா ஆமாம் சொல்லுங்க இருக்கேன் இருக்கீங்களா ಸರಿ ಓಕೆ ಹೌದು ಹೇಳಿ ഓക്കെ ശരി അതെ പറയൂ ઠીક છે હા ઓકે બોલો ঠিক আছে হ্যাঁ ওকে বলুন ਠੀਕ ਹੈ ਹਾਂ ਹਾਂਜੀ ਜੀ ਓਕੇ ਦੱਸੋ ଠିକ ଅଛି ହଁ ଓକେ କୁହନ୍ତୁ ठीक आहे हो बरं सांगा`)]);
+  சரி ஓகே ஆமா ஆமாம் சொல்லுங்க இருக்கேன் இருக்கீங்களா ಸರಿ ಓಕೆ ಹೌದು ಹೇಳಿ ഓക്കെ ശരി അതെ പറയൂ ઠીક છે હા ઓકે બોલો ঠিক আছে হ্যাঁ ওকে বলুন ਠੀਕ ਹੈ ਹਾਂ ਹਾਂਜੀ ਜੀ ਓਕੇ ਦੱਸੋ ଠିକ ଅଛି ହଁ ଓକେ କୁହନ୍ତୁ ठीक आहे हो बरं सांगा`),
+]);
 
 /** "Hello?", "are you there?": they hear nothing and worry. */
 export const isHello = (words: string): boolean => {
   const said = tokens(words);
-  return said.length > 0 && said.length <= 5 && said.some((word) => HELLO.has(word)) && said.every((word) => LISTENING.has(word));
+  return (
+    said.length > 0 &&
+    said.length <= 5 &&
+    said.some((word) => HELLO.has(word)) &&
+    said.every((word) => LISTENING.has(word))
+  );
 };
 
 /** They only show that they are still there: "సరే", "ok, I will wait". Nothing to look up, and nothing to change. */
@@ -77,15 +105,26 @@ export const isListening = (words: string): boolean => {
   return said.length > 0 && said.length <= 6 && said.every((word) => LISTENING.has(word));
 };
 
-const ENGLISH = set("what is are how when where who which why can could please my me i you your tell want will does do did give need find call check much many show get know if they he she we it there about from with was were have has not no this that");
+const ENGLISH = set(
+  "what is are how when where who which why can could please my me i you your tell want will does do did give need find call check much many show get know if they he she we it there about from with was were have has not no this that",
+);
 /** Everyday words that a misheard scrap of another language does not have. */
 const EVERYDAY: Record<string, Set<string>> = {
   hi: set("है हैं हूँ हूं था का की के को में से मुझे मेरा मैं आप क्या कौन कब कहाँ कितना कितने कितनी नहीं और बताओ बताइए चाहिए"),
   te: set("ఎంత ఏంటి ఏమిటి ఎవరు ఎప్పుడు ఎక్కడ ఎలా చెప్పు చెప్పండి కావాలి ఉంది ఉందా నాకు నేను మీరు రేటు ధర కదా"),
 };
 const SCRIPT: Record<string, RegExp> = {
-  te: /\p{Script=Telugu}/u, hi: /\p{Script=Devanagari}/u, mr: /\p{Script=Devanagari}/u, ta: /\p{Script=Tamil}/u, kn: /\p{Script=Kannada}/u,
-  ml: /\p{Script=Malayalam}/u, gu: /\p{Script=Gujarati}/u, bn: /\p{Script=Bengali}/u, pa: /\p{Script=Gurmukhi}/u, od: /\p{Script=Oriya}/u, en: /\p{Script=Latin}/u,
+  te: /\p{Script=Telugu}/u,
+  hi: /\p{Script=Devanagari}/u,
+  mr: /\p{Script=Devanagari}/u,
+  ta: /\p{Script=Tamil}/u,
+  kn: /\p{Script=Kannada}/u,
+  ml: /\p{Script=Malayalam}/u,
+  gu: /\p{Script=Gujarati}/u,
+  bn: /\p{Script=Bengali}/u,
+  pa: /\p{Script=Gurmukhi}/u,
+  od: /\p{Script=Oriya}/u,
+  en: /\p{Script=Latin}/u,
 };
 
 /** How much of the text is written in the letters of a language, from 0 to 1. */
@@ -101,5 +140,7 @@ export function shareIn(words: string, language: string): number {
 export function clearlySpeaks(language: Language, words: string): boolean {
   const said = new Set(tokens(words));
   if (shareIn(words, language.id) < 0.65) return false;
-  return language.id === "en" ? said.size >= 3 && [...said].filter((word) => ENGLISH.has(word)).length >= 2 : said.size >= 4 || (said.size >= 2 && [...said].some((word) => EVERYDAY[language.id]?.has(word)));
+  return language.id === "en"
+    ? said.size >= 3 && [...said].filter((word) => ENGLISH.has(word)).length >= 2
+    : said.size >= 4 || (said.size >= 2 && [...said].some((word) => EVERYDAY[language.id]?.has(word)));
 }

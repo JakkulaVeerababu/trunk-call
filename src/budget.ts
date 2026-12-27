@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
-import { isoDay } from "./when.ts";
 import { dayLimits } from "./day-limits.ts";
+import { isoDay } from "./when.ts";
 
 /**
  * Everything the app spends in one day, from every program that uses it, with a limit.
@@ -12,7 +12,11 @@ export class Budget {
   private today: () => string;
   private memory = new Map<string, number>();
 
-  constructor({ folder = null, limit, today = isoDay }: { folder?: URL | null; limit: number | ((day: string) => number); today?: () => string }) {
+  constructor({
+    folder = null,
+    limit,
+    today = isoDay,
+  }: { folder?: URL | null; limit: number | ((day: string) => number); today?: () => string }) {
     this.folder = folder;
     this.limit = limit;
     this.today = today;
@@ -30,7 +34,9 @@ export class Budget {
   spent(day = this.today()): number {
     if (!this.folder) return this.memory.get(day) ?? 0;
     try {
-      return readFileSync(new URL(`${day}.log`, this.folder), "utf8").split("\n").reduce((sum, line) => sum + (Number.parseFloat(line) || 0), 0);
+      return readFileSync(new URL(`${day}.log`, this.folder), "utf8")
+        .split("\n")
+        .reduce((sum, line) => sum + (Number.parseFloat(line) || 0), 0);
     } catch {
       return 0;
     }
@@ -47,4 +53,7 @@ export class Budget {
 /** Tests never touch the real numbers. */
 const testing = Boolean(process.env.NODE_TEST_CONTEXT);
 const baseLimit = Number(process.env.DAILY_RUPEES ?? 100);
-export const budget = new Budget({ folder: testing ? null : new URL("../data/spend/", import.meta.url), limit: day => dayLimits(day)?.rupees ?? baseLimit });
+export const budget = new Budget({
+  folder: testing ? null : new URL("../data/spend/", import.meta.url),
+  limit: (day) => dayLimits(day)?.rupees ?? baseLimit,
+});

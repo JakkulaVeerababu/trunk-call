@@ -3,15 +3,23 @@ import { after, before, test } from "node:test";
 import { Call, type CallEvent } from "../src/call.ts";
 import { languageById } from "../src/config.ts";
 import { Exchange } from "../src/exchange.ts";
-import { asksForCall, returnChoice } from "../src/operator/quick-turn.ts";
 import { comparisonDraft } from "../src/operator/market-turn.ts";
 import { compareMarkets } from "../src/operator/markets.ts";
+import { asksForCall, returnChoice } from "../src/operator/quick-turn.ts";
 import { Routes } from "../src/operator/routes.ts";
 import { otherTongue } from "../src/operator/spoken.ts";
 import { PhoneDesk } from "../src/phone.ts";
 import { Recovery } from "../src/recover.ts";
+import {
+  clearlySpeaks,
+  continues,
+  isHello,
+  isListening,
+  type Pace,
+  sameSentence,
+  tooSoon,
+} from "../src/turn-taking.ts";
 import { isoDay } from "../src/when.ts";
-import { clearlySpeaks, continues, isHello, isListening, type Pace, sameSentence, tooSoon } from "../src/turn-taking.ts";
 
 /** The voice agent sends the first half of a sentence, throws our reply away, and then sends the whole of it. */
 process.env.PHONE_SECRET ??= "a-long-shared-secret-for-tests";
@@ -24,24 +32,60 @@ const say = (text: string, more: object = {}) => ({ type: "operator", text, ...m
 const task = (state: string) => ({ type: "task", state, goal: "g" }) as CallEvent;
 
 function desk(asking: () => boolean = () => false) {
-  const heard: string[] = [], spoken: string[] = [];
-  let emit: (event: CallEvent) => void = () => {}, retracted = 0, reassured = 0;
+  const heard: string[] = [],
+    spoken: string[] = [];
+  let emit: (event: CallEvent) => void = () => {},
+    retracted = 0,
+    reassured = 0;
   /** Whether the operator can use the whole sentence as the answer to its question. */
   const taken = { whole: "", yes: false, stopped: true, deciding: false, offer: false };
   const exchange = new Exchange(null, async () => assert.fail("nobody is rung during a test"));
-  const phone = new PhoneDesk(exchange, 1, ((_language: unknown, send: typeof emit) => {
-    emit = send;
-    return {
-      heard: (words: string) => { heard.push(words); }, retract: (words: string) => { retracted += 1; if (taken.yes) taken.whole = words; return { took: taken.yes, stopped: !taken.yes && taken.stopped }; }, reassure: () => { reassured += 1; emit(say("Still checking.", { passing: true })); },
-      deciding: () => taken.deciding || taken.offer, offerOpen: (words: string) => taken.offer && words === "okay", waitingForCaller: asking, working: () => false, watchCommand: () => null, useFarmDefaults() {}, delivered() {}, speakIn: (language: { id: string }) => { spoken.push(language.id); },
-      end: () => send({ type: "ended", reason: "" }),
-    };
-  }) as never, 0);
+  const phone = new PhoneDesk(
+    exchange,
+    1,
+    ((_language: unknown, send: typeof emit) => {
+      emit = send;
+      return {
+        heard: (words: string) => {
+          heard.push(words);
+        },
+        retract: (words: string) => {
+          retracted += 1;
+          if (taken.yes) taken.whole = words;
+          return { took: taken.yes, stopped: !taken.yes && taken.stopped };
+        },
+        reassure: () => {
+          reassured += 1;
+          emit(say("Still checking.", { passing: true }));
+        },
+        deciding: () => taken.deciding || taken.offer,
+        offerOpen: (words: string) => taken.offer && words === "okay",
+        waitingForCaller: asking,
+        working: () => false,
+        watchCommand: () => null,
+        useFarmDefaults() {},
+        delivered() {},
+        speakIn: (language: { id: string }) => {
+          spoken.push(language.id);
+        },
+        end: () => send({ type: "ended", reason: "" }),
+      };
+    }) as never,
+    0,
+  );
   phone.pace = FAST;
   const id = { interaction_id: "1" };
   return {
-    phone, heard, spoken, taken, emit: (event: CallEvent) => emit(event), retracted: () => retracted, reassured: () => reassured,
-    turn: (words: string, language = "Telugu") => phone.turn({ ...id, language, words }), wait: () => phone.wait(id), id,
+    phone,
+    heard,
+    spoken,
+    taken,
+    emit: (event: CallEvent) => emit(event),
+    retracted: () => retracted,
+    reassured: () => reassured,
+    turn: (words: string, language = "Telugu") => phone.turn({ ...id, language, words }),
+    wait: () => phone.wait(id),
+    id,
   };
 }
 
@@ -262,7 +306,10 @@ test("the next question of a form is asked again after the whole answer to the o
   assert.equal((await half).say, "What is your village?");
   await pause(80);
   line.taken.yes = true;
-  assert.deepEqual(await line.turn("Venkata Ramana Reddy", "English"), { say: "What is your village?", status: "listening" });
+  assert.deepEqual(await line.turn("Venkata Ramana Reddy", "English"), {
+    say: "What is your village?",
+    status: "listening",
+  });
   assert.equal(line.taken.whole, "Venkata Ramana Reddy");
   assert.deepEqual(line.heard, ["fill the form", "Venkata"], "the name is not the answer to the next question");
   await pause(700);
@@ -341,7 +388,10 @@ test("okay from before the callback question was heard does not answer it", asyn
   line.emit(say("Shall I keep looking and call you back?"));
   assert.equal((await poll).say, "Shall I keep looking and call you back?");
   await pause(20);
-  assert.deepEqual(await line.turn("okay", "English"), { say: "Shall I keep looking and call you back?", status: "listening" });
+  assert.deepEqual(await line.turn("okay", "English"), {
+    say: "Shall I keep looking and call you back?",
+    status: "listening",
+  });
   assert.deepEqual(line.heard, ["who is the mayor of Hyderabad"]);
   await pause(700);
   const yes = line.turn("okay", "English");
@@ -369,10 +419,17 @@ test("a code never reaches the operator, and an unread answer comes before a ref
   await first;
   line.emit(say("It is Sita.", { result: true }));
   await pause(700);
-  assert.match((await line.phone.turn({ ...caller, words: "my tasks" })).say, /It is Sita.*finish your current question/);
+  assert.match(
+    (await line.phone.turn({ ...caller, words: "my tasks" })).say,
+    /It is Sita.*finish your current question/,
+  );
   await pause(700);
   assert.match((await line.phone.turn({ ...caller, words: "my tasks" })).say, /eight-digit/);
-  assert.match((await line.phone.turn({ ...caller, words: "my tasks please" })).say, /eight-digit/, "it is asked for again");
+  assert.match(
+    (await line.phone.turn({ ...caller, words: "my tasks please" })).say,
+    /eight-digit/,
+    "it is asked for again",
+  );
   await pause(700);
   const code = line.phone.turn({ ...caller, words: "12345678" });
   await pause(100);
@@ -402,7 +459,10 @@ test("one misheard word does not change the language, a sentence or a second one
 });
 
 test("cut sentences, waiting words and callbacks are recognised in what callers really say", () => {
-  assert.ok(continues("పంటల బీమా అండ్", "పంటల భీమా ఎండ్ గడువు గురించి") || sameSentence({ words: "పంటల బీమా అండ్", at: 0 }, "పంటల భీమా ఎండ్ గడువు గురించి", 2000));
+  assert.ok(
+    continues("పంటల బీమా అండ్", "పంటల భీమా ఎండ్ గడువు గురించి") ||
+      sameSentence({ words: "పంటల బీమా అండ్", at: 0 }, "పంటల భీమా ఎండ్ గడువు గురించి", 2000),
+  );
   assert.equal(sameSentence({ words: "ok", at: 0, replied: true }, "ok call me back", 7000), false);
   assert.equal(sameSentence({ words: "what is the gold rate in Guntur", at: 0 }, "hello", 2000), false);
   assert.equal(tooSoon(0, "ok", 1000), true);
@@ -415,10 +475,30 @@ test("cut sentences, waiting words and callbacks are recognised in what callers 
   assert.ok(clearlySpeaks(languageById("hi"), "मुझे पता है।"));
   assert.ok(clearlySpeaks(languageById("te"), "రేటు ఎంత?"));
   assert.ok(!clearlySpeaks(languageById("mr"), "ओके, देतो."));
-  for (const words of ["సరే, జవాబు దొరికిన తర్వాత నాకు ఫోన్ చేయండి.", "లేదు, జవాబు దొరికాక నాకు మళ్ళీ ఫోన్ చెయ్యి", "okay, call me back when you get the answer", "जवाब मिलने पर मुझे वापस कॉल करना", "ఫోన్ పెట్టేసి నాకు మళ్ళీ కాల్ చేయండి"]) assert.equal(returnChoice(words), "accept", words);
-  for (const words of ["వద్దు, తిరిగి కాల్ చేయకండి", "वापस कॉल नहीं करना", "don't call me back"]) assert.equal(returnChoice(words), "decline", words);
+  for (const words of [
+    "సరే, జవాబు దొరికిన తర్వాత నాకు ఫోన్ చేయండి.",
+    "లేదు, జవాబు దొరికాక నాకు మళ్ళీ ఫోన్ చెయ్యి",
+    "okay, call me back when you get the answer",
+    "जवाब मिलने पर मुझे वापस कॉल करना",
+    "ఫోన్ పెట్టేసి నాకు మళ్ళీ కాల్ చేయండి",
+  ])
+    assert.equal(returnChoice(words), "accept", words);
+  for (const words of ["వద్దు, తిరిగి కాల్ చేయకండి", "वापस कॉल नहीं करना", "don't call me back"])
+    assert.equal(returnChoice(words), "decline", words);
   // A time, a price or hanging up is something else, and the operator has to think about it.
-  for (const words of ["8 గంటలకు ఫోన్ చేయండి", "ఉల్లి ధర 40 దాటితే కాల్ చేయండి", "కాల్ కట్ చేయండి", "फोन रख दो", "call me when it rains", "phone price", "okay I will call back later", "I'll call back", "मुझे कॉल करना है", "నేను మళ్ళీ కాల్ చేస్తాను"]) assert.equal(returnChoice(words), null, words);
+  for (const words of [
+    "8 గంటలకు ఫోన్ చేయండి",
+    "ఉల్లి ధర 40 దాటితే కాల్ చేయండి",
+    "కాల్ కట్ చేయండి",
+    "फोन रख दो",
+    "call me when it rains",
+    "phone price",
+    "okay I will call back later",
+    "I'll call back",
+    "मुझे कॉल करना है",
+    "నేను మళ్ళీ కాల్ చేస్తాను",
+  ])
+    assert.equal(returnChoice(words), null, words);
   assert.ok(asksForCall("నాకు మళ్ళీ రేపు ఫోన్ చేయి"));
   assert.ok(!asksForCall("దయచేసి ఫోన్ కట్ చేయండి"));
   assert.ok(otherTongue("ద కంపెనీ హ్యాస్ రిలీజ్డ్ ఇట్ అండ్ విల్ అప్డేట్ సూన్", languageById("te")));
@@ -433,7 +513,10 @@ test("cut sentences, waiting words and callbacks are recognised in what callers 
 
 /** The real operator. Only Sarvam is a stand-in. */
 const OWNER = { kind: "phone", id: `+91${NUMBER}` } as const;
-const tool = (name: string, args: object) => ({ content: null, tool_calls: [{ id: `call_${name}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] });
+const tool = (name: string, args: object) => ({
+  content: null,
+  tool_calls: [{ id: `call_${name}`, type: "function", function: { name, arguments: JSON.stringify(args) } }],
+});
 let operator: (last: string, all: string) => object = () => ({ content: "ok" });
 let judge: (state: string) => Record<string, number> | Promise<Record<string, number>> = () => ({});
 const realFetch = globalThis.fetch;
@@ -444,31 +527,77 @@ before(() => {
     if (String(url).endsWith("/translate")) return Response.json({ translated_text: body.input });
     if (String(url).endsWith("/v2/systemone")) {
       const given = await judge(String(body.state));
-      return Response.json({ answers: Object.fromEntries(Object.keys(body.questions).map((id) => [id, { noul: given[id] ?? 0.03 }])), usage: { input_tokens: 1 } });
+      return Response.json({
+        answers: Object.fromEntries(Object.keys(body.questions).map((id) => [id, { noul: given[id] ?? 0.03 }])),
+        usage: { input_tokens: 1 },
+      });
     }
     await pause(40);
     init.signal?.throwIfAborted();
-    return Response.json({ choices: [{ message: operator(JSON.stringify(body.messages.at(-1)), JSON.stringify(body.messages)) }], usage: { prompt_tokens: 1, completion_tokens: 1 } });
+    return Response.json({
+      choices: [{ message: operator(JSON.stringify(body.messages.at(-1)), JSON.stringify(body.messages)) }],
+      usage: { prompt_tokens: 1, completion_tokens: 1 },
+    });
   }) as typeof fetch;
 });
-after(() => { globalThis.fetch = realFetch; });
+after(() => {
+  globalThis.fetch = realFetch;
+});
 
 function operatorCall() {
   const events: CallEvent[] = [];
   const exchange = new Exchange(null, async () => assert.fail("nobody is rung during a test"));
-  let stopped = 0, searches = 0;
+  let stopped = 0,
+    searches = 0;
   const call = new Call(languageById("en"), (event) => events.push(event), {}, undefined, {
-    silent: true, requireCallbackConsent: true, owner: OWNER, keeper: exchange.keeper,
-    answer: { routes: new Routes(null), navigator: { open: async () => { throw new Error("no browser in this test"); } } as never, findPlaces: async () => [], findPrice: async () => null,
-      findPages: ((_query: string, _loader: unknown, signal?: AbortSignal) => { searches += 1; return new Promise<never[]>((_resolve, reject) => signal?.addEventListener("abort", () => { stopped += 1; reject(new Error("stopped")); })); }) as never },
+    silent: true,
+    requireCallbackConsent: true,
+    owner: OWNER,
+    keeper: exchange.keeper,
+    answer: {
+      routes: new Routes(null),
+      navigator: {
+        open: async () => {
+          throw new Error("no browser in this test");
+        },
+      } as never,
+      findPlaces: async () => [],
+      findPrice: async () => null,
+      findPages: ((_query: string, _loader: unknown, signal?: AbortSignal) => {
+        searches += 1;
+        return new Promise<never[]>((_resolve, reject) =>
+          signal?.addEventListener("abort", () => {
+            stopped += 1;
+            reject(new Error("stopped"));
+          }),
+        );
+      }) as never,
+    },
   });
   const spoken = () => events.flatMap((event) => (event.type === "operator" && !event.passing ? [event.text] : []));
-  return { call, events, spoken, stopped: () => stopped, searches: () => searches, saved: () => exchange.keeper.of(OWNER) };
+  return {
+    call,
+    events,
+    spoken,
+    stopped: () => stopped,
+    searches: () => searches,
+    saved: () => exchange.keeper.of(OWNER),
+  };
 }
-const until = async (check: () => boolean) => { for (let i = 0; !check(); i++) { assert.ok(i < 300, "took too long"); await pause(10); } };
+const until = async (check: () => boolean) => {
+  for (let i = 0; !check(); i++) {
+    assert.ok(i < 300, "took too long");
+    await pause(10);
+  }
+};
 
 test("a lookup that began with half a sentence is stopped, and an older one goes on", async () => {
-  operator = (last) => tool("look_up", { say: "Checking.", goal: /Hyderabad/.test(last) ? "Who is the mayor of Hyderabad" : "Who is the mayor", site_id: "any" });
+  operator = (last) =>
+    tool("look_up", {
+      say: "Checking.",
+      goal: /Hyderabad/.test(last) ? "Who is the mayor of Hyderabad" : "Who is the mayor",
+      site_id: "any",
+    });
   const line = operatorCall();
   line.call.heard("who is the mayor", false);
   await until(() => line.events.some((event) => event.type === "task" && event.state === "started"));
@@ -501,7 +630,12 @@ test("a request for a callback in the caller's own words is saved, and taken bac
 
 test("nobody is told okay about a callback that was not saved", async () => {
   const asked: string[] = [];
-  operator = (last) => { asked.push(last); return /No callback is saved/.test(last) ? { content: "What should I call you about?" } : { content: "Okay, sure." }; };
+  operator = (last) => {
+    asked.push(last);
+    return /No callback is saved/.test(last)
+      ? { content: "What should I call you about?" }
+      : { content: "Okay, sure." };
+  };
   const line = operatorCall();
   line.call.heard("please ring me later in the evening", false);
   await until(() => line.spoken().length > 0);
@@ -513,7 +647,12 @@ test("nobody is told okay about a callback that was not saved", async () => {
   line.call.end("done", false);
 });
 
-type Form = { askCaller(question: string): Promise<string>; confirmWithCaller(action: string, reason: string): Promise<boolean>; asides: string[]; untold: string };
+type Form = {
+  askCaller(question: string): Promise<string>;
+  confirmWithCaller(action: string, reason: string): Promise<boolean>;
+  asides: string[];
+  untold: string;
+};
 /** A lookup that runs, so the next questions are those of its form. */
 async function formCall() {
   operator = () => tool("look_up", { say: "Checking.", goal: "Fill the form of Hyderabad", site_id: "any" });
@@ -544,12 +683,16 @@ test("the whole answer replaces its first half, and the next question of the for
 test("half a yes never sends a form, whenever the rest of the sentence comes", async () => {
   for (const wait of [30, 150, 0]) {
     const line = await formCall();
-    judge = async (state) => { await pause(100); return { agreed: /yes but/.test(state) ? 0.03 : 0.97 }; };
+    judge = async (state) => {
+      await pause(100);
+      return { agreed: /yes but/.test(state) ? 0.03 : 0.97 };
+    };
     const sent = line.form.confirmWithCaller("I will send the form", "it cannot be undone");
     await until(() => line.call.waitingForCaller());
     line.call.heard("yes", false);
     await pause(wait);
-    if (wait && !line.call.retract("yes but change the village first").took) line.call.heard("yes but change the village first", false);
+    if (wait && !line.call.retract("yes but change the village first").took)
+      line.call.heard("yes but change the village first", false);
     assert.equal(await sent, !wait, "a plain yes still sends it");
     line.call.end("done", false);
   }
@@ -578,7 +721,15 @@ test("a callback request does not talk over an answer that is being worded", asy
   line.call.end("done", false);
   // From a hidden number nobody can be rung, but the answer is there.
   const spoken: string[] = [];
-  const hidden = new Call(languageById("en"), (event) => { if (event.type === "operator") spoken.push(event.text); }, {}, undefined, { silent: true, requireCallbackConsent: true });
+  const hidden = new Call(
+    languageById("en"),
+    (event) => {
+      if (event.type === "operator") spoken.push(event.text);
+    },
+    {},
+    undefined,
+    { silent: true, requireCallbackConsent: true },
+  );
   hidden.heard("call me back", false);
   (hidden as unknown as { lastResult: string }).lastResult = "It is Sita.";
   hidden.heard("call me back", false);
@@ -601,8 +752,16 @@ test("a lookup belongs to the sentence that asked for it, not to the last one", 
 });
 
 test("a code can be said in two parts, and a reply without the operator is repeated once", async () => {
-  const code = new Recovery(), number = OWNER.id;
-  const comparison = { quantityKg: 500, item: "Tomato", markets: [{ name: "Madanapalle", district: "Annamayya", state: "Andhra Pradesh", transport: 500, commissionPct: 4 }, { name: "Chittoor", district: "Chittoor", state: "Andhra Pradesh", transport: 900, commissionPct: 4 }] } as never;
+  const code = new Recovery(),
+    number = OWNER.id;
+  const comparison = {
+    quantityKg: 500,
+    item: "Tomato",
+    markets: [
+      { name: "Madanapalle", district: "Annamayya", state: "Andhra Pradesh", transport: 500, commissionPct: 4 },
+      { name: "Chittoor", district: "Chittoor", state: "Andhra Pradesh", transport: 900, commissionPct: 4 },
+    ],
+  } as never;
   const saved = code.turn("a", number, "save my comparison", "en", comparison) as { say: string };
   const digits = saved.say.replace(/\D/g, "").slice(0, 8);
   assert.equal(digits.length, 8, saved.say);
@@ -621,15 +780,26 @@ test("a code can be said in two parts, and a reply without the operator is repea
 });
 
 test("half a stop does not lose the lookup when the caller wants to wait", async () => {
-  operator = (last) => /mayor/.test(last) ? tool("look_up", { say: "Checking.", goal: "Who is the mayor of Hyderabad", site_id: "any" }) : { content: "ok" };
-  for (const [half, whole, goes] of [["stop", "stop, there is no hurry, I will wait", true], ["call me back", "call me back, no, I will wait here", true], ["call me back", "call me back when you have it", false]] as const) {
+  operator = (last) =>
+    /mayor/.test(last)
+      ? tool("look_up", { say: "Checking.", goal: "Who is the mayor of Hyderabad", site_id: "any" })
+      : { content: "ok" };
+  for (const [half, whole, goes] of [
+    ["stop", "stop, there is no hurry, I will wait", true],
+    ["call me back", "call me back, no, I will wait here", true],
+    ["call me back", "call me back when you have it", false],
+  ] as const) {
     const line = operatorCall();
     line.call.heard("who is the mayor of Hyderabad", false);
     await until(() => line.events.some((event) => event.type === "task" && event.state === "started"));
     line.call.heard(half, false);
     assert.equal(line.call.working(), false);
     line.call.retract(whole);
-    assert.equal(line.events.filter((event) => event.type === "task" && event.state === "started").length, goes ? 2 : 1, whole);
+    assert.equal(
+      line.events.filter((event) => event.type === "task" && event.state === "started").length,
+      goes ? 2 : 1,
+      whole,
+    );
     assert.equal(line.saved().length, 0);
     line.call.end("done", false);
   }
@@ -638,17 +808,35 @@ test("half a stop does not lose the lookup when the caller wants to wait", async
 test("a yes in two parts keeps the alert, and one that changes it saves nothing", async () => {
   type Alert = { watchProceeds(above: unknown): Promise<void>; quotes: unknown };
   const now = Date.now();
-  const load = comparisonDraft("Compare net proceeds for 500 kg of Tomato at Madanapalle, Annamayya, Andhra Pradesh (₹600 per trip, 0% commission) and Chittoor, Chittoor, Andhra Pradesh (₹1400 per trip, 2% commission). Use comparable mandi prices.")!;
-  const page = (name: string, price: string) => [name + " Mandi Bhav Today", "Quoted in ₹/quintal (100 kg).", "Commodity\tVariety / Grade\tMin\tMax\tModal\tDate", ["Tomato", "Red", "₹2,000", "₹4,000", "₹" + price, isoDay(now)].join("\t")].join("\n");
+  const load = comparisonDraft(
+    "Compare net proceeds for 500 kg of Tomato at Madanapalle, Annamayya, Andhra Pradesh (₹600 per trip, 0% commission) and Chittoor, Chittoor, Andhra Pradesh (₹1400 per trip, 2% commission). Use comparable mandi prices.",
+  )!;
+  const page = (name: string, price: string) =>
+    [
+      name + " Mandi Bhav Today",
+      "Quoted in ₹/quintal (100 kg).",
+      "Commodity\tVariety / Grade\tMin\tMax\tModal\tDate",
+      ["Tomato", "Red", "₹2,000", "₹4,000", "₹" + price, isoDay(now)].join("\t"),
+    ].join("\n");
   const open = async () => {
     let address = "";
     return {
-      openUntil: async (url: string) => (address = url).endsWith("/chittoor") ? page("Chittoor", "3,400") : page("Madanapalle", "2,800"),
-      observe: async () => ({ url: address, title: "", screenshot: "" }), close: async () => {},
+      openUntil: async (url: string) =>
+        (address = url).endsWith("/chittoor") ? page("Chittoor", "3,400") : page("Madanapalle", "2,800"),
+      observe: async () => ({ url: address, title: "", screenshot: "" }),
+      close: async () => {},
     };
   };
-  const found = await compareMarkets(load, { signal: new AbortController().signal, emit() {}, ask: async () => "", confirm: async () => false }, { navigator: { open } } as never, new Date(now));
-  for (const [whole, kept] of [["yes please", 1], ["yes, but above 9500", 0]] as const) {
+  const found = await compareMarkets(
+    load,
+    { signal: new AbortController().signal, emit() {}, ask: async () => "", confirm: async () => false },
+    { navigator: { open } } as never,
+    new Date(now),
+  );
+  for (const [whole, kept] of [
+    ["yes please", 1],
+    ["yes, but above 9500", 0],
+  ] as const) {
     operator = () => ({ content: "Above 9500?" });
     const line = operatorCall();
     const call = line.call as unknown as Alert;

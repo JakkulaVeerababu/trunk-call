@@ -49,5 +49,8 @@ export async function saveReplay(replay: Replay): Promise<string> {
 
 export async function loadReplay(id: string): Promise<Replay | null> {
   if (!ID.test(id)) return null;
-  return readFile(new URL(`../data/replays/${id}.json`, import.meta.url), "utf8").then((text) => JSON.parse(text) as Replay, () => null);
+  return readFile(new URL(`../data/replays/${id}.json`, import.meta.url), "utf8").then(
+    (text) => JSON.parse(text) as Replay,
+    () => null,
+  );
 }

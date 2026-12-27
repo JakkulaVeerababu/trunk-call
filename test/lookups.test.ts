@@ -24,11 +24,17 @@ const TRAINS: Record<string, [string, string[]]> = {
 };
 const get = async (url: string) => {
   const term = new URL(url).searchParams.get("term");
-  if (term) return JSON.stringify(Object.entries(TRAINS).filter(([number, [name]]) => name.includes(term) || number === term).map(([number, [name]]) => ({ number, name })));
+  if (term)
+    return JSON.stringify(
+      Object.entries(TRAINS)
+        .filter(([number, [name]]) => name.includes(term) || number === term)
+        .map(([number, [name]]) => ({ number, name })),
+    );
   const stops = TRAINS[/-(\d{5})\//.exec(url)![1]!]![1];
   return `<select size="1" name="src">${stops.map((stop) => `<option value="X" >${stop}</option>`).join("")}</select>`;
 };
-const number = async (train: string, from: string, to = "") => /\((\d{5})\)/.exec((await timetablePage({ train, from, to }, get))?.note ?? "")?.[1] ?? null;
+const number = async (train: string, from: string, to = "") =>
+  /\((\d{5})\)/.exec((await timetablePage({ train, from, to }, get))?.note ?? "")?.[1] ?? null;
 
 test("a train is opened in the direction the caller travels", async () => {
   assert.equal(await number("Deccan Queen", "Pune"), "12124");
@@ -54,67 +60,150 @@ test("when it stops there both ways, the caller is asked", async () => {
   assert.match(page!.note, /ask_caller to ask which way/);
 });
 test("a usual time never starts from the live page, and a live question does", async () => {
-  assert.ok(asksWhereNow("Where is the Pushpak Express right now?") && !asksWhereNow("What time does the Pushpak Express leave Lucknow?"));
-  const deps = answerDeps({ findTimetable: (wanted) => timetablePage(wanted, get), findPages: async () => [], routes: new Routes(null) });
+  assert.ok(
+    asksWhereNow("Where is the Pushpak Express right now?") &&
+      !asksWhereNow("What time does the Pushpak Express leave Lucknow?"),
+  );
+  const deps = answerDeps({
+    findTimetable: (wanted) => timetablePage(wanted, get),
+    findPages: async () => [],
+    routes: new Routes(null),
+  });
   const train = { train: "Pushpak Express", from: "Lucknow", to: "" };
-  assert.match((await prepare({ goal: "What time does the Pushpak Express leave Lucknow?", siteId: "trains", train }, deps)).start!, /12533/);
-  assert.equal((await prepare({ goal: "Where is the Pushpak Express right now?", siteId: "trains", train }, deps)).siteId, "trains");
+  assert.match(
+    (await prepare({ goal: "What time does the Pushpak Express leave Lucknow?", siteId: "trains", train }, deps))
+      .start!,
+    /12533/,
+  );
+  assert.equal(
+    (await prepare({ goal: "Where is the Pushpak Express right now?", siteId: "trains", train }, deps)).siteId,
+    "trains",
+  );
 });
 
-const spot = (name: string, lat: number, extratags: Record<string, string> = {}, id = 1) => ({ osm_type: "node", osm_id: id, lat: String(lat), lon: "76.2", name, display_name: name, type: "hospital", extratags });
+const spot = (name: string, lat: number, extratags: Record<string, string> = {}, id = 1) => ({
+  osm_type: "node",
+  osm_id: id,
+  lat: String(lat),
+  lon: "76.2",
+  name,
+  display_name: name,
+  type: "hospital",
+  extratags,
+});
 const samana = { name: "Samana", district: "Patiala", state: "Punjab" };
 
 test("only hospitals that are clearly public count as government hospitals", () => {
-  const yes = ["Civil Hospital Samana", "Govt. Hospital, Gunupur", "DH Rayagada", "Goverment Hospital", "Community Health Centre Diglipur"];
-  const no = ["Prime Multispeciality Hospital", "Govt Ayurvedic Medical Hospital", "Government Homeo Dispensary", "District Veterinary Hospital", "Saveetha Rural Health Centre"];
+  const yes = [
+    "Civil Hospital Samana",
+    "Govt. Hospital, Gunupur",
+    "DH Rayagada",
+    "Goverment Hospital",
+    "Community Health Centre Diglipur",
+  ];
+  const no = [
+    "Prime Multispeciality Hospital",
+    "Govt Ayurvedic Medical Hospital",
+    "Government Homeo Dispensary",
+    "District Veterinary Hospital",
+    "Saveetha Rural Health Centre",
+  ];
   for (const name of yes) assert.ok(isPublic({ name }), name);
   for (const name of no) assert.ok(!isPublic({ name }), name);
   assert.ok(isPublic({ name: "Mother and Child Hospital", extratags: { "operator:type": "government" } }));
 });
 test("the town's own government hospital is opened, not the closest private one", async () => {
-  const map = async () => [spot("Tiwari Hospital", 30.15), spot("PHC", 30.16, {}, 2), spot("Civil Hospital Samana", 30.17, {}, 3), spot("Government Hospital", 31.2, {}, 4)];
+  const map = async () => [
+    spot("Tiwari Hospital", 30.15),
+    spot("PHC", 30.16, {}, 2),
+    spot("Civil Hospital Samana", 30.17, {}, 3),
+    spot("Government Hospital", 31.2, {}, 4),
+  ];
   assert.match((await hospitalPage(samana, "government hospital near Samana", map))!.url, /osmid=3$/);
 });
 test("without a clear government hospital it says so, or finds nothing", async () => {
   const goal = "government hospital near Samana";
-  assert.match((await hospitalPage({ ...samana, district: "A" }, goal, async () => [spot("Samana Hospital", 30.15)]))!.note, /does not say whether the government runs it/);
-  assert.equal(await hospitalPage({ ...samana, district: "B" }, goal, async () => [spot("Tiwari Hospital", 30.15)]), null);
+  assert.match(
+    (await hospitalPage({ ...samana, district: "A" }, goal, async () => [spot("Samana Hospital", 30.15)]))!.note,
+    /does not say whether the government runs it/,
+  );
+  assert.equal(
+    await hospitalPage({ ...samana, district: "B" }, goal, async () => [spot("Tiwari Hospital", 30.15)]),
+    null,
+  );
 });
 test("a town is found by its local name, and the bigger place wins", async () => {
   const map = async () => [
     { ...spot("Senji", 13), importance: 0.15, address: { state_district: "Thiruvallur", state: "Tamil Nadu" } },
     { ...spot("Gingee", 12), importance: 0.37, address: { state_district: "Viluppuram", state: "Tamil Nadu" } },
   ];
-  assert.deepEqual(await townCalled("செஞ்சி", "Tamil Nadu", map), { name: "Gingee", district: "Viluppuram", state: "Tamil Nadu" });
+  assert.deepEqual(await townCalled("செஞ்சி", "Tamil Nadu", map), {
+    name: "Gingee",
+    district: "Viluppuram",
+    state: "Tamil Nadu",
+  });
   assert.equal(await townCalled("Senji", "Tamil Nadu", map), null, "English letters go to the post office list");
   assert.equal(await townCalled("செஞ்சி", "Kerala", map), null, "another state");
 });
 
 test("a village that no list knows is answered under the closest name, and says so", async () => {
   const close = { name: "Akkalkuwa", district: "Nandurbar", state: "Maharashtra" };
-  const deps = { ...answerDeps({ routes: new Routes(null) }), findPlaces: async () => [], findClosest: async () => close, findForecast: async () => null };
-  const ready = await prepare({ goal: "Will it rain tomorrow in Akkalkavu?", siteId: "villageweather", search: "Akkalkavu", state: "Kerala", home: ["Maharashtra"] }, deps);
+  const deps = {
+    ...answerDeps({ routes: new Routes(null) }),
+    findPlaces: async () => [],
+    findClosest: async () => close,
+    findForecast: async () => null,
+  };
+  const ready = await prepare(
+    {
+      goal: "Will it rain tomorrow in Akkalkavu?",
+      siteId: "villageweather",
+      search: "Akkalkavu",
+      state: "Kerala",
+      home: ["Maharashtra"],
+    },
+    deps,
+  );
   assert.equal(ready.search, "Akkalkuwa");
   assert.equal(ready.state, "Maharashtra");
   assert.match(ready.goal, /No place is called Akkalkavu.*Akkalkuwa in Nandurbar district/);
 });
 test("a silent post office list never turns a village into a town of another district", async () => {
-  const at = (district: string, lat: number, importance: number) => ({ ...spot("Rampur", lat), importance, address: { state_district: district, state: "Uttar Pradesh" } });
+  const at = (district: string, lat: number, importance: number) => ({
+    ...spot("Rampur", lat),
+    importance,
+    address: { state_district: district, state: "Uttar Pradesh" },
+  });
   const map = async () => [at("Rampur", 28, 0.5), at("Varanasi", 25, 0.1)];
-  const find = async (goal: string) => (await placeOnMap(["Rampur"], ["Uttar Pradesh"], map, undefined, goal))?.district ?? null;
+  const find = async (goal: string) =>
+    (await placeOnMap(["Rampur"], ["Uttar Pradesh"], map, undefined, goal))?.district ?? null;
   assert.equal(await find("Will it rain tomorrow in Rampur, Varanasi district?"), "Varanasi");
   assert.equal(await find("Will it rain tomorrow in Rampur?"), "Rampur");
   assert.equal(await find("Will it rain tomorrow in Rampur, Rampur district?"), "Rampur");
   assert.equal(await find("Will it rain tomorrow in Rampur, Sitapur district?"), null);
   // Its district got a new name, and there is only one such village.
-  const dommeru = async () => [{ ...spot("Dommeru", 17), importance: 0.1, address: { state_district: "East Godavari", state: "Andhra Pradesh" } }];
-  assert.equal((await placeOnMap(["Dommeru"], ["Andhra Pradesh"], dommeru, undefined, "Rain in Dommeru, West Godavari district"))?.district, "East Godavari");
+  const dommeru = async () => [
+    { ...spot("Dommeru", 17), importance: 0.1, address: { state_district: "East Godavari", state: "Andhra Pradesh" } },
+  ];
+  assert.equal(
+    (await placeOnMap(["Dommeru"], ["Andhra Pradesh"], dommeru, undefined, "Rain in Dommeru, West Godavari district"))
+      ?.district,
+    "East Godavari",
+  );
 });
 test("when villages share a name, the first one's forecast is not read without asking", async () => {
   const gudur = (district: string) => ({ name: "Gudur", district, state: "Andhra Pradesh" });
   const opened: string[] = [];
-  const deps = { ...answerDeps({ routes: new Routes(null) }), findPlaces: async () => [gudur("Nellore"), gudur("Kurnool"), gudur("Krishna")], findForecast: async (place: { district: string }) => { opened.push(place.district); return null; } };
-  const ask = (goal: string) => prepare({ goal, siteId: "villageweather", search: "Gudur", state: "Andhra Pradesh" }, deps);
+  const deps = {
+    ...answerDeps({ routes: new Routes(null) }),
+    findPlaces: async () => [gudur("Nellore"), gudur("Kurnool"), gudur("Krishna")],
+    findForecast: async (place: { district: string }) => {
+      opened.push(place.district);
+      return null;
+    },
+  };
+  const ask = (goal: string) =>
+    prepare({ goal, siteId: "villageweather", search: "Gudur", state: "Andhra Pradesh" }, deps);
   await ask("Will it rain tomorrow in Gudur?");
   assert.deepEqual(opened, []);
   await ask("Will it rain tomorrow in Gudur, Nellore district?");

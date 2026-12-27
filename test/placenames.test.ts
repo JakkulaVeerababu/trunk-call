@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { closestPlace, placesNamed, sound, spellings, type Place } from "../src/operator/placenames.ts";
+import { closestPlace, type Place, placesNamed, sound, spellings } from "../src/operator/placenames.ts";
 
 const LIST: Place[] = [
   { name: "Angallu", district: "Chittoor", state: "Andhra Pradesh" },
@@ -10,17 +10,31 @@ const LIST: Place[] = [
   { name: "Karimpur", district: "Nawanshahr", state: "Punjab" },
 ];
 /** Like the real list: finds names that contain the exact letters. */
-const list = async (names: string[]) => LIST.filter((place) => names.some((name) => place.name.toLowerCase().includes(name)));
+const list = async (names: string[]) =>
+  LIST.filter((place) => names.some((name) => place.name.toLowerCase().includes(name)));
 
 test("one name in many spellings sounds the same", () => {
-  for (const [a, b] of [["Angallu", "Angalu"], ["Kazhugumalai", "Kalugumalai"], ["Bhawanipatna", "Bhavanipatna"], ["Mulabagilu", "Mulabagillu"], ["Angallu", "Angal"]] as const) assert.equal(sound(a), sound(b));
+  for (const [a, b] of [
+    ["Angallu", "Angalu"],
+    ["Kazhugumalai", "Kalugumalai"],
+    ["Bhawanipatna", "Bhavanipatna"],
+    ["Mulabagilu", "Mulabagillu"],
+    ["Angallu", "Angal"],
+  ] as const)
+    assert.equal(sound(a), sound(b));
   assert.notEqual(sound("Rampur"), sound("Ramgarh"));
   assert.ok(spellings("Angalu").includes("angallu"));
   assert.ok(spellings("Kazhugumalai").includes("kalugumalai"));
 });
 test("finds the real spelling, and not other places that only contain the name", async () => {
-  assert.deepEqual((await placesNamed("Angalu", "", list)).map((place) => place.name), ["Angallu"]);
-  assert.deepEqual((await placesNamed("Angal", "", list)).map((place) => place.name), ["Angallu"]);
+  assert.deepEqual(
+    (await placesNamed("Angalu", "", list)).map((place) => place.name),
+    ["Angallu"],
+  );
+  assert.deepEqual(
+    (await placesNamed("Angal", "", list)).map((place) => place.name),
+    ["Angallu"],
+  );
   assert.equal((await placesNamed("Kazhugumalai", "", list))[0]!.name, "Kalugumalai");
 });
 test("the district or state the caller said comes first, and the others are kept for asking", async () => {
@@ -29,17 +43,29 @@ test("the district or state the caller said comes first, and the others are kept
   assert.equal((await placesNamed("Karimpur", "", list)).length, 2);
 });
 test("a broken list never stops the call", async () => {
-  assert.deepEqual(await placesNamed("Angallu", "", async () => { throw new Error("offline"); }), []);
+  assert.deepEqual(
+    await placesNamed("Angallu", "", async () => {
+      throw new Error("offline");
+    }),
+    [],
+  );
 });
 test("a shared name goes to the state where the caller's language is spoken, unless they said another", async () => {
-  const two = async () => [{ name: "Maddur", district: "Chittoor", state: "Andhra Pradesh" }, { name: "Maddur", district: "Mandya", state: "Karnataka" }];
+  const two = async () => [
+    { name: "Maddur", district: "Chittoor", state: "Andhra Pradesh" },
+    { name: "Maddur", district: "Mandya", state: "Karnataka" },
+  ];
   assert.equal((await placesNamed("Maddur", "price in Maddur", two, ["Karnataka"]))[0]!.district, "Mandya");
   assert.equal((await placesNamed("Maddur", "Maddur, Chittoor district", two, ["Karnataka"]))[0]!.district, "Chittoor");
 });
 
 test("a misheard village finds the one place that sounds closest, in the caller's own states", async () => {
   const at = (name: string, district: string, state: string): Place => ({ name, district, state });
-  const offices = [at("Akkalkot", "Solapur", "Maharashtra"), at("Akkalkuwa", "Nandurbar", "Maharashtra"), at("Akkalkavi", "Gadag", "Karnataka")];
+  const offices = [
+    at("Akkalkot", "Solapur", "Maharashtra"),
+    at("Akkalkuwa", "Nandurbar", "Maharashtra"),
+    at("Akkalkavi", "Gadag", "Karnataka"),
+  ];
   const asked: string[][] = [];
   const list = async (names: string[]) => (asked.push(names), offices);
   assert.equal((await closestPlace("Akkalkavu", "Will it rain?", ["Maharashtra"], list))?.name, "Akkalkuwa");
@@ -49,5 +75,11 @@ test("a misheard village finds the one place that sounds closest, in the caller'
   // Too different, too short, or two that are equally close: then nothing is guessed.
   assert.equal(await closestPlace("Akkalpadu", "", ["Maharashtra"], list), null);
   assert.equal(await closestPlace("Akkal", "", ["Maharashtra"], list), null);
-  assert.equal(await closestPlace("Ramapurxm", "", ["Telangana"], async () => [at("Ramapuram", "Suryapet", "Telangana"), at("Ramapuram", "Khammam", "Telangana")]), null);
+  assert.equal(
+    await closestPlace("Ramapurxm", "", ["Telangana"], async () => [
+      at("Ramapuram", "Suryapet", "Telangana"),
+      at("Ramapuram", "Khammam", "Telangana"),
+    ]),
+    null,
+  );
 });

@@ -25,25 +25,45 @@ class Times {
     this.values[this.count++ % WINDOW] = Math.round(ms);
   }
   report() {
-    const sorted = [...this.values].sort((a,b) => a - b);
+    const sorted = [...this.values].sort((a, b) => a - b);
     const rank = (p: number) => sorted[Math.ceil(sorted.length * p) - 1] ?? null;
-    return { count: this.count, atLeast5s: this.slow, samples: sorted.length, p50Ms: rank(.5), p95Ms: rank(.95), maxMs: rank(1) };
+    return {
+      count: this.count,
+      atLeast5s: this.slow,
+      samples: sorted.length,
+      p50Ms: rank(0.5),
+      p95Ms: rank(0.95),
+      maxMs: rank(1),
+    };
   }
 }
 
 const sources = ["markets", "weather", "trains", "standings", "other"] as const;
-type Source = typeof sources[number];
+type Source = (typeof sources)[number];
 function group(site?: string): Source {
   switch (site) {
-    case "Mandi Bhav India": case "Department of Consumer Affairs": case "Vegetable Market Price":
-    case "VFPCK Kerala market prices": return "markets";
-    case "India Meteorological Department": case "Yr, the Norwegian weather service": return "weather";
-    case "etrain.info": case "Indian Railways train enquiry": return "trains";
-    case "Sarvam Year-End Hackathon": return "standings";
-    default: return "other";
+    case "Mandi Bhav India":
+    case "Department of Consumer Affairs":
+    case "Vegetable Market Price":
+    case "VFPCK Kerala market prices":
+      return "markets";
+    case "India Meteorological Department":
+    case "Yr, the Norwegian weather service":
+      return "weather";
+    case "etrain.info":
+    case "Indian Railways train enquiry":
+      return "trains";
+    case "Sarvam Year-End Hackathon":
+      return "standings";
+    default:
+      return "other";
   }
 }
-export interface PhoneLookup { source: Source; start: number; proof: boolean }
+export interface PhoneLookup {
+  source: Source;
+  start: number;
+  proof: boolean;
+}
 
 export class PhoneLatency {
   readonly now: () => number;
@@ -62,7 +82,9 @@ export class PhoneLatency {
   private failed = new Times();
   private interrupted = new Times();
   private routes = { turn: new Times(), wait: new Times() };
-  private groups = new Map(sources.map(key => [key, { opened: 0, done: 0, proof: 0, failed: 0, stopped: 0, time: new Times() }]));
+  private groups = new Map(
+    sources.map((key) => [key, { opened: 0, done: 0, proof: 0, failed: 0, stopped: 0, time: new Times() }]),
+  );
   private start: number;
   revision = 0;
 
@@ -143,24 +165,42 @@ export class PhoneLatency {
     const now = this.now();
     const open = [...this.active];
     return {
-      scope: "phone service since process start", uptimeSeconds: Math.floor((now - this.start) / 1000), window: WINDOW,
+      scope: "phone service since process start",
+      uptimeSeconds: Math.floor((now - this.start) / 1000),
+      window: WINDOW,
       requests: { turn: this.routes.turn.report(), wait: this.routes.wait.report() },
       operator: {
-        started: this.started, pending: open.length, pendingSilent5s: open.filter(t => !t.words && now - t.start >= SLOW_MS).length,
-        silent5s: this.silent5s, emptyPolls: this.timeouts, firstWords: this.words.report(), firstProgress: this.progress.report(),
-        firstAnswer: this.answers.report(), answeredViaWait: this.waitAnswers, clarification: this.questions.report(),
-        firstEvidence: this.proofs.report(), lookupAnswerReady: this.ready.report(), readyToReply: this.handoff.report(),
-        failedReply: this.failed.report(), interrupted: this.interrupted.report(),
+        started: this.started,
+        pending: open.length,
+        pendingSilent5s: open.filter((t) => !t.words && now - t.start >= SLOW_MS).length,
+        silent5s: this.silent5s,
+        emptyPolls: this.timeouts,
+        firstWords: this.words.report(),
+        firstProgress: this.progress.report(),
+        firstAnswer: this.answers.report(),
+        answeredViaWait: this.waitAnswers,
+        clarification: this.questions.report(),
+        firstEvidence: this.proofs.report(),
+        lookupAnswerReady: this.ready.report(),
+        readyToReply: this.handoff.report(),
+        failedReply: this.failed.report(),
+        interrupted: this.interrupted.report(),
       },
-      lookups: Object.fromEntries([...this.groups].map(([key, { time, ...counts }]) => [key, { ...counts, duration: time.report() }])),
+      lookups: Object.fromEntries(
+        [...this.groups].map(([key, { time, ...counts }]) => [key, { ...counts, duration: time.report() }]),
+      ),
     };
   }
 }
 
 /** One local aggregate snapshot. Periodic coalescing keeps disk I/O off the speech path. */
 type Summary = ReturnType<PhoneLatency["report"]>;
-export function publishPhoneLatency(metrics: PhoneLatency, file: Pick<JsonFile<Summary>, "saveChecked"> = new JsonFile<Summary>("phone-latency.json")) {
-  let saved = -1, writing = false;
+export function publishPhoneLatency(
+  metrics: PhoneLatency,
+  file: Pick<JsonFile<Summary>, "saveChecked"> = new JsonFile<Summary>("phone-latency.json"),
+) {
+  let saved = -1,
+    writing = false;
   const update = async () => {
     if (writing) return;
     const revision = metrics.revision;
@@ -169,8 +209,11 @@ export function publishPhoneLatency(metrics: PhoneLatency, file: Pick<JsonFile<S
     writing = true;
     try {
       if (await file.saveChecked(report)) saved = revision;
-    } catch { /* Measurement failure must never interrupt a phone call. */ }
-    finally { writing = false; }
+    } catch {
+      /* Measurement failure must never interrupt a phone call. */
+    } finally {
+      writing = false;
+    }
   };
   const timer = setInterval(() => void update(), 2000).unref();
   void update();

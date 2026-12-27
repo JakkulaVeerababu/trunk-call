@@ -4,14 +4,18 @@ import type { Evidence } from "../evidence.ts";
 type Lang = "en" | "te" | "hi";
 type Key = "kisan" | "bima" | "ujjwala";
 type Guide = Record<Lang, { intro: string; docs: string; where: string; note: string }> & {
-  site: string; url: string; quote: string;
+  site: string;
+  url: string;
+  quote: string;
 };
 type Book = Record<Key, Guide> & { checked: string };
 let saved: Book | undefined;
-const load = (): Book => saved ??= JSON.parse(readFileSync(new URL("../../public/schemes.json", import.meta.url), "utf8"));
+const load = (): Book =>
+  (saved ??= JSON.parse(readFileSync(new URL("../../public/schemes.json", import.meta.url), "utf8")));
 
 const names: Record<Key, RegExp> = {
-  kisan: /\b(?:p[\s.]*m[\s.-]*kiss?an|kisan\s+samman\s+nidhi)\b|पी\s*एम\s*किसान|किसान\s*सम्मान\s*निधि|పీ\s*ఎం\s*కిసాన్|కిసాన్\s*సమ్మాన్\s*నిధి/iu,
+  kisan:
+    /\b(?:p[\s.]*m[\s.-]*kiss?an|kisan\s+samman\s+nidhi)\b|पी\s*एम\s*किसान|किसान\s*सम्मान\s*निधि|పీ\s*ఎం\s*కిసాన్|కిసాన్\s*సమ్మాన్\s*నిధి/iu,
   bima: /\b(?:p\s*m\s*f\s*b\s*y|fasal\s+b[iīe]+ma|crop insurance)\b|फसल\s*बीमा|पीएमएफबीवाई|పంట\s*బీమా|ఫసల్\s*బీమా|పీఎంఎఫ్‌బీవై/iu,
   ujjwala: /\b(?:p\s*m\s*u\s*y|ujj?wa?la|ujj?va?la)\b|उज्ज्वला|उज्जवला|ఉజ్వల|ఉజ్జ్వల/iu,
 };
@@ -19,7 +23,7 @@ export const schemeLabels = { kisan: "PM-KISAN", bima: "PMFBY", ujjwala: "Ujjwal
 
 /** A reminder can retain a public scheme name, never the caller's free-form words. */
 export function schemeSubject(query: string) {
-  const key = (Object.keys(names) as Key[]).find(k => names[k].test(query));
+  const key = (Object.keys(names) as Key[]).find((k) => names[k].test(query));
   if (!key) return;
   // A second scheme, a credit card, or any other qualifier will remain in
   // the text and fail the closed reminder templates.
@@ -47,33 +51,82 @@ const prompts = {
 // Use the immediately preceding saved response only. No caller profile or session state is stored here.
 function followup(words: string, previousAnswer?: string | null): Key | undefined {
   if (!previousAnswer || words.length > 96) return;
-  if (!/^(?:(?:and |so )?(?:(?:which|what) (?:documents?|papers?|proofs?)(?: (?:are required|are needed|do I need|should I bring))?|(?:where|how) (?:can|do) I apply(?: for (?:it|this))?|am I eligible|documents?|papers?)|(?:क्या|कौन से|कौनसे) (?:कागज़|कागज|दस्तावेज़|दस्तावेज)(?: चाहिए| लगेंगे)?|(?:आवेदन )?(?:कैसे|कहाँ) (?:आवेदन )?करूँ|ఏ (?:పత్రాలు|డాక్యుమెంట్లు) (?:కావాలి|అవసరం)|(?:ఎలా|ఎక్కడ) (?:దరఖాస్తు|అప్లై) చేయాలి)[\s.?!।]*$/iu.test(words)) return;
+  if (
+    !/^(?:(?:and |so )?(?:(?:which|what) (?:documents?|papers?|proofs?)(?: (?:are required|are needed|do I need|should I bring))?|(?:where|how) (?:can|do) I apply(?: for (?:it|this))?|am I eligible|documents?|papers?)|(?:क्या|कौन से|कौनसे) (?:कागज़|कागज|दस्तावेज़|दस्तावेज)(?: चाहिए| लगेंगे)?|(?:आवेदन )?(?:कैसे|कहाँ) (?:आवेदन )?करूँ|ఏ (?:పత్రాలు|డాక్యుమెంట్లు) (?:కావాలి|అవసరం)|(?:ఎలా|ఎక్కడ) (?:దరఖాస్తు|అప్లై) చేయాలి)[\s.?!।]*$/iu.test(
+      words,
+    )
+  )
+    return;
   const book = load();
-  return (Object.keys(names) as Key[]).find(key => (["en","hi","te"] as const).some(language => {
-    const row=book[key][language];
-    return previousAnswer.includes(row.where) && (previousAnswer.startsWith(row.intro) || previousAnswer.startsWith(row.docs));
-  }));
+  return (Object.keys(names) as Key[]).find((key) =>
+    (["en", "hi", "te"] as const).some((language) => {
+      const row = book[key][language];
+      return (
+        previousAnswer.includes(row.where) &&
+        (previousAnswer.startsWith(row.intro) || previousAnswer.startsWith(row.docs))
+      );
+    }),
+  );
 }
 
 /** Public guidance only. Never echo the question or assert a benefit, current deadline or enrolment status. */
 export function schemeAnswer(words: string, language: string, previousAnswer?: string | null): Evidence | null {
   const lang = language.toLowerCase().split("-")[0];
   if (lang !== "en" && lang !== "hi" && lang !== "te") return null;
-  const query = words.normalize("NFC").replace(/[\u200c\u200d]/g, "").trim();
-  if (!query || /kisan\s+(?:credit|maandhan|maan dhan)|किसान\s*(?:क्रेडिट|मानधन)|కిసాన్\s*(?:క్రెడిట్|మాన్‌?ధన్)/iu.test(query)) return null;
-  const hits = (Object.keys(names) as Key[]).filter(key => names[key].test(query));
-  const key = hits[0] ?? followup(query,previousAnswer);
+  const query = words
+    .normalize("NFC")
+    .replace(/[\u200c\u200d]/g, "")
+    .trim();
+  if (!query || /kisan\s+(?:credit|maandhan|maan dhan)|किसान\s*(?:क्रेडिट|मानधन)|కిసాన్\s*(?:క్రెడిట్|మాన్‌?ధన్)/iu.test(query))
+    return null;
+  const hits = (Object.keys(names) as Key[]).filter((key) => names[key].test(query));
+  const key = hits[0] ?? followup(query, previousAnswer);
   const text = prompts[lang];
   if (!key || hits.length > 1) {
-    if (!key && !/\b(?:which|what|list|find|eligible for|show me)\b.{0,35}\b(?:government|govt|farm|farmer|welfare)\s+schemes?\b|सरकारी\s*योजनाएँ|ప్రభుత్వ\s*పథకాలు/iu.test(query)) return null;
-    return {answer:text.ask, site:"Trunk Call", url:"/schemes.html", quotes:[], checkedAt:Date.parse(load().checked), official:false, support:null};
+    if (
+      !key &&
+      !/\b(?:which|what|list|find|eligible for|show me)\b.{0,35}\b(?:government|govt|farm|farmer|welfare)\s+schemes?\b|सरकारी\s*योजनाएँ|ప్రభుత్వ\s*పథకాలు/iu.test(
+        query,
+      )
+    )
+      return null;
+    return {
+      answer: text.ask,
+      site: "Trunk Call",
+      url: "/schemes.html",
+      quotes: [],
+      checkedAt: Date.parse(load().checked),
+      official: false,
+      support: null,
+    };
   }
-  const book = load(), item = book[key], guide = item[lang];
-  const personal = /(?:\p{N}[\s.-]*){6}|\b(?:otp|status|beneficiary|install?ment|apply for me|submit my|my payment|claim number)\b|ओटीपी|स्थिति|किस्त|स्टेटस|ఓటీపీ|స్థితి|స్టేటస్|విడత/iu.test(query);
+  const book = load(),
+    item = book[key],
+    guide = item[lang];
+  const personal =
+    /(?:\p{N}[\s.-]*){6}|\b(?:otp|status|beneficiary|install?ment|apply for me|submit my|my payment|claim number)\b|ओटीपी|स्थिति|किस्त|स्टेटस|ఓటీపీ|స్థితి|స్టేటస్|విడత/iu.test(
+      query,
+    );
   // The saved guides say who can get it, with which papers and where. How much and when is looked up fresh.
-  if (!personal && /\b(?:how much|how many|amount|money|rupees|when)\b|ఎంత|ఎన్ని|ఎప్పుడు|డబ్బు|రూపాయ|कितन|कब|पैस|रुपय|रुपए/iu.test(query)) return null;
+  if (
+    !personal &&
+    /\b(?:how much|how many|amount|money|rupees|when)\b|ఎంత|ఎన్ని|ఎప్పుడు|డబ్బు|రూపాయ|कितन|कब|पैस|रुपय|रुपए/iu.test(query)
+  )
+    return null;
   const current = /\b(?:payment date|deadline|last date|latest|today)\b|अंतिम तारीख|ताजा|తాజా|గడువు/iu.test(query);
-  const docs = /\b(?:documents?|papers?|proofs?|aadhaar|aadhar|kyc)\b|दस्तावेज|कागज|कागज़|आधार|పత్రా|ఆధార్|డాక్యుమెంట్/iu.test(query);
-  const answer = personal ? [text.private, guide.where] : [current ? guide.note : docs ? guide.docs : guide.intro, guide.where, text.notice];
-  return {answer:answer.join(" "), site:item.site, url:item.url, quotes:[item.quote], checkedAt:Date.parse(book.checked), official:true, support:null};
+  const docs = /\b(?:documents?|papers?|proofs?|aadhaar|aadhar|kyc)\b|दस्तावेज|कागज|कागज़|आधार|పత్రా|ఆధార్|డాక్యుమెంట్/iu.test(
+    query,
+  );
+  const answer = personal
+    ? [text.private, guide.where]
+    : [current ? guide.note : docs ? guide.docs : guide.intro, guide.where, text.notice];
+  return {
+    answer: answer.join(" "),
+    site: item.site,
+    url: item.url,
+    quotes: [item.quote],
+    checkedAt: Date.parse(book.checked),
+    official: true,
+    support: null,
+  };
 }

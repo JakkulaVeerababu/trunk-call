@@ -12,9 +12,25 @@ export const CURRENT_DAYS = 10;
 /** Nothing newer anywhere: a price this old may still be told, with its date. */
 export const LAST_RESORT_DAYS = 30;
 
-const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const slug = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
 /** "Dry Chillies" and "dry chilly" are both "dry chilli". */
-const stem = (words: string) => words.toLowerCase().split(/[^a-z]+/).filter(Boolean).map((word) => word.replace(/^chil+(?:y|i|ie|e)?s?$/, "chilli").replace(/ies$/, "y").replace(/oes$/, "o").replace(/(?<=[a-z]{3})s$/, "")).join(" ");
+const stem = (words: string) =>
+  words
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter(Boolean)
+    .map((word) =>
+      word
+        .replace(/^chil+(?:y|i|ie|e)?s?$/, "chilli")
+        .replace(/ies$/, "y")
+        .replace(/oes$/, "o")
+        .replace(/(?<=[a-z]{3})s$/, ""),
+    )
+    .join(" ");
 
 /** Some tables start each row with a picture, which leaves an empty cell. */
 const firstCell = (line: string) => stem(line.trim().split("\t")[0]!);
@@ -22,10 +38,40 @@ const hasWords = (cell: string, name: string) => ` ${cell} `.includes(` ${name} 
 
 /** One crop has several names, and every website picks another. */
 const SAME_CROP = [
-  ["brinjal", "eggplant", "aubergine"], ["bhindi", "okra", "ladies finger", "lady finger"], ["bitter gourd", "karela"], ["bottle gourd", "lauki"], ["ridge gourd", "ridgeguard", "turai", "torai"],
-  ["arhar", "tur", "toor", "red gram", "pigeon pea"], ["groundnut", "peanut", "ground nut"], ["bengal gram", "chana", "chickpea"], ["green gram", "moong", "mung"], ["black gram", "urad", "urd", "urd bean"], ["arhar dal", "tur dal", "toor dal"], ["bengal gram dal", "chana dal"], ["green gram dal", "moong dal"], ["black gram dal", "urad dal"], ["maize", "corn"],
-  ["bajra", "pearl millet"], ["jowar", "sorghum"], ["methi", "fenugreek"], ["cluster bean", "guar"], ["colocasia", "arbi", "taro"], ["ivy gourd", "tindora", "little gourd"], ["pumpkin", "kaddu"],
-  ["coriander", "cilantro"], ["soyabean", "soybean", "soya"], ["capsicum", "bell pepper"], ["dry chilli", "red chilli", "dried chilli", "chilli red"], ["cumin", "jeera", "cumin seed"], ["paddy", "dhan"], ["beans", "french bean"], ["mustard", "sarson"], ["cowpea", "lobia"], ["elephant yam", "suran"], ["lemon", "lime"], ["castor", "castor seed"],
+  ["brinjal", "eggplant", "aubergine"],
+  ["bhindi", "okra", "ladies finger", "lady finger"],
+  ["bitter gourd", "karela"],
+  ["bottle gourd", "lauki"],
+  ["ridge gourd", "ridgeguard", "turai", "torai"],
+  ["arhar", "tur", "toor", "red gram", "pigeon pea"],
+  ["groundnut", "peanut", "ground nut"],
+  ["bengal gram", "chana", "chickpea"],
+  ["green gram", "moong", "mung"],
+  ["black gram", "urad", "urd", "urd bean"],
+  ["arhar dal", "tur dal", "toor dal"],
+  ["bengal gram dal", "chana dal"],
+  ["green gram dal", "moong dal"],
+  ["black gram dal", "urad dal"],
+  ["maize", "corn"],
+  ["bajra", "pearl millet"],
+  ["jowar", "sorghum"],
+  ["methi", "fenugreek"],
+  ["cluster bean", "guar"],
+  ["colocasia", "arbi", "taro"],
+  ["ivy gourd", "tindora", "little gourd"],
+  ["pumpkin", "kaddu"],
+  ["coriander", "cilantro"],
+  ["soyabean", "soybean", "soya"],
+  ["capsicum", "bell pepper"],
+  ["dry chilli", "red chilli", "dried chilli", "chilli red"],
+  ["cumin", "jeera", "cumin seed"],
+  ["paddy", "dhan"],
+  ["beans", "french bean"],
+  ["mustard", "sarson"],
+  ["cowpea", "lobia"],
+  ["elephant yam", "suran"],
+  ["lemon", "lime"],
+  ["castor", "castor seed"],
 ];
 export function namesOf(item: string): string[] {
   const name = stem(item);
@@ -33,12 +79,45 @@ export function namesOf(item: string): string[] {
   return [...new Set([name, ...(SAME_CROP.find((group) => group.map(stem).includes(name)) ?? []).map(stem)])];
 }
 
-const FARM = new Set([...SAME_CROP.flat(), "tomato", "onion", "potato", "rice", "wheat", "cotton", "banana", "mango", "turmeric", "chilli", "garlic", "ginger", "carrot", "cabbage", "cauliflower", "sugarcane", "sesame", "coconut", "apple", "grapes", "milk", "egg"].map(stem));
+const FARM = new Set(
+  [
+    ...SAME_CROP.flat(),
+    "tomato",
+    "onion",
+    "potato",
+    "rice",
+    "wheat",
+    "cotton",
+    "banana",
+    "mango",
+    "turmeric",
+    "chilli",
+    "garlic",
+    "ginger",
+    "carrot",
+    "cabbage",
+    "cauliflower",
+    "sugarcane",
+    "sesame",
+    "coconut",
+    "apple",
+    "grapes",
+    "milk",
+    "egg",
+  ].map(stem),
+);
 /** Sold by weight at a market, so its price needs a place and a unit. Earbuds need neither. */
-export const isFarmItem = (item: string): boolean => !isShopItem(item) && !/\b(?:oil|powder|juice|soap|shampoo|frother|maker|machine)\b/i.test(item) && (FARM.has(stem(item)) || stem(item).split(" ").some((word) => FARM.has(word)));
+export const isFarmItem = (item: string): boolean =>
+  !isShopItem(item) &&
+  !/\b(?:oil|powder|juice|soap|shampoo|frother|maker|machine)\b/i.test(item) &&
+  (FARM.has(stem(item)) ||
+    stem(item)
+      .split(" ")
+      .some((word) => FARM.has(word)));
 
 /** An alert for something from a shop: no market, no weight, only an amount in rupees. */
-export const isProduct = (siteId: unknown, item: string): boolean => siteId === "web" && !!item.trim() && soldAtMandi(item) && !isFarmItem(item);
+export const isProduct = (siteId: unknown, item: string): boolean =>
+  siteId === "web" && !!item.trim() && soldAtMandi(item) && !isFarmItem(item);
 
 /** Words a mandi adds to a crop without making it another one. */
 const NO_OTHER_CROP = new Set(["whole", "common", "fresh", "local", "other"]);
@@ -47,28 +126,44 @@ export function isCrop(cell: string, item: string): boolean {
   const names = namesOf(item);
   const said = stem(cell);
   const known = new Set(names.flatMap((name) => name.split(" ")));
-  return names.some((name) => hasWords(said, name)) && said.split(" ").every((word) => known.has(word) || NO_OTHER_CROP.has(word));
+  return (
+    names.some((name) => hasWords(said, name)) &&
+    said.split(" ").every((word) => known.has(word) || NO_OTHER_CROP.has(word))
+  );
 }
 
 /** The crop of a row whose crop and grade were joined: "Tomato Hybrid". Dal, oil and green onions are sold as something else. */
 export function startsWithCrop(row: string, item: string): boolean {
   const said = `${stem(row)} `;
-  return namesOf(item).some((name) => said.startsWith(`${name} `) && !/^(?:dal|oil|cake|powder|flour|husk|green)\b/.test(said.slice(name.length + 1)));
+  return namesOf(item).some(
+    (name) =>
+      said.startsWith(`${name} `) && !/^(?:dal|oil|cake|powder|flour|husk|green)\b/.test(said.slice(name.length + 1)),
+  );
 }
 
 /** Fuel, gold and power have prices too, but no mandi and no quintal. */
-export const soldAtMandi = (item: string): boolean => !!item.trim() && !/\b(?:petrol|diesel|gas|lpg|cng|kerosene|gold|silver|platinum|electricity|power|dollar|share|ticket|fare)\b/i.test(item);
+export const soldAtMandi = (item: string): boolean =>
+  !!item.trim() &&
+  !/\b(?:petrol|diesel|gas|lpg|cng|kerosene|gold|silver|platinum|electricity|power|dollar|share|ticket|fare)\b/i.test(
+    item,
+  );
 
 export const isPriceQuestion = (goal: string): boolean => /\b(price|prices|rate|rates|cost|costs|bhav)\b/i.test(goal);
 /** Things with one price for all of India, which stays for weeks. Only these are certain, so nothing else counts as one. */
-const SHOP = /\b(?:(?:smart)?phones?|mobiles?|i ?phones?|earbuds?|buds|airpods|airdopes|headphones?|earphones?|headsets?|neckbands?|laptops?|macbooks?|notebooks?|tablets?|ipads?|tvs?|televisions?|fridges?|refrigerators?|washing machines?|air conditioners?|air coolers?|geysers?|microwaves?|mixers?|grinders?|cookers?|inverters?|cameras?|printers?|monitors?|routers?|power ?banks?|chargers?|speakers?|soundbars?|smart ?watch(?:es)?|watch(?:es)?|consoles?|playstation|xbox|bikes?|motorcycles?|scooters?|scooty|cars?|bicycles?|cycles?|shoes?|oneplus|samsung|galaxy|xiaomi|redmi|realme|vivo|oppo|poco|iqoo|motorola|nokia|pixel|infinix|tecno|lava|boat|noise|jbl|sony|lenovo|asus|acer|dell|kindle)\b/i;
-const NO_SHOP = /\b(?:fees?|fares?|tickets?|charges?|tax|rent|repairs?|service|insurance|loans?|licen[cs]es?|registration|parking|toll|recharge|plans?|tests?|scans?|second ?hand|used|shares?|stocks?)\b/i;
+const SHOP =
+  /\b(?:(?:smart)?phones?|mobiles?|i ?phones?|earbuds?|buds|airpods|airdopes|headphones?|earphones?|headsets?|neckbands?|laptops?|macbooks?|notebooks?|tablets?|ipads?|tvs?|televisions?|fridges?|refrigerators?|washing machines?|air conditioners?|air coolers?|geysers?|microwaves?|mixers?|grinders?|cookers?|inverters?|cameras?|printers?|monitors?|routers?|power ?banks?|chargers?|speakers?|soundbars?|smart ?watch(?:es)?|watch(?:es)?|consoles?|playstation|xbox|bikes?|motorcycles?|scooters?|scooty|cars?|bicycles?|cycles?|shoes?|oneplus|samsung|galaxy|xiaomi|redmi|realme|vivo|oppo|poco|iqoo|motorola|nokia|pixel|infinix|tecno|lava|boat|noise|jbl|sony|lenovo|asus|acer|dell|kindle)\b/i;
+const NO_SHOP =
+  /\b(?:fees?|fares?|tickets?|charges?|tax|rent|repairs?|service|insurance|loans?|licen[cs]es?|registration|parking|toll|recharge|plans?|tests?|scans?|second ?hand|used|shares?|stocks?)\b/i;
 export const isShopItem = (item: string): boolean => SHOP.test(item) && !NO_SHOP.test(item);
 export const isShopPrice = (goal: string): boolean => isPriceQuestion(goal) && isShopItem(goal);
 /** "on 5 November" asks about the past, so an old date is right there. */
-export const asksAboutPast = (goal: string): boolean => /\b(19|20)\d{2}\b|\b(last|previous) (week|month|year)\b|\byesterday\b|\b\d{1,2}(st|nd|rd|th)? (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(goal);
+export const asksAboutPast = (goal: string): boolean =>
+  /\b(19|20)\d{2}\b|\b(last|previous) (week|month|year)\b|\byesterday\b|\b\d{1,2}(st|nd|rd|th)? (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(
+    goal,
+  );
 
-export const statePage = (state: string): string => `https://vegetablemarketprice.com/market/${state.toLowerCase().replace(/[^a-z]/g, "")}/today`;
+export const statePage = (state: string): string =>
+  `https://vegetablemarketprice.com/market/${state.toLowerCase().replace(/[^a-z]/g, "")}/today`;
 
 /** The age in days of the newest line about this crop, or null if there is none. */
 export function newestAge(pageText: string, item: string, now = new Date()): number | null {
@@ -109,7 +204,12 @@ const openPage: Open = async (url, good) => {
 const NEARER_MS = 9000;
 
 /** Opens the three pages side by side and takes the nearest one that is current, without waiting for the rest. */
-export async function currentPricePage(place: Place, item: string, open: Open = openPage, now = new Date()): Promise<PricePage | null> {
+export async function currentPricePage(
+  place: Place,
+  item: string,
+  open: Open = openPage,
+  now = new Date(),
+): Promise<PricePage | null> {
   const names = namesOf(item);
   if (!names.length) return null;
   const mandis = "https://mandibhavindia.in/en/mandi";
@@ -119,12 +219,21 @@ export async function currentPricePage(place: Place, item: string, open: Open = 
     return age !== null && age <= CURRENT_DAYS;
   };
   const choices: { url: string; note: string; good: (text: string) => boolean }[] = [
-    { url: `${district}/${slug(marketSpelling(place.name,place.district,place.state))}`, note: `This is the mandi of ${place.name}. Give the newest modal price for ${item} with the grade, date and unit. Quote the complete row, the mandi heading, the Min Max Modal Date headings and the line saying ₹ per quintal.`, good: fresh },
-    { url: district, note: `${place.name} has no current price of its own for ${item}. This page has ${place.district} district. Give the newest price for ${item} and name the mandi it is from.`, good: fresh },
+    {
+      url: `${district}/${slug(marketSpelling(place.name, place.district, place.state))}`,
+      note: `This is the mandi of ${place.name}. Give the newest modal price for ${item} with the grade, date and unit. Quote the complete row, the mandi heading, the Min Max Modal Date headings and the line saying ₹ per quintal.`,
+      good: fresh,
+    },
+    {
+      url: district,
+      note: `${place.name} has no current price of its own for ${item}. This page has ${place.district} district. Give the newest price for ${item} and name the mandi it is from.`,
+      good: fresh,
+    },
     {
       url: statePage(place.state),
       note: `No mandi near ${place.name} has reported ${item} in the last ${CURRENT_DAYS} days. This page has today's usual price in ${place.state}. Its first column of prices, "Vegetable Price", is the market price per kg. Its second, "Retail Price", is what shops charge, from the lower to the higher number. Use only the row called ${item} and nothing more, not one for another kind such as big or small, and call it just ${item}. Give both prices, like this: market price ₹A per kg, retail ₹B to ₹C per kg. Never call the first one retail. Give the date, and say it is the usual price in ${place.state}, not only in ${place.name}. Quote the page's title, its date, the column headings and the row.`,
-      good: (text) => text.split("\n").some((line) => names.some((name) => hasWords(firstCell(line), name)) && /₹/.test(line)),
+      good: (text) =>
+        text.split("\n").some((line) => names.some((name) => hasWords(firstCell(line), name)) && /₹/.test(line)),
     },
   ];
   // Without a district only the state's page can be found.
@@ -134,9 +243,19 @@ export async function currentPricePage(place: Place, item: string, open: Open = 
   const began = Date.now();
   let found = -1;
   for (const [index, choice] of choices.entries()) {
-    const later = Promise.any(choices.slice(index + 1).map(async (other, step) => other.good((await pages[index + 1 + step]!).text) || Promise.reject()));
+    const later = Promise.any(
+      choices
+        .slice(index + 1)
+        .map(async (other, step) => other.good((await pages[index + 1 + step]!).text) || Promise.reject()),
+    );
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const tired = later.then(() => new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), Math.max(0, began + NEARER_MS - Date.now())).unref())), () => new Promise<null>(() => {}));
+    const tired = later.then(
+      () =>
+        new Promise<null>(
+          (resolve) => (timer = setTimeout(() => resolve(null), Math.max(0, began + NEARER_MS - Date.now())).unref()),
+        ),
+      () => new Promise<null>(() => {}),
+    );
     const page = await Promise.race([pages[index]!, tired]);
     clearTimeout(timer);
     if (page && choice.good(page.text)) {
@@ -160,13 +279,20 @@ export function statePriceAnswer(item: string, text: string): { answer: string; 
   const date = /\b(\d{1,2})[/ -]([A-Z][a-z]{2})[a-z]*[/ -,]+(20\d{2})\b|\b([A-Z][a-z]+) (\d{1,2}), (20\d{2})\b/;
   const day = lines.map((line) => date.exec(line)).find(Boolean);
   const names = namesOf(item);
-  const rows = lines.map(vegetableRow).filter((row) => row !== null).filter((row) => names.includes(stem(row.item.replace(/\(.*?\)/g, ""))));
+  const rows = lines
+    .map(vegetableRow)
+    .filter((row) => row !== null)
+    .filter((row) => names.includes(stem(row.item.replace(/\(.*?\)/g, ""))));
   const [row] = rows;
   if (!title || !heading || !day || !row || rows.length !== 1) return null;
   const state = title.replace(/ today['’]s vegetable price$/i, "");
   const when = day[1] ? `${Number(day[1])} ${day[2]} ${day[3]}` : `${day[5]} ${day[4]} ${day[6]}`;
   return {
-    answer: `On ${when}, the usual market price of ${item} in ${state} state is ${rupees(row.market)} per kg, and shops charge ${rupees(row.low)} to ${rupees(row.high)} per kg retail.`.replace(/, and shops charge (.*) per kg retail\.$/, ". The retail price in shops is $1 per kg."),
+    answer:
+      `On ${when}, the usual market price of ${item} in ${state} state is ${rupees(row.market)} per kg, and shops charge ${rupees(row.low)} to ${rupees(row.high)} per kg retail.`.replace(
+        /, and shops charge (.*) per kg retail\.$/,
+        ". The retail price in shops is $1 per kg.",
+      ),
     quotes: [title, day[0], heading, row.row],
   };
 }
@@ -175,7 +301,9 @@ export function statePriceAnswer(item: string, text: string): { answer: string; 
 export function withKilos(answer: string): string {
   if (/\b(kg|kilo)/i.test(answer) || !/quintal/i.test(answer)) return answer;
   const plain = answer.replace(/(\d),(?=\d)/g, "$1");
-  const usual = /(?:modal|average|usual)[^₹\d.]{0,30}₹?\s?(\d+(?:\.\d+)?)/i.exec(plain) ?? /₹\s?(\d+(?:\.\d+)?)\s*(?:per|a|\/)\s*quintal/i.exec(plain);
+  const usual =
+    /(?:modal|average|usual)[^₹\d.]{0,30}₹?\s?(\d+(?:\.\d+)?)/i.exec(plain) ??
+    /₹\s?(\d+(?:\.\d+)?)\s*(?:per|a|\/)\s*quintal/i.exec(plain);
   const perKilo = usual ? Number(usual[1]) / 100 : 0;
   if (!perKilo) return answer;
   return `${answer.trim().replace(/[^.]$/, "$&.")} That is about ₹${perKilo >= 10 ? Math.round(perKilo) : Number(perKilo.toFixed(1))} per kg.`;

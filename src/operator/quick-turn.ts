@@ -13,25 +13,78 @@ const scheduledDays = [
 export function quickWords(checked: string, lang: string, source: string): string | null {
   if (lang !== "te" && lang !== "hi") return null;
   const te = lang === "te";
-  const timetable = /^([a-zA-Z .()-]{1,70}), train (\d{5}), leaves ([a-zA-Z .()-]{1,95}) at ((?:[01]\d|2[0-3]):[0-5]\d)\. It runs (daily|on [a-zA-Z, ]+)\.$/.exec(checked);
+  const timetable =
+    /^([a-zA-Z .()-]{1,70}), train (\d{5}), leaves ([a-zA-Z .()-]{1,95}) at ((?:[01]\d|2[0-3]):[0-5]\d)\. It runs (daily|on [a-zA-Z, ]+)\.$/.exec(
+      checked,
+    );
   if (timetable && source === "etrain.info") {
     const [, name, number, place, clock, weekly] = timetable;
-    const days = weekly!.slice(3).split(", ").map(day => scheduledDays[te ? 1 : 2][scheduledDays[0].findIndex(d => d === day)]);
-    if (weekly !== "daily" && days.some(d => !d)) return null;
-    const runs = weekly === "daily" ? te ? "ప్రతి రోజు" : "रोज़" : days.join(", ");
-    return te ? name + " రైలు నంబరు " + number + ", " + place + " నుంచి " + runs + " " + clock + "కి బయలుదేరుతుంది. ఇది ప్రభుత్వేతర eTrain సమయ పట్టిక ప్రకారం."
-      : name + " गाड़ी नंबर " + number + ", " + place + " से " + runs + " " + clock + " बजे चलती है। यह गैर सरकारी eTrain की समय सारणी है।";
+    const days = weekly!
+      .slice(3)
+      .split(", ")
+      .map((day) => scheduledDays[te ? 1 : 2][scheduledDays[0].findIndex((d) => d === day)]);
+    if (weekly !== "daily" && days.some((d) => !d)) return null;
+    const runs = weekly === "daily" ? (te ? "ప్రతి రోజు" : "रोज़") : days.join(", ");
+    return te
+      ? name +
+          " రైలు నంబరు " +
+          number +
+          ", " +
+          place +
+          " నుంచి " +
+          runs +
+          " " +
+          clock +
+          "కి బయలుదేరుతుంది. ఇది ప్రభుత్వేతర eTrain సమయ పట్టిక ప్రకారం."
+      : name +
+          " गाड़ी नंबर " +
+          number +
+          ", " +
+          place +
+          " से " +
+          runs +
+          " " +
+          clock +
+          " बजे चलती है। यह गैर सरकारी eTrain की समय सारणी है।";
   }
-  const forecast = /^On [A-Za-z]+, (\d{1,2} [A-Za-z]+), (?:(\d+(?:\.\d+)?) mm of rain is expected|no rain is expected) in ([A-Za-z,. ()-]{1,135})\. The temperature will be between (-?\d+) and (-?\d+) degrees\.$/.exec(checked);
+  const forecast =
+    /^On [A-Za-z]+, (\d{1,2} [A-Za-z]+), (?:(\d+(?:\.\d+)?) mm of rain is expected|no rain is expected) in ([A-Za-z,. ()-]{1,135})\. The temperature will be between (-?\d+) and (-?\d+) degrees\.$/.exec(
+      checked,
+    );
   if (forecast && source.startsWith("Yr,")) {
     const [, date, mm, place, low, high] = forecast;
-    return te ? date + "న " + place + "లో " + (mm ? mm + " మిల్లీమీటర్ల వర్షం కురిసే అవకాశం ఉంది." : "వర్ష సూచన లేదు.") + " Yr అంచనా ప్రకారం ఉష్ణోగ్రత " + low + " నుంచి " + high + " డిగ్రీల మధ్య ఉంటుంది."
-      : date + " को " + place + " में " + (mm ? mm + " मिलीमीटर बारिश होने का अनुमान है।" : "बारिश का अनुमान नहीं है।") + " Yr के अनुसार तापमान " + low + " से " + high + " डिग्री के बीच रहेगा।";
+    return te
+      ? date +
+          "న " +
+          place +
+          "లో " +
+          (mm ? mm + " మిల్లీమీటర్ల వర్షం కురిసే అవకాశం ఉంది." : "వర్ష సూచన లేదు.") +
+          " Yr అంచనా ప్రకారం ఉష్ణోగ్రత " +
+          low +
+          " నుంచి " +
+          high +
+          " డిగ్రీల మధ్య ఉంటుంది."
+      : date +
+          " को " +
+          place +
+          " में " +
+          (mm ? mm + " मिलीमीटर बारिश होने का अनुमान है।" : "बारिश का अनुमान नहीं है।") +
+          " Yr के अनुसार तापमान " +
+          low +
+          " से " +
+          high +
+          " डिग्री के बीच रहेगा।";
   }
   return null;
 }
 
-const plain = (s: string) => s.normalize("NFC").trim().toLowerCase().replace(/[.!?।,]+$/u, "").replace(/\s+/g, " ");
+const plain = (s: string) =>
+  s
+    .normalize("NFC")
+    .trim()
+    .toLowerCase()
+    .replace(/[.!?।,]+$/u, "")
+    .replace(/\s+/g, " ");
 const accents: Record<string, string[]> = {
   te: ["తెలుగులో", "తెలుగు లో", "तेलुगु", "telugulo"],
   hi: ["हिंदी", "हिन्दी में", "हिंदी में", "हिंदी मे", "హిందీ", "హిందీలో", "hindi mein", "hindi me"],
@@ -42,107 +95,209 @@ const accents: Record<string, string[]> = {
  * English classes or the Telugu Express remains an ordinary query. */
 export function namedLanguage(words: string): Language | undefined {
   const name = plain(words)
-    .replace(/^(?:please |can you |could you )?(?:switch to |change to |speak in |speak |reply in |answer in |talk in |continue in |in )?/, "")
+    .replace(
+      /^(?:please |can you |could you )?(?:switch to |change to |speak in |speak |reply in |answer in |talk in |continue in |in )?/,
+      "",
+    )
     .replace(/(?: please| లో చెప్పండి| చెప్పండి| మాట్లాడండి| में बोलो| बोलो| बोलिए| बताइए| cheppu| cheppandi| bolo)$/, "");
-  return LANGUAGES.find(l => [l.english.toLowerCase(), l.native, ...accents[l.id] ?? []].includes(name));
+  return LANGUAGES.find((l) => [l.english.toLowerCase(), l.native, ...(accents[l.id] ?? [])].includes(name));
 }
 
 /** Distinct scripts with more than a place name. Hindi and Marathi share
  * Devanagari. Preserve a selected Marathi voice unless explicitly requested. */
 export function writtenLanguage(words: string, current: Language): Language | undefined {
   const letters = words.match(/\p{L}/gu) ?? [];
-  const dominates = (script: RegExp) => letters.filter(x => script.test(x)).length >= Math.max(5, 0.65 * letters.length);
+  const dominates = (script: RegExp) =>
+    letters.filter((x) => script.test(x)).length >= Math.max(5, 0.65 * letters.length);
   if (words.trim().split(/\s+/).length < 2) return;
-  const id = dominates(/\p{Script=Telugu}/u) ? "te"
-    : current.id !== "mr" && dominates(/\p{Script=Devanagari}/u) && /(?:क्या|कब|की|का|कहाँ|है|में|बताओ|बताएं|करो|कितना|कितनी|कैसे)/u.test(words) ? "hi"
-    : current.id !== "en" && /^(?:what (?:is|time|are|does)|which (?:market|train|station)|how (?:do|much|many|can)|where (?:can|is)|when (?:does|is|will)|will it|tell me (?:the|about))\s/i.test(words) && dominates(/\p{Script=Latin}/u) ? "en" : undefined;
-  return id && id !== current.id ? LANGUAGES.find(l => l.id === id) : undefined;
+  const id = dominates(/\p{Script=Telugu}/u)
+    ? "te"
+    : current.id !== "mr" &&
+        dominates(/\p{Script=Devanagari}/u) &&
+        /(?:क्या|कब|की|का|कहाँ|है|में|बताओ|बताएं|करो|कितना|कितनी|कैसे)/u.test(words)
+      ? "hi"
+      : current.id !== "en" &&
+          /^(?:what (?:is|time|are|does)|which (?:market|train|station)|how (?:do|much|many|can)|where (?:can|is)|when (?:does|is|will)|will it|tell me (?:the|about))\s/i.test(
+            words,
+          ) &&
+          dominates(/\p{Script=Latin}/u)
+        ? "en"
+        : undefined;
+  return id && id !== current.id ? LANGUAGES.find((l) => l.id === id) : undefined;
 }
 
 export const stopRequest = (text: string) =>
-  /^(?:please )?(?:stop(?: now| searching| looking| the search| that| talking)?|cancel (?:the |this )?(?:lookup|search)|ఆపు|ఆపండి|వెతకడం ఆపండి|రద్దు చేయండి|रुको|रुकिए|बंद करो|बस करो|खोज रोकें|ఆగు|aapu|aapandi|ruk jao)$/u.test(plain(text));
+  /^(?:please )?(?:stop(?: now| searching| looking| the search| that| talking)?|cancel (?:the |this )?(?:lookup|search)|ఆపు|ఆపండి|వెతకడం ఆపండి|రద్దు చేయండి|रुको|रुकिए|बंद करो|बस करो|खोज रोकें|ఆగు|aapu|aapandi|ruk jao)$/u.test(
+    plain(text),
+  );
 
 const wordSet = (words: string) => new Set(tokens(words));
 const CALL = wordSet("call calls phone ring callback కాల్ ఫోన్ ఫోను ఫోన్లు కాల్బ్యాక్ कॉल फोन फ़ोन कॉलबैक");
-const DO = wordSet(`చేయండి చెయ్యండి చేయి చెయ్యి చెయ్ చేయ్ చేసెయ్ చేసేయండి చేసేయ్ చెయ్యవా చేయవా చేయగలవా చేయగలరా చేస్తావా చేస్తారా కొట్టు కొట్టండి cheyyandi cheyandi cheyyi cheyi chey
+const DO =
+  wordSet(`చేయండి చెయ్యండి చేయి చెయ్యి చెయ్ చేయ్ చేసెయ్ చేసేయండి చేసేయ్ చెయ్యవా చేయవా చేయగలవా చేయగలరా చేస్తావా చేస్తారా కొట్టు కొట్టండి cheyyandi cheyandi cheyyi cheyi chey
   करो करें करिए करना करिएगा कीजिए कीजिये कीजिएगा दो दीजिए देना लगाओ लगाना karo karen karna`);
 const DO_NOT = wordSet("చేయకండి చెయ్యకండి చేయకు చెయ్యకు చేయొద్దు చెయ్యొద్దు చేయవద్దు cheyyakandi cheyoddu मत don't dont not never");
 /** Words around such a request that change nothing about it. A time, a number or a condition is not among them. */
-const AROUND = wordSet(`ok okay yes yeah sure please no then so once when whenever after you u have has get got find found the that this an a answer answers update updates result results information info details news comes come came is are ready done available it its with again later me back just can could will would i i'll hang up now and to know
+const AROUND =
+  wordSet(`ok okay yes yeah sure please no then so once when whenever after you u have has get got find found the that this an a answer answers update updates result results information info details news comes come came is are ready done available it its with again later me back just can could will would i i'll hang up now and to know
   సరే సరేనండి ఓకే అలాగే అవును లేదు కాదు పర్వాలేదు అది అదే ఆ ఈ ఇది దాని దాన్ని దానికి నాకు నాకే మళ్ళీ మళ్లీ మల్లీ మళ్ళి తిరిగి తర్వాత తరువాత అప్పుడు అప్డేట్ అప్డేట్స్ సమాచారం జవాబు సమాధానం ఆన్సర్ ఇన్ఫర్మేషన్ రిజల్ట్ ఫలితం విషయం వివరాలు వచ్చిన వచ్చాక వస్తే వచ్చినప్పుడు రాగానే వెంటనే దొరికితే దొరికిన దొరికాక దొరకగానే తెలిసిన తెలిస్తే తెలిశాక తెలియగానే తెలుసుకుని తెలుసుకొని చూసి చూసిన కనుక్కుని కనుక్కొని అయిన అయితే అయ్యాక అయిపోయాక మీరు మీరే నువ్వు నువ్వే దయచేసి ప్లీజ్ బ్యాక్ ఒకసారి అండి tirigi malli naaku naku tarvata taruvata
   ठीक है हाँ हां जी अच्छा नहीं मुझे मुझको वापस वापिस फिर से दोबारा दुबारा बाद में तब जब जवाब जानकारी अपडेट उत्तर रिजल्ट मिलने मिल मिले मिलते मिलें ही जाए जाये जाएगा पर आने आए आ आते के का की को पता चले चलने चलते तो आप तुम उसके इसके कृपया प्लीज़ प्लीज बैक एक बार यह वह वो ये कर तैयार हो wapas vapas phir mujhe`);
 /** "Search, and then call me." With one of these the call word needs its own verb, because a phone can be searched for too. */
 const SEARCHING = wordSet("వెతికి వెతికిన వెతికాక వెతికితే వెతుకుతూ చూసాక చూశాక కనుక్కున్నాక ढूंढकर ढूँढकर ढूंढ़कर ढूँढ़कर खोजकर");
 const LINKS = wordSet("back బ్యాక్ మళ్ళీ మళ్లీ తిరిగి నాకు बैक वापस वापिस फिर से मुझे कर");
 /** "Hang up and call me back": the first half is not the request. */
-const HANGING_UP = /(?:కాల్|ఫోన్|call|phone) (?:కట్|cut) (?:చేసి|చేసేసి|chesi)|ఫోన్ పెట్టేసి|(?:फोन|फ़ोन|कॉल) (?:रखकर|काटकर|काट कर|रख कर)/gu;
+const HANGING_UP =
+  /(?:కాల్|ఫోన్|call|phone) (?:కట్|cut) (?:చేసి|చేసేసి|chesi)|ఫోన్ పెట్టేసి|(?:फोन|फ़ोन|कॉल) (?:रखकर|काटकर|काट कर|रख कर)/gu;
 
 /** They speak of being rung, whatever else they say with it. */
 export function asksForCall(text: string): boolean {
   const said = tokens(text.replace(HANGING_UP, " "));
   if (said.includes("కట్") || said.includes("cut")) return false;
-  return said.some((word) => CALL.has(word)) && (said.some((word) => DO.has(word) || DO_NOT.has(word)) || (said.includes("me") && !said.includes("give")));
+  return (
+    said.some((word) => CALL.has(word)) &&
+    (said.some((word) => DO.has(word) || DO_NOT.has(word)) || (said.includes("me") && !said.includes("give")))
+  );
 }
 
 /** Every word has to belong to such a request. No substring matches, loose yes/no interpretation or inference from silence. */
 export function returnChoice(text: string): "accept" | "decline" | null {
   if (/[?？]\s*$/u.test(text) && !/వా\s*[?？]\s*$|రా\s*[?？]\s*$/u.test(text)) return null;
   const said = tokens(text.normalize("NFC").toLowerCase().replace(HANGING_UP, " "));
-  if (!said.length || said.length > 18 || !said.every((word) => CALL.has(word) || DO.has(word) || DO_NOT.has(word) || AROUND.has(word) || SEARCHING.has(word) || word === "వద్దు" || word === "do")) return null;
+  if (
+    !said.length ||
+    said.length > 18 ||
+    !said.every(
+      (word) =>
+        CALL.has(word) ||
+        DO.has(word) ||
+        DO_NOT.has(word) ||
+        AROUND.has(word) ||
+        SEARCHING.has(word) ||
+        word === "వద్దు" ||
+        word === "do",
+    )
+  )
+    return null;
   const call = said.findIndex((word) => CALL.has(word));
   if (call < 0) return null;
   const last = said.at(-1)!;
   if (said.some((word) => SEARCHING.has(word))) {
     // Which part a "no" belongs to is not for a list of words to say.
     if (said.some((word) => DO_NOT.has(word) || word === "వద్దు" || word === "नहीं")) return null;
-    return said.some((word, at) => CALL.has(word) && DO.has(said.slice(at + 1).find((next) => !LINKS.has(next)) ?? "")) ? "accept" : null;
+    return said.some((word, at) => CALL.has(word) && DO.has(said.slice(at + 1).find((next) => !LINKS.has(next)) ?? ""))
+      ? "accept"
+      : null;
   }
   // "No, call me back" agrees. "Do not call me back" and "వాపస్ call नहीं करना" refuse.
-  if (said.some((word) => DO_NOT.has(word)) || said.slice(call).includes("नहीं") || last === "వద్దు" || /^(?:no callback|no call back)$/.test(said.join(" "))) return "decline";
+  if (
+    said.some((word) => DO_NOT.has(word)) ||
+    said.slice(call).includes("नहीं") ||
+    last === "వద్దు" ||
+    /^(?:no callback|no call back)$/.test(said.join(" "))
+  )
+    return "decline";
   if (said.includes("వద్దు") && !said.some((word) => DO.has(word))) return "decline";
   const all = said.join(" ");
   // "I will call back later" and "मुझे कॉल करना है": the caller is the one who will call.
-  if (/करना (?:है|हो)/u.test(all) || (!said.includes("me") && said.slice(0, call).some((word) => word === "i" || word === "i'll"))) return null;
+  if (
+    /करना (?:है|हो)/u.test(all) ||
+    (!said.includes("me") && said.slice(0, call).some((word) => word === "i" || word === "i'll"))
+  )
+    return null;
   if (said.some((word) => DO.has(word))) return "accept";
   // English has no separate verb: "call me back when you get the answer".
   return said.includes("me") || (/\bcall back\b/.test(all) && !said.includes("later")) ? "accept" : null;
 }
 
 const localNames = new Map([
-  ["విశాఖపట్నం", "Visakhapatnam"], ["విజయవాడ", "Vijayawada"], ["హైదరాబాద్", "Hyderabad"],
-  ["సికింద్రాబాద్", "Secunderabad"], ["తిరుపతి", "Tirupati"], ["వైజాగ్", "Visakhapatnam"],
-  ["చిత్తూరు", "Chittoor"], ["మదనపల్లె", "Madanapalle"], ["గుంటూరు", "Guntur"],
-  ["दिल्ली", "Delhi"], ["नई दिल्ली", "New Delhi"], ["मुंबई", "Mumbai"], ["हैदराबाद", "Hyderabad"],
-  ["विशाखापत्तनम", "Visakhapatnam"], ["लखनऊ", "Lucknow"], ["पटना", "Patna"],
+  ["విశాఖపట్నం", "Visakhapatnam"],
+  ["విజయవాడ", "Vijayawada"],
+  ["హైదరాబాద్", "Hyderabad"],
+  ["సికింద్రాబాద్", "Secunderabad"],
+  ["తిరుపతి", "Tirupati"],
+  ["వైజాగ్", "Visakhapatnam"],
+  ["చిత్తూరు", "Chittoor"],
+  ["మదనపల్లె", "Madanapalle"],
+  ["గుంటూరు", "Guntur"],
+  ["दिल्ली", "Delhi"],
+  ["नई दिल्ली", "New Delhi"],
+  ["मुंबई", "Mumbai"],
+  ["हैदराबाद", "Hyderabad"],
+  ["विशाखापत्तनम", "Visakhapatnam"],
+  ["लखनऊ", "Lucknow"],
+  ["पटना", "Patna"],
 ]);
 const services = new Map([
-  ["గోదావరి", "Godavari"], ["చార్మినార్", "Charminar"], ["గౌతమి", "Gautami"],
-  ["गोदावरी", "Godavari"], ["चारमीनार", "Charminar"], ["पुष्पक", "Pushpak"],
+  ["గోదావరి", "Godavari"],
+  ["చార్మినార్", "Charminar"],
+  ["గౌతమి", "Gautami"],
+  ["गोदावरी", "Godavari"],
+  ["चारमीनार", "Charminar"],
+  ["पुष्पक", "Pushpak"],
 ]);
 
 /** This parses requests, never the facts themselves. Times and weather still
  * have to pass the ordinary page, station, date and evidence checks. */
 export function quickTask(input: string): Task | null {
-  const s = input.normalize("NFC").trim().replace(/[?!.।]+$/u, "").replace(/\s+/g, " ");
+  const s = input
+    .normalize("NFC")
+    .trim()
+    .replace(/[?!.।]+$/u, "")
+    .replace(/\s+/g, " ");
   if (s.length > 145) return null;
-  const from = /^([^\s]+) (?:ఎక్స్[‌‍]?ప్రెస్|एक्सप्रेस) (.+?) (?:నుంచి|నుండి|से) (?:ఎన్ని గంటలకు బయలుదేరుతుంది|ఎప్పుడు బయలుదేరుతుంది|కదులుతుంది|कितने बजे चलती है|कितने बजे निकलती है|कब निकलती है)$/u.exec(s);
-  const english = /^(?:when|what time) does (?:the )?([a-z]+(?: [a-z]+)? express|(?:train )?\d{5}) (?:leave|depart)(?: from)? ([a-z]+(?: [a-z]+){0,2})$/i.exec(s);
-  const train = english?.[1]?.replace(/^train /i, "") ?? (from && services.has(from[1]!) ? services.get(from[1]!) + " Express" : undefined);
+  const from =
+    /^([^\s]+) (?:ఎక్స్[‌‍]?ప్రెస్|एक्सप्रेस) (.+?) (?:నుంచి|నుండి|से) (?:ఎన్ని గంటలకు బయలుదేరుతుంది|ఎప్పుడు బయలుదేరుతుంది|కదులుతుంది|कितने बजे चलती है|कितने बजे निकलती है|कब निकलती है)$/u.exec(
+      s,
+    );
+  const english =
+    /^(?:when|what time) does (?:the )?([a-z]+(?: [a-z]+)? express|(?:train )?\d{5}) (?:leave|depart)(?: from)? ([a-z]+(?: [a-z]+){0,2})$/i.exec(
+      s,
+    );
+  const train =
+    english?.[1]?.replace(/^train /i, "") ??
+    (from && services.has(from[1]!) ? services.get(from[1]!) + " Express" : undefined);
   const station = english?.[2] ?? (from ? localNames.get(from[2]!) : undefined);
-  if (train && station && !/\b(?:and|now|on|today|tonight|tomorrow|for|via|to|at|late|from|this|next|every|yesterday|daily|morning|evening|scheduled|live|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.test(station)) {
-    return { siteId: "etrain", goal: "What time does " + train + " depart from " + station + " on its regular timetable?", train: { train, from: station, to: "" } };
+  if (
+    train &&
+    station &&
+    !/\b(?:and|now|on|today|tonight|tomorrow|for|via|to|at|late|from|this|next|every|yesterday|daily|morning|evening|scheduled|live|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.test(
+      station,
+    )
+  ) {
+    return {
+      siteId: "etrain",
+      goal: "What time does " + train + " depart from " + station + " on its regular timetable?",
+      train: { train, from: station, to: "" },
+    };
   }
-  const weather = /^(?:what(?:'s| is) the (?:weather|forecast)|weather) in ([a-z]+(?: [a-z]+)?) (today|tomorrow)$/i.exec(s);
+  const weather =
+    /^(?:what(?:'s| is) the (?:weather|forecast)|weather) in ([a-z]+(?: [a-z]+)?) (today|tomorrow)$/i.exec(s);
   const telugu = /^(నేడు|ఈరోజు|ఈ రోజు|రేపు) (.+?)(?:లో| లో) (?:వర్షం వస్తుందా|వాతావరణం ఎలా ఉంటుంది)$/u.exec(s);
   const hindi = /^(आज|कल) (.+?) में (?:बारिश होगी|मौसम कैसा रहेगा)$/u.exec(s);
   const village = weather?.[1] ?? localNames.get(telugu?.[2] ?? hindi?.[2] ?? "");
-  if (village && !/\b(?:and|now|or|near|today|tomorrow|next|since|after|before|every|on|to|for|until)\b/i.test(village)) {
+  if (
+    village &&
+    !/\b(?:and|now|or|near|today|tomorrow|next|since|after|before|every|on|to|for|until)\b/i.test(village)
+  ) {
     const day = weather?.[2] ?? (telugu?.[1] === "రేపు" || hindi?.[1] === "कल" ? "tomorrow" : "today");
-    return { siteId: "villageweather", goal: "Weather and rain forecast in " + village + " " + day + "?", search: village, local: telugu?.[2] ?? hindi?.[2] ?? village };
+    return {
+      siteId: "villageweather",
+      goal: "Weather and rain forecast in " + village + " " + day + "?",
+      search: village,
+      local: telugu?.[2] ?? hindi?.[2] ?? village,
+    };
   }
   return null;
 }
 
-const AGAIN = /^(?:(?:ok|okay|sorry|please|సరే|సారీ|ప్లీజ్|दीदी|भैया|प्लीज़|प्लीज|अच्छा) )*(?:(?:can you |could you )?(?:say|tell(?: me)?|repeat)(?: (?:it|that|the answer|the price))?(?: once(?: more| again)| again| one more time)|(?:can you |could you )?repeat(?: (?:it|that|the answer|the price))?|come again|pardon(?: me)?|what did you say|(?:ఇది |అది |దాన్ని )?(?:మళ్ళీ|మళ్లీ|ఇంకోసారి|ఇంకొకసారి|మరోసారి|మరొకసారి|తిరిగి)(?: ఒకసారి)? (?:చెప్పు|చెప్పండి|చెప్పవా|చెప్తారా|చెబుతారా|చెప్పగలరా)|ఏమన్నారు|ఏం చెప్పారు|(?:फिर से|फिर|दोबारा|दुबारा|एक बार फिर|एक बार और|वापस)(?: से)?(?: एक बार)? (?:बोलो|बोलिए|बताओ|बताइए|बताना|कहो|कहिए|बोल दो|बता दो)|क्या कहा(?: आपने)?)(?: (?:please|ప్లీజ్|అండి|प्लीज़|प्लीज|जी))*$/iu;
+const AGAIN =
+  /^(?:(?:ok|okay|sorry|please|సరే|సారీ|ప్లీజ్|दीदी|भैया|प्लीज़|प्लीज|अच्छा) )*(?:(?:can you |could you )?(?:say|tell(?: me)?|repeat)(?: (?:it|that|the answer|the price))?(?: once(?: more| again)| again| one more time)|(?:can you |could you )?repeat(?: (?:it|that|the answer|the price))?|come again|pardon(?: me)?|what did you say|(?:ఇది |అది |దాన్ని )?(?:మళ్ళీ|మళ్లీ|ఇంకోసారి|ఇంకొకసారి|మరోసారి|మరొకసారి|తిరిగి)(?: ఒకసారి)? (?:చెప్పు|చెప్పండి|చెప్పవా|చెప్తారా|చెబుతారా|చెప్పగలరా)|ఏమన్నారు|ఏం చెప్పారు|(?:फिर से|फिर|दोबारा|दुबारा|एक बार फिर|एक बार और|वापस)(?: से)?(?: एक बार)? (?:बोलो|बोलिए|बताओ|बताइए|बताना|कहो|कहिए|बोल दो|बता दो)|क्या कहा(?: आपने)?)(?: (?:please|ప్లీజ్|అండి|प्लीज़|प्लीज|जी))*$/iu;
 /** "Say it again." The checked answer is still there, so nothing has to be thought about. */
-export const wantsRepeat = (words: string): boolean => AGAIN.test(words.normalize("NFC").replace(/[.,!?।]+/g, " ").replace(/\s+/g, " ").trim());
+export const wantsRepeat = (words: string): boolean =>
+  AGAIN.test(
+    words
+      .normalize("NFC")
+      .replace(/[.,!?।]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim(),
+  );

@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { chromium, type Browser, type BrowserContext, type Page, type Request } from "playwright";
+import { type Browser, type BrowserContext, chromium, type Page, type Request } from "playwright";
 import { PRACTICE_URL } from "./sites.ts";
 import { isPublicHost, isWebAddress } from "./web.ts";
 
@@ -29,25 +29,33 @@ export interface Observation {
 
 const VIEWPORT = { width: 1280, height: 800 };
 /** Advert and tracking services. Callers did not agree to them, and they keep pages busy for seconds. */
-const TRACKER = /^https?:\/\/([\w-]+\.)*(google-analytics\.com|googletagmanager\.com|doubleclick\.net|googlesyndication\.com|googleadservices\.com|adnxs\.com|taboola\.com|outbrain\.com|criteo\.com|criteo\.net|hotjar\.com|clarity\.ms|connect\.facebook\.net|pubmatic\.com|rubiconproject\.com)\//i;
+const TRACKER =
+  /^https?:\/\/([\w-]+\.)*(google-analytics\.com|googletagmanager\.com|doubleclick\.net|googlesyndication\.com|googleadservices\.com|adnxs\.com|taboola\.com|outbrain\.com|criteo\.com|criteo\.net|hotjar\.com|clarity\.ms|connect\.facebook\.net|pubmatic\.com|rubiconproject\.com)\//i;
 const MAX_TEXT = 7000;
 const MAX_ELEMENTS = 140;
 
 /** Names and addresses of the machine and network the operator runs on. */
-const NO_LOCAL = "--host-resolver-rules=" + ["localhost", "*.localhost", "*.local", "*.internal", "127.*", "10.*", "192.168.*", "169.254.*", "[::1]"].map((name) => `MAP ${name} ~NOTFOUND`).join(",");
+const NO_LOCAL =
+  "--host-resolver-rules=" +
+  ["localhost", "*.localhost", "*.local", "*.internal", "127.*", "10.*", "192.168.*", "169.254.*", "[::1]"]
+    .map((name) => `MAP ${name} ~NOTFOUND`)
+    .join(",");
 
 let shared: Promise<Browser> | undefined;
 
 function sharedBrowser(strict: boolean): Promise<Browser> {
   // BROWSER_PATH points at an existing Chrome or Chromium instead of Playwright's own.
   const executablePath = process.env.BROWSER_PATH || undefined;
-  shared ??= chromium.launch({ headless: true, executablePath, args: strict ? [NO_LOCAL] : [] }).then((browser) => {
-    browser.on("disconnected", () => (shared = undefined));
-    return browser;
-  }, (error) => {
-    shared = undefined;
-    throw error;
-  });
+  shared ??= chromium.launch({ headless: true, executablePath, args: strict ? [NO_LOCAL] : [] }).then(
+    (browser) => {
+      browser.on("disconnected", () => (shared = undefined));
+      return browser;
+    },
+    (error) => {
+      shared = undefined;
+      throw error;
+    },
+  );
   return shared;
 }
 
@@ -101,12 +109,19 @@ export class OperatorBrowser {
       const topLevel = request.isNavigationRequest() && isTopLevel(request);
       // The one page of our own that the operator may open. It comes from disk, so local addresses stay closed.
       if (!allow && topLevel && request.method() === "GET" && request.url() === PRACTICE_URL) {
-        await route.fulfill({ path: fileURLToPath(new URL("../../public/practice.html", import.meta.url)), contentType: "text/html; charset=utf-8" }).catch(() => {});
+        await route
+          .fulfill({
+            path: fileURLToPath(new URL("../../public/practice.html", import.meta.url)),
+            contentType: "text/html; charset=utf-8",
+          })
+          .catch(() => {});
         return;
       }
       if (!allow && topLevel && request.method() === "GET" && request.url().startsWith("http://")) {
         // Old links on secure sites: use the secure address instead.
-        await route.fulfill({ status: 307, headers: { location: request.url().replace("http://", "https://") } }).catch(() => {});
+        await route
+          .fulfill({ status: 307, headers: { location: request.url().replace("http://", "https://") } })
+          .catch(() => {});
         return;
       }
       const refuse = allow
@@ -144,27 +159,48 @@ export class OperatorBrowser {
     await this.page.goto(url, { waitUntil: "commit", timeout: patienceMs });
     if (brief) await this.textReady(Math.min(patienceMs, 6000));
     else await this.settle();
-    await this.page.evaluate(() => {
-      // Some lists come as raw data. The same words, one to a line, are easier to read and to quote.
-      const raw = document.querySelector("pre");
-      if (document.contentType === "application/json" && raw) raw.textContent = (raw.textContent ?? "").replace(/","|",(?=")|,"(?=\w+":)/g, "\n").replace(/[{}[\]]+/g, "\n").replace(/": *"?/g, ": ").replace(/"/g, "").replace(/\n[\s,]*\n/g, "\n");
-    }).catch(() => {});
+    await this.page
+      .evaluate(() => {
+        // Some lists come as raw data. The same words, one to a line, are easier to read and to quote.
+        const raw = document.querySelector("pre");
+        if (document.contentType === "application/json" && raw)
+          raw.textContent = (raw.textContent ?? "")
+            .replace(/","|",(?=")|,"(?=\w+":)/g, "\n")
+            .replace(/[{}[\]]+/g, "\n")
+            .replace(/": *"?/g, ": ")
+            .replace(/"/g, "")
+            .replace(/\n[\s,]*\n/g, "\n");
+      })
+      .catch(() => {});
     if (brief) return;
     // Nearly empty so far: search results are probably still on their way.
     const size = () => this.page.evaluate(() => document.body?.innerText.length ?? 0).catch(() => 0);
     const first = await size();
-    for (let turn = 0; first < 500 && turn < 20 && (await size()) < first + 40; turn += 1) await this.page.waitForTimeout(150);
-    const covered = await this.page.evaluate(() => [...document.querySelectorAll("dialog[open], [role=dialog], [aria-modal=true]")].some((box) => box.getBoundingClientRect().height > 100 && getComputedStyle(box).visibility !== "hidden")).catch(() => false);
+    for (let turn = 0; first < 500 && turn < 20 && (await size()) < first + 40; turn += 1)
+      await this.page.waitForTimeout(150);
+    const covered = await this.page
+      .evaluate(() =>
+        [...document.querySelectorAll("dialog[open], [role=dialog], [aria-modal=true]")].some(
+          (box) => box.getBoundingClientRect().height > 100 && getComputedStyle(box).visibility !== "hidden",
+        ),
+      )
+      .catch(() => false);
     if (covered) await this.clearView();
   }
 
   private async textReady(limitMs: number): Promise<void> {
     const until = Date.now() + limitMs;
     let loaded = false;
-    this.page.waitForLoadState("domcontentloaded", { timeout: limitMs }).then(() => (loaded = true), () => {});
+    this.page.waitForLoadState("domcontentloaded", { timeout: limitMs }).then(
+      () => (loaded = true),
+      () => {},
+    );
     for (let last = -1, calm = 0; Date.now() < until && !this.page.isClosed(); ) {
       // A page with a heavy script may not answer at all for a while.
-      const size = await Promise.race([this.page.evaluate(() => document.body?.innerText.trim().length ?? 0).catch(() => -1), new Promise<number>((resolve) => setTimeout(resolve, 1500, -1).unref())]);
+      const size = await Promise.race([
+        this.page.evaluate(() => document.body?.innerText.trim().length ?? 0).catch(() => -1),
+        new Promise<number>((resolve) => setTimeout(resolve, 1500, -1).unref()),
+      ]);
       // Nothing to read yet, so there is nothing that could stay the same.
       calm = size === last && size >= 40 ? calm + 1 : 0;
       last = size;
@@ -196,7 +232,13 @@ export class OperatorBrowser {
     await this.page.goto(first, { waitUntil: "domcontentloaded", timeout: limitMs });
     return this.page.evaluate(
       async ({ list, limit }) =>
-        Promise.all(list.map((url) => fetch(url, { signal: AbortSignal.timeout(limit) }).then((response) => response.json() as unknown).catch(() => null))),
+        Promise.all(
+          list.map((url) =>
+            fetch(url, { signal: AbortSignal.timeout(limit) })
+              .then((response) => response.json() as unknown)
+              .catch(() => null),
+          ),
+        ),
       { list: urls, limit: limitMs },
     );
   }
@@ -224,7 +266,9 @@ export class OperatorBrowser {
   }
 
   private fingerprint(): Promise<string> {
-    return this.page.evaluate(() => `${location.href} ${document.body?.innerText.length} ${document.querySelectorAll("*").length}`).catch(() => "");
+    return this.page
+      .evaluate(() => `${location.href} ${document.body?.innerText.length} ${document.querySelectorAll("*").length}`)
+      .catch(() => "");
   }
 
   /** Does something that may open another page, and waits for that page if it does. */
@@ -240,19 +284,34 @@ export class OperatorBrowser {
       if (request.isNavigationRequest() && isTopLevel(request)) leaving = true;
     };
     page.on("request", watch).on("requestfinished", landed).on("requestfailed", landed);
-    const arrived = page.waitForEvent("framenavigated", { predicate: (frame) => frame === page.mainFrame(), timeout: 15_000 }).catch(() => null);
-    await act().finally(() => setTimeout(() => page.off("request", watch).off("requestfinished", landed).off("requestfailed", landed), 4000).unref());
+    const arrived = page
+      .waitForEvent("framenavigated", { predicate: (frame) => frame === page.mainFrame(), timeout: 15_000 })
+      .catch(() => null);
+    await act().finally(() =>
+      setTimeout(
+        () => page.off("request", watch).off("requestfinished", landed).off("requestfailed", landed),
+        4000,
+      ).unref(),
+    );
     await page.waitForTimeout(350).catch(() => {});
     if (leaving) await arrived;
     // Modern sites swap the content without opening a page, a moment after the click.
     // Nothing loading for half a second means that nothing more will change.
-    else for (let turn = 0; turn < 18 && (turn < 5 || loading.size) && this.page === page && (await this.fingerprint()) === before; turn += 1) await page.waitForTimeout(120).catch(() => {});
+    else
+      for (
+        let turn = 0;
+        turn < 18 && (turn < 5 || loading.size) && this.page === page && (await this.fingerprint()) === before;
+        turn += 1
+      )
+        await page.waitForTimeout(120).catch(() => {});
     await this.settle();
   }
 
   async type(ref: number, text: string, submit: boolean): Promise<void> {
     const target = this.locate(ref);
-    const kind = await target.evaluate((node) => (node instanceof HTMLInputElement ? node.type : "text"), null, { timeout: 6000 });
+    const kind = await target.evaluate((node) => (node instanceof HTMLInputElement ? node.type : "text"), null, {
+      timeout: 6000,
+    });
     if (text.length <= 60 && /^(text|search|tel)$/.test(kind)) {
       // Real key presses: suggestion lists do not open for pasted text.
       await target.click({ timeout: 6000 }).catch(() => {});
@@ -264,7 +323,8 @@ export class OperatorBrowser {
       this.page.on("request", asks);
       await target.pressSequentially(text, { delay: 45, timeout: 10_000 });
       // Suggestions usually come from the site's server a moment later.
-      for (let turn = 0; !submit && turn < 22 && (turn < 9 || (asked && (await words()) === before)); turn += 1) await this.page.waitForTimeout(100);
+      for (let turn = 0; !submit && turn < 22 && (turn < 9 || (asked && (await words()) === before)); turn += 1)
+        await this.page.waitForTimeout(100);
       this.page.off("request", asks);
       await this.page.waitForTimeout(150);
     } else {
@@ -290,27 +350,38 @@ export class OperatorBrowser {
     return this.page.evaluate(() => {
       const fields = [...document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select")]
         .filter((field) => (field as HTMLInputElement).type !== "password")
-        .map((field) => (field instanceof HTMLSelectElement ? field.selectedOptions[0]?.text ?? "" : field.value));
+        .map((field) => (field instanceof HTMLSelectElement ? (field.selectedOptions[0]?.text ?? "") : field.value));
       return `${document.body?.innerText ?? ""}\n${fields.join("\n")}`;
     });
   }
 
   /** Read the final URL and visible page in the same document, without screenshots or field values. */
-  async visibleDocument(): Promise<{url: string; text: string}> {
-    return this.page.evaluate(() => ({url: location.href, text: document.body?.innerText ?? ""}));
+  async visibleDocument(): Promise<{ url: string; text: string }> {
+    return this.page.evaluate(() => ({ url: location.href, text: document.body?.innerText ?? "" }));
   }
 
   /** The addresses of the links on the page that contain this part. */
   async linksTo(part: string): Promise<string[]> {
-    return this.page.evaluate((wanted) => [...document.querySelectorAll<HTMLAnchorElement>("a[href]")].map((link) => link.href).filter((href) => href.includes(wanted)).slice(0, 60), part);
+    return this.page.evaluate(
+      (wanted) =>
+        [...document.querySelectorAll<HTMLAnchorElement>("a[href]")]
+          .map((link) => link.href)
+          .filter((href) => href.includes(wanted))
+          .slice(0, 60),
+      part,
+    );
   }
 
   /** The list that the open page itself loads. Only the named fields leave the page. */
   async rowsFrom(path: string, fields: string[], limitMs: number): Promise<Record<string, unknown>[]> {
     return this.page.evaluate(
       async ({ path, fields, limit }) => {
-        const { rows } = (await (await fetch(path, { signal: AbortSignal.timeout(limit) })).json()) as { rows?: Record<string, unknown>[] };
-        return Array.isArray(rows) ? rows.map((row) => Object.fromEntries(fields.map((field) => [field, row[field]]))) : [];
+        const { rows } = (await (await fetch(path, { signal: AbortSignal.timeout(limit) })).json()) as {
+          rows?: Record<string, unknown>[];
+        };
+        return Array.isArray(rows)
+          ? rows.map((row) => Object.fromEntries(fields.map((field) => [field, row[field]])))
+          : [];
       },
       { path, fields, limit: limitMs },
     );
@@ -334,7 +405,11 @@ export class OperatorBrowser {
 
   /** A picture with these words in the middle of it. */
   async pictureOf(words: string): Promise<string> {
-    await this.page.getByText(words).first().evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }), null, { timeout: 2000 }).catch(() => {});
+    await this.page
+      .getByText(words)
+      .first()
+      .evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }), null, { timeout: 2000 })
+      .catch(() => {});
     return this.screenshot();
   }
 
@@ -344,7 +419,8 @@ export class OperatorBrowser {
         return await this.look();
       } catch (error) {
         // The page changed while we were looking at it.
-        if (attempt >= 3 || !/context was destroyed|navigation|Target.*changed/i.test((error as Error).message)) throw error;
+        if (attempt >= 3 || !/context was destroyed|navigation|Target.*changed/i.test((error as Error).message))
+          throw error;
         await this.settle();
       }
     }
@@ -354,7 +430,9 @@ export class OperatorBrowser {
     const seen = await this.page.evaluate(collectElements, MAX_ELEMENTS);
     // Some pages never finish loading their fonts. Their text is still good enough to work with.
     const text = seen.text.replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n");
-    const screenshot = await this.page.screenshot({ type: "jpeg", quality: 55, animations: "disabled", timeout: 6000 }).catch(() => null);
+    const screenshot = await this.page
+      .screenshot({ type: "jpeg", quality: 55, animations: "disabled", timeout: 6000 })
+      .catch(() => null);
     return {
       url: this.page.url(),
       title: await this.page.title(),
@@ -388,7 +466,10 @@ export class OperatorBrowser {
     // Some pages show everything at once and then load slow extras for 15 seconds. Do not wait for those.
     const readable = page
       .waitForFunction(() => (document.body?.innerText.length ?? 0) > 600, null, { timeout: 15_000 })
-      .then(() => page.waitForTimeout(3000), () => {});
+      .then(
+        () => page.waitForTimeout(3000),
+        () => {},
+      );
     await Promise.race([ready, readable]);
     await page.waitForLoadState("networkidle", { timeout: quietMs }).catch(() => {});
     await page
@@ -464,7 +545,11 @@ function collectElements(limit: number) {
   // Many sites build menus from plain boxes that only look clickable.
   for (const node of document.querySelectorAll<HTMLElement>("li, div, span, td, label")) {
     if (controls.has(node) || node.closest(SELECTOR) || node.querySelector(SELECTOR)) continue;
-    if (getComputedStyle(node).cursor !== "pointer" || (node.parentElement && getComputedStyle(node.parentElement).cursor === "pointer")) continue;
+    if (
+      getComputedStyle(node).cursor !== "pointer" ||
+      (node.parentElement && getComputedStyle(node.parentElement).cursor === "pointer")
+    )
+      continue;
     if (clean(node.innerText).length > 0 && node.innerText.length < 120) controls.add(node);
   }
   const memory = window as unknown as { tcSeen?: WeakSet<Element> };
@@ -480,7 +565,11 @@ function collectElements(limit: number) {
   }
   const seenLinks = new Set<string>();
   let ref = 0;
-  for (const node of [...inView.filter((item) => fresh.has(item)), ...inView.filter((item) => !fresh.has(item)), ...outside]) {
+  for (const node of [
+    ...inView.filter((item) => fresh.has(item)),
+    ...inView.filter((item) => !fresh.has(item)),
+    ...outside,
+  ]) {
     if (elements.length >= limit) break;
     const label = labelOf(node);
     const tag = node.tagName.toLowerCase();
@@ -505,7 +594,10 @@ function collectElements(limit: number) {
       ...(tag === "select"
         ? {
             value: clean((node as HTMLSelectElement).selectedOptions[0]?.text),
-            options: [...(node as HTMLSelectElement).options].map((option) => clean(option.text)).filter(Boolean).slice(0, 80),
+            options: [...(node as HTMLSelectElement).options]
+              .map((option) => clean(option.text))
+              .filter(Boolean)
+              .slice(0, 80),
           }
         : /^(input|textarea)$/.test(tag) && !forbidden && field.value
           ? { value: clean(field.value).slice(0, 80) }

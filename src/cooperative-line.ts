@@ -8,12 +8,16 @@ const unavailable: PhoneReply = { say: "Private desk unavailable. Call again to 
 async function request(input: DeskMessage): Promise<PhoneReply> {
   if (process.env.TRUNK_BULLETIN_WEB !== "1") return deskTurn(input);
   const response = await fetch("http://127.0.0.1:8080/internal/desk", {
-    method: "POST", redirect: "error", signal: AbortSignal.timeout(2200),
-    headers: { "content-type": "application/json" }, body: JSON.stringify(input)
+    method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(2200),
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
   });
   if (!response.ok) return unavailable;
-  const { say, status } = await response.json() as Partial<PhoneReply>;
-  if (typeof say !== "string" || say.length > 1000 || (status !== "listening" && status !== "ended")) return unavailable;
+  const { say, status } = (await response.json()) as Partial<PhoneReply>;
+  if (typeof say !== "string" || say.length > 1000 || (status !== "listening" && status !== "ended"))
+    return unavailable;
   return { say, status };
 }
 
@@ -25,10 +29,18 @@ export class MemberLines {
   private finished = new Map<string, number>();
   private send: typeof request;
 
-  constructor(send = request) { this.send = send; }
-  get size() { return this.calls.size; }
-  handles(id: string) { return this.calls.has(id) || this.finished.has(id); }
-  accepts(id: string, words: string) { return this.handles(id) || startsDesk(words); }
+  constructor(send = request) {
+    this.send = send;
+  }
+  get size() {
+    return this.calls.size;
+  }
+  handles(id: string) {
+    return this.calls.has(id) || this.finished.has(id);
+  }
+  accepts(id: string, words: string) {
+    return this.handles(id) || startsDesk(words);
+  }
 
   close(id: string) {
     if (!this.calls.delete(id)) return;
@@ -57,13 +69,20 @@ export class MemberLines {
     line.used = Date.now();
     if (/^(te|hi|en)$/.test(lang) && !/^[\d .-]+$/.test(words)) line.lang = lang;
     try {
-      const reply = await this.send({ session: line.session, number, words, lang: /^(te|hi)$/.test(line.lang) ? line.lang : "en" });
+      const reply = await this.send({
+        session: line.session,
+        number,
+        words,
+        lang: /^(te|hi)$/.test(line.lang) ? line.lang : "en",
+      });
       if (!this.calls.has(id)) return unavailable;
       if (reply.status === "ended") this.close(id);
       return reply;
     } catch {
       this.close(id);
       return unavailable;
-    } finally { line.busy = false; }
+    } finally {
+      line.busy = false;
+    }
   }
 }

@@ -21,13 +21,18 @@ const call = new Call(languageById(id), (event) => {
   console.log(`${id} ${at()} ${JSON.stringify(event).slice(0, 700)}`);
   if (event.type === "task") searching = event.state === "started";
   if (event.type === "task" && event.state !== "started") finished = true;
-  if (event.type === "operator" && finished) setTimeout(async () => (process.env.REPLAY === "1" && (await call.saveReplay()), call.end("done")), 300);
+  if (event.type === "operator" && finished)
+    setTimeout(async () => (process.env.REPLAY === "1" && (await call.saveReplay()), call.end("done")), 300);
   // Like a person: answers a question, not a "please wait".
-  else if (event.type === "operator" && lines.length > 3 && answers.length) setTimeout(() => (call.waitingForCaller() || !searching) && call.heard(answers.shift()!, false), 300);
-  if (event.type === "ended") void closeSharedBrowser().then(() => {
-    console.log(`${id} cost ₹${call.meter.rupees.toFixed(2)} ${JSON.stringify(Object.fromEntries(call.meter.byProduct))}\n`);
-    process.exit();
-  });
+  else if (event.type === "operator" && lines.length > 3 && answers.length)
+    setTimeout(() => (call.waitingForCaller() || !searching) && call.heard(answers.shift()!, false), 300);
+  if (event.type === "ended")
+    void closeSharedBrowser().then(() => {
+      console.log(
+        `${id} cost ₹${call.meter.rupees.toFixed(2)} ${JSON.stringify(Object.fromEntries(call.meter.byProduct))}\n`,
+      );
+      process.exit();
+    });
 });
 setTimeout(() => call.end("test time limit"), 80_000);
 call.start();

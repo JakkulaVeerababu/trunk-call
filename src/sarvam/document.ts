@@ -1,9 +1,13 @@
-import { SARVAM_BASE, type Language } from "../config.ts";
+import { type Language, SARVAM_BASE } from "../config.ts";
 import { spend } from "../meter.ts";
 import { apiKey, sarvamPost } from "./http.ts";
 
 const JOBS = "/doc-ai/v1/job";
-const NAMES: Record<string, string> = { "image/jpeg": "letter.jpg", "image/png": "letter.png", "application/pdf": "letter.pdf" };
+const NAMES: Record<string, string> = {
+  "image/jpeg": "letter.jpg",
+  "image/png": "letter.png",
+  "application/pdf": "letter.pdf",
+};
 
 export const readable = (type: string): boolean => type in NAMES;
 
@@ -17,7 +21,10 @@ export async function readDocument(file: Buffer, type: string, language: Languag
   const { job_id } = await sarvamPost<{ job_id: string }>(`${JOBS}/parse`, form, { timeoutMs: 60_000 });
 
   const get = async <T>(path: string): Promise<T> => {
-    const response = await fetch(`${SARVAM_BASE}${JOBS}/${job_id}/${path}`, { headers: { "api-subscription-key": apiKey() }, signal: AbortSignal.timeout(15_000) });
+    const response = await fetch(`${SARVAM_BASE}${JOBS}/${job_id}/${path}`, {
+      headers: { "api-subscription-key": apiKey() },
+      signal: AbortSignal.timeout(15_000),
+    });
     if (!response.ok) throw new Error(`Document AI returned ${response.status}`);
     return (await response.json()) as T;
   };
@@ -31,7 +38,8 @@ export async function readDocument(file: Buffer, type: string, language: Languag
     status = job.status;
     pages = job.usage?.pages_succeeded ?? 0;
   }
-  if (status === "failed" || status === "rejected") throw new Error("I could not read that paper. Please try a clearer photo.");
+  if (status === "failed" || status === "rejected")
+    throw new Error("I could not read that paper. Please try a clearer photo.");
   spend("Document AI", pages * 0.5);
   return textOf(await get<Results>("results"));
 }
@@ -42,5 +50,10 @@ interface Results {
 
 /** The text blocks of every page, in reading order. */
 export function textOf(result: Results): string {
-  return (result.documents ?? []).flatMap((document) => document.pages ?? []).flatMap((page) => page.blocks ?? []).map((block) => block.text?.trim() ?? "").filter(Boolean).join("\n");
+  return (result.documents ?? [])
+    .flatMap((document) => document.pages ?? [])
+    .flatMap((page) => page.blocks ?? [])
+    .map((block) => block.text?.trim() ?? "")
+    .filter(Boolean)
+    .join("\n");
 }

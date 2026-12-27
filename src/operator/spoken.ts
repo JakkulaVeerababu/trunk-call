@@ -1,27 +1,44 @@
+import type { Language } from "../config.ts";
 import { yesNo } from "../sarvam/prism.ts";
+import { shareIn, tokens } from "../turn-taking.ts";
 import type { Judge } from "./gate.ts";
 import { englishLetters } from "./letters.ts";
 import { numbersOff } from "./numbers.ts";
 import { sound } from "./sound.ts";
-import type { Language } from "../config.ts";
-import { shareIn, tokens } from "../turn-taking.ts";
 
 /** Small English words written in the letters of Telugu or Hindi. One can be a loan word, but three make an English sentence. */
 const ENGLISH_IN = {
-  te: new Set("ద అండ్ ఆఫ్ ఈజ్ ఆర్ వాజ్ వర్ హ్యాస్ హ్యావ్ హ్యాడ్ విల్ సేస్ సెడ్ బిఫోర్ ఆఫ్టర్ బీన్ ఫ్రమ్ విత్ ఫర్ దట్ దిస్ ఆన్ ఇన్ టు ఇట్ హిస్ హర్ దేర్ బై ఆల్సో విచ్ ది అవర్ యువర్ యూ హావ్ సో మచ్ డిడంట్ డోంట్ నాట్ బట్ దే వి అబౌట్ గెట్ నౌ".split(" ")),
-  hi: new Set("द एंड ऑफ इज आर वाज वर हैज हैव हैड विल सेज सेड बिफोर आफ्टर बीन फ्रॉम विद फॉर दैट दिस ऑन इट हिज हर देयर बाय ऑल्सो विच अवर योर यू हैव सो मच डिडंट डोंट नॉट बट दे वी अबाउट गेट नाउ".split(" ")),
+  te: new Set(
+    "ద అండ్ ఆఫ్ ఈజ్ ఆర్ వాజ్ వర్ హ్యాస్ హ్యావ్ హ్యాడ్ విల్ సేస్ సెడ్ బిఫోర్ ఆఫ్టర్ బీన్ ఫ్రమ్ విత్ ఫర్ దట్ దిస్ ఆన్ ఇన్ టు ఇట్ హిస్ హర్ దేర్ బై ఆల్సో విచ్ ది అవర్ యువర్ యూ హావ్ సో మచ్ డిడంట్ డోంట్ నాట్ బట్ దే వి అబౌట్ గెట్ నౌ".split(
+      " ",
+    ),
+  ),
+  hi: new Set(
+    "द एंड ऑफ इज आर वाज वर हैज हैव हैड विल सेज सेड बिफोर आफ्टर बीन फ्रॉम विद फॉर दैट दिस ऑन इट हिज हर देयर बाय ऑल्सो विच अवर योर यू हैव सो मच डिडंट डोंट नॉट बट दे वी अबाउट गेट नाउ".split(
+      " ",
+    ),
+  ),
 };
 
 /** The model sometimes reads an English page aloud as it stands. The caller asked in their own language. */
 export function otherTongue(spoken: string, language: Language): string | null {
   // A brand name can fill half of a Telugu line with English letters.
-  if (language.id === "en") return shareIn(spoken, "en") < 0.5 || (spoken.match(/[\u0900-\u0963\u0966-\u0d7f]/gu)?.length ?? 0) >= 4 ? "That was not English. Say it in simple English." : null;
+  if (language.id === "en")
+    return shareIn(spoken, "en") < 0.5 || (spoken.match(/[\u0900-\u0963\u0966-\u0d7f]/gu)?.length ?? 0) >= 4
+      ? "That was not English. Say it in simple English."
+      : null;
   // One word in the letters of another Indian language is read out as nonsense, or not at all.
   const letters = spoken.match(/[\u0900-\u0963\u0966-\u0d7f]/gu) ?? [];
   const foreign = letters.filter((letter) => shareIn(letter, language.id) === 0 && /\p{L}/u.test(letter));
-  if (foreign.length) return `A word was written in the letters of another language: ${foreign.slice(0, 3).join(" ")}. Write every word in the script of ${language.english}.`;
-  const small = language.id === "te" || language.id === "hi" ? new Set(tokens(spoken).filter((word) => ENGLISH_IN[language.id as "te" | "hi"].has(word))).size : 0;
-  return shareIn(spoken, language.id) < 0.35 || small >= 3 ? `That was English and not ${language.english}. Say it in simple everyday ${language.english}, in its own script.` : null;
+  if (foreign.length)
+    return `A word was written in the letters of another language: ${foreign.slice(0, 3).join(" ")}. Write every word in the script of ${language.english}.`;
+  const small =
+    language.id === "te" || language.id === "hi"
+      ? new Set(tokens(spoken).filter((word) => ENGLISH_IN[language.id as "te" | "hi"].has(word))).size
+      : 0;
+  return shareIn(spoken, language.id) < 0.35 || small >= 3
+    ? `That was English and not ${language.english}. Say it in simple everyday ${language.english}, in its own script.`
+    : null;
 }
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -29,7 +46,8 @@ const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "
 /** Maund, about 37 to 40 kg, is easily mixed up with quintal, which is 100 kg. Whole words only. */
 const MAUND = /(?<![\p{L}\p{M}])(মণ|মন|मण|મણ|ਮਣ|ମହଣ|మణుగు|మణుగుకు|maunds?)(?![\p{L}\p{M}])/iu;
 
-const MONTH = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+const MONTH =
+  "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
 const DAY_MONTH = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}\\b(?:,?\\s+(20\\d{2})\\b)?`, "gi");
 const MONTH_DAY = new RegExp(`\\b${MONTH}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?!:)(?:,?\\s+(20\\d{2})\\b)?`, "gi");
 const monthNumber = (name: string) => MONTHS.indexOf(name.slice(0, 3).toLowerCase()) + 1;
@@ -38,10 +56,19 @@ const DAY_MS = 86_400_000;
 
 /** How many days ago each date in the text was. Dates still to come are negative. */
 function agesIn(text: string, now: Date): number[] {
-  const [today, thisMonth, thisYear] = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "numeric", year: "numeric" }).format(now).split("/").map(Number) as [number, number, number];
+  const [today, thisMonth, thisYear] = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "numeric",
+    year: "numeric",
+  })
+    .format(now)
+    .split("/")
+    .map(Number) as [number, number, number];
   const found: [day: number, month: number, year?: number][] = [];
   const full = (year?: string) => (year ? Number(year) + (year.length === 2 ? 2000 : 0) : undefined);
-  for (const m of text.matchAll(/\b(\d{1,2})[/.-](\d{1,2})[/.-]((?:20)?\d{2})\b/g)) found.push([Number(m[1]), Number(m[2]), full(m[3])]);
+  for (const m of text.matchAll(/\b(\d{1,2})[/.-](\d{1,2})[/.-]((?:20)?\d{2})\b/g))
+    found.push([Number(m[1]), Number(m[2]), full(m[3])]);
   for (const m of text.matchAll(/\b(20\d{2})-(\d{2})-(\d{2})\b/g)) found.push([Number(m[3]), Number(m[2]), full(m[1])]);
   for (const m of text.matchAll(DAY_MONTH)) found.push([Number(m[1]), monthNumber(m[2]!), full(m[3])]);
   for (const m of text.matchAll(MONTH_DAY)) found.push([Number(m[2]), monthNumber(m[1]!), full(m[3])]);
@@ -67,10 +94,14 @@ export function isOlder(answer: string, now = new Date()): boolean {
   return (ageInDays(answer, now) ?? 0) > 0;
 }
 
-const STATES = "andhra pradesh|arunachal pradesh|assam|bihar|chhattisgarh|goa|gujarat|haryana|himachal pradesh|jharkhand|karnataka|kerala|madhya pradesh|maharashtra|manipur|meghalaya|mizoram|nagaland|odisha|punjab|rajasthan|sikkim|tamil nadu|telangana|tripura|uttar pradesh|uttarakhand|west bengal|delhi".split("|");
+const STATES =
+  "andhra pradesh|arunachal pradesh|assam|bihar|chhattisgarh|goa|gujarat|haryana|himachal pradesh|jharkhand|karnataka|kerala|madhya pradesh|maharashtra|manipur|meghalaya|mizoram|nagaland|odisha|punjab|rajasthan|sikkim|tamil nadu|telangana|tripura|uttar pradesh|uttarakhand|west bengal|delhi".split(
+    "|",
+  );
 
 /** Prices, forecasts and delays belong to one day. "In office since 7 December 2023" is not such a day. */
-const OF_ONE_DAY = /₹|\brs\b|\b(?:price|rate|rupees?|quintal|kg|rain\w*|precipitation|temperature|degrees|forecast|weather|delay(?:ed)?|late|stock|level)\b|°|^(?:on|as on|as of|for)\s/i;
+const OF_ONE_DAY =
+  /₹|\brs\b|\b(?:price|rate|rupees?|quintal|kg|rain\w*|precipitation|temperature|degrees|forecast|weather|delay(?:ed)?|late|stock|level)\b|°|^(?:on|as on|as of|for)\s/i;
 /** "Since 24 February 2019" says when something began, not how old the information is. */
 const BEGAN = /\b(?:since|until|till|launched|started|effective|began)\b[^.;]{0,25}?\b(?:19|20)\d{2}\b/gi;
 const agedAnswer = (answer: string, now: Date) => {
@@ -91,8 +122,21 @@ function namesArea(spoken: string, answer: string): boolean {
  * An answer that was proven on the page can still change while it is put into
  * words, so what is about to be spoken is checked too. Returns what is wrong, or null.
  */
-export async function misspoken(spoken: string, answer: string, language: string, judge: Judge = yesNo, now = new Date(), asked = ""): Promise<string | null> {
-  const today = now.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long", year: "numeric" });
+export async function misspoken(
+  spoken: string,
+  answer: string,
+  language: string,
+  judge: Judge = yesNo,
+  now = new Date(),
+  asked = "",
+): Promise<string | null> {
+  const today = now.toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
   const facts = {
     number: {
       ask: "Is any price, time or other number in the spoken version different from the checked answer?",
@@ -142,14 +186,21 @@ export async function misspoken(spoken: string, answer: string, language: string
   try {
     const result = await judge(state, {
       ...facts,
-      dated: { ask: "Does the spoken version say which day the information is from?", yes: "It names the date, or says yesterday", no: "It gives no date, or says today" },
+      dated: {
+        ask: "Does the spoken version say which day the information is from?",
+        yes: "It names the date, or says yesterday",
+        no: "It gives no date, or says today",
+      },
     });
     if (result.number >= 0.5) return "A number did not match the checked answer.";
     if (result.unit >= 0.5) return "A number was given with the wrong unit.";
-    if (result.priceColumn >= 0.5) return "Keep each price with its market, grade and column. State estimated proceeds after the listed costs.";
+    if (result.priceColumn >= 0.5)
+      return "Keep each price with its market, grade and column. State estimated proceeds after the listed costs.";
     if (result.place >= 0.5) return "It named a place that is not in the checked answer.";
-    if (result.scope >= 0.6 && !namesArea(spoken, answer)) return "It did not say that the price is for the whole state or area.";
-    if (result.added >= 0.8) return "It added something that is not in the checked answer. Say only what the answer says.";
+    if (result.scope >= 0.6 && !namesArea(spoken, answer))
+      return "It did not say that the price is for the whole state or area.";
+    if (result.added >= 0.8)
+      return "It added something that is not in the checked answer. Say only what the answer says.";
     // The same sentence scores between 0.15 and 0.55 from one time to the next. Right ones stay below 0.06.
     if (result.subject >= 0.12) return "It named a different item from the checked answer.";
     if (result.moved >= 0.6) return "A date was given to another fact. Keep each date with the fact it belongs to.";

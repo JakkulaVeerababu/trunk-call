@@ -23,7 +23,12 @@ export const hasApiKey = (): boolean => Boolean(process.env.SARVAM_API_KEY?.trim
 export async function sarvamPost<T>(
   path: string,
   body: unknown,
-  { timeoutMs = 30_000, retries = 2, headers = {}, signal }: { timeoutMs?: number; retries?: number; headers?: Record<string, string>; signal?: AbortSignal } = {},
+  {
+    timeoutMs = 30_000,
+    retries = 2,
+    headers = {},
+    signal,
+  }: { timeoutMs?: number; retries?: number; headers?: Record<string, string>; signal?: AbortSignal } = {},
 ): Promise<T> {
   const meter = currentMeter.getStore();
   const active = AbortSignal.any([...(meter ? [meter.signal] : []), ...(signal ? [signal] : [])]);
@@ -36,7 +41,14 @@ export async function sarvamPost<T>(
   }
 }
 
-async function send<T>(path: string, body: unknown, timeoutMs: number, retries: number, headers: Record<string,string>, active: AbortSignal): Promise<T> {
+async function send<T>(
+  path: string,
+  body: unknown,
+  timeoutMs: number,
+  retries: number,
+  headers: Record<string, string>,
+  active: AbortSignal,
+): Promise<T> {
   const isForm = body instanceof FormData;
   for (let attempt = 0; ; attempt += 1) {
     active.throwIfAborted();
@@ -44,7 +56,11 @@ async function send<T>(path: string, body: unknown, timeoutMs: number, retries: 
     try {
       response = await fetch(SARVAM_BASE + path, {
         method: "POST",
-        headers: { "api-subscription-key": apiKey(), ...(isForm ? {} : { "content-type": "application/json" }), ...headers },
+        headers: {
+          "api-subscription-key": apiKey(),
+          ...(isForm ? {} : { "content-type": "application/json" }),
+          ...headers,
+        },
         body: isForm ? body : JSON.stringify(body),
         signal: AbortSignal.any([active, AbortSignal.timeout(timeoutMs)]),
       });
@@ -61,7 +77,8 @@ async function send<T>(path: string, body: unknown, timeoutMs: number, retries: 
 
     const detail = (await response.text()).slice(0, 400);
     const retryable = response.status === 429 || response.status >= 500;
-    if (!retryable || attempt >= retries) throw new SarvamError(response.status, `${path} returned ${response.status}: ${detail}`);
+    if (!retryable || attempt >= retries)
+      throw new SarvamError(response.status, `${path} returned ${response.status}: ${detail}`);
     const wait = Number(response.headers.get("retry-after")) * 1000 || 500 * 2 ** attempt;
     await sleep(Math.min(wait, 8000), undefined, { signal: active });
   }

@@ -45,12 +45,24 @@ ul{margin:14px 0;padding-left:34px;font-size:24px}li{margin:4px 0}</style>${body
 
 function slides({ question, answer, quotes, site, frames }: Replay): Slide[] {
   return [
-    { html: page(`<div class="big"><p class="tag">Trunk Call</p><h1>${escape(question)}</h1><p>A caller asked this on the phone. This is what the operator did.</p></div>`), words: `A caller asked: ${question} This is what the operator did.` },
+    {
+      html: page(
+        `<div class="big"><p class="tag">Trunk Call</p><h1>${escape(question)}</h1><p>A caller asked this on the phone. This is what the operator did.</p></div>`,
+      ),
+      words: `A caller asked: ${question} This is what the operator did.`,
+    },
     ...frames.map((frame, index) => ({
-      html: page(`<div class="shot"><img src="data:image/jpeg;base64,${frame.image}"></div><div class="line"><b>${index + 1} of ${frames.length}</b><span>${escape(told(frame.text))}</span></div>`),
+      html: page(
+        `<div class="shot"><img src="data:image/jpeg;base64,${frame.image}"></div><div class="line"><b>${index + 1} of ${frames.length}</b><span>${escape(told(frame.text))}</span></div>`,
+      ),
       words: told(frame.text),
     })),
-    { html: page(`<div class="big"><p class="tag">Checked answer</p><h1 style="font-size:44px">${escape(answer)}</h1><p>The page said:</p><ul>${quotes.map((quote) => `<li>${escape(quote)}</li>`).join("")}</ul><p>${escape(site)}</p></div>`), words: `The checked answer: ${answer} It is proven by the words on the page, from ${site}.` },
+    {
+      html: page(
+        `<div class="big"><p class="tag">Checked answer</p><h1 style="font-size:44px">${escape(answer)}</h1><p>The page said:</p><ul>${quotes.map((quote) => `<li>${escape(quote)}</li>`).join("")}</ul><p>${escape(site)}</p></div>`,
+      ),
+      words: `The checked answer: ${answer} It is proven by the words on the page, from ${site}.`,
+    },
   ];
 }
 
@@ -67,13 +79,60 @@ const english = languageById("en");
 await Promise.all(
   list.map(async (slide, index) => {
     await writeFile(`${folder}${index}.mp3`, Buffer.from(await speak(slide.words, english), "base64"));
-    await run("ffmpeg", ["-y", "-loglevel", "error", "-loop", "1", "-framerate", "10", "-i", `${folder}${index}.png`, "-i", `${folder}${index}.mp3`, "-af", "apad=pad_dur=0.5", "-c:v", "libx264", "-threads", "2", "-tune", "stillimage", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "44100", "-ac", "1", "-shortest", `${folder}${index}.mp4`]);
+    await run("ffmpeg", [
+      "-y",
+      "-loglevel",
+      "error",
+      "-loop",
+      "1",
+      "-framerate",
+      "10",
+      "-i",
+      `${folder}${index}.png`,
+      "-i",
+      `${folder}${index}.mp3`,
+      "-af",
+      "apad=pad_dur=0.5",
+      "-c:v",
+      "libx264",
+      "-threads",
+      "2",
+      "-tune",
+      "stillimage",
+      "-pix_fmt",
+      "yuv420p",
+      "-c:a",
+      "aac",
+      "-ar",
+      "44100",
+      "-ac",
+      "1",
+      "-shortest",
+      `${folder}${index}.mp4`,
+    ]);
   }),
 );
 await writeFile(`${folder}list.txt`, list.map((_slide, index) => `file '${index}.mp4'`).join("\n"));
 const video = `${folder}proof-en.mp4`;
-await run("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", `${folder}list.txt`, "-c", "copy", "-movflags", "+faststart", video]);
-const seconds = Number((await run("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video])).stdout);
+await run("ffmpeg", [
+  "-y",
+  "-loglevel",
+  "error",
+  "-f",
+  "concat",
+  "-safe",
+  "0",
+  "-i",
+  `${folder}list.txt`,
+  "-c",
+  "copy",
+  "-movflags",
+  "+faststart",
+  video,
+]);
+const seconds = Number(
+  (await run("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video])).stdout,
+);
 console.log(`${video} (${seconds.toFixed(0)} s)`);
 
 if (dubs) {
@@ -83,7 +142,12 @@ if (dubs) {
   let job = await readFile(ticket, "utf8").catch(() => "");
   if (!job) {
     console.log(`Dubbing into ${targets.join(" and ")}, about ₹${Math.ceil((seconds / 60) * 40 * targets.length)}`);
-    job = await startDubbing(new Uint8Array(await readFile(video)), "en-IN", targets, `Trunk Call proof ${id.slice(0, 6)}`);
+    job = await startDubbing(
+      new Uint8Array(await readFile(video)),
+      "en-IN",
+      targets,
+      `Trunk Call proof ${id.slice(0, 6)}`,
+    );
     await writeFile(ticket, job);
   }
   const waiting = new Set(targets);

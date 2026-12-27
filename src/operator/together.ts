@@ -19,13 +19,16 @@ export async function unfitFor(url: string, title: string, text: string, judge: 
   if (turnsRobotsAway(text)) return "refuses automated visitors";
   const source = sourceOf(url);
   if (!source.name || source.listed || source.official) return "";
-  const { unfit } = await judge(`Website: ${new URL(url).hostname}\nTitle: ${title}\nStart of the page: ${text.slice(0, 900)}`, {
-    unfit: {
-      ask: "Does this website itself offer adult content, betting, pirated downloads or drugs without a prescription, or pretend to be a bank or an office to get people's details?",
-      yes: "It offers or does one of these things",
-      no: "It does none of them. Unknown, small, technical, fan-made or copied information pages are fine, and so are news and adverts",
+  const { unfit } = await judge(
+    `Website: ${new URL(url).hostname}\nTitle: ${title}\nStart of the page: ${text.slice(0, 900)}`,
+    {
+      unfit: {
+        ask: "Does this website itself offer adult content, betting, pirated downloads or drugs without a prescription, or pretend to be a bank or an office to get people's details?",
+        yes: "It offers or does one of these things",
+        no: "It does none of them. Unknown, small, technical, fan-made or copied information pages are fine, and so are news and adverts",
+      },
     },
-  }).catch(() => ({ unfit: 1 }));
+  ).catch(() => ({ unfit: 1 }));
   // Such websites score above 0.9, and harmless ones below 0.3.
   return unfit >= 0.6 ? "is not suitable for callers" : "";
 }
@@ -57,7 +60,13 @@ export class SideBySide {
   private launching = 0;
 
   /** `more` pages take the place of those that do not open. */
-  constructor(leads: Lead[], launch: () => Promise<OperatorBrowser>, judge: Judge, report: (lead: Lead, problem: string) => void, more: Lead[] = []) {
+  constructor(
+    leads: Lead[],
+    launch: () => Promise<OperatorBrowser>,
+    judge: Judge,
+    report: (lead: Lead, problem: string) => void,
+    more: Lead[] = [],
+  ) {
     this.more = [...more];
     this.start = async (lead) => {
       const page = await this.visit(lead, launch, judge);
@@ -76,11 +85,13 @@ export class SideBySide {
     const visit = this.start(lead);
     this.left += 1;
     this.visits.set(lead.url, visit);
-    void visit.then((page) => page && this.fresh.push(page)).finally(() => {
-      this.best.delete(lead.url);
-      this.left -= 1;
-      this.wake.resolve();
-    });
+    void visit
+      .then((page) => page && this.fresh.push(page))
+      .finally(() => {
+        this.best.delete(lead.url);
+        this.left -= 1;
+        this.wake.resolve();
+      });
   }
 
   /** Opens some of the pages that had to wait, as long as there is memory for them. */
@@ -102,7 +113,13 @@ export class SideBySide {
   /** The text of an open page as it is now. A page that does not answer keeps the text it had. */
   static async again(page: OpenPage): Promise<string> {
     const late = new Promise<string>((resolve) => setTimeout(resolve, 1000, page.text).unref());
-    return Promise.race([page.browser.visibleDocument().then((now) => now.text, () => page.text), late]);
+    return Promise.race([
+      page.browser.visibleDocument().then(
+        (now) => now.text,
+        () => page.text,
+      ),
+      late,
+    ]);
   }
 
   /** The addresses that were visited. */
@@ -129,7 +146,11 @@ export class SideBySide {
       if (this.closed) throw new Error("closed");
       await browser.goto(lead.url, 12_000, true);
       const { url, text } = await browser.visibleDocument();
-      const problem = /^https:/.test(url) ? text.trim().length < 40 ? "shows nothing that can be read" : await unfitFor(url, lead.title, text, judge) : "did not open";
+      const problem = /^https:/.test(url)
+        ? text.trim().length < 40
+          ? "shows nothing that can be read"
+          : await unfitFor(url, lead.title, text, judge)
+        : "did not open";
       if (!problem && !this.closed) return { lead, browser, url, text };
       await this.drop(browser);
       return problem;
@@ -153,7 +174,10 @@ export class SideBySide {
     const until = () => from + (grace === GRACE_MS && this.best.size === 2 ? BETTER_MS : grace);
     while (this.left && this.fresh.length && Date.now() < until()) {
       let timer: ReturnType<typeof setTimeout> | undefined;
-      await Promise.race([this.wake.promise, new Promise((resolve) => (timer = setTimeout(resolve, until() - Date.now())))]);
+      await Promise.race([
+        this.wake.promise,
+        new Promise((resolve) => (timer = setTimeout(resolve, until() - Date.now()))),
+      ]);
       clearTimeout(timer);
       if (this.left) this.wake = Promise.withResolvers<void>();
     }
@@ -168,16 +192,57 @@ export class SideBySide {
 }
 
 const readTools = (finish: Tool): Tool[] => {
-  const { properties, required } = finish.function.parameters as { properties: Record<string, unknown>; required: string[] };
+  const { properties, required } = finish.function.parameters as {
+    properties: Record<string, unknown>;
+    required: string[];
+  };
   return [
-    { type: "function", function: { ...finish.function, description: "Give the answer. Only when one of these pages shows it.", parameters: { type: "object", additionalProperties: false, properties: { page: { type: "integer", description: "The number of the page that shows it" }, ...properties }, required: ["page", ...required] } } },
-    { type: "function", function: { name: "not_here", description: "None of these pages shows the answer.", parameters: { type: "object", additionalProperties: false, properties: { page: { type: "integer", description: "The page whose links are most likely to lead to it" } }, required: ["page"] } } },
+    {
+      type: "function",
+      function: {
+        ...finish.function,
+        description: "Give the answer. Only when one of these pages shows it.",
+        parameters: {
+          type: "object",
+          additionalProperties: false,
+          properties: { page: { type: "integer", description: "The number of the page that shows it" }, ...properties },
+          required: ["page", ...required],
+        },
+      },
+    },
+    {
+      type: "function",
+      function: {
+        name: "not_here",
+        description: "None of these pages shows the answer.",
+        parameters: {
+          type: "object",
+          additionalProperties: false,
+          properties: { page: { type: "integer", description: "The page whose links are most likely to lead to it" } },
+          required: ["page"],
+        },
+      },
+    },
   ];
 };
 
 /** Lets the model read all open pages at once and choose the one that answers. Nothing is trusted until it is proved. */
-export async function readPages<Page extends Reading>(goal: string, words: string, pages: Page[], think: (request: ChatRequest) => Promise<ChatReply>, finish: Tool, session: string, problem = ""): Promise<{ page: Page; answer: string; quotes: string[] } | { page: Page; answer: null }> {
-  const today = new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "long", year: "numeric", weekday: "long" });
+export async function readPages<Page extends Reading>(
+  goal: string,
+  words: string,
+  pages: Page[],
+  think: (request: ChatRequest) => Promise<ChatReply>,
+  finish: Tool,
+  session: string,
+  problem = "",
+): Promise<{ page: Page; answer: string; quotes: string[] } | { page: Page; answer: null }> {
+  const today = new Date().toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+    weekday: "long",
+  });
   const reply = await think({
     model: "glm5.3-flash",
     reasoning: "low",
@@ -209,8 +274,13 @@ export async function readPages<Page extends Reading>(goal: string, words: strin
           words ? `What the caller said, written as it sounds and then translated:\n${words}` : "",
           `The question: ${goal}`,
           problem ? `Your last answer was rejected: ${problem}` : "",
-          ...pages.map((page, index) => `Page ${index + 1}: ${page.lead.title}\n${page.url}\n<<<\n${excerpt(page.text, goal, TEXT_PER_PAGE)}\n>>>`),
-        ].filter(Boolean).join("\n\n"),
+          ...pages.map(
+            (page, index) =>
+              `Page ${index + 1}: ${page.lead.title}\n${page.url}\n<<<\n${excerpt(page.text, goal, TEXT_PER_PAGE)}\n>>>`,
+          ),
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
       },
     ],
   });

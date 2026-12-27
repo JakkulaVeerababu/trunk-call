@@ -1,16 +1,33 @@
-import { CROP_READING, CROP_SEARCH, cropBrand, isAbout, namesBrand, personIn, searchWeb, type Leads } from "../sarvam/scout.ts";
-import { bounded, runTask, WEB_LOOKUP_MS, type NavigatorDeps, type Task, type TaskHooks, type TaskResult } from "./navigator.ts";
-import { findArticle } from "./encyclopedia.ts";
-import { distance, englishLetters } from "./letters.ts";
-import { closestPlace, placesNamed, sound, type Place } from "./placenames.ts";
+import {
+  CROP_READING,
+  CROP_SEARCH,
+  cropBrand,
+  isAbout,
+  type Leads,
+  namesBrand,
+  personIn,
+  searchWeb,
+} from "../sarvam/scout.ts";
 import { BETWEEN_READING, betweenAnswer, betweenPage } from "./between.ts";
-import { currentPricePage, statePage, statePriceAnswer } from "./prices.ts";
-import { townNamed } from "./towns.ts";
-import { Routes, worthKeeping } from "./routes.ts";
+import { findArticle } from "./encyclopedia.ts";
 import { forecastPage } from "./forecast.ts";
 import { asksForHospital, hospitalPage, placeOnMap, townCalled } from "./hospitals.ts";
+import { distance, englishLetters } from "./letters.ts";
+import {
+  bounded,
+  type NavigatorDeps,
+  runTask,
+  type Task,
+  type TaskHooks,
+  type TaskResult,
+  WEB_LOOKUP_MS,
+} from "./navigator.ts";
+import { closestPlace, type Place, placesNamed, sound } from "./placenames.ts";
+import { currentPricePage, statePage, statePriceAnswer } from "./prices.ts";
+import { Routes, worthKeeping } from "./routes.ts";
 import { ANY_SITE, findSite, placeName } from "./sites.ts";
 import { SIDE_BY_SIDE } from "./together.ts";
+import { townNamed } from "./towns.ts";
 import { asksWhereNow, timetablePage } from "./trains.ts";
 
 export interface AnswerDeps {
@@ -65,7 +82,10 @@ export function closestSaid(heard: string, said: string): string | null {
 
 /** The caller named its state or district, or their language is spoken there. */
 const meant = (place: Place, task: Task): boolean =>
-  !!task.home?.includes(place.state) || [place.state, place.district].some((part) => !!part && sound(`${task.goal} ${task.words ?? ""}`).includes(sound(part)));
+  !!task.home?.includes(place.state) ||
+  [place.state, place.district].some(
+    (part) => !!part && sound(`${task.goal} ${task.words ?? ""}`).includes(sound(part)),
+  );
 
 /** Works out where to start: the real spelling of the place, a page that worked before, or a web search. */
 export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal): Promise<Task> {
@@ -74,7 +94,12 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
   if (task.train?.train && asksWhereNow(task.goal)) {
     // Do not reuse a timetable or cached route for the live status of a different day's run.
     const number = /\b\d{5}\b/.exec(task.train.train)?.[0];
-    return { ...ready, siteId: "trains", search: number ?? task.train.train, hint: "Use the live running page. Verify the origin date and train number, then quote the most recent observed delay for that run." };
+    return {
+      ...ready,
+      siteId: "trains",
+      search: number ?? task.train.train,
+      hint: "Use the live running page. Verify the origin date and train number, then quote the most recent observed delay for that run.",
+    };
   }
   if (task.train?.train && [ANY_SITE, "etrain", "trains"].includes(task.siteId) && !asksWhereNow(task.goal)) {
     const page = await deps.findTimetable(task.train, undefined, signal).catch(() => null);
@@ -88,33 +113,60 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
     const page = betweenPage(task.route);
     if (page) {
       const { route } = task;
-      return { ...ready, siteId: "etrain", start: page.url, hint: page.note, reading: BETWEEN_READING, read: (text) => betweenAnswer(route, task.goal, text) };
+      return {
+        ...ready,
+        siteId: "etrain",
+        start: page.url,
+        hint: page.note,
+        reading: BETWEEN_READING,
+        read: (text) => betweenAnswer(route, task.goal, text),
+      };
     }
   }
   // Everybody means the town, not a village with its name. Its position is known, so its forecast opens at once.
-  const town = task.siteId === "villageweather" && task.search ? townNamed(placeName(task.search), task.state, `${task.goal} ${task.words ?? ""}`, task.home) : null;
+  const town =
+    task.siteId === "villageweather" && task.search
+      ? townNamed(placeName(task.search), task.state, `${task.goal} ${task.words ?? ""}`, task.home)
+      : null;
   if (town) {
     const page = await deps.findForecast(town, signal).catch(() => null);
     if (signal?.aborted) {
       await page?.browser.close();
       signal.throwIfAborted();
     }
-    if (page) return { ...ready, places: [town], start: page.url, hint: page.note, page: page.browser, ...(page.village ? { reading: page.reading, village: page.village } : {}) };
+    if (page)
+      return {
+        ...ready,
+        places: [town],
+        start: page.url,
+        hint: page.note,
+        page: page.browser,
+        ...(page.village ? { reading: page.reading, village: page.village } : {}),
+      };
   }
-  const hospital = asksForHospital(task.goal) && (task.siteId === "places" || (task.siteId === ANY_SITE && /\bnear/i.test(`${task.goal} ${task.search}`)));
+  const hospital =
+    asksForHospital(task.goal) &&
+    (task.siteId === "places" || (task.siteId === ANY_SITE && /\bnear/i.test(`${task.goal} ${task.search}`)));
   // The local-script town name and English postal lookup use independent sources.
-  const localTown = hospital && task.state && task.local && /[^\u0000-\u024f\s]/.test(task.local)
-    ? deps.findTown(task.local, task.state, undefined, signal).catch(() => null)
-    : null;
+  const localTown =
+    hospital && task.state && task.local && /[^\u0000-\u024f\s]/.test(task.local)
+      ? deps.findTown(task.local, task.state, undefined, signal).catch(() => null)
+      : null;
   if (task.search && (hospital || NAMED_PLACES.has(task.siteId))) {
     const heard = placeName(task.search.split(/\bnear\b/i).at(-1)!);
     const context = `${task.goal} ${task.words ?? ""}`;
     // The word they really said comes before the one a model wrote for it.
     const written = task.local ? englishLetters(task.local) : "";
-    const names = [...new Set([closestSaid(heard, task.said ?? ""), closestSaid(heard, written) && written.toLowerCase(), heard].filter((name): name is string => Boolean(name)))];
+    const names = [
+      ...new Set(
+        [closestSaid(heard, task.said ?? ""), closestSaid(heard, written) && written.toLowerCase(), heard].filter(
+          (name): name is string => Boolean(name),
+        ),
+      ),
+    ];
     // Launch together, but consume in confidence order. Once the caller's own
     // spelling resolves, a stalled alternate spelling cannot delay the answer.
-    const candidates = names.map(name => deps.findPlaces(name, context, undefined, task.home).catch(() => []));
+    const candidates = names.map((name) => deps.findPlaces(name, context, undefined, task.home).catch(() => []));
     const listed = (async () => {
       for (const candidate of candidates) {
         const matches = await candidate;
@@ -123,12 +175,24 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
       return [];
     })();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const timed = Promise.race([listed, new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), POST_OFFICE_MS)))]);
+    const timed = Promise.race([
+      listed,
+      new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), POST_OFFICE_MS))),
+    ]);
     const quick = await (signal ? bounded(timed, signal) : timed).finally(() => clearTimeout(timer));
     signal?.throwIfAborted();
     // The post office service is silent now and then. The map knows villages too, so the first of the two to find it is used.
     const some = async (found: Promise<Place[]>) => ((await found).length ? found : Promise.reject());
-    let places = quick ?? (await Promise.any([some(listed), some(deps.findOnMap(names, task.state ? [task.state] : task.home ?? [], undefined, signal, context).then((place) => (place ? [place] : [])))]).catch((): Place[] => []));
+    let places =
+      quick ??
+      (await Promise.any([
+        some(listed),
+        some(
+          deps
+            .findOnMap(names, task.state ? [task.state] : (task.home ?? []), undefined, signal, context)
+            .then((place) => (place ? [place] : [])),
+        ),
+      ]).catch((): Place[] => []));
     signal?.throwIfAborted();
     if (!places.length && localTown) {
       const town = await localTown;
@@ -145,9 +209,11 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
       }
     }
     // Some towns are listed under another name. Their state is enough for a state's usual price.
-    if (!places.length && task.state && PRICE_SITES.has(task.siteId)) places = [{ name: heard, district: "", state: task.state }];
+    if (!places.length && task.state && PRICE_SITES.has(task.siteId))
+      places = [{ name: heard, district: "", state: task.state }];
     if (places[0]) {
-      if (task.state && !meant(places[0], task)) places = places.toSorted((a, b) => Number(b.state === task.state) - Number(a.state === task.state));
+      if (task.state && !meant(places[0], task))
+        places = places.toSorted((a, b) => Number(b.state === task.state) - Number(a.state === task.state));
       ready.places = places;
       ready.search = task.search.replace(heard, places[0]!.name);
     }
@@ -161,7 +227,10 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
       signal.throwIfAborted();
     }
     // Two states can have a place of that name. If the first has no market of its own, the other one is probably meant.
-    const other = !meant(first, task) && (!page || page.url === statePage(first.state)) ? ready.places.find((one) => one.state !== first.state) : undefined;
+    const other =
+      !meant(first, task) && (!page || page.url === statePage(first.state))
+        ? ready.places.find((one) => one.state !== first.state)
+        : undefined;
     const market = other && !signal?.aborted ? await deps.findPrice(other, task.item).catch(() => null) : null;
     if (signal?.aborted) {
       await Promise.all([page?.browser?.close(), market?.browser?.close()]);
@@ -174,27 +243,56 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
       ready.goal = `${task.goal} The caller means ${other.name} in ${other.district} district, ${other.state}, so name the state.`;
     } else void market?.browser?.close();
     const { item } = task;
-    return page ? { ...ready, start: page.url, hint: page.note, ...(page.browser ? { page: page.browser } : {}), ...(page.url.startsWith("https://vegetablemarketprice.com/") ? { read: (text: string) => statePriceAnswer(item, text) } : {}) } : ready;
+    return page
+      ? {
+          ...ready,
+          start: page.url,
+          hint: page.note,
+          ...(page.browser ? { page: page.browser } : {}),
+          ...(page.url.startsWith("https://vegetablemarketprice.com/")
+            ? { read: (text: string) => statePriceAnswer(item, text) }
+            : {}),
+        }
+      : ready;
   }
   // Two villages of one name in a state: only the caller can say which. A town that gives its district its name is the one meant.
   const [best, ...rest] = ready.places ?? [];
-  const undecided = !!best && rest.some((one) => one.state === best.state && one.district !== best.district) && !sound(`${task.goal} ${task.words ?? ""}`).includes(sound(best.district));
+  const undecided =
+    !!best &&
+    rest.some((one) => one.state === best.state && one.district !== best.district) &&
+    !sound(`${task.goal} ${task.words ?? ""}`).includes(sound(best.district));
   if (task.siteId === "villageweather" && ready.places?.[0] && !undecided) {
     const page = await deps.findForecast(ready.places[0], signal).catch(() => null);
     if (signal?.aborted) {
       await page?.browser.close();
       signal.throwIfAborted();
     }
-    if (page) return { ...ready, start: page.url, hint: page.note, page: page.browser, ...(page.village ? { reading: page.reading, village: page.village } : {}) };
+    if (page)
+      return {
+        ...ready,
+        start: page.url,
+        hint: page.note,
+        page: page.browser,
+        ...(page.village ? { reading: page.reading, village: page.village } : {}),
+      };
   }
   if (hospital && ready.places?.[0]) {
     // A district the caller named has already decided which town it is.
     const [listed] = ready.places;
     const named = sound(task.words ?? "").includes(sound(listed.district));
-    const town = named ? null : await (localTown && listed.state === task.state ? localTown : deps.findTown(task.local ?? "", listed.state, undefined, signal).catch(() => null));
+    const town = named
+      ? null
+      : await (localTown && listed.state === task.state
+          ? localTown
+          : deps.findTown(task.local ?? "", listed.state, undefined, signal).catch(() => null));
     signal?.throwIfAborted();
     if (town) {
-      ready.places = [town, ...ready.places.filter((entry) => entry.name !== town.name || entry.district !== town.district || entry.state !== town.state)];
+      ready.places = [
+        town,
+        ...ready.places.filter(
+          (entry) => entry.name !== town.name || entry.district !== town.district || entry.state !== town.state,
+        ),
+      ];
       ready.goal = `${task.goal} The caller means the town ${town.name} in ${town.district} district, ${town.state}.`;
     }
     const page = await deps.findHospital(town ?? listed, task.goal, undefined, signal).catch(() => null);
@@ -211,29 +309,56 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
   // The map has none we can be sure about, so web pages are next.
   if (hospital || (task.siteId === "places" && /\bclinic\b/i.test(task.goal))) {
     const [place] = ready.places ?? [];
-    ready.leads = await deps.findPages(`${task.goal}${place ? ` The place is ${place.name}, ${place.district}, ${place.state}.` : ""}`).catch(() => []);
+    ready.leads = await deps
+      .findPages(`${task.goal}${place ? ` The place is ${place.name}, ${place.district}, ${place.state}.` : ""}`)
+      .catch(() => []);
     if (ready.leads.length) ready.siteId = ANY_SITE;
   }
-  const article = task.topic && [ANY_SITE, "wikipedia"].includes(ready.siteId) ? deps.findArticle(task.topic, signal).catch(() => null) : null;
+  const article =
+    task.topic && [ANY_SITE, "wikipedia"].includes(ready.siteId)
+      ? deps.findArticle(task.topic, signal).catch(() => null)
+      : null;
   if (ready.siteId === "wikipedia" && article) {
     const found = await article;
-    if (found) return { ...ready, start: found.url, hint: `Wikipedia's own search chose this article for "${task.topic}". If it is about something else, search again.` };
+    if (found)
+      return {
+        ...ready,
+        start: found.url,
+        hint: `Wikipedia's own search chose this article for "${task.topic}". If it is about something else, search again.`,
+      };
   }
   if (ready.siteId === ANY_SITE && !ready.leads) {
     // A model may change a name when it writes it in English letters, so the search also gets it as it sounded.
-    const name = personIn(task.goal).length && task.said ? ` The caller said the name like this: "${task.said.slice(-120)}". On the web its vowels, doubled letters or word order may differ, so try the usual spellings too.` : brand ? CROP_SEARCH : "";
-    const found: Leads = await deps.findPages(task.goal + name, undefined, task.readOnlyWeb ? signal : undefined).catch(() => []);
+    const name =
+      personIn(task.goal).length && task.said
+        ? ` The caller said the name like this: "${task.said.slice(-120)}". On the web its vowels, doubled letters or word order may differ, so try the usual spellings too.`
+        : brand
+          ? CROP_SEARCH
+          : "";
+    const found: Leads = await deps
+      .findPages(task.goal + name, undefined, task.readOnlyWeb ? signal : undefined)
+      .catch(() => []);
     ready.leads = found;
     signal?.throwIfAborted();
     // Official pages come first. The encyclopedia is there for when none of them can be read.
-    const extra = task.readOnlyWeb ? await Promise.race([article, new Promise<null>((resolve) => setTimeout(resolve, 400, null).unref())]) : null;
-    if (extra && !ready.leads.some((lead) => lead.url === extra.url)) ready.leads = Object.assign([...found.slice(0, SIDE_BY_SIDE - 1), extra, ...found.slice(SIDE_BY_SIDE - 1)], found.rest ? { rest: found.rest } : {});
+    const extra = task.readOnlyWeb
+      ? await Promise.race([article, new Promise<null>((resolve) => setTimeout(resolve, 400, null).unref())])
+      : null;
+    if (extra && !ready.leads.some((lead) => lead.url === extra.url))
+      ready.leads = Object.assign(
+        [...found.slice(0, SIDE_BY_SIDE - 1), extra, ...found.slice(SIDE_BY_SIDE - 1)],
+        found.rest ? { rest: found.rest } : {},
+      );
   }
   return ready;
 }
 
 /** Answers one question with a real website, and remembers which page had the answer. */
-export async function answerTask(task: Task, hooks: TaskHooks, overrides: Partial<AnswerDeps> = {}): Promise<TaskResult> {
+export async function answerTask(
+  task: Task,
+  hooks: TaskHooks,
+  overrides: Partial<AnswerDeps> = {},
+): Promise<TaskResult> {
   const deps = answerDeps(overrides);
   if (hooks.signal.aborted) {
     await task.page?.close();
@@ -243,30 +368,45 @@ export async function answerTask(task: Task, hooks: TaskHooks, overrides: Partia
   if (task.siteId === "wikipedia" && !task.start) {
     // Without an article there is nothing to click on that website, so the whole web is searched at once.
     const person = personIn(task.goal);
-    const article = await bounded(deps.findArticle(task.topic || person.join(" "), hooks.signal).catch(() => null), hooks.signal);
-    if (article && (!person.length || isAbout({ ...article, shows: "" }, person))) deps.findArticle = async () => article;
+    const article = await bounded(
+      deps.findArticle(task.topic || person.join(" "), hooks.signal).catch(() => null),
+      hooks.signal,
+    );
+    if (article && (!person.length || isAbout({ ...article, shows: "" }, person)))
+      deps.findArticle = async () => article;
     else task = { ...task, siteId: ANY_SITE, readOnlyWeb: true };
   }
   const specialized = task.train || asksForHospital(task.goal);
   const web = !!task.readOnlyWeb && task.siteId === ANY_SITE && !specialized;
   if (task.readOnlyWeb && !web) task = { ...task, readOnlyWeb: false };
   const budget = specialized ? 75_000 : 150_000;
-  const duration = Math.max(1, Math.min(Number.isFinite(task.timeoutMs) ? task.timeoutMs! : budget, web ? WEB_LOOKUP_MS : 150_000));
-  const setup = AbortSignal.any([hooks.signal, AbortSignal.timeout(Math.floor(Math.min(web ? 25_000 : 20_000, duration)))]);
+  const duration = Math.max(
+    1,
+    Math.min(Number.isFinite(task.timeoutMs) ? task.timeoutMs! : budget, web ? WEB_LOOKUP_MS : 150_000),
+  );
+  const setup = AbortSignal.any([
+    hooks.signal,
+    AbortSignal.timeout(Math.floor(Math.min(web ? 25_000 : 20_000, duration))),
+  ]);
   let ready: Task;
   try {
     ready = await bounded(prepare(task, deps, setup), setup, (late) => void late.page?.close());
   } catch (error) {
     hooks.signal.throwIfAborted();
     if (!setup.aborted) throw error;
-    if (web) return { status: "failed", reason: "The web search took too long to return a source I can check.", steps: 0 };
+    if (web)
+      return { status: "failed", reason: "The web search took too long to return a source I can check.", steps: 0 };
     // A slow directory must not consume the time reserved for reading the actual page.
     ready = { ...task };
   }
   ready.timeoutMs = duration - (Date.now() - began);
   if (web && !ready.start && !ready.leads?.length) {
     await ready.page?.close();
-    return { status: "failed", reason: "The search found no public page I can verify. Could you give me a more specific name or a website?", steps: 0 };
+    return {
+      status: "failed",
+      reason: "The search found no public page I can verify. Could you give me a more specific name or a website?",
+      steps: 0,
+    };
   }
   if (ready.timeoutMs <= 0) {
     await ready.page?.close();
@@ -293,7 +433,11 @@ export async function answerTask(task: Task, hooks: TaskHooks, overrides: Partia
   const brand = plain.goal === ready.goal ? "" : cropBrand(task.goal);
   if (brand && result.status === "done" && !namesBrand(result.answer, brand)) {
     if (ready.start) await deps.routes.forget(plain);
-    return { status: "failed", reason: `The pages I found are not about ${brand}, or do not say so. Could you spell the name, or say what is written on the packet?`, steps: result.steps };
+    return {
+      status: "failed",
+      reason: `The pages I found are not about ${brand}, or do not say so. Could you spell the name, or say what is written on the packet?`,
+      steps: result.steps,
+    };
   }
   if (result.status === "done" && !ready.hint && worthKeeping(ready, asked)) await deps.routes.learn(plain, result.url);
   else if (result.status === "failed" && ready.start) await deps.routes.forget(plain);

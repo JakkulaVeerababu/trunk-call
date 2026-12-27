@@ -1,30 +1,54 @@
-import { WHOLE } from "./pace.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Call, CallEvent } from "../src/call.ts";
+import { Exchange } from "../src/exchange.ts";
 import { PhoneDesk } from "../src/phone.ts";
 import { PhoneLatency, publishPhoneLatency } from "../src/phone-latency.ts";
-import { Exchange } from "../src/exchange.ts";
+import { WHOLE } from "./pace.ts";
 
-const example = { caller: "+919876543210", interaction_id: "private-session", language: "en", words: "private question" };
+const example = {
+  caller: "+919876543210",
+  interaction_id: "private-session",
+  language: "en",
+  words: "private question",
+};
 const task = (state: "started" | "done" | "failed", site?: string) =>
-  ({ type: "task", state, goal: "private goal", site } as CallEvent);
-const speech = (passing = false) => ({ type: "operator", text: "private words", ...(passing ? { passing: true } : {}) } as CallEvent);
+  ({ type: "task", state, goal: "private goal", site }) as CallEvent;
+const speech = (passing = false) =>
+  ({ type: "operator", text: "private words", ...(passing ? { passing: true } : {}) }) as CallEvent;
 function fixture() {
-  let now = 0, question = false;
+  let now = 0,
+    question = false;
   const latency = new PhoneLatency(() => now);
   const listeners = new Map<string, (event: CallEvent) => void>();
-  const desk = new PhoneDesk(new Exchange(null, async () => assert.fail("No dial")), 5,
+  const desk = new PhoneDesk(
+    new Exchange(null, async () => assert.fail("No dial")),
+    5,
     (_, emit, _exchange, owner) => {
       listeners.set(owner.id, emit);
       return {
-        heard() {}, delivered() {}, waitingForCaller: () => question, working: () => false,
+        heard() {},
+        delivered() {},
+        waitingForCaller: () => question,
+        working: () => false,
         end: () => emit({ type: "ended", reason: "private reason" }),
       } as unknown as Call;
-    }, 0, latency);
+    },
+    0,
+    latency,
+  );
   desk.pace = WHOLE;
-  return { latency, desk, at: (t: number) => { now = t; }, asking: (value: boolean) => { question = value; },
-    emit: (event: CallEvent, number = example.caller) => listeners.get(number)!(event) };
+  return {
+    latency,
+    desk,
+    at: (t: number) => {
+      now = t;
+    },
+    asking: (value: boolean) => {
+      question = value;
+    },
+    emit: (event: CallEvent, number = example.caller) => listeners.get(number)!(event),
+  };
 }
 
 test("time to answer spans multiple waits and distinguishes words, evidence, readiness and handoff", async () => {
@@ -40,7 +64,13 @@ test("time to answer spans multiple waits and distinguishes words, evidence, rea
   emit(speech(true));
   await desk.wait(example);
   at(6400);
-  emit({ type: "proof", answer: "private answer", site: "private site", url: "https://private.invalid", quotes: ["private row"] } as CallEvent);
+  emit({
+    type: "proof",
+    answer: "private answer",
+    site: "private site",
+    url: "https://private.invalid",
+    quotes: ["private row"],
+  } as CallEvent);
   emit(task("done"));
   at(7000);
   emit(speech());
@@ -144,7 +174,12 @@ test("empty polls keep the original start, and the rolling sample stays bounded 
     latency.response(turn, "answer", false);
   }
   assert.deepEqual(latency.report().operator.firstAnswer, {
-    count: 257, atLeast5s: 1, samples: 256, p50Ms: 128, p95Ms: 244, maxMs: 256,
+    count: 257,
+    atLeast5s: 1,
+    samples: 256,
+    p50Ms: 128,
+    p95Ms: 244,
+    maxMs: 256,
   });
 });
 
@@ -153,10 +188,12 @@ test("the local writer only receives fixed labels and aggregate numbers", () => 
   const item = latency.lookup("private URL from caller");
   latency.finish(item, "failed");
   let written = "";
-  const stop = publishPhoneLatency(latency, { saveChecked: async report => {
-    written = JSON.stringify(report);
-    return true;
-  } });
+  const stop = publishPhoneLatency(latency, {
+    saveChecked: async (report) => {
+      written = JSON.stringify(report);
+      return true;
+    },
+  });
   stop();
   assert.equal(JSON.parse(written).lookups.other.failed, 1);
   assert.doesNotMatch(written, /private|caller|interaction|words|\burl\b|phone_number|\bvalues\b/);

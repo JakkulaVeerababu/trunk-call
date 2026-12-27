@@ -9,11 +9,17 @@ const PAGE = `<!doctype html><label for=t>Train</label><input id=t><p id=out></p
 let server: Server;
 let base = "";
 before(async () => {
-  server = createServer((_request, response) => response.setHeader("content-type", "text/html").end(PAGE)).listen(0, "127.0.0.1");
+  server = createServer((_request, response) => response.setHeader("content-type", "text/html").end(PAGE)).listen(
+    0,
+    "127.0.0.1",
+  );
   await new Promise((resolve) => server.once("listening", resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 });
-after(async () => { server.close(); await closeSharedBrowser(); });
+after(async () => {
+  server.close();
+  await closeSharedBrowser();
+});
 
 test("typing opens a suggestion list, which is marked new and can be clicked", async () => {
   const browser = await OperatorBrowser.open((url) => url.startsWith(base));
@@ -29,7 +35,10 @@ test("typing opens a suggestion list, which is marked new and can be clicked", a
 
 test("a new window to a site off the list is refused, and nothing crashes", async () => {
   const asked: string[] = [];
-  const browser = await OperatorBrowser.open((url) => { asked.push(url); return url.startsWith(base); });
+  const browser = await OperatorBrowser.open((url) => {
+    asked.push(url);
+    return url.startsWith(base);
+  });
   await browser.goto(base);
   await browser.click((await browser.observe()).elements.find((item) => item.label === "Offer")!.ref);
   assert.ok(asked.includes("https://evil.example/"));
@@ -37,7 +46,19 @@ test("a new window to a site off the list is refused, and nothing crashes", asyn
   await browser.close();
 });
 test("raw data is shown one fact to a line, so that it can be quoted", async () => {
-  const data = createServer((_request, response) => response.setHeader("content-type", "application/json").end(JSON.stringify([{ Status: "Success", PostOffice: [{ Name: "Angallu", District: "Chittoor", Pincode: "517325" }, { Name: "Angalla", District: "X", Pincode: "1" }] }]))).listen(0, "127.0.0.1");
+  const data = createServer((_request, response) =>
+    response.setHeader("content-type", "application/json").end(
+      JSON.stringify([
+        {
+          Status: "Success",
+          PostOffice: [
+            { Name: "Angallu", District: "Chittoor", Pincode: "517325" },
+            { Name: "Angalla", District: "X", Pincode: "1" },
+          ],
+        },
+      ]),
+    ),
+  ).listen(0, "127.0.0.1");
   await new Promise((resolve) => data.once("listening", resolve));
   const address = `http://127.0.0.1:${(data.address() as AddressInfo).port}/`;
   const browser = await OperatorBrowser.open(() => true);

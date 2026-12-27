@@ -1,10 +1,16 @@
 /** Parse the source columns once. Amounts are in paise and dates are Indian civil dates. */
-export const label = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+export const label = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
 /** Mandi Bhav indexes the Annamayya market under this spelling. Keep the
  * caller's display name and never generalise this to a fuzzy town match. */
-export function marketSpelling(name:string,district:string,state:string):string {
-  const base=label(name).replace(/\s+(?:mandi|market)$/,"");
-  return base==="madanapalle" && label(district)==="annamayya" && label(state)==="andhra pradesh" ? "madanapalli" : base;
+export function marketSpelling(name: string, district: string, state: string): string {
+  const base = label(name).replace(/\s+(?:mandi|market)$/, "");
+  return base === "madanapalle" && label(district) === "annamayya" && label(state) === "andhra pradesh"
+    ? "madanapalli"
+    : base;
 }
 const trim = (s: string) => s.replace(/\s+/g, " ").trim();
 const money = (s: string) => Math.round(Number(s.replaceAll(",", "")) * 100);
@@ -30,8 +36,13 @@ export interface MandiRow {
 }
 
 const INR = String.raw`(?:\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?`;
-const VEGETABLE = new RegExp(String.raw`^([^₹\n]{1,85}?)\s+₹\s*(${INR})\s+₹\s*(${INR})\s*[-–—]\s*₹?\s*(${INR})\s+1\s*kg$`, "i");
-const MANDI = new RegExp(String.raw`^([^₹\n]{1,160}?)\s+₹\s*(${INR})\s+₹\s*(${INR})\s+₹\s*(${INR})\s+(20\d{2}-\d{2}-\d{2})$`);
+const VEGETABLE = new RegExp(
+  String.raw`^([^₹\n]{1,85}?)\s+₹\s*(${INR})\s+₹\s*(${INR})\s*[-–—]\s*₹?\s*(${INR})\s+1\s*kg$`,
+  "i",
+);
+const MANDI = new RegExp(
+  String.raw`^([^₹\n]{1,160}?)\s+₹\s*(${INR})\s+₹\s*(${INR})\s+₹\s*(${INR})\s+(20\d{2}-\d{2}-\d{2})$`,
+);
 export const VEGETABLE_HEADING = /\bVegetable\s+Price\s+Retail\s+Price\s+Units?\b/i;
 export const MANDI_HEADING = /\bMin(?:imum)?\s+Max(?:imum)?\s+Modal\s+Date\b/i;
 export const QUINTAL = /₹\s*(?:\/|per\s+)\s*quintal\b/i;
@@ -40,7 +51,9 @@ export function vegetableRow(line: string): VegetableRow | null {
   const row = trim(line);
   const match = VEGETABLE.exec(row);
   if (!match) return null;
-  const market = money(match[2]!), low = money(match[3]!), high = money(match[4]!);
+  const market = money(match[2]!),
+    low = money(match[3]!),
+    high = money(match[4]!);
   if (![market, low, high].every(positive) || low > high) return null;
   return { item: match[1]!, market, low, high, row };
 }
@@ -49,7 +62,10 @@ export function mandiRow(line: string): MandiRow | null {
   const row = trim(line);
   const m = MANDI.exec(row);
   if (!m) return null;
-  const min = money(m[2]!), max = money(m[3]!), modal = money(m[4]!), date = m[5]!;
+  const min = money(m[2]!),
+    max = money(m[3]!),
+    modal = money(m[4]!),
+    date = m[5]!;
   if (![min, max, modal].every(positive) || min > modal || modal > max) return null;
   const day = Date.parse(date);
   if (!Number.isFinite(day) || new Date(day).toISOString().slice(0, 10) !== date) return null;
@@ -82,25 +98,33 @@ export function priceColumnProblem(answer: string, quotes: string[], pageText: s
   if (VEGETABLE_HEADING.test(page) && /₹|rupees?|\bretail\b/i.test(answer)) {
     const rows = quotes.map(vegetableRow).filter((r) => r && page.includes(r.row));
     const [row] = rows;
-    if (!row || rows.length !== 1) return "Quote one complete vegetable row, including both price columns and the unit.";
+    if (!row || rows.length !== 1)
+      return "Quote one complete vegetable row, including both price columns and the unit.";
     const problem = retailProblem(answer, row);
     if (problem) return problem;
     const stateTitle = /^([a-z ]{2,45})\s+today['’]s vegetable price$/i;
     const title = [...quotes, ...pageText.split(/\r?\n/)].map(trim).find((q) => stateTitle.test(q));
     const area = title && stateTitle.exec(title)?.[1];
-    if (area && (!label(answer).includes(label(area)) || !/\b(?:usual|state|statewide|across|general|average)\b/i.test(answer))) {
+    if (
+      area &&
+      (!label(answer).includes(label(area)) || !/\b(?:usual|state|statewide|across|general|average)\b/i.test(answer))
+    ) {
       return `State that this is the usual price in ${area}. Do not present a state estimate as a local price.`;
     }
   }
   // Support prices are also per quintal, but only a mandi's table has a lowest, highest and usual price for each day.
   if (MANDI_HEADING.test(page) || pageText.split(/\r?\n/).some(mandiRow)) {
     const rows = quotes.map(mandiRow).filter((r): r is MandiRow => !!r && page.includes(r.row));
-    if (!rows.length && /₹|rupees?/i.test(answer)) return "Quote a complete dated mandi row with the minimum, maximum and modal price.";
+    if (!rows.length && /₹|rupees?/i.test(answer))
+      return "Quote a complete dated mandi row with the minimum, maximum and modal price.";
     const row = rows[0];
-    const retry = row && rows.length === 1
-      ? `The source row lists minimum ${rupees(row.min)}, maximum ${rupees(row.max)}, and modal ${rupees(row.modal)}. Keep each price with its column.`
-      : "Keep each minimum, maximum and modal price with its own column, grade and date.";
-    for (const match of answer.matchAll(/\b(min(?:imum)?|max(?:imum)?|modal)(?:\s+\(most common\))?(?:\s+(?:rate|price|value))?\s*(?:(?:is|of|was|at|:)\s*)?₹\s*([\d,.]+)/gi)) {
+    const retry =
+      row && rows.length === 1
+        ? `The source row lists minimum ${rupees(row.min)}, maximum ${rupees(row.max)}, and modal ${rupees(row.modal)}. Keep each price with its column.`
+        : "Keep each minimum, maximum and modal price with its own column, grade and date.";
+    for (const match of answer.matchAll(
+      /\b(min(?:imum)?|max(?:imum)?|modal)(?:\s+\(most common\))?(?:\s+(?:rate|price|value))?\s*(?:(?:is|of|was|at|:)\s*)?₹\s*([\d,.]+)/gi,
+    )) {
       const col = match[1]!.toLowerCase();
       const column = col.startsWith("min") ? "min" : col.startsWith("max") ? "max" : "modal";
       if (!rows.some((r) => money(match[2]!) === r[column])) return retry;

@@ -27,7 +27,10 @@ import { QUESTIONS, type Question } from "./questions.ts";
 const AT_ONCE = 3;
 const LIMIT_MS = 100_000;
 const FOLDER = new URL("../data/report/", import.meta.url);
-const BUILD = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: new URL("../", import.meta.url), encoding: "utf8" }).trim();
+const BUILD = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
+  cwd: new URL("../", import.meta.url),
+  encoding: "utf8",
+}).trim();
 
 export interface Outcome {
   /** The day it was asked, in India. The first saved calls do not have it. */
@@ -60,13 +63,21 @@ export interface Outcome {
 /** 16 kHz mono PCM, the same as a microphone in the browser sends. */
 const toPcm = (mp3: Buffer) =>
   new Promise<Buffer>((resolve, reject) => {
-    const child = execFile("ffmpeg", ["-loglevel", "error", "-i", "pipe:0", "-f", "s16le", "-ar", "16000", "-ac", "1", "pipe:1"], { encoding: "buffer", maxBuffer: 1e8 }, (error, out) => (error ? reject(error) : resolve(out)));
+    const child = execFile(
+      "ffmpeg",
+      ["-loglevel", "error", "-i", "pipe:0", "-f", "s16le", "-ar", "16000", "-ac", "1", "pipe:1"],
+      { encoding: "buffer", maxBuffer: 1e8 },
+      (error, out) => (error ? reject(error) : resolve(out)),
+    );
     child.stdin!.end(mp3);
   });
 
 async function place(question: Question): Promise<Outcome> {
   const language = languageById(question.language);
-  const pcm = Buffer.concat([await toPcm(Buffer.from(await speakFixed(question.says, language), "base64")), Buffer.alloc(16_000 * 2 * 2)]);
+  const pcm = Buffer.concat([
+    await toPcm(Buffer.from(await speakFixed(question.says, language), "base64")),
+    Buffer.alloc(16_000 * 2 * 2),
+  ]);
   const owner = { kind: "browser", id: crypto.randomUUID() } as const;
   const keeper = new Keeper({ file: null });
   const heard: string[] = [];
@@ -79,21 +90,27 @@ async function place(question: Question): Promise<Outcome> {
   let answeredAt = 0;
   let finish = () => {};
   const over = new Promise<void>((resolve) => (finish = resolve));
-  const call = new Call(language, (event) => {
-    if (event.type === "caller") heard.push(event.text);
-    else if (event.type === "proof") proof = event;
-    else if (event.type === "task") {
-      failed = event.state === "failed";
-      // "Let me check" was the reply so far. What the lookup found is said after this.
-      if (event.state !== "started") replied = false;
-    }
-    // "I am still checking" fills a wait. It is not a reply.
-    else if (event.type === "operator" && !event.passing && saidAt && heard.length) {
-      spoken.push(event.text);
-      answeredAt = Date.now();
-      replied = true;
-    }
-  }, {}, undefined, { owner, keeper, silent: true, requireCallbackConsent: true });
+  const call = new Call(
+    language,
+    (event) => {
+      if (event.type === "caller") heard.push(event.text);
+      else if (event.type === "proof") proof = event;
+      else if (event.type === "task") {
+        failed = event.state === "failed";
+        // "Let me check" was the reply so far. What the lookup found is said after this.
+        if (event.state !== "started") replied = false;
+      }
+      // "I am still checking" fills a wait. It is not a reply.
+      else if (event.type === "operator" && !event.passing && saidAt && heard.length) {
+        spoken.push(event.text);
+        answeredAt = Date.now();
+        replied = true;
+      }
+    },
+    {},
+    undefined,
+    { owner, keeper, silent: true, requireCallbackConsent: true },
+  );
   const listening = setInterval(() => {
     if (!replied || Date.now() - answeredAt < 1200 || (call.working() && !call.waitingForCaller())) return;
     // The phone line reports the same once the words were handed over.
@@ -125,9 +142,25 @@ async function place(question: Question): Promise<Outcome> {
   call.end("done");
   const found = proof as Extract<CallEvent, { type: "proof" }> | null;
   const base = {
-    day: isoDay(Date.now()), build: BUILD, language: question.language, kind: question.kind, says: question.says, want: question.want, heard: heard.join(" / "), spoken: spoken.at(-1) ?? "", said: spoken,
-    answer: found?.answer ?? (watch ? `${watch.kind === "reminder" ? "Reminder" : "Callback"}: ${watch.about}, ${watch.kind === "reminder" ? new Date(watch.nextAt + 19_800_000).toISOString().slice(0, 16) : "checked every few hours"}` : ""),
-    quotes: found?.quotes ?? [], url: found?.url ?? "", site: found?.site ?? "", seconds: answeredAt && saidAt ? Math.round((answeredAt - saidAt) / 100) / 10 : 0, rupees: Math.round(call.meter.rupees * 100) / 100,
+    day: isoDay(Date.now()),
+    build: BUILD,
+    language: question.language,
+    kind: question.kind,
+    says: question.says,
+    want: question.want,
+    heard: heard.join(" / "),
+    spoken: spoken.at(-1) ?? "",
+    said: spoken,
+    answer:
+      found?.answer ??
+      (watch
+        ? `${watch.kind === "reminder" ? "Reminder" : "Callback"}: ${watch.about}, ${watch.kind === "reminder" ? new Date(watch.nextAt + 19_800_000).toISOString().slice(0, 16) : "checked every few hours"}`
+        : ""),
+    quotes: found?.quotes ?? [],
+    url: found?.url ?? "",
+    site: found?.site ?? "",
+    seconds: answeredAt && saidAt ? Math.round((answeredAt - saidAt) / 100) / 10 : 0,
+    rupees: Math.round(call.meter.rupees * 100) / 100,
   };
   // The call is paid for, so only the marking is tried again when the judge cannot be reached.
   for (let attempt = 1; ; attempt++) {
@@ -157,17 +190,24 @@ await mkdir(FOLDER, { recursive: true });
 const file = new URL(only.length && !rest ? "sample.jsonl" : "calls.jsonl", FOLDER);
 const kept = await readFile(file, "utf8").catch(() => "");
 // A line can be cut in half when the computer stops.
-const done = !rest ? [] : kept.split("\n").flatMap((line) => {
-  try {
-    return [JSON.parse(line) as Outcome];
-  } catch {
-    return [];
-  }
-});
+const done = !rest
+  ? []
+  : kept.split("\n").flatMap((line) => {
+      try {
+        return [JSON.parse(line) as Outcome];
+      } catch {
+        return [];
+      }
+    });
 // Paid results are never erased.
 if (kept.trim()) await rename(file, new URL(`before-${Date.now()}.jsonl`, FOLDER));
 await writeFile(file, done.map((one) => `${JSON.stringify(one)}\n`).join(""));
-const queue = QUESTIONS.filter((question) => !done.some((one) => one.language === question.language && one.kind === question.kind)).filter(({ language, kind }) => !only.length || only.includes(kind) || only.includes(language) || only.includes(`${language}:${kind}`));
+const queue = QUESTIONS.filter(
+  (question) => !done.some((one) => one.language === question.language && one.kind === question.kind),
+).filter(
+  ({ language, kind }) =>
+    !only.length || only.includes(kind) || only.includes(language) || only.includes(`${language}:${kind}`),
+);
 const total = queue.length;
 const counts = { right: 0, none: 0, wrong: 0 };
 // A test that breaks says nothing about the operator, so it is asked once more. Three in a row mean that the connection is gone.
@@ -178,10 +218,16 @@ await Promise.allSettled([warmBrowser(), warmSearch()]);
 await Promise.all(
   Array.from({ length: AT_ONCE }, async () => {
     for (let question = queue.shift(); question; question = queue.shift()) {
-      if (budget.reached()) return console.log(`Today's spending limit is reached. ${queue.length + 1} calls are left: run it again with "rest" tomorrow.`);
-      if (broken >= 3) return console.log(`Three tests in a row broke. ${queue.length + 1} calls are left: run it again with "rest".`);
+      if (budget.reached())
+        return console.log(
+          `Today's spending limit is reached. ${queue.length + 1} calls are left: run it again with "rest" tomorrow.`,
+        );
+      if (broken >= 3)
+        return console.log(`Three tests in a row broke. ${queue.length + 1} calls are left: run it again with "rest".`);
       const meter = new Meter();
-      const outcome = await currentMeter.run(meter, () => place(question!)).catch((error: Error) => void console.log(`broke ${question!.language} ${question!.kind}: ${error.message}`));
+      const outcome = await currentMeter
+        .run(meter, () => place(question!))
+        .catch((error: Error) => void console.log(`broke ${question!.language} ${question!.kind}: ${error.message}`));
       if (!outcome) {
         broken++;
         if (!again.has(question)) queue.push(question);
@@ -192,7 +238,9 @@ await Promise.all(
       outcome.extra = Math.round(meter.rupees * 100) / 100;
       counts[outcome.result] += 1;
       await appendFile(file, `${JSON.stringify(outcome)}\n`);
-      console.log(`${outcome.result.padEnd(5)} ${outcome.language} ${outcome.kind.padEnd(9)} ${String(outcome.seconds).padStart(5)}s ₹${outcome.rupees.toFixed(2)} (day ₹${budget.spent().toFixed(1)}) ${outcome.heard.slice(0, 90)} => ${(outcome.answer || outcome.spoken).slice(0, 150)} ${outcome.why}`);
+      console.log(
+        `${outcome.result.padEnd(5)} ${outcome.language} ${outcome.kind.padEnd(9)} ${String(outcome.seconds).padStart(5)}s ₹${outcome.rupees.toFixed(2)} (day ₹${budget.spent().toFixed(1)}) ${outcome.heard.slice(0, 90)} => ${(outcome.answer || outcome.spoken).slice(0, 150)} ${outcome.why}`,
+      );
     }
   }),
 );

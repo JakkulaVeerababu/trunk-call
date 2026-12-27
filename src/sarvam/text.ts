@@ -2,7 +2,11 @@ import type { Language } from "../config.ts";
 import { sarvamPost } from "./http.ts";
 
 /** Mayura: website English to how people actually talk. The classic mode mixes in less English. */
-export async function toCaller(english: string, language: Language, mode: "modern-colloquial" | "classic-colloquial" | "formal" = "modern-colloquial"): Promise<string> {
+export async function toCaller(
+  english: string,
+  language: Language,
+  mode: "modern-colloquial" | "classic-colloquial" | "formal" = "modern-colloquial",
+): Promise<string> {
   if (language.id === "en") return english;
   const response = await sarvamPost<{ translated_text: string }>(
     "/translate",
@@ -26,7 +30,13 @@ export async function toEnglish(text: string, language: Language): Promise<strin
   if (!INDIC_SCRIPT.test(text) || language.id === "en") return text;
   const response = await sarvamPost<{ translated_text: string }>(
     "/translate",
-    { input: text.slice(0, 1000), source_language_code: language.tts, target_language_code: "en-IN", model: "mayura:v1", mode: "formal" },
+    {
+      input: text.slice(0, 1000),
+      source_language_code: language.tts,
+      target_language_code: "en-IN",
+      model: "mayura:v1",
+      mode: "formal",
+    },
     { timeoutMs: 6500, retries: 0 },
   );
   return response.translated_text;

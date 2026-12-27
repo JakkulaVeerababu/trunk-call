@@ -9,10 +9,23 @@ import { ANY_SITE } from "./sites.ts";
  */
 const LONGEST_MS = 14 * 86_400_000;
 const MOST = 2000;
-const SMALL_WORDS = new Set("a an the is are was were will be of in at on for to and or from what whats which when where who how much many does do did it its there please tell me caller wants know find show get current latest today todays now tomorrow".split(" "));
+const SMALL_WORDS = new Set(
+  "a an the is are was were will be of in at on for to and or from what whats which when where who how much many does do did it its there please tell me caller wants know find show get current latest today todays now tomorrow".split(
+    " ",
+  ),
+);
 
 export function topic(goal: string): string {
-  return [...new Set(goal.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word && !SMALL_WORDS.has(word)))].sort().join(" ");
+  return [
+    ...new Set(
+      goal
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((word) => word && !SMALL_WORDS.has(word)),
+    ),
+  ]
+    .sort()
+    .join(" ");
 }
 
 /** Null when the name could mean several places, because then the caller has to choose. */
@@ -65,4 +78,5 @@ export class Routes {
 }
 
 /** Open-web pages change more, but the same question still usually has the same best page. */
-export const worthKeeping = (task: Task, askedCaller: boolean): boolean => !askedCaller && (task.siteId !== ANY_SITE || topic(task.goal).split(" ").length >= 2);
+export const worthKeeping = (task: Task, askedCaller: boolean): boolean =>
+  !askedCaller && (task.siteId !== ANY_SITE || topic(task.goal).split(" ").length >= 2);

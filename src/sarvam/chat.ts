@@ -1,7 +1,11 @@
 import { sarvamPost } from "./http.ts";
 
 export type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
-export interface ToolCall { id: string; type: "function"; function: { name: string; arguments: string } }
+export interface ToolCall {
+  id: string;
+  type: "function";
+  function: { name: string; arguments: string };
+}
 export type Message =
   | { role: "system" | "user"; content: string | ContentPart[] }
   | { role: "assistant"; content: string | null; tool_calls?: ToolCall[] }
@@ -39,21 +43,36 @@ export async function chat(request: ChatRequest): Promise<ChatReply> {
     {
       model: request.model,
       messages: request.messages,
-      ...(request.tools ? { tools: request.tools, tool_choice: request.toolChoice ?? "auto", parallel_tool_calls: false } : {}),
+      ...(request.tools
+        ? { tools: request.tools, tool_choice: request.toolChoice ?? "auto", parallel_tool_calls: false }
+        : {}),
       temperature: request.temperature ?? 0.2,
       max_tokens: request.maxTokens ?? 2048,
       ...(request.reasoning ? { reasoning_effort: request.reasoning } : {}),
     },
-    { signal: request.signal, timeoutMs: request.timeoutMs ?? 45_000, retries: request.retries ?? 3, headers: request.session ? { "x-session-affinity": request.session } : {} },
+    {
+      signal: request.signal,
+      timeoutMs: request.timeoutMs ?? 45_000,
+      retries: request.retries ?? 3,
+      headers: request.session ? { "x-session-affinity": request.session } : {},
+    },
   );
   request.signal?.throwIfAborted();
   const message = response.choices[0]?.message;
   if (!message) throw new Error("The model returned no choices");
-  const calls = (message.tool_calls ?? []).map((call) => ({ id: call.id, name: call.function.name, args: parseArgs(call.function.arguments) }));
+  const calls = (message.tool_calls ?? []).map((call) => ({
+    id: call.id,
+    name: call.function.name,
+    args: parseArgs(call.function.arguments),
+  }));
   return {
     text: (message.content ?? "").trim(),
     calls,
-    raw: { role: "assistant", content: message.content, ...(message.tool_calls?.length ? { tool_calls: message.tool_calls } : {}) },
+    raw: {
+      role: "assistant",
+      content: message.content,
+      ...(message.tool_calls?.length ? { tool_calls: message.tool_calls } : {}),
+    },
   };
 }
 

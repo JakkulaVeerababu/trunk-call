@@ -6,7 +6,7 @@ class Mic extends AudioWorkletProcessor {
     this.position = 0;
     this.previous = 0;
     // A one-pole 75 Hz high-pass filter reduces steady low rumble before sending speech.
-    this.decay = Math.exp(-2 * Math.PI * 75 / 16000);
+    this.decay = Math.exp((-2 * Math.PI * 75) / 16000);
     this.last = 0;
     this.filtered = 0;
     this.out = new Int16Array(1600);

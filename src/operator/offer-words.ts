@@ -1,13 +1,15 @@
+import { isoDay } from "../when.ts";
 import { rupees } from "./market-data.ts";
 import type { QuoteBook } from "./markets.ts";
 import type { Advantage, AdvantageDecision, evaluateOffer, Pickup } from "./offer.ts";
-import { isoDay } from "../when.ts";
 
 /** Use one set of numeric fields for the consent prompt and the scheduled condition. */
 export function offerQuestion(book: QuoteBook, buyer: Pickup | undefined, c: Advantage | null, browser: boolean) {
   const { quantityKg: kg, item, markets } = book.request;
   const grade = book.offers[0]!.grade;
-  const costs = markets.map(m => m.name + " " + m.transport + ", " + m.commissionPct + "%, " + (m.spoilagePct ?? 0) + "%").join(". ");
+  const costs = markets
+    .map((m) => m.name + " " + m.transport + ", " + m.commissionPct + "%, " + (m.spoilagePct ?? 0) + "%")
+    .join(". ");
   let en = `${kg} kg of ${item}, grade ${grade}. Trip cost in rupees, commission and assumed loss per market. ${costs}. `;
   let te = `${kg} కిలోల ${item}, గ్రేడ్ ${grade}. రవాణా రూపాయల్లో, కమీషన్ శాతం, నష్టం శాతం వరుసగా. ${costs}. `;
   let hi = `${kg} किलो ${item}, ग्रेड ${grade}। भाड़ा रुपये में, कमीशन और अनुमानित नुकसान प्रतिशत में। ${costs}। `;
@@ -18,7 +20,8 @@ export function offerQuestion(book: QuoteBook, buyer: Pickup | undefined, c: Adv
   }
   let about = "";
   if (c) {
-    const date = isoDay(c.starts), end = new Date(c.deadline + 5.5 * 3600_000).toISOString().slice(11, 16);
+    const date = isoDay(c.starts),
+      end = new Date(c.deadline + 5.5 * 3600_000).toISOString().slice(11, 16);
     about = `${c.target} beats ${c.baseline} by at least ₹${c.number} net for ${kg} kg of ${item} on ${date} before ${end} IST`;
     if (c.finalAt !== undefined) {
       const at = new Date(c.finalAt + 5.5 * 3600_000).toISOString().slice(11, 16);
@@ -40,9 +43,10 @@ export function offerQuestion(book: QuoteBook, buyer: Pickup | undefined, c: Adv
 
 /** Short enough for the live timeline. Missing evidence must never imply a loss. */
 export function decisionSummary(c: Advantage, check: AdvantageDecision, final: boolean): string {
-  if (!("margin" in check)) return final
-    ? "Final check. No verified, comparable prices. The result is unknown."
-    : "No verified, comparable prices. Waiting for a fresh check.";
+  if (!("margin" in check))
+    return final
+      ? "Final check. No verified, comparable prices. The result is unknown."
+      : "No verified, comparable prices. Waiting for a fresh check.";
   const change = (check.margin > 0 ? "+" : check.margin < 0 ? "−" : "") + rupees(Math.abs(check.margin));
   const lead = `${c.target} ${change} vs ${c.baseline}.`;
   if (check.met) return `${lead} Target of ${rupees(Math.round(c.number * 100))} reached.`;
@@ -51,11 +55,12 @@ export function decisionSummary(c: Advantage, check: AdvantageDecision, final: b
 
 /** The final report never turns missing evidence into a price or a shortfall. */
 export function finalReport(c: Advantage, check?: Extract<AdvantageDecision, { shortfall: number }>) {
-  if (!check) return {
-    en: `Final update. I could not verify comparable prices for ${c.target} today. I cannot tell whether your target was met. Check with the market before travelling.`,
-    te: `చివరి సమాచారం. ఈ రోజు ${c.target}లో పోల్చదగిన ధరలు నిర్ధారించలేకపోయాను. లక్ష్యం చేరిందో లేదో చెప్పలేను. బయలుదేరే ముందు మార్కెట్‌లో అడగండి.`,
-    hi: `अंतिम सूचना। आज ${c.target} में तुलना के लिए सही भाव की पुष्टि नहीं हो सकी। लक्ष्य पूरा हुआ या नहीं, कह नहीं सकती। जाने से पहले मंडी से पूछ लें।`,
-  };
+  if (!check)
+    return {
+      en: `Final update. I could not verify comparable prices for ${c.target} today. I cannot tell whether your target was met. Check with the market before travelling.`,
+      te: `చివరి సమాచారం. ఈ రోజు ${c.target}లో పోల్చదగిన ధరలు నిర్ధారించలేకపోయాను. లక్ష్యం చేరిందో లేదో చెప్పలేను. బయలుదేరే ముందు మార్కెట్‌లో అడగండి.`,
+      hi: `अंतिम सूचना। आज ${c.target} में तुलना के लिए सही भाव की पुष्टि नहीं हो सकी। लक्ष्य पूरा हुआ या नहीं, कह नहीं सकती। जाने से पहले मंडी से पूछ लें।`,
+    };
   const { target, baseline, margin, shortfall } = check;
   const difference = Math.abs(margin);
   return {
@@ -70,16 +75,25 @@ export function offerAnswer({ best, date, net, gap, target }: NonNullable<Return
   // The algebraic matching rate can be below the existing offer, even zero.
   // Only read it as a counteroffer when it would actually improve pickup.
   const counter = gap > 0 && target <= 100_000_000;
-  const en = counter ? "With these deductions, ask for at least " + rupees(target) + " per kg." :
-    gap > 0 ? "Check the weight and charges again." : "Keep the existing offer or ask for more.";
-  const te = counter ? "ఇవే కోతలతో కిలోకు కనీసం " + target / 100 + " రూపాయలు అడగండి." :
-    gap > 0 ? "బరువు, కోతలు సరిచూడండి." : "ప్రస్తుత ధర తగ్గించాల్సిన అవసరం లేదు.";
-  const hi = counter ? "इसी कटौती पर कम से कम " + target / 100 + " रुपये प्रति किलो माँगें।" :
-    gap > 0 ? "वज़न और कटौती फिर जाँचें।" : "मौजूदा भाव घटाने की ज़रूरत नहीं है।";
+  const en = counter
+    ? "With these deductions, ask for at least " + rupees(target) + " per kg."
+    : gap > 0
+      ? "Check the weight and charges again."
+      : "Keep the existing offer or ask for more.";
+  const te = counter
+    ? "ఇవే కోతలతో కిలోకు కనీసం " + target / 100 + " రూపాయలు అడగండి."
+    : gap > 0
+      ? "బరువు, కోతలు సరిచూడండి."
+      : "ప్రస్తుత ధర తగ్గించాల్సిన అవసరం లేదు.";
+  const hi = counter
+    ? "इसी कटौती पर कम से कम " + target / 100 + " रुपये प्रति किलो माँगें।"
+    : gap > 0
+      ? "वज़न और कटौती फिर जाँचें।"
+      : "मौजूदा भाव घटाने की ज़रूरत नहीं है।";
   const loss = best.net < 0;
   return {
     en: `On ${date}, pickup leaves ${rupees(net)}. ${loss ? "Even the best trip loses " + rupees(-best.net) : "The best mandi estimate is " + rupees(best.net)} at ${best.name}. ${gap ? (gap > 0 ? best.name : "Pickup") + " leads by " + rupees(amount) : "Both estimates are equal"}. ${en} Confirm the grade and price. You can ask, “What should I say to the buyer?”`,
-    te: `${date} న పికప్‌లో ${net / 100} రూపాయలు మిగులుతాయి. ${loss ? best.name + "కు వెళ్లినా " + (-best.net / 100) + " రూపాయల నష్టం" : "మార్కెట్లలో అత్యధిక అంచనా " + best.name + "లో " + best.net / 100 + " రూపాయలు"}. ${gap ? (gap > 0 ? best.name + "లో" : "పికప్‌లో") + " " + amount / 100 + " రూపాయలు ఎక్కువ" : "రెండూ సమానం"}. ${te} గ్రేడ్, ధర నిర్ధారించుకోండి. “వ్యాపారికి ఏం చెప్పాలి?” అని అడగవచ్చు.`,
-    hi: `${date} को पिकअप से ${net / 100} रुपये बचेंगे। ${loss ? best.name + " में भी " + (-best.net / 100) + " रुपये का नुकसान है" : "मंडियों में सबसे अधिक अनुमान " + best.name + " में " + best.net / 100 + " रुपये है"}। ${gap ? (gap > 0 ? best.name : "पिकअप") + " में " + amount / 100 + " रुपये ज़्यादा" : "दोनों बराबर हैं"}। ${hi} ग्रेड और भाव पक्का करें। आप पूछ सकते हैं, “खरीदार से क्या कहूँ?”`,
+    te: `${date} న పికప్‌లో ${net / 100} రూపాయలు మిగులుతాయి. ${loss ? best.name + "కు వెళ్లినా " + -best.net / 100 + " రూపాయల నష్టం" : "మార్కెట్లలో అత్యధిక అంచనా " + best.name + "లో " + best.net / 100 + " రూపాయలు"}. ${gap ? (gap > 0 ? best.name + "లో" : "పికప్‌లో") + " " + amount / 100 + " రూపాయలు ఎక్కువ" : "రెండూ సమానం"}. ${te} గ్రేడ్, ధర నిర్ధారించుకోండి. “వ్యాపారికి ఏం చెప్పాలి?” అని అడగవచ్చు.`,
+    hi: `${date} को पिकअप से ${net / 100} रुपये बचेंगे। ${loss ? best.name + " में भी " + -best.net / 100 + " रुपये का नुकसान है" : "मंडियों में सबसे अधिक अनुमान " + best.name + " में " + best.net / 100 + " रुपये है"}। ${gap ? (gap > 0 ? best.name : "पिकअप") + " में " + amount / 100 + " रुपये ज़्यादा" : "दोनों बराबर हैं"}। ${hi} ग्रेड और भाव पक्का करें। आप पूछ सकते हैं, “खरीदार से क्या कहूँ?”`,
   };
 }

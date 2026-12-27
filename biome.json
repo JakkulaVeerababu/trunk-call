@@ -1,0 +1,49 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
+  "files": {
+    "includes": [
+      "src/**/*.ts",
+      "test/**/*.ts",
+      "scripts/**",
+      "evals/**",
+      "deploy/**/*.ts",
+      "public/**/*.js",
+      "public/**/*.ts",
+      "public/**/*.css",
+      "*.json",
+      "!package-lock.json"
+    ]
+  },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "complexity": {
+        "noCommaOperator": "off",
+        "noImportantStyles": "off",
+        "useSimpleNumberKeys": "off",
+        "useOptionalChain": "off",
+        "useLiteralKeys": "off",
+        "useIndexOf": "off"
+      },
+      "correctness": { "noVoidTypeReturn": "off", "noUnusedImports": "error", "noUnusedVariables": "error" },
+      "performance": { "useDomNodeTextContent": "off" },
+      "style": {
+        "noNonNullAssertion": "off",
+        "noDescendingSpecificity": "off",
+        "useTemplate": "off",
+        "useExponentiationOperator": "off",
+        "useImportType": "error",
+        "useConst": "error"
+      },
+      "suspicious": {
+        "noAssignInExpressions": "off",
+        "noControlCharactersInRegex": "off",
+        "noDuplicateSelectors": "off",
+        "noImplicitAnyLet": "off",
+        "noMisleadingCharacterClass": "off",
+        "useIterableCallbackReturn": "off"
+      }
+    }
+  }
+}

@@ -10,22 +10,49 @@ import { Listener, speak } from "../src/sarvam/speech.ts";
 import { toCaller, toEnglishLetters } from "../src/sarvam/text.ts";
 
 const telugu = languageById("te");
-const tool = { type: "function" as const, function: { name: "look_up", description: "Look something up on a website", parameters: { type: "object", properties: { goal: { type: "string" } }, required: ["goal"] } } };
+const tool = {
+  type: "function" as const,
+  function: {
+    name: "look_up",
+    description: "Look something up on a website",
+    parameters: { type: "object", properties: { goal: { type: "string" } }, required: ["goal"] },
+  },
+};
 
 /** Bulbul speaks, so Saaras and Dictate have something real to hear. */
 async function spokenPcm(text: string): Promise<Buffer> {
-  const { audios } = await sarvamPost<{ audios: string[] }>("/text-to-speech", { text, model: "bulbul:v4-flash", language_code: "te-IN", speaker: telugu.voice, output_audio_codec: "wav", speech_sample_rate: 16000 });
+  const { audios } = await sarvamPost<{ audios: string[] }>("/text-to-speech", {
+    text,
+    model: "bulbul:v4-flash",
+    language_code: "te-IN",
+    speaker: telugu.voice,
+    output_audio_codec: "wav",
+    speech_sample_rate: 16000,
+  });
   const wav = Buffer.from(audios[0]!, "base64");
   return wav.subarray(wav.indexOf("data") + 8);
 }
 
 function listen(pcm: Buffer): Promise<string> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { listener.close(); reject(new Error("no transcript in 20 s")); }, 20_000);
+    const timer = setTimeout(() => {
+      listener.close();
+      reject(new Error("no transcript in 20 s"));
+    }, 20_000);
     const listener = new Listener(telugu, {
-      onPartial: () => {}, onSpeechStart: () => {},
-      onFinal: (text) => { clearTimeout(timer); clearInterval(pump); listener.close(); resolve(text); },
-      onError: (message) => { clearTimeout(timer); clearInterval(pump); reject(new Error(message)); },
+      onPartial: () => {},
+      onSpeechStart: () => {},
+      onFinal: (text) => {
+        clearTimeout(timer);
+        clearInterval(pump);
+        listener.close();
+        resolve(text);
+      },
+      onError: (message) => {
+        clearTimeout(timer);
+        clearInterval(pump);
+        reject(new Error(message));
+      },
       onClose: () => {},
     });
     const audio = Buffer.concat([pcm, Buffer.alloc(64_000)]);
@@ -39,12 +66,44 @@ function listen(pcm: Buffer): Promise<string> {
 
 const question = "మదనపల్లె మార్కెట్‌లో టమాటా ధర ఎంత?";
 const checks: Record<string, () => Promise<unknown>> = {
-  "105B conversation": async () => (await chat({ model: "sarvam-105b-conversations", messages: [{ role: "system", content: "Use look_up for facts." }, { role: "user", content: question }], tools: [tool], maxTokens: 300 })).calls,
+  "105B conversation": async () =>
+    (
+      await chat({
+        model: "sarvam-105b-conversations",
+        messages: [
+          { role: "system", content: "Use look_up for facts." },
+          { role: "user", content: question },
+        ],
+        tools: [tool],
+        maxTokens: 300,
+      })
+    ).calls,
   "Token Factory sees": async () => {
     const image = (await readFile(new URL("../test/fixtures/page.jpg", import.meta.url))).toString("base64");
-    return (await chat({ model: "glm5.3-flash", reasoning: "low", maxTokens: 1500, toolChoice: "required", tools: [tool], messages: [{ role: "user", content: [{ type: "text", text: "Call look_up with the name of this website as the goal." }, { type: "image_url", image_url: { url: `data:image/jpeg;base64,${image}` } }] }] })).calls;
+    return (
+      await chat({
+        model: "glm5.3-flash",
+        reasoning: "low",
+        maxTokens: 1500,
+        toolChoice: "required",
+        tools: [tool],
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: "Call look_up with the name of this website as the goal." },
+              { type: "image_url", image_url: { url: `data:image/jpeg;base64,${image}` } },
+            ],
+          },
+        ],
+      })
+    ).calls;
   },
-  Prism: () => yesNo('Next action: click the button labelled "Pay now"', { commits: { ask: "Would this change something in the real world?" }, search: { ask: "Is this only a search?" } }),
+  Prism: () =>
+    yesNo('Next action: click the button labelled "Pay now"', {
+      commits: { ask: "Would this change something in the real world?" },
+      search: { ask: "Is this only a search?" },
+    }),
   "Bulbul voice": async () => `${Math.round((await speak(telugu.greeting, telugu)).length / 1024)} KB mp3`,
   Mayura: () => toCaller("I have opened the market price website.", telugu),
   "Letters to English": () => toEnglishLetters("మదనపల్లె", telugu),
@@ -54,16 +113,22 @@ const checks: Record<string, () => Promise<unknown>> = {
 
 const meter = new Meter();
 await currentMeter.run(meter, () =>
-  Promise.all(Object.entries(checks).map(async ([name, run]) => {
-    const started = Date.now();
-    try {
-      const result = await run();
-      console.log(`ok    ${name.padEnd(19)} ${String(Date.now() - started).padStart(6)}ms  ${JSON.stringify(result)}`);
-    } catch (error) {
-      console.log(`FAIL  ${name.padEnd(19)} ${String(Date.now() - started).padStart(6)}ms  ${(error as Error).message}`);
-      process.exitCode = 1;
-    }
-  })),
+  Promise.all(
+    Object.entries(checks).map(async ([name, run]) => {
+      const started = Date.now();
+      try {
+        const result = await run();
+        console.log(
+          `ok    ${name.padEnd(19)} ${String(Date.now() - started).padStart(6)}ms  ${JSON.stringify(result)}`,
+        );
+      } catch (error) {
+        console.log(
+          `FAIL  ${name.padEnd(19)} ${String(Date.now() - started).padStart(6)}ms  ${(error as Error).message}`,
+        );
+        process.exitCode = 1;
+      }
+    }),
+  ),
 );
 console.log(`cost  about ₹${meter.rupees.toFixed(3)}`);
 process.exit();

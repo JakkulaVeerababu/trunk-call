@@ -6,7 +6,9 @@ import type { Outcome } from "./calls.ts";
 const file = new URL(`../public/${process.argv[2] ?? "report.json"}`, import.meta.url);
 const { day, calls }: { day: string; calls: Outcome[] } = JSON.parse(readFileSync(file, "utf8"));
 const flags: string[] = [];
-let vegetable = 0, mandi = 0, markedRight = 0;
+let vegetable = 0,
+  mandi = 0,
+  markedRight = 0;
 
 for (const [index, call] of calls.entries()) {
   const text = call.quotes.join("\n");
@@ -15,10 +17,16 @@ for (const [index, call] of calls.entries()) {
   const problem = priceColumnProblem(call.answer, call.quotes, text);
   if (!problem) continue;
   if (call.result === "right") markedRight++;
-  flags.push(`#${index + 1} · ${call.language} · ${call.kind} · originally ${call.result}\n  ${call.answer}\n  ${problem}`);
+  flags.push(
+    `#${index + 1} · ${call.language} · ${call.kind} · originally ${call.result}\n  ${call.answer}\n  ${problem}`,
+  );
 }
 
-console.log(`${day} · ${calls.length} saved calls · ${vegetable} vegetable and ${mandi} mandi records with source markers`);
+console.log(
+  `${day} · ${calls.length} saved calls · ${vegetable} vegetable and ${mandi} mandi records with source markers`,
+);
 console.log(`${flags.length} price checks flagged, including ${markedRight} originally marked right.\n`);
 for (const flag of flags) console.log(flag + "\n");
-console.log("This checks saved English answers against saved quotes only. It does not verify audio, refetch pages or measure current accuracy.");
+console.log(
+  "This checks saved English answers against saved quotes only. It does not verify audio, refetch pages or measure current accuracy.",
+);

@@ -9,15 +9,25 @@ test("looks up a price from start to finish on a real page", async () => {
   const events: TaskEvent[] = [];
   const seen: string[] = [];
   const result = await runTask(task, hooks(events), {
-    judge, open: practiceBrowser,
-    think: script([
-      { name: "select", args: (ref) => ({ ref: ref("Market"), option: "Madanapalle", why: "market" }) },
-      { name: "ask_caller", args: () => ({ question: "Which crop?" }) },
-      { name: "type", args: (ref) => ({ ref: ref("Crop"), text: "Tomato", submit: false, why: "crop" }) },
-      { name: "click", args: (ref) => ({ ref: ref("Show prices"), why: "see prices" }) },
-      { name: "finish", args: () => ({ answer: "The price is 99999 rupees.", quotes: ["the price is 99999"] }) },
-      { name: "finish", args: () => ({ answer: "Tomato in Madanapalle is 1850 rupees a quintal.", quotes: ["Madanapalle Tomato 1,850"] }) },
-    ], seen),
+    judge,
+    open: practiceBrowser,
+    think: script(
+      [
+        { name: "select", args: (ref) => ({ ref: ref("Market"), option: "Madanapalle", why: "market" }) },
+        { name: "ask_caller", args: () => ({ question: "Which crop?" }) },
+        { name: "type", args: (ref) => ({ ref: ref("Crop"), text: "Tomato", submit: false, why: "crop" }) },
+        { name: "click", args: (ref) => ({ ref: ref("Show prices"), why: "see prices" }) },
+        { name: "finish", args: () => ({ answer: "The price is 99999 rupees.", quotes: ["the price is 99999"] }) },
+        {
+          name: "finish",
+          args: () => ({
+            answer: "Tomato in Madanapalle is 1850 rupees a quintal.",
+            quotes: ["Madanapalle Tomato 1,850"],
+          }),
+        },
+      ],
+      seen,
+    ),
   });
   assert.equal(result.status, "done", JSON.stringify(result));
   assert.match(result.status === "done" ? result.answer : "", /1850/);
@@ -29,7 +39,8 @@ test("looks up a price from start to finish on a real page", async () => {
 test("never types into a one-time-code field, and never registers without a yes", async () => {
   const events: TaskEvent[] = [];
   const result = await runTask(task, hooks(events, false), {
-    judge, open: practiceBrowser,
+    judge,
+    open: practiceBrowser,
     think: script([
       { name: "type", args: (ref) => ({ ref: ref("OTP"), text: "1234", submit: true, why: "code" }) },
       { name: "click", args: (ref) => ({ ref: ref("Register as a trader"), why: "register" }) },
@@ -45,12 +56,25 @@ const complaint = (last: Move): Move[] => [
   { name: "type", args: (ref) => ({ ref: ref("Your name"), text: "Lakshmi", submit: false, why: "name" }) },
   { name: "type", args: (ref) => ({ ref: ref("Village"), text: "Dommeru", submit: false, why: "place" }) },
   { name: "select", args: (ref) => ({ ref: ref("Problem"), option: "Street light not working", why: "problem" }) },
-  { name: "type", args: (ref) => ({ ref: ref("What is wrong"), text: "Dark for a week near the temple", submit: false, why: "details" }) },
+  {
+    name: "type",
+    args: (ref) => ({
+      ref: ref("What is wrong"),
+      text: "Dark for a week near the temple",
+      submit: false,
+      why: "details",
+    }),
+  },
   { name: "click", args: (ref) => ({ ref: ref("Send complaint"), why: "Send the complaint" }) },
   last,
 ];
 const sends = (async (state: string, questions: object) =>
-  Object.fromEntries(Object.keys(questions).map((key) => [key, key === "supported" ? 0.96 : /Send complaint/.test(state.split("Next action")[1] ?? "") ? 0.95 : 0.04]))) as Judge;
+  Object.fromEntries(
+    Object.keys(questions).map((key) => [
+      key,
+      key === "supported" ? 0.96 : /Send complaint/.test(state.split("Next action")[1] ?? "") ? 0.95 : 0.04,
+    ]),
+  )) as Judge;
 
 test("a form is sent only after the caller hears it and says yes", async () => {
   serve("../public/practice.html");
@@ -58,20 +82,34 @@ test("a form is sent only after the caller hears it and says yes", async () => {
     for (const yes of [true, false]) {
       const heard: string[][] = [];
       let sent = false;
-      const result = await runTask({ goal: "Send a practice complaint about a street light", siteId: "practice" }, {
-        ...hooks([]),
-        confirm: async (_action, _reason, filled) => {
-          heard.push(filled);
-          return yes;
+      const result = await runTask(
+        { goal: "Send a practice complaint about a street light", siteId: "practice" },
+        {
+          ...hooks([]),
+          confirm: async (_action, _reason, filled) => {
+            heard.push(filled);
+            return yes;
+          },
         },
-      }, {
-        judge: sends, open: practiceBrowser,
-        think: async (request) => {
-          sent ||= /Reference number: PRACTICE-\d/.test((request.messages[1]!.content as { text: string }[])[0]!.text);
-          return steps(request);
+        {
+          judge: sends,
+          open: practiceBrowser,
+          think: async (request) => {
+            sent ||= /Reference number: PRACTICE-\d/.test(
+              (request.messages[1]!.content as { text: string }[])[0]!.text,
+            );
+            return steps(request);
+          },
         },
-      });
-      assert.deepEqual(heard, [["Your name: Lakshmi", "Village or ward: Dommeru", "Problem: Street light not working", "What is wrong: Dark for a week near the temple"]]);
+      );
+      assert.deepEqual(heard, [
+        [
+          "Your name: Lakshmi",
+          "Village or ward: Dommeru",
+          "Problem: Street light not working",
+          "What is wrong: Dark for a week near the temple",
+        ],
+      ]);
       assert.equal(sent, yes, yes ? "sent after a yes" : "nothing is sent after a no");
       assert.equal(result.status, yes ? "done" : "failed", JSON.stringify(result));
       steps = script(complaint(finished));
@@ -80,7 +118,10 @@ test("a form is sent only after the caller hears it and says yes", async () => {
     serve("./fixtures/mandi.html");
   }
 });
-const finished: Move = { name: "finish", args: () => ({ answer: "The practice complaint was received.", quotes: ["Practice complaint received"] }) };
+const finished: Move = {
+  name: "finish",
+  args: () => ({ answer: "The practice complaint was received.", quotes: ["Practice complaint received"] }),
+};
 let steps = script(complaint(finished));
 
 test("refuses to leave the allowed sites", async () => {

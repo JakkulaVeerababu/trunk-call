@@ -1,12 +1,12 @@
-import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, rmdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmdirSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Cooperative, DeskError, splitFare } from "../src/cooperative-store.ts";
+import { type TestContext, test } from "node:test";
 import { cooperativeRoute, cooperativeVoice } from "../src/cooperative.ts";
-import { createServer } from "node:http";
+import { Cooperative, DeskError, splitFare } from "../src/cooperative-store.ts";
 
 function fixture(t: TestContext, quota = 100) {
   let now = Date.parse("2026-12-26T17:00:00Z");
@@ -15,41 +15,53 @@ function fixture(t: TestContext, quota = 100) {
   const admin = db.administer("create", "alpha", "Farmers Group", String(quota));
   const member = db.administer("member", "alpha");
   const other = db.administer("member", "alpha");
-  const a = admin.token!, b = member.token!, c = other.token!;
-  const action = (token: string, cmd: string, payload: object = {}) => db.action(token, { action: cmd, nonce: randomUUID(), ...payload });
+  const a = admin.token!,
+    b = member.token!,
+    c = other.token!;
+  const action = (token: string, cmd: string, payload: object = {}) =>
+    db.action(token, { action: cmd, nonce: randomUUID(), ...payload });
   const view = (token: string) => db.action(token, { action: "view" });
   const until = now + 120_000;
-  const offer = { source: "Local growers", kind: "buyer", area: "Chittoor", crop: "Tomato",
-    grade: "Class A", paise: 2954, checked: true, spoken: true, until };
+  const offer = {
+    source: "Local growers",
+    kind: "buyer",
+    area: "Chittoor",
+    crop: "Tomato",
+    grade: "Class A",
+    paise: 2954,
+    checked: true,
+    spoken: true,
+    until,
+  };
   const trip = { from: "Kalikiri", to: "Chittoor", capacity: 2000, fare: 200000, spoken: true, checked: true, until };
-  return { db, a, b, c, admin, member, other, action, view, offer, trip, tick: (ms: number) => now += ms };
+  return { db, a, b, c, admin, member, other, action, view, offer, trip, tick: (ms: number) => (now += ms) };
 }
 
-test("allocation is coordinator-only, counted once per request, and expires after 30 IST days", t => {
-  const {db,a,b,action,view,tick}=fixture(t,1);
-  const ticket={nonce:randomUUID(),topic:"Scheme",note:"Check form",consent:true};
-  action(b,"request",ticket);
-  action(b,"request",ticket);
-  const today=view(a).sponsor!;
-  assert.equal(today.requests,1);
-  assert.equal(today.days[0]!.help,1);
-  assert.equal(today.remaining,0);
-  assert.equal(today.averagePaise,null);
-  assert.equal("sponsor" in view(b),false);
-  const day=today.days[0]!.day;
-  assert.throws(()=>db.administer("allocation","alpha",day,"225"),DeskError);
+test("allocation is coordinator-only, counted once per request, and expires after 30 IST days", (t) => {
+  const { db, a, b, action, view, tick } = fixture(t, 1);
+  const ticket = { nonce: randomUUID(), topic: "Scheme", note: "Check form", consent: true };
+  action(b, "request", ticket);
+  action(b, "request", ticket);
+  const today = view(a).sponsor!;
+  assert.equal(today.requests, 1);
+  assert.equal(today.days[0]!.help, 1);
+  assert.equal(today.remaining, 0);
+  assert.equal(today.averagePaise, null);
+  assert.equal("sponsor" in view(b), false);
+  const day = today.days[0]!.day;
+  assert.throws(() => db.administer("allocation", "alpha", day, "225"), DeskError);
   tick(5_400_000);
-  assert.throws(()=>db.administer("allocation","alpha",day,"-1"),DeskError);
-  db.administer("allocation","alpha",day,"225");
-  assert.throws(()=>db.administer("allocation","alpha",day,"0"),DeskError);
-  const ledger=view(a).sponsor!;
-  assert.deepEqual([ledger.billed,ledger.averagePaise,ledger.remaining],[1,225,1]);
-  assert.doesNotMatch(JSON.stringify(ledger),/Check form|Scheme/);
-  tick(29*86_400_000);
-  assert.equal(view(a).sponsor!.requests,0);
+  assert.throws(() => db.administer("allocation", "alpha", day, "-1"), DeskError);
+  db.administer("allocation", "alpha", day, "225");
+  assert.throws(() => db.administer("allocation", "alpha", day, "0"), DeskError);
+  const ledger = view(a).sponsor!;
+  assert.deepEqual([ledger.billed, ledger.averagePaise, ledger.remaining], [1, 225, 1]);
+  assert.doesNotMatch(JSON.stringify(ledger), /Check form|Scheme/);
+  tick(29 * 86_400_000);
+  assert.equal(view(a).sponsor!.requests, 0);
 });
 
-test("reopening a file keeps state, stores only hashed codes and invalidates rotated credentials", t => {
+test("reopening a file keeps state, stores only hashed codes and invalidates rotated credentials", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "trunk-coop-"));
   const path = join(dir, "test.sqlite");
   const first = new Cooperative(path);
@@ -57,13 +69,17 @@ test("reopening a file keeps state, stores only hashed codes and invalidates rot
   first.close();
   assert.equal(readFileSync(path).includes(admin.token!), false);
   const next = new Cooperative(path);
-  t.after(() => { next.close(); rmSync(path, { force: true }); rmdirSync(dir); });
+  t.after(() => {
+    next.close();
+    rmSync(path, { force: true });
+    rmdirSync(dir);
+  });
   const rotated = next.administer("rotate", "demo", admin.id!);
   assert.throws(() => next.action(admin.token!, { action: "view" }), DeskError);
   assert.equal(next.action(rotated.token!, { action: "view" }).quota.limit, 12);
 });
 
-test("a different cooperative cannot view or mutate a known resource ID", t => {
+test("a different cooperative cannot view or mutate a known resource ID", (t) => {
   const { a, b, db, trip, view, action } = fixture(t);
   const other = db.administer("create", "beta", "New Group", "15").token!;
   const route = action(a, "trip", trip).trips[0]!;
@@ -75,12 +91,18 @@ test("a different cooperative cannot view or mutate a known resource ID", t => {
   assert.equal(view(a).trips.length, 1);
 });
 
-test("only unexpired, expressly published offers are read and coordinator checks are mandatory", t => {
+test("only unexpired, expressly published offers are read and coordinator checks are mandatory", (t) => {
   const { a, b, offer, admin, db, action, view, tick } = fixture(t);
   const words = "cooperative offers " + admin.bulletin.split("").join(" ");
   const speak = (command = words) => cooperativeVoice("", command, "English", db);
   assert.throws(() => action(b, "offer", offer), DeskError);
-  for (const invalid of [{ checked: false }, { paise: 1.01 }, { grade: "A 9911223344" }, { until: 0 }, { source: "<img>" }])
+  for (const invalid of [
+    { checked: false },
+    { paise: 1.01 },
+    { grade: "A 9911223344" },
+    { until: 0 },
+    { source: "<img>" },
+  ])
     assert.throws(() => action(a, "offer", { ...offer, ...invalid }), DeskError);
   action(a, "offer", { ...offer, spoken: false, source: "Private group" });
   assert.doesNotMatch(speak()!, /Private group/);
@@ -104,12 +126,15 @@ test("fare shares preserve each paise, including ties and maximum allowed dimens
   for (let n = 1; n <= 40; n++) {
     const kg = Array.from({ length: n }, (_, i) => 100000 - i);
     const shares = splitFare(100000000, kg);
-    assert.equal(shares.reduce((sum, value) => sum + value, 0), 100000000);
-    shares.forEach((p, i) => assert.ok(Math.abs(p - kg[i]! * 100000000 / kg.reduce((s, v) => s + v, 0)) < 1));
+    assert.equal(
+      shares.reduce((sum, value) => sum + value, 0),
+      100000000,
+    );
+    shares.forEach((p, i) => assert.ok(Math.abs(p - (kg[i]! * 100000000) / kg.reduce((s, v) => s + v, 0)) < 1));
   }
 });
 
-test("membership changes reset all approvals. Only agreed amounts can be confirmed by coordinator", t => {
+test("membership changes reset all approvals. Only agreed amounts can be confirmed by coordinator", (t) => {
   const { a, b, c, member, trip, admin, db, action, view, tick } = fixture(t);
   const id = action(a, "trip", trip).trips[0]!.id;
   assert.match(cooperativeVoice("", "cooperative trucks " + admin.bulletin, "en", db)!, /Kalikiri.*2000/);
@@ -137,7 +162,7 @@ test("membership changes reset all approvals. Only agreed amounts can be confirm
   assert.throws(() => action(b, "approve", { id, revision: 5, share: 200000, consent: true }), DeskError);
 });
 
-test("daily sponsorship has an atomic IST rollover and replay protection; private replies stay private", t => {
+test("daily sponsorship has an atomic IST rollover and replay protection; private replies stay private", (t) => {
   const { a, b, c, action, view, tick } = fixture(t, 1);
   const ticket = { nonce: randomUUID(), topic: "Scheme", note: "Explain insurance", consent: true };
   assert.throws(() => action(b, "request", { ...ticket, consent: "yes" }), DeskError);
@@ -162,7 +187,7 @@ test("daily sponsorship has an atomic IST rollover and replay protection; privat
   assert.equal(view(a).requests.length, 0);
 });
 
-test("actual net outcomes separate reviewed receipts from self-reports and honor deletion or revocation", t => {
+test("actual net outcomes separate reviewed receipts from self-reports and honor deletion or revocation", (t) => {
   const { a, b, c, db, member, action, view, tick } = fixture(t);
   const sale = { crop: "Tomato", kg: 500, paise: 2900, charges: 10000, expected: 1477000, consent: true };
   assert.throws(() => action(b, "sale", { ...sale, consent: false }), DeskError);
@@ -186,16 +211,24 @@ test("actual net outcomes separate reviewed receipts from self-reports and honor
   assert.equal(view(a).reported.count, 0);
 });
 
-test("family sponsorship shares the daily quota and keeps every sale private, even from the sponsor", t => {
+test("family sponsorship shares the daily quota and keeps every sale private, even from the sponsor", (t) => {
   const { db, action, view, offer } = fixture(t);
   const sponsor = db.administer("family", "home", "Home group", "1");
-  const one = db.administer("member", "home").token!, two = db.administer("member", "home").token!;
+  const one = db.administer("member", "home").token!,
+    two = db.administer("member", "home").token!;
   assert.equal(sponsor.bulletin, "");
   assert.ok(view(sponsor.token!).account.coordinator);
   assert.throws(() => action(sponsor.token!, "offer", offer), DeskError);
   action(sponsor.token!, "offer", { ...offer, spoken: false });
   assert.equal(view(one).offers[0]!.spoken, false);
-  const sale = action(one, "sale", { crop: "Tomato", kg: 400, paise: 3000, charges: 0, expected: 1250000, consent: true }).sales[0]!;
+  const sale = action(one, "sale", {
+    crop: "Tomato",
+    kg: 400,
+    paise: 3000,
+    charges: 0,
+    expected: 1250000,
+    consent: true,
+  }).sales[0]!;
   for (const who of [sponsor.token!, two]) {
     assert.equal(view(who).reported.count, 0);
     assert.deepEqual(view(who).sales, []);
@@ -208,17 +241,30 @@ test("family sponsorship shares the daily quota and keeps every sale private, ev
   assert.throws(() => action(two, "request", ticket), DeskError);
 });
 
-test("cooperative route requires same-origin JSON and bearer credentials without echoing them", async t => {
+test("cooperative route requires same-origin JSON and bearer credentials without echoing them", async (t) => {
   const { db, b } = fixture(t);
-  const server = createServer((req, res) => void cooperativeRoute(req, res, "loopback",
-    req.headers.origin === "https://desk.test", db.action.bind(db)));
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => { server.closeAllConnections(); server.close(); });
+  const server = createServer(
+    (req, res) =>
+      void cooperativeRoute(req, res, "loopback", req.headers.origin === "https://desk.test", db.action.bind(db)),
+  );
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
   const addr = server.address();
   assert.ok(addr && typeof addr !== "string");
   const request = (params: Record<string, string> = {}, body = JSON.stringify({ action: "view" })) =>
-    fetch("http://127.0.0.1:" + addr.port, { method: "POST", body,
-      headers: { origin: "https://desk.test", authorization: "Bearer " + b, "content-type": "application/json", ...params } });
+    fetch("http://127.0.0.1:" + addr.port, {
+      method: "POST",
+      body,
+      headers: {
+        origin: "https://desk.test",
+        authorization: "Bearer " + b,
+        "content-type": "application/json",
+        ...params,
+      },
+    });
   assert.equal((await request({ origin: "https://other.test" })).status, 403);
   assert.equal((await request({ "content-type": "text/plain" })).status, 403);
   assert.equal((await request({ authorization: "" })).status, 401);

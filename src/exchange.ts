@@ -6,7 +6,8 @@ import { Keeper, type Owner, type Watch } from "./watch.ts";
 const DEVICE = /^[a-f0-9-]{32,40}$/;
 
 /** A browser proves who it is with a long random name that only it knows. */
-export const ownerFrom = (device: unknown): Owner | undefined => (typeof device === "string" && DEVICE.test(device) ? { kind: "browser", id: device } : undefined);
+export const ownerFrom = (device: unknown): Owner | undefined =>
+  typeof device === "string" && DEVICE.test(device) ? { kind: "browser", id: device } : undefined;
 
 /** Long enough for a phone to ring and the news to be heard. */
 const DIALLING_MS = 90_000;
@@ -24,7 +25,12 @@ export class Exchange {
 
   constructor(file: string | null = "watches.json", place: typeof ringPhone = ringPhone) {
     this.place = place;
-    this.keeper = new Keeper({ file, changed: (owner) => this.tellPages(owner), ring: (watch) => this.ring(watch), busy: (owner) => (this.talking.get(name(owner)) ?? 0) > 0 || this.dialling(owner) });
+    this.keeper = new Keeper({
+      file,
+      changed: (owner) => this.tellPages(owner),
+      ring: (watch) => this.ring(watch),
+      busy: (owner) => (this.talking.get(name(owner)) ?? 0) > 0 || this.dialling(owner),
+    });
   }
 
   /** Rings a phone. The words are spoken as soon as somebody picks up. */
@@ -35,18 +41,25 @@ export class Exchange {
     // but never cache an unprotected opening or send private news to the dialer.
     const locked = !!watch?.owner.taskKey;
     if (locked) words = privateGreeting(language);
-    if (watch?.news && !watch.handsetTrial && !locked && watch.kind!=="reminder") {
-      if(language==="te") words+=" విన్నట్లయితే అందింది అని చెప్పండి.";
-      if(language==="hi") words+=" सुन लिया तो सुन लिया कहें।";
-      if(language==="en") words+=" Say received if you heard this update.";
+    if (watch?.news && !watch.handsetTrial && !locked && watch.kind !== "reminder") {
+      if (language === "te") words += " విన్నట్లయితే అందింది అని చెప్పండి.";
+      if (language === "hi") words += " सुन लिया तो सुन लिया कहें।";
+      if (language === "en") words += " Say received if you heard this update.";
     }
-    const call = { at: Date.now(), locked, ...(watch?.news ? { watchId: watch.id, ...(locked ? {} : { news: watch.news }) } : {}) };
+    const call = {
+      at: Date.now(),
+      locked,
+      ...(watch?.news ? { watchId: watch.id, ...(locked ? {} : { news: watch.news }) } : {}),
+    };
     this.dialled.set(name(owner), call);
     const rang = await (watch?.handsetTrial
-      ? this.place(owner.id, language, words, watch.id, attempt => { watch.trialAttempt = attempt; })
-      : this.place(owner.id, language, words, watch?.id, attempt=>{
-        if(watch && attempt.length<=180) watch.deliveryAttempt=attempt;
-      })).catch(() => false);
+      ? this.place(owner.id, language, words, watch.id, (attempt) => {
+          watch.trialAttempt = attempt;
+        })
+      : this.place(owner.id, language, words, watch?.id, (attempt) => {
+          if (watch && attempt.length <= 180) watch.deliveryAttempt = attempt;
+        })
+    ).catch(() => false);
     if (!rang && this.dialled.get(name(owner)) === call) this.dialled.delete(name(owner));
     return rang;
   }
@@ -70,15 +83,24 @@ export class Exchange {
   /** What they heard when they picked up, so they can ask about it. */
   currentDelivery(owner: Owner): string | undefined {
     const call = this.dialled.get(name(owner));
-    if (call?.watchId && Date.now() - call.at < DIALLING_MS
-      && this.keeper.of(owner).some(w => w.id === call.watchId && !w.handsetTrial && w.state === "ringing" && w.kind !== "daily")) return call.watchId;
+    if (
+      call?.watchId &&
+      Date.now() - call.at < DIALLING_MS &&
+      this.keeper
+        .of(owner)
+        .some((w) => w.id === call.watchId && !w.handsetTrial && w.state === "ringing" && w.kind !== "daily")
+    )
+      return call.watchId;
     return undefined;
   }
 
   newsToldTo(owner: Owner): Watch["news"] {
     const call = this.dialled.get(name(owner));
-    return call?.watchId && Date.now() - call.at < DIALLING_MS
-      && this.keeper.of(owner).some(w => w.id === call.watchId && !w.handsetTrial && w.state === "ringing") ? call.news : undefined;
+    return call?.watchId &&
+      Date.now() - call.at < DIALLING_MS &&
+      this.keeper.of(owner).some((w) => w.id === call.watchId && !w.handsetTrial && w.state === "ringing")
+      ? call.news
+      : undefined;
   }
 
   callBegan(owner: Owner): void {
@@ -125,6 +147,12 @@ export class Exchange {
   private async ring(watch: Watch): Promise<boolean> {
     if (watch.owner.kind === "phone") return this.dial(watch.owner, watch.language, watch.news!.spoken, watch);
     this.tellPages(watch.owner);
-    return this.send(watch.owner, { type: "ring", id: watch.id, language: watch.language, about: watch.about, demo: watch.demo || watch.routine });
+    return this.send(watch.owner, {
+      type: "ring",
+      id: watch.id,
+      language: watch.language,
+      about: watch.about,
+      demo: watch.demo || watch.routine,
+    });
   }
 }

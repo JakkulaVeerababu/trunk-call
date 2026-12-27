@@ -21,26 +21,39 @@ export function spellings(name: string): string[] {
   const base = name.trim().replace(/\s+/g, " ").toLowerCase();
   const found = new Set([base, base.replace(/zh/g, "l"), base.replace(/([a-z])\1/g, "$1")]);
   for (const start of [...found]) {
-    for (const match of start.matchAll(/(?<=[aeiou])([ltdnkmpr])(?=[aeiou]|$)/g)) found.add(`${start.slice(0, match.index)}${match[1]}${start.slice(match.index)}`);
+    for (const match of start.matchAll(/(?<=[aeiou])([ltdnkmpr])(?=[aeiou]|$)/g))
+      found.add(`${start.slice(0, match.index)}${match[1]}${start.slice(match.index)}`);
   }
-  for (const [from, to] of [[/w/g, "v"], [/v/g, "w"], [/th/g, "t"], [/oo/g, "u"], [/ee/g, "i"]] as const) found.add(base.replace(from, to));
+  for (const [from, to] of [
+    [/w/g, "v"],
+    [/v/g, "w"],
+    [/th/g, "t"],
+    [/oo/g, "u"],
+    [/ee/g, "i"],
+  ] as const)
+    found.add(base.replace(from, to));
   return [...found].filter((item) => item.length >= 3).slice(0, 10);
 }
 
 export type Fetcher = (names: string[]) => Promise<Place[]>;
 
-interface PostOfficeList { PostOffice: { Name: string; District: string; State: string }[] | null }
+interface PostOfficeList {
+  PostOffice: { Name: string; District: string; State: string }[] | null;
+}
 
 /** Asks from inside the browser: its certificate handling copes with this server, and Node's does not. */
 const fromPostOffices: Fetcher = async (names) => {
   const browser = await OperatorBrowser.open();
   try {
     const addresses = names.map((name) => `https://api.postalpincode.in/postoffice/${encodeURIComponent(name)}`);
-    const ask = async (limitMs: number) => (await browser.readJson(addresses, limitMs).catch(() => [])) as (PostOfficeList[] | null)[];
+    const ask = async (limitMs: number) =>
+      (await browser.readJson(addresses, limitMs).catch(() => [])) as (PostOfficeList[] | null)[];
     // This server is sometimes silent for a while. A second try is quicker than a long wait.
     let lists = await ask(5000);
     if (!lists.some(Boolean)) lists = await ask(6000);
-    return lists.flatMap((list) => list?.[0]?.PostOffice ?? []).map((office) => ({ name: office.Name, district: office.District, state: office.State }));
+    return lists
+      .flatMap((list) => list?.[0]?.PostOffice ?? [])
+      .map((office) => ({ name: office.Name, district: office.District, state: office.State }));
   } finally {
     await browser.close();
   }
@@ -76,7 +89,12 @@ const consonants = (name: string) => name.replace(/[aeiou]/g, "");
  * It starts with the same letters and lies in a state the caller named or whose language
  * they speak. Null if two are equally close, because then only the caller can say.
  */
-export async function closestPlace(name: string, words: string, home: string[], fetcher: Fetcher = remembered): Promise<Place | null> {
+export async function closestPlace(
+  name: string,
+  words: string,
+  home: string[],
+  fetcher: Fetcher = remembered,
+): Promise<Place | null> {
   const letters = name.toLowerCase().replace(/[^a-z]/g, "");
   if (letters.length < 6) return null;
   const wanted = sound(letters);
@@ -85,22 +103,36 @@ export async function closestPlace(name: string, words: string, home: string[], 
   const near = found
     .filter((place) => home.includes(place.state) || said.includes(sound(place.state)))
     // Vowels are misheard far more often than consonants, so a wrong consonant counts twice.
-    .map((place) => ({ place, off: distance(sound(place.name), wanted) + distance(consonants(sound(place.name)), consonants(wanted)) }))
+    .map((place) => ({
+      place,
+      off: distance(sound(place.name), wanted) + distance(consonants(sound(place.name)), consonants(wanted)),
+    }))
     .sort((a, b) => a.off - b.off);
   const [first] = near;
   if (!first || first.off > Math.max(2, Math.floor(wanted.length * 0.25))) return null;
-  const same = (place: Place) => sound(place.name) === sound(first.place.name) && place.district === first.place.district;
+  const same = (place: Place) =>
+    sound(place.name) === sound(first.place.name) && place.district === first.place.district;
   return near.some((item) => item.off === first.off && !same(item.place)) ? null : first.place;
 }
 
 /** Every place whose name sounds the same. Places in a district or state the caller mentioned come first, then those where the caller's language is spoken. */
-export async function placesNamed(name: string, words: string, fetcher: Fetcher = remembered, home: string[] = []): Promise<Place[]> {
+export async function placesNamed(
+  name: string,
+  words: string,
+  fetcher: Fetcher = remembered,
+  home: string[] = [],
+): Promise<Place[]> {
   const wanted = sound(name);
   if (wanted.length < 3) return [];
   const found = await fetcher(spellings(name)).catch(() => []);
   const places = new Map<string, Place>();
-  for (const place of found) if (sound(place.name.replace(/\(.*?\)|\b(s\.?o|b\.?o|h\.?o)\b\.?/gi, "")) === wanted) places.set(`${place.name}|${place.district}|${place.state}`, place);
+  for (const place of found)
+    if (sound(place.name.replace(/\(.*?\)|\b(s\.?o|b\.?o|h\.?o)\b\.?/gi, "")) === wanted)
+      places.set(`${place.name}|${place.district}|${place.state}`, place);
   const said = words.split(/[^A-Za-z]+/).map(sound);
-  const mentioned = (place: Place) => Number(said.includes(sound(place.district))) * 4 + Number(sound(words).includes(sound(place.state))) * 2 + Number(home.includes(place.state));
+  const mentioned = (place: Place) =>
+    Number(said.includes(sound(place.district))) * 4 +
+    Number(sound(words).includes(sound(place.state))) * 2 +
+    Number(home.includes(place.state));
   return [...places.values()].sort((a, b) => mentioned(b) - mentioned(a)).slice(0, 12);
 }

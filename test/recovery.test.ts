@@ -1,17 +1,19 @@
-import { WHOLE } from "./pace.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate as tick } from "node:timers/promises";
-import { Recovery, type Restore } from "../src/recover.ts";
-import { PhoneDesk, type PhoneReply } from "../src/phone.ts";
-import { Exchange } from "../src/exchange.ts";
 import { Call, type CallEvent } from "../src/call.ts";
-import { comparisonDraft } from "../src/operator/market-turn.ts";
+import { Exchange } from "../src/exchange.ts";
 import type { OperatorBrowser } from "../src/operator/browser.ts";
+import { comparisonDraft } from "../src/operator/market-turn.ts";
+import { PhoneDesk, type PhoneReply } from "../src/phone.ts";
+import { Recovery, type Restore } from "../src/recover.ts";
 import { isoDay } from "../src/when.ts";
+import { WHOLE } from "./pace.ts";
 
-const phone = "+919876543210", other = "+919876543211";
-const query = "Compare net proceeds for 500 kg of Tomato at Madanapalle, Annamayya, Andhra Pradesh (₹600 per trip, 0% commission) and Chittoor, Chittoor, Andhra Pradesh (₹1400 per trip, 2% commission, 5% spoilage). Use comparable mandi prices.";
+const phone = "+919876543210",
+  other = "+919876543211";
+const query =
+  "Compare net proceeds for 500 kg of Tomato at Madanapalle, Annamayya, Andhra Pradesh (₹600 per trip, 0% commission) and Chittoor, Chittoor, Andhra Pradesh (₹1400 per trip, 2% commission, 5% spoilage). Use comparable mandi prices.";
 const comparison = comparisonDraft(query)!;
 
 function digits(reply: Restore | PhoneReply) {
@@ -21,7 +23,8 @@ function digits(reply: Restore | PhoneReply) {
   assert.ok(issued?.[0] === issued?.[1]);
   return issued![0]!.replace(/, /g, "");
 }
-const native = (s: string, zero: string) => [...s].map(d => String.fromCharCode(zero.charCodeAt(0) + Number(d))).join(" ");
+const native = (s: string, zero: string) =>
+  [...s].map((d) => String.fromCharCode(zero.charCodeAt(0) + Number(d))).join(" ");
 
 test("recovery restores only a copy of validated market inputs once and never restores consent", () => {
   const r = new Recovery();
@@ -98,7 +101,8 @@ test("closing a prompt, clearing an entry and saving a new comparison have separ
 
 test("Hindi and Telugu voice prompts accept local numerals without accepting extra words", () => {
   for (const [lang, save, resume, zero] of [
-    ["te", "పోలిక దాచండి", "పోలిక కొనసాగించండి", "౦"], ["hi", "तुलना सहेजें", "तुलना जारी रखो", "०"],
+    ["te", "పోలిక దాచండి", "పోలిక కొనసాగించండి", "౦"],
+    ["hi", "तुलना सहेजें", "तुलना जारी रखो", "०"],
   ] as const) {
     const r = new Recovery();
     assert.equal(r.saving(save), true);
@@ -114,11 +118,19 @@ test("Hindi and Telugu voice prompts accept local numerals without accepting ext
   }
 });
 
-test("PhoneDesk reopens both market pages with today's rates and keeps recovery digits away from Call", { timeout: 5000 }, async t => {
+test("PhoneDesk reopens both market pages with today's rates and keeps recovery digits away from Call", {
+  timeout: 5000,
+}, async (t) => {
   t.mock.method(globalThis, "fetch", async () => assert.fail("External requests are forbidden in this fixture"));
-  let rate = "3,300", pages = 0, dials = 0;
-  const exchange = new Exchange(null, async () => { dials++; return false; });
-  const seen: CallEvent[] = [], calls: Call[] = [];
+  let rate = "3,300",
+    pages = 0,
+    dials = 0;
+  const exchange = new Exchange(null, async () => {
+    dials++;
+    return false;
+  });
+  const seen: CallEvent[] = [],
+    calls: Call[] = [];
   const open = async () => {
     let url = "";
     return {
@@ -126,21 +138,38 @@ test("PhoneDesk reopens both market pages with today's rates and keeps recovery 
         pages++;
         url = address;
         const town = url.endsWith("/chittoor") ? "Chittoor" : "Madanapalle";
-        return [town + " Mandi Bhav Today", "Quoted in ₹/quintal (100 kg).",
+        return [
+          town + " Mandi Bhav Today",
+          "Quoted in ₹/quintal (100 kg).",
           "Commodity\tVariety / Grade\tMin\tMax\tModal\tDate",
-          ["Tomato", "Red", "₹2,000", "₹4,000", "₹" + (town === "Chittoor" ? rate : "2,800"), isoDay()].join("\t")].join("\n");
+          ["Tomato", "Red", "₹2,000", "₹4,000", "₹" + (town === "Chittoor" ? rate : "2,800"), isoDay()].join("\t"),
+        ].join("\n");
       },
-      observe: async () => ({ url, title: "", screenshot: "" }), close: async () => {},
+      observe: async () => ({ url, title: "", screenshot: "" }),
+      close: async () => {},
     } as unknown as OperatorBrowser;
   };
-  const desk = new PhoneDesk(exchange, 8, (language, emit, service, owner) => {
-    const call = new Call(language, e => { seen.push(e); emit(e); }, { open }, undefined,
-      { silent: true, owner, keeper: service.keeper, requireCallbackConsent: true });
-    calls.push(call);
-    return call;
-  }, 0);
+  const desk = new PhoneDesk(
+    exchange,
+    8,
+    (language, emit, service, owner) => {
+      const call = new Call(
+        language,
+        (e) => {
+          seen.push(e);
+          emit(e);
+        },
+        { open },
+        undefined,
+        { silent: true, owner, keeper: service.keeper, requireCallbackConsent: true },
+      );
+      calls.push(call);
+      return call;
+    },
+    0,
+  );
   desk.pace = WHOLE;
-  t.after(() => calls.forEach(call => call.end("test", false)));
+  t.after(() => calls.forEach((call) => call.end("test", false)));
   const turn = async (id: string, words: string, caller = phone, language = "en") => {
     let reply = await desk.turn({ interaction_id: id, caller, language, words });
     await tick();
@@ -160,37 +189,49 @@ test("PhoneDesk reopens both market pages with today's rates and keeps recovery 
   const numeric = native(code, "౦");
   await turn("second", numeric, phone, "te");
   assert.equal(pages, 4);
-  const proofs = seen.filter(event => event.type === "proof");
+  const proofs = seen.filter((event) => event.type === "proof");
   assert.equal(proofs.length, 2);
   assert.notEqual(proofs[0]!.answer, proofs[1]!.answer);
-  assert.ok(proofs[1]!.sources?.some(s => s.quotes.some(q => q.includes("3,700"))));
+  assert.ok(proofs[1]!.sources?.some((s) => s.quotes.some((q) => q.includes("3,700"))));
   await turn("second", numeric, phone, "te");
   await turn("third", "resume comparison " + code);
   assert.equal(pages, 4);
-  assert.deepEqual(seen.filter(event => event.type === "caller").map(event => event.text), [query]);
+  assert.deepEqual(
+    seen.filter((event) => event.type === "caller").map((event) => event.text),
+    [query],
+  );
   assert.equal(exchange.keeper.of({ kind: "phone", id: phone }).length, 0);
   assert.equal(dials, 0);
 });
 
 test("an unread prompt, a busy line or a changed phone cannot spend a valid recovery code", async () => {
   const exchange = new Exchange(null, async () => assert.fail("A restored comparison cannot place a call"));
-  let busy = false, waiting = false, restores = 0;
-  const desk = new PhoneDesk(exchange, 4, (_, emit) => ({
-    recoverable: () => comparison,
-    working: () => busy,
-    waitingForCaller: () => waiting,
-    heard: () => assert.fail("Recovery must stay local"),
-    speakIn: () => {},
-    delivered: () => {},
-    end: () => emit({ type: "ended", reason: "test" }),
-    resumeComparison: () => {
-      ++restores;
-      emit({ type: "operator", text: "Checking prices again" });
-      return true;
-    },
-  }) as unknown as Call, 0);
+  let busy = false,
+    waiting = false,
+    restores = 0;
+  const desk = new PhoneDesk(
+    exchange,
+    4,
+    (_, emit) =>
+      ({
+        recoverable: () => comparison,
+        working: () => busy,
+        waitingForCaller: () => waiting,
+        heard: () => assert.fail("Recovery must stay local"),
+        speakIn: () => {},
+        delivered: () => {},
+        end: () => emit({ type: "ended", reason: "test" }),
+        resumeComparison: () => {
+          ++restores;
+          emit({ type: "operator", text: "Checking prices again" });
+          return true;
+        },
+      }) as unknown as Call,
+    0,
+  );
   desk.pace = WHOLE;
-  const turn = (id: string, words: string, caller = phone) => desk.turn({ interaction_id: id, caller, words, language: "en" });
+  const turn = (id: string, words: string, caller = phone) =>
+    desk.turn({ interaction_id: id, caller, words, language: "en" });
   const code = digits(await turn("original", "save my comparison"));
   const resume = "resume my comparison " + code;
   busy = true;

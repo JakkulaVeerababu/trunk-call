@@ -30,21 +30,50 @@ interface Timetable {
 export type GetText = (url: string) => Promise<string>;
 
 const SITE = "https://etrain.info";
-const getText = (signal?: AbortSignal): GetText => async (url) => {
-  const response = await fetch(url, { headers: { "user-agent": "trunk-call/0.1", "x-requested-with": "XMLHttpRequest" }, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000) });
-  if (!response.ok) throw new Error(`${new URL(url).hostname} returned ${response.status}`);
-  return response.text();
-};
+const getText =
+  (signal?: AbortSignal): GetText =>
+  async (url) => {
+    const response = await fetch(url, {
+      headers: { "user-agent": "trunk-call/0.1", "x-requested-with": "XMLHttpRequest" },
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000),
+    });
+    if (!response.ok) throw new Error(`${new URL(url).hostname} returned ${response.status}`);
+    return response.text();
+  };
 
 /** Words that most train names share, so they say nothing about which train it is. */
-const COMMON = /\b(the|train|express|exp|exps|expres|mail|main|superfast|super|fast|sf|special|spl|passenger|number|no)\b/gi;
-export const trainName = (name: string) => name.replace(/[^A-Za-z0-9]+/g, " ").replace(COMMON, " ").replace(/\s+/g, " ").trim();
+const COMMON =
+  /\b(the|train|express|exp|exps|expres|mail|main|superfast|super|fast|sf|special|spl|passenger|number|no)\b/gi;
+export const trainName = (name: string) =>
+  name
+    .replace(/[^A-Za-z0-9]+/g, " ")
+    .replace(COMMON, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 
 /** Stations still go by old and new names. */
 const SAME_CITY = [
-  ["mysuru", "mysore"], ["bengaluru", "bangalore"], ["mumbai", "bombay"], ["chennai", "madras"], ["kolkata", "calcutta"], ["visakhapatnam", "vizag", "vishakhapatnam"], ["prayagraj", "allahabad"],
-  ["thiruvananthapuram", "trivandrum"], ["ernakulam", "kochi", "cochin"], ["kozhikode", "calicut"], ["vadodara", "baroda"], ["varanasi", "banaras", "benares"], ["puducherry", "pondicherry"],
-  ["tiruchirappalli", "tiruchchirappalli", "trichy"], ["hubballi", "hubli"], ["belagavi", "belgaum"], ["kalaburagi", "gulbarga"], ["mangaluru", "mangalore"], ["shivamogga", "shimoga"], ["rajahmundry", "rajamahendravaram"], ["guwahati", "gauhati"],
+  ["mysuru", "mysore"],
+  ["bengaluru", "bangalore"],
+  ["mumbai", "bombay"],
+  ["chennai", "madras"],
+  ["kolkata", "calcutta"],
+  ["visakhapatnam", "vizag", "vishakhapatnam"],
+  ["prayagraj", "allahabad"],
+  ["thiruvananthapuram", "trivandrum"],
+  ["ernakulam", "kochi", "cochin"],
+  ["kozhikode", "calicut"],
+  ["vadodara", "baroda"],
+  ["varanasi", "banaras", "benares"],
+  ["puducherry", "pondicherry"],
+  ["tiruchirappalli", "tiruchchirappalli", "trichy"],
+  ["hubballi", "hubli"],
+  ["belagavi", "belgaum"],
+  ["kalaburagi", "gulbarga"],
+  ["mangaluru", "mangalore"],
+  ["shivamogga", "shimoga"],
+  ["rajahmundry", "rajamahendravaram"],
+  ["guwahati", "gauhati"],
 ];
 
 /** Many trains for a big city use a station that does not have the city's name. */
@@ -62,13 +91,23 @@ const near = (a: string, b: string) => a === b || (Math.min(a.length, b.length) 
 
 /** True if this stop is in the city the caller named. */
 export function isStation(stop: string, city: string): boolean {
-  const said = city.toLowerCase().split(/[^a-z]+/).filter((word) => word.length > 2 && !/^(junction|station|railway|city|town|central|new|the|nagar)$/.test(word));
-  const words = stop.toLowerCase().split(/[^a-z]+/).filter((word) => word.length > 2).map(sound);
+  const said = city
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter((word) => word.length > 2 && !/^(junction|station|railway|city|town|central|new|the|nagar)$/.test(word));
+  const words = stop
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter((word) => word.length > 2)
+    .map(sound);
   // Two different stations can share part of a name, e.g. Gomti Nagar and Gandhi Nagar.
-  return said.length > 0 && said.every((part) => {
-    const aliases = SAME_CITY.find((group) => group.includes(part)) ?? [part];
-    return aliases.some((name) => words.some((word) => near(word, sound(name))));
-  });
+  return (
+    said.length > 0 &&
+    said.every((part) => {
+      const aliases = SAME_CITY.find((group) => group.includes(part)) ?? [part];
+      return aliases.some((name) => words.some((word) => near(word, sound(name))));
+    })
+  );
 }
 
 /** A city can have several stations. Preserve the actual station name on readback. */
@@ -78,7 +117,12 @@ export function serves(stop: string, city: string): boolean {
   return !!other && other.test(stop.trim());
 }
 
-const decode = (text: string) => text.replace(/&amp;/g, "&").replace(/&#0?39;/g, "'").replace(/\s+/g, " ").trim();
+const decode = (text: string) =>
+  text
+    .replace(/&amp;/g, "&")
+    .replace(/&#0?39;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
 
 /** The page's "Get Fare From" box holds every stop, in order. */
 export function stopsOf(html: string): string[] {
@@ -89,8 +133,12 @@ export function stopsOf(html: string): string[] {
 async function trainsNamed(wanted: string, get: GetText): Promise<{ number: string; name: string }[]> {
   const ask = async (term: string) => {
     try {
-      const list = JSON.parse(await get(`${SITE}/ajax.php?q=trnsuggst&term=${encodeURIComponent(term.toUpperCase())}`)) as { number: string; name: string }[];
-      return Array.isArray(list) ? list.filter((item) => typeof item?.name === "string" && /^\d{5}$/.test(item.number)) : [];
+      const list = JSON.parse(
+        await get(`${SITE}/ajax.php?q=trnsuggst&term=${encodeURIComponent(term.toUpperCase())}`),
+      ) as { number: string; name: string }[];
+      return Array.isArray(list)
+        ? list.filter((item) => typeof item?.name === "string" && /^\d{5}$/.test(item.number))
+        : [];
     } catch {
       return [];
     }
@@ -115,17 +163,24 @@ async function trainsNamed(wanted: string, get: GetText): Promise<{ number: stri
   const usual = regular.length ? regular : best;
   // Gujarat Mail and Gujarat Express are different trains. "Main" is how "Mail" is often heard.
   const isMail = (text: string) => /\b(mail|main)\b/i.test(text);
-  return /\b(mail|main|express|exp)\b/i.test(wanted) ? usual.filter((item) => isMail(item.name) === isMail(wanted)) : usual;
+  return /\b(mail|main|express|exp)\b/i.test(wanted)
+    ? usual.filter((item) => isMail(item.name) === isMail(wanted))
+    : usual;
 }
 
 /** "Where is it now" and "is it late" need the live page, not the timetable. */
-export const asksWhereNow = (goal: string): boolean => /\b(where is|right now|currently|running status|live|late|delay(ed)?|on time)\b/i.test(goal);
+export const asksWhereNow = (goal: string): boolean =>
+  /\b(where is|right now|currently|running status|live|late|delay(ed)?|on time)\b/i.test(goal);
 
 /** The timetable of the train the caller means, in the direction they travel. Null when that is not certain enough. */
 const directions = new Map<string, { page: StartPage; until: number }>();
 
 /** Only cache the route. Each departure is read again, with fresh evidence. */
-export async function timetablePage(wanted: TrainWanted, loader?: GetText, signal?: AbortSignal): Promise<StartPage | null> {
+export async function timetablePage(
+  wanted: TrainWanted,
+  loader?: GetText,
+  signal?: AbortSignal,
+): Promise<StartPage | null> {
   signal?.throwIfAborted();
   const key = [wanted.train, wanted.from, wanted.to].map((part) => part.trim().toLowerCase()).join("|");
   const cached = directions.get(key);
@@ -164,8 +219,14 @@ export async function timetablePage(wanted: TrainWanted, loader?: GetText, signa
     ? ` It also runs the other way, or has another service: ${others.map((page) => `${way(page)}, ${page.url}`).join("; ")}. ${wanted.from ? `All of them leave ${wanted.from}. If the caller did not say where they are going, use ask_caller to ask which way, then open the right one.` : "Use the one that fits the question, or ask the caller where they get on."}`
     : " The direction has been checked against the list of stops, so do not look for another number.";
   const station = wanted.from ? first.stops[at(first, wanted.from)]! : "";
-  const where = station && !isStation(station, wanted.from) ? ` This train does not stop at a station called ${wanted.from}. It uses ${station} there, so name that station in the answer.` : "";
-  const page = { url: first.url, note: `This is the timetable of ${way(first)}.${which}${where} Find the row of the caller's station. "A" is when it arrives there and "D" is when it departs. Give the train's name and number, the time and the running days. Quote the header and the exact boarding row including the station, kilometres, departure time, day of run and running days. Keep platform numbers out unless asked.` };
+  const where =
+    station && !isStation(station, wanted.from)
+      ? ` This train does not stop at a station called ${wanted.from}. It uses ${station} there, so name that station in the answer.`
+      : "";
+  const page = {
+    url: first.url,
+    note: `This is the timetable of ${way(first)}.${which}${where} Find the row of the caller's station. "A" is when it arrives there and "D" is when it departs. Give the train's name and number, the time and the running days. Quote the header and the exact boarding row including the station, kilometres, departure time, day of run and running days. Keep platform numbers out unless asked.`,
+  };
   if (!loader && !others.length) {
     directions.set(key, { page, until: Date.now() + 30 * 60_000 });
     if (directions.size > 500) directions.delete(directions.keys().next().value!);

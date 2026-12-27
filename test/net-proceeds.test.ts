@@ -5,19 +5,42 @@ import { Call, type CallEvent } from "../src/call.ts";
 import { languageById } from "../src/config.ts";
 import { alertCondition } from "../src/delegation.ts";
 import type { OperatorBrowser } from "../src/operator/browser.ts";
-import { comparisonDraft, confirmedAlert, requestedThreshold, revisionDraft, reviseMarkets, thresholdSummary } from "../src/operator/market-turn.ts";
-import { compareMarkets, comparisonWords, netAlert, netCondition, recalculate, QUOTE_LIFE_MS, type Comparison, type NetCondition, type QuoteBook } from "../src/operator/markets.ts";
+import {
+  comparisonDraft,
+  confirmedAlert,
+  requestedThreshold,
+  reviseMarkets,
+  revisionDraft,
+  thresholdSummary,
+} from "../src/operator/market-turn.ts";
+import {
+  type Comparison,
+  compareMarkets,
+  comparisonWords,
+  type NetCondition,
+  netAlert,
+  netCondition,
+  QUOTE_LIFE_MS,
+  type QuoteBook,
+  recalculate,
+} from "../src/operator/markets.ts";
 import type { TaskHooks } from "../src/operator/navigator.ts";
 import { Keeper, type Owner, type Watch } from "../src/watch.ts";
 import { isoDay } from "../src/when.ts";
 
 const now = Date.parse("2026-12-26T14:05:00+05:30");
-const draft = "Compare net proceeds for 500 kg of Tomato at Madanapalle, Annamayya, Andhra Pradesh (₹600 per trip, 0% commission) and Chittoor, Chittoor, Andhra Pradesh (₹1400 per trip, 2% commission). Use comparable mandi prices.";
+const draft =
+  "Compare net proceeds for 500 kg of Tomato at Madanapalle, Annamayya, Andhra Pradesh (₹600 per trip, 0% commission) and Chittoor, Chittoor, Andhra Pradesh (₹1400 per trip, 2% commission). Use comparable mandi prices.";
 const comparison = comparisonDraft(draft)!;
 const change = "Change my load to 800 kilograms.";
 const costs = "Change Chittoor transport to ₹1,000 and Chittoor commission to 1.5%.";
 const notify = "Call me when the best net proceeds for this load exceed 15000 rupees.";
-const hooks: TaskHooks = { signal: new AbortController().signal, emit: () => {}, ask: async () => "", confirm: async () => false };
+const hooks: TaskHooks = {
+  signal: new AbortController().signal,
+  emit: () => {},
+  ask: async () => "",
+  confirm: async () => false,
+};
 const owner: Owner = { id: "a", kind: "browser" };
 
 function markets(day = isoDay(now), grade = "Red · FAQ", price = "3,300") {
@@ -30,7 +53,8 @@ function markets(day = isoDay(now), grade = "Red · FAQ", price = "3,300") {
         url = address;
         const place = address.endsWith("/chittoor") ? "Chittoor" : "Madanapalle";
         return [
-          place + " Mandi Bhav Today", "All rates in ₹/quintal (100 kg).",
+          place + " Mandi Bhav Today",
+          "All rates in ₹/quintal (100 kg).",
           "Commodity\tVariety / Grade\tMin\tMax\tModal\tDate",
           ["Tomato", grade, "₹2,000", "₹4,000", "₹" + (place === "Chittoor" ? price : "2,800"), day].join("\t"),
         ].join("\n");
@@ -39,12 +63,23 @@ function markets(day = isoDay(now), grade = "Red · FAQ", price = "3,300") {
       close: async () => {},
     } as unknown as OperatorBrowser;
   }
-  return { open, opened: () => calls, lookup: (when = now) => compareMarkets(comparison, hooks, { navigator: { open } }, new Date(when)) };
+  return {
+    open,
+    opened: () => calls,
+    lookup: (when = now) => compareMarkets(comparison, hooks, { navigator: { open } }, new Date(when)),
+  };
 }
 
 const schedule = (keeper: Keeper, condition: NetCondition, request = comparison, who = owner) =>
-  keeper.add({ kind: "condition", task: { goal: "Compare the net estimates", siteId: "mandis" }, about: "net exceeds the target",
-    owner: who, language: "en", comparison: request, condition });
+  keeper.add({
+    kind: "condition",
+    task: { goal: "Compare the net estimates", siteId: "mandis" },
+    about: "net exceeds the target",
+    owner: who,
+    language: "en",
+    comparison: request,
+    condition,
+  });
 
 test("the editable market form and follow-ups use a narrow grammar and keep zero explicit", () => {
   assert.ok(comparison);
@@ -63,15 +98,25 @@ test("the editable market form and follow-ups use a narrow grammar and keep zero
   assert.equal(requestedThreshold("Call me when the best net proceeds for this load exceed 15 rupees per kg."), null);
   assert.equal(alertCondition({ test: "above", number: 15000, per: "other" }, "net proceeds", "compare"), null);
   for (const words of ["yes", "Yes please.", "అవును", "हाँ", "ஆம\u0bcd"]) assert.ok(confirmedAlert(words), words);
-  for (const words of ["yes but change the rate", "sure?", "maybe", "no", "yes?"]) assert.equal(confirmedAlert(words), false);
+  for (const words of ["yes but change the rate", "sure?", "maybe", "no", "yes?"])
+    assert.equal(confirmedAlert(words), false);
 });
 
 test("native digits, spoken mixed commands and strict approvals stay local", () => {
-  for (const words of ["నా లోడ్‌ను ౮౦౦ కిలోలకు మార్చండి.", "నా load 800 kg కి change చేయండి", "naa load 800 kg ki marchu",
-    "मेरा लोड ८०० किलो कर दो।", "मेरे वजन को 800 किलोग्राम कर दीजिए"]) {
+  for (const words of [
+    "నా లోడ్‌ను ౮౦౦ కిలోలకు మార్చండి.",
+    "నా load 800 kg కి change చేయండి",
+    "naa load 800 kg ki marchu",
+    "मेरा लोड ८०० किलो कर दो।",
+    "मेरे वजन को 800 किलोग्राम कर दीजिए",
+  ]) {
     assert.deepEqual(revisionDraft(words), { quantityKg: 800, changes: [] }, words);
   }
-  for (const words of ["నా లోడ్ 800 కిలోలకు మార్చకండి", "naa load 800 kg ki marchu and call me", "मेरा लोड ८०० किलो मत कर दो।"]) {
+  for (const words of [
+    "నా లోడ్ 800 కిలోలకు మార్చకండి",
+    "naa load 800 kg ki marchu and call me",
+    "मेरा लोड ८०० किलो मत कर दो।",
+  ]) {
     assert.equal(revisionDraft(words), null, words);
   }
   for (const words of [
@@ -80,12 +125,18 @@ test("native digits, spoken mixed commands and strict approvals stay local", () 
     "ee load ki best net amount 15000 rupees daatithe call cheyandi",
     "इस लोड की सबसे ज़्यादा शुद्ध कमाई १५,००० रुपये से ऊपर हो तो मुझे कॉल करें।",
     "इस खेप की अधिकतम शुद्ध आय 15000 रुपये से अधिक हो जाए तो फोन करें।",
-  ]) assert.equal(requestedThreshold(words), 15000, words);
-  for (const words of ["ఈ లోడ్ కి అత్యధిక నికర ఆదాయం 15000 రూపాయలు దాటితే నాకు కాల్ చేయకండి.",
+  ])
+    assert.equal(requestedThreshold(words), 15000, words);
+  for (const words of [
+    "ఈ లోడ్ కి అత్యధిక నికర ఆదాయం 15000 రూపాయలు దాటితే నాకు కాల్ చేయకండి.",
     "इस लोड की अधिकतम शुद्ध आय 15000 रुपये से कम हो तो मुझे कॉल करें।",
-    "ee load ki best net amount 15000 rupees per kg daatithe call cheyandi"]) assert.equal(requestedThreshold(words), null);
-  for (const words of ["అవును, కాల్ చేయండి.", "avunu call cheyandi", "जी हाँ।", "हाँ, कॉल करें।"]) assert.ok(confirmedAlert(words), words);
-  for (const words of ["అవును కానీ వద్దు", "అవునా?", "हाँ, लेकिन बाद में", "जी हाँ?"]) assert.equal(confirmedAlert(words), false);
+    "ee load ki best net amount 15000 rupees per kg daatithe call cheyandi",
+  ])
+    assert.equal(requestedThreshold(words), null);
+  for (const words of ["అవును, కాల్ చేయండి.", "avunu call cheyandi", "जी हाँ।", "हाँ, कॉल करें।"])
+    assert.ok(confirmedAlert(words), words);
+  for (const words of ["అవును కానీ వద్దు", "అవునా?", "हाँ, लेकिन बाद में", "जी हाँ?"])
+    assert.equal(confirmedAlert(words), false);
 });
 
 test("Telugu and Hindi comparison speech retains every market amount, date, costs and qualification", async () => {
@@ -95,13 +146,33 @@ test("Telugu and Hindi comparison speech retains every market amount, date, cost
   assert.equal(comparisonWords({ ...result, book: undefined }, "te"), null);
   for (const lang of ["te", "hi"]) {
     const words = comparisonWords(result, lang)!;
-    for (const part of ["26", "2026", "500", "Tomato", "Red · FAQ", "Chittoor", "3300", "16500", "1400", "330", "14770",
-      "Madanapalle", "2800", "14000", "600", "13400", "1370", lang === "te" ? "డిసెంబర్" : "दिसंबर",
-      lang === "te" ? "ఇతర ఖర్చులు" : "बाकी खर्च", lang === "te" ? "ప్రభుత్వ వెబ్‌సైట్ కాదు" : "सरकारी वेबसाइट नहीं"]) {
+    for (const part of [
+      "26",
+      "2026",
+      "500",
+      "Tomato",
+      "Red · FAQ",
+      "Chittoor",
+      "3300",
+      "16500",
+      "1400",
+      "330",
+      "14770",
+      "Madanapalle",
+      "2800",
+      "14000",
+      "600",
+      "13400",
+      "1370",
+      lang === "te" ? "డిసెంబర్" : "दिसंबर",
+      lang === "te" ? "ఇతర ఖర్చులు" : "बाकी खर्च",
+      lang === "te" ? "ప్రభుత్వ వెబ్‌సైట్ కాదు" : "सरकारी वेबसाइट नहीं",
+    ]) {
       assert.ok(words.includes(part), part + " missing in " + words);
     }
     const prompt = thresholdSummary(comparison, condition, lang).localized!;
-    for (const part of ["500", "Red · FAQ", "Madanapalle", "Chittoor", "600", "1400", "15000", "14", "3"]) assert.ok(prompt.includes(part), prompt);
+    for (const part of ["500", "Red · FAQ", "Madanapalle", "Chittoor", "600", "1400", "15000", "14", "3"])
+      assert.ok(prompt.includes(part), prompt);
     const fractional = recalculate(result.book!, { ...comparison, quantityKg: 500.5 }, hooks, now)!;
     assert.match(comparisonWords(fractional, lang)!, lang === "te" ? /17 పైసలు/ : /17 पैसे/);
     const bad = structuredClone(result);
@@ -132,7 +203,12 @@ test("the whole-load calculation can change costs and kilograms without changing
   changed.markets[1]!.district = "Another";
   assert.equal(recalculate(book, changed, hooks, now), null);
   const edit = { market: "Chittoor", field: "transport", amount: 0 };
-  for (const changes of [[{ ...edit, market: "Unknown" }], [edit,edit], [{ ...edit, amount: -1 }], [{ ...edit, field: "modal" }]]) {
+  for (const changes of [
+    [{ ...edit, market: "Unknown" }],
+    [edit, edit],
+    [{ ...edit, amount: -1 }],
+    [{ ...edit, field: "modal" }],
+  ]) {
     assert.equal(reviseMarkets(comparison, { quantityKg: -1, changes }), null);
   }
 });
@@ -140,7 +216,8 @@ test("the whole-load calculation can change costs and kilograms without changing
 test("strict whole-load targets derive from real source cells, including paise, never a larger gross or generated wording", async () => {
   const result = await markets().lookup();
   const book = result.book!;
-  for (const amount of [-1, 0, 15000.005, Infinity, "15000", undefined]) assert.equal(netCondition(book, amount, now), null);
+  for (const amount of [-1, 0, 15000.005, Infinity, "15000", undefined])
+    assert.equal(netCondition(book, amount, now), null);
   const threshold = netCondition(book, 14770, now)!;
   assert.equal(netAlert(comparison, threshold, result, now).met, false);
   const lower = { ...threshold, number: 14769.99 };
@@ -169,11 +246,20 @@ test("a net alert saves a fixed load once, checks fresh prices each time, and de
   const before = await source.lookup();
   const condition = netCondition(before.book!, 15000, now)!;
   const rings: Watch[] = [];
-  let at = now, calls = 0;
-  const keeper = new Keeper({ file: null, now: () => at, words: async t => t, afford: () => true,
+  let at = now,
+    calls = 0;
+  const keeper = new Keeper({
+    file: null,
+    now: () => at,
+    words: async (t) => t,
+    afford: () => true,
     met: async () => assert.fail("never use model-based thresholds"),
     compare: async () => (++calls === 1 ? source : markets(isoDay(at), "Red · FAQ", "3,400")).lookup(at),
-    ring: async watch => { rings.push(watch); return true; } });
+    ring: async (watch) => {
+      rings.push(watch);
+      return true;
+    },
+  });
   await keeper.loaded;
   const original = structuredClone(comparison);
   const watch = schedule(keeper, condition, original)!;
@@ -202,13 +288,28 @@ test("a net alert saves a fixed load once, checks fresh prices each time, and de
 });
 
 test("a busy phone waits for an updated check before dialing, and cancellation suppresses a pending result", async () => {
-  let at = now, busy = true, rings = 0, checks = 0;
+  let at = now,
+    busy = true,
+    rings = 0,
+    checks = 0;
   const source = markets();
   const condition = netCondition((await source.lookup()).book!, 14500, now)!;
   const gate = Promise.withResolvers<void>();
-  const keeper = new Keeper({ file: null, now: () => at, words: async t => t, afford: () => true, busy: () => busy,
-    compare: async () => { if (++checks > 1) await gate.promise; return source.lookup(at); },
-    ring: async () => { rings++; return true; } });
+  const keeper = new Keeper({
+    file: null,
+    now: () => at,
+    words: async (t) => t,
+    afford: () => true,
+    busy: () => busy,
+    compare: async () => {
+      if (++checks > 1) await gate.promise;
+      return source.lookup(at);
+    },
+    ring: async () => {
+      rings++;
+      return true;
+    },
+  });
   await keeper.loaded;
   const who = { ...owner, kind: "phone" as const };
   const job = schedule(keeper, condition, comparison, who)!;
@@ -229,14 +330,25 @@ test("a busy phone waits for an updated check before dialing, and cancellation s
 });
 
 test("an in-flight ring is never started twice and late browser pickup refreshes before delivery", async () => {
-  let at = now, rings = 0;
+  let at = now,
+    rings = 0;
   const gate = Promise.withResolvers<void>();
   const started = Promise.withResolvers<void>();
   const source = markets();
   const condition = netCondition((await source.lookup()).book!, 14500, now)!;
-  const keeper = new Keeper({ file: null, now: () => at, words: async t => t, afford: () => true,
+  const keeper = new Keeper({
+    file: null,
+    now: () => at,
+    words: async (t) => t,
+    afford: () => true,
     compare: async () => source.lookup(at),
-    ring: async () => { rings++; started.resolve(); await gate.promise; return true; } });
+    ring: async () => {
+      rings++;
+      started.resolve();
+      await gate.promise;
+      return true;
+    },
+  });
   await keeper.loaded;
   const job = schedule(keeper, condition)!;
   await keeper.tick();
@@ -257,30 +369,37 @@ test("an in-flight ring is never started twice and late browser pickup refreshes
   assert.equal(keeper.pickUp(job.id, owner)?.proof?.checkedAt, at);
 });
 
-test("a comparison, an edit, refusal and affirmative confirmation run through the real caller without an API key", async t => {
+test("a comparison, an edit, refusal and affirmative confirmation run through the real caller without an API key", async (t) => {
   const service = markets(isoDay());
   const keeper = new Keeper({ file: null });
   await keeper.loaded;
   const events: CallEvent[] = [];
-  const call = new Call(languageById("en"), e => events.push(e), { open: service.open }, undefined, { silent: true, owner, keeper });
+  const call = new Call(languageById("en"), (e) => events.push(e), { open: service.open }, undefined, {
+    silent: true,
+    owner,
+    keeper,
+  });
   t.after(() => call.end("done", false));
   t.mock.method(globalThis, "fetch", async () => assert.fail("no requests"));
-  const send = async (words: string) => { call.heard(words, false); await tick(); };
+  const send = async (words: string) => {
+    call.heard(words, false);
+    await tick();
+  };
   await send(draft);
-  assert.equal(events.find(e => e.type === "proof")?.sources?.length, 2);
+  assert.equal(events.find((e) => e.type === "proof")?.sources?.length, 2);
   call.delivered();
   await send(change);
   call.delivered();
   assert.equal(service.opened(), 2);
-  assert.match(events.filter(e => e.type === "proof").at(-1)!.answer, /800 kg/);
+  assert.match(events.filter((e) => e.type === "proof").at(-1)!.answer, /800 kg/);
   await send(costs);
   call.delivered();
   assert.equal(service.opened(), 2);
-  assert.match(events.filter(e => e.type === "operator").at(-1)!.text, /₹25,004.*Mandi Bhav India/);
+  assert.match(events.filter((e) => e.type === "operator").at(-1)!.text, /₹25,004.*Mandi Bhav India/);
   await send(notify);
   assert.ok(call.waitingForCaller());
   assert.equal(keeper.of(owner).length, 0);
-  assert.match(events.filter(e => e.type === "operator").at(-1)!.text, /800 kg.*₹15,000.*₹600.*₹1,000.*1.5%/);
+  assert.match(events.filter((e) => e.type === "operator").at(-1)!.text, /800 kg.*₹15,000.*₹600.*₹1,000.*1.5%/);
   await send("No");
   assert.equal(keeper.of(owner).length, 0);
   await send(notify);
@@ -289,5 +408,5 @@ test("a comparison, an edit, refusal and affirmative confirmation run through th
   assert.equal(keeper.of(owner)[0]?.comparison?.quantityKg, 800);
   assert.equal(keeper.of(owner)[0]?.condition?.test, "net_above");
   assert.equal(call.meter.rupees, 0);
-  assert.equal(events.filter(e => e.type === "problem").length, 0);
+  assert.equal(events.filter((e) => e.type === "problem").length, 0);
 });

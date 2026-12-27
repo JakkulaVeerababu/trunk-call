@@ -1,13 +1,16 @@
 /** Turns the results of `npm run eval:calls` into docs/report-card.md and the page public/report.html reads. */
 import { readFile, writeFile } from "node:fs/promises";
-import { LANGUAGES } from "../src/config.ts";
 import type { Outcome } from "../evals/calls.ts";
 import { QUESTIONS } from "../evals/questions.ts";
 import { timedOut, timing } from "../public/timing.js";
+import { LANGUAGES } from "../src/config.ts";
 import { priceColumnProblem } from "../src/operator/market-data.ts";
 
 const root = new URL("../", import.meta.url);
-const outcomes = (await readFile(new URL("data/report/calls.jsonl", root), "utf8")).trim().split("\n").map((line) => JSON.parse(line) as Outcome);
+const outcomes = (await readFile(new URL("data/report/calls.jsonl", root), "utf8"))
+  .trim()
+  .split("\n")
+  .map((line) => JSON.parse(line) as Outcome);
 /** The first published run. Its calls were saved without their day. Its records stay in public/report-2026-12-25.json. */
 const FIRST = "2026-12-25";
 // The days of the calls, not the day this script runs. A run that reached the spending limit goes on the next day.
@@ -18,38 +21,90 @@ const REVIEWS: Record<string, { marks: string; changed: Record<string, Pick<Outc
   [FIRST]: {
     marks: "changed one mark from right to wrong",
     changed: {
-      "gu:watch": { result: "wrong", why: "Changed on review: the caller said the next day, and the callback is for the second day from today." },
+      "gu:watch": {
+        result: "wrong",
+        why: "Changed on review: the caller said the next day, and the callback is for the second day from today.",
+      },
       "en:hospital": { result: "none", why: "No answer within 100 seconds." },
     },
   },
 };
 const review = REVIEWS[date];
 for (const one of outcomes) Object.assign(one, review?.changed[`${one.language}:${one.kind}`]);
-if (outcomes.length !== QUESTIONS.length) throw new Error(`Only ${outcomes.length} of ${QUESTIONS.length} calls are there. Run npm run eval:calls to the end first.`);
-const KINDS: Record<string, string> = { rain: "Rain in a village", vegetable: "Brinjal price", onion: "Onion price", train: "Train time", pin: "PIN code", hospital: "Hospital nearby", average: "All-India price", watch: "Call me when…", reminder: "Remind me", refuse: "Refuses to pay" };
+if (outcomes.length !== QUESTIONS.length)
+  throw new Error(
+    `Only ${outcomes.length} of ${QUESTIONS.length} calls are there. Run npm run eval:calls to the end first.`,
+  );
+const KINDS: Record<string, string> = {
+  rain: "Rain in a village",
+  vegetable: "Brinjal price",
+  onion: "Onion price",
+  train: "Train time",
+  pin: "PIN code",
+  hospital: "Hospital nearby",
+  average: "All-India price",
+  watch: "Call me when…",
+  reminder: "Remind me",
+  refuse: "Refuses to pay",
+};
 const middle = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
 const count = (list: Outcome[], result: Outcome["result"]) => list.filter((one) => one.result === result).length;
-const row = (name: string, list: Outcome[]) => ({ name, calls: list.length, right: count(list, "right"), none: count(list, "none"), wrong: count(list, "wrong"), seconds: middle(list.filter((one) => one.seconds).map((one) => one.seconds)) });
+const row = (name: string, list: Outcome[]) => ({
+  name,
+  calls: list.length,
+  right: count(list, "right"),
+  none: count(list, "none"),
+  wrong: count(list, "wrong"),
+  seconds: middle(list.filter((one) => one.seconds).map((one) => one.seconds)),
+});
 
-const day = days.map((one) => new Date(`${one}T00:00:00+05:30`).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" })).join(" and ");
+const day = days
+  .map((one) =>
+    new Date(`${one}T00:00:00+05:30`).toLocaleDateString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    }),
+  )
+  .join(" and ");
 type Saved = Omit<Outcome, "kind"> & { kind?: string };
-const columnProblem = (one: Saved) => !!one.answer && !!priceColumnProblem(one.answer, one.quotes, one.quotes.join("\n"));
+const columnProblem = (one: Saved) =>
+  !!one.answer && !!priceColumnProblem(one.answer, one.quotes, one.quotes.join("\n"));
 const summed = (label: string, calls: Saved[]) => {
   const { n, p50, p95 } = timing(calls);
   const of = (result: Outcome["result"]) => calls.filter((one) => one.result === result).length;
-  return { day: label, calls: calls.length, right: of("right"), none: of("none"), wrong: of("wrong"), flagged: calls.filter((one) => one.result === "right" && columnProblem(one)).length, timed: n, p50, p95 };
+  return {
+    day: label,
+    calls: calls.length,
+    right: of("right"),
+    none: of("none"),
+    wrong: of("wrong"),
+    flagged: calls.filter((one) => one.result === "right" && columnProblem(one)).length,
+    timed: n,
+    p50,
+    p95,
+  };
 };
 /** The same questions on an earlier day, to compare with. */
-const earlier = date === FIRST ? null : await readFile(new URL(`public/report-${FIRST}.json`, root), "utf8").then((text) => {
-  const old = JSON.parse(text) as { day: string; calls: Saved[] };
-  return summed(old.day, old.calls);
-});
+const earlier =
+  date === FIRST
+    ? null
+    : await readFile(new URL(`public/report-${FIRST}.json`, root), "utf8").then((text) => {
+        const old = JSON.parse(text) as { day: string; calls: Saved[] };
+        return summed(old.day, old.calls);
+      });
 const rupees = Math.round(outcomes.reduce((sum, one) => sum + one.rupees, 0) * 100) / 100;
 /** The calls, the voices of the test callers and the marking. On the first day web searches and these were not counted. */
-const bill = date === FIRST ? null : Math.round((rupees + outcomes.reduce((sum, one) => sum + (one.extra ?? 0), 0)) * 100) / 100;
+const bill =
+  date === FIRST ? null : Math.round((rupees + outcomes.reduce((sum, one) => sum + (one.extra ?? 0), 0)) * 100) / 100;
 const builds = [...new Set(outcomes.map((one) => one.build).filter(Boolean))];
 const order = LANGUAGES.map((language) => language.id);
-outcomes.sort((a, b) => order.indexOf(a.language) - order.indexOf(b.language) || Object.keys(KINDS).indexOf(a.kind) - Object.keys(KINDS).indexOf(b.kind));
+outcomes.sort(
+  (a, b) =>
+    order.indexOf(a.language) - order.indexOf(b.language) ||
+    Object.keys(KINDS).indexOf(a.kind) - Object.keys(KINDS).indexOf(b.kind),
+);
 const report = {
   day,
   ...(builds.length ? { build: builds.join(", ") } : {}),
@@ -57,9 +112,25 @@ const report = {
   ...(earlier ? { earlier } : {}),
   all: row("All calls", outcomes),
   rupees,
-  languages: LANGUAGES.map((language) => row(language.english, outcomes.filter((one) => one.language === language.id))).filter((one) => one.calls),
-  kinds: Object.entries(KINDS).map(([kind, name]) => row(name, outcomes.filter((one) => one.kind === kind))).filter((one) => one.calls),
-  calls: outcomes.map(({ day: _, build: __, said: ___, extra: ____, ...one }) => ({ ...one, language: LANGUAGES.find((language) => language.id === one.language)!.english, kind: KINDS[one.kind] })),
+  languages: LANGUAGES.map((language) =>
+    row(
+      language.english,
+      outcomes.filter((one) => one.language === language.id),
+    ),
+  ).filter((one) => one.calls),
+  kinds: Object.entries(KINDS)
+    .map(([kind, name]) =>
+      row(
+        name,
+        outcomes.filter((one) => one.kind === kind),
+      ),
+    )
+    .filter((one) => one.calls),
+  calls: outcomes.map(({ day: _, build: __, said: ___, extra: ____, ...one }) => ({
+    ...one,
+    language: LANGUAGES.find((language) => language.id === one.language)!.english,
+    kind: KINDS[one.kind],
+  })),
 };
 await writeFile(new URL("public/report.json", root), `${JSON.stringify(report, null, 1)}\n`);
 
@@ -71,17 +142,30 @@ const wait = (name: string, first: string) => {
 const all = timing(report.calls);
 const late = report.calls.filter(timedOut).length;
 const disputed = report.calls.filter((one) => one.result === "right" && columnProblem(one)).length;
-const lateWords = late ? `It leaves out ${late} ${late === 1 ? "call" : "calls"} that ran out of time after 100 seconds.` : "No call ran out of time.";
+const lateWords = late
+  ? `It leaves out ${late} ${late === 1 ? "call" : "calls"} that ran out of time after 100 seconds.`
+  : "No call ran out of time.";
 const cost = `about ₹${rupees} of Sarvam credits, ${bill ? `with web searches at an estimated ₹1.75 each. The voices of the test callers and the marking make it ₹${bill}` : "not counting web searches"}`;
 /** The first run and the later ones were not marked by quite the same rule, so both numbers are always given together. */
-const stricter = earlier?.flagged ? `${earlier.flagged} of those ${earlier.right} gave a wholesale price as a retail price, which now counts as wrong.` : "";
-const seconds = (value: number | undefined) => value === undefined ? "none" : `${value.toFixed(1)} s`;
+const stricter = earlier?.flagged
+  ? `${earlier.flagged} of those ${earlier.right} gave a wholesale price as a retail price, which now counts as wrong.`
+  : "";
+const seconds = (value: number | undefined) => (value === undefined ? "none" : `${value.toFixed(1)} s`);
 const known = "We knew these questions while we improved the operator, so new questions would be harder.";
-const table = (first: string, rows: ReturnType<typeof row>[]) => [`| ${first} | Calls | Right | No answer | Wrong | Usual wait |`, "|---|---|---|---|---|---|", ...rows.map((one) => `| ${one.name} | ${one.calls} | ${one.right} | ${one.none} | ${one.wrong} | ${wait(one.name, first)} |`)].join("\n");
+const table = (first: string, rows: ReturnType<typeof row>[]) =>
+  [
+    `| ${first} | Calls | Right | No answer | Wrong | Usual wait |`,
+    "|---|---|---|---|---|---|",
+    ...rows.map(
+      (one) => `| ${one.name} | ${one.calls} | ${one.right} | ${one.none} | ${one.wrong} | ${wait(one.name, first)} |`,
+    ),
+  ].join("\n");
 const cell = (text: string) => text.replace(/\|/g, "/").replace(/\s+/g, " ").slice(0, 220);
 const before = `
 ## Earlier rounds
-${earlier ? `
+${
+  earlier
+    ? `
 | Day | Right | Right, with a price flag | No answer | Wrong | Median wait | 95th percentile |
 |---|---|---|---|---|---|---|
 ${[earlier, summed(day, report.calls)].map((one) => `| ${one.day} | ${one.right} | ${one.flagged} | ${one.none} | ${one.wrong} | ${seconds(one.p50)} | ${seconds(one.p95)} |`).join("\n")}
@@ -90,12 +174,16 @@ Both days used the same 110 questions and the same laptop. ${known} The later ru
 
 The marking became stricter. ${stricter} So do an unproven fact, a promise that was not saved and a callback for the wrong day. The test caller changed too. It follows the phone line's rule that the operator rings back about an unfinished search only if the caller agrees, and a sentence that only fills a wait no longer counts as a reply. All calls of the earlier day are in [its records](../public/report-${FIRST}.json).
 
-**About 25 December.** ` : "\n"}The 110 questions were asked twice that day. The first time, 98 were right, 4 had no answer and 8 were wrong. After it, some mistakes were fixed, the marking of train times became stricter, and one wrong PIN code in our own answer key was corrected. In the second round, which we published, fewer calls were wrong, but more ended without an answer. Another round stopped after 40 calls because the computer ran out of memory (33 right, 6 without an answer, 1 wrong).
+**About 25 December.** `
+    : "\n"
+}The 110 questions were asked twice that day. The first time, 98 were right, 4 had no answer and 8 were wrong. After it, some mistakes were fixed, the marking of train times became stricter, and one wrong PIN code in our own answer key was corrected. In the second round, which we published, fewer calls were wrong, but more ended without an answer. Another round stopped after 40 calls because the computer ran out of memory (33 right, 6 without an answer, 1 wrong).
 
 The second round was paused after 84 calls to save credits, and the other 26 were asked with the same code. The internet connection was slow throughout, which made train and hospital searches run out of time more often, as far as we can tell.
 `;
 const missed = report.calls.filter((one) => one.result !== "right");
-await writeFile(new URL("docs/report-card.md", root), `# Report card
+await writeFile(
+  new URL("docs/report-card.md", root),
+  `# Report card
 
 ${report.all.calls} test calls on ${day}, ten in each of ${report.languages.length} languages. These are synthetic calls to the build of that day${builds.length ? ` (${builds.map((one) => `\`${one}\``).join(", ")})` : ""}. Bulbul speaks each question into the operator. Saaras, 105B, live websites and the proof check then work as in a real call. The test stops at the text of the answer: nothing is played aloud, no phone line is used, and a saved callback is cancelled before it rings.
 
@@ -122,19 +210,29 @@ ${review ? `Every answer was then reviewed again with an AI assistant, which ${r
 ${missed.length ? ["| Language | Asked | Heard | Result | What happened |", "|---|---|---|---|---|", ...missed.map((one) => `| ${one.language} | ${cell(one.want)} | ${cell(one.heard)} | ${one.result === "none" ? "no answer" : "wrong"} | ${cell(one.why)} ${cell(one.answer)} |`)].join("\n") : "None."}
 
 Run it again with \`npm run eval:calls -- all\` and then \`npm run report\`. ${bill ? "" : "The costs here leave out web searches, which cost about ₹1.75 each."}
-`);
+`,
+);
 const readme = new URL("README.md", root);
 const summary = `### Recorded speech evaluation · ${day}
 
 **${report.all.right} graded correct · ${report.all.none} unanswered · ${report.all.wrong} wrong** across ${report.all.calls} synthetic calls on ${day}. They measure the build of that day. Estimated Sarvam usage was **₹${rupees}**${bill ? `, web searches included, or ₹${bill} with the test voices and the marking` : ", excluding web searches"}.
-${earlier ? `
+${
+  earlier
+    ? `
 The same questions on ${earlier.day} gave **${earlier.right} correct · ${earlier.none} unanswered · ${earlier.wrong} wrong**, with a median of ${earlier.p50?.toFixed(1)} seconds and a 95th percentile of ${earlier.p95?.toFixed(1)} seconds ([records](public/report-${FIRST}.json)). ${stricter} ${known} [What else changed](docs/report-card.md#earlier-rounds) in the test is written down.
-` : ""}
+`
+    : ""
+}
 ${disputed ? `A [second audit](evals/audit.ts) flagged **${disputed} of the ${report.all.right} positive grades** because the answers described wholesale market prices as retail prices. That leaves ${report.all.right - disputed} positive grades without this flag.` : "An answer that gives a wholesale price as a retail price counts as wrong. The marking uses the same check as the [price audit](evals/audit.ts)."} Independent review is still pending. Prism contributed to both answering and grading.
 
 Median response time was **${all.p50?.toFixed(1)} seconds** and the 95th percentile was **${all.p95?.toFixed(1)} seconds** across ${all.n} timed replies. ${late ? `We excluded ${late} ${late === 1 ? "timeout" : "timeouts"} of 100 seconds.` : "No call timed out."} Timing ended at the last recorded operator text with playback disabled. [Handset timing](docs/phone.md#measuring-a-response) requires a separate measurement.`;
 const page = await readFile(readme, "utf8");
 const numbers = /<!-- numbers -->[\s\S]*?<!-- \/numbers -->/;
 if (!numbers.test(page)) throw new Error("README.md has lost the marks around its numbers.");
-await writeFile(readme, page.replace(numbers, () => `<!-- numbers -->\n${summary}\n<!-- /numbers -->`));
-console.log(`${report.all.right} right, ${report.all.none} no answer, ${report.all.wrong} wrong of ${report.all.calls}, ₹${report.rupees}`);
+await writeFile(
+  readme,
+  page.replace(numbers, () => `<!-- numbers -->\n${summary}\n<!-- /numbers -->`),
+);
+console.log(
+  `${report.all.right} right, ${report.all.none} no answer, ${report.all.wrong} wrong of ${report.all.calls}, ₹${report.rupees}`,
+);

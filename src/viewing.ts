@@ -43,23 +43,30 @@ const MISSES_IN_ALL = 120;
 const MOST_SIGHTS = 60;
 
 /** A phone, account or card number, also with gaps or in words. */
-const LONG_NUMBER = /\p{Nd}(?:[\s,.()-]{0,3}\p{Nd}){8,}|(?:\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple)\b[\s,.-]*){7,}/iu;
+const LONG_NUMBER =
+  /\p{Nd}(?:[\s,.()-]{0,3}\p{Nd}){8,}|(?:\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple)\b[\s,.-]*){7,}/iu;
 const DATE = /\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b|\b\d{4}-\d{2}-\d{2}\b/g;
 /** The number of a hall ticket, bill, booking or vehicle. Train numbers have five digits. */
 const PIN = /\b(?:pin ?code|postal code)(?: (?:number|no\.?|is))?\W{0,3}\d{6}\b/gi;
-const PAPERS = /\b(?:number|no|id|roll|ticket|service|consumer|survey|application|booking|order|complaint|reference)\b\W{0,3}[a-z]{0,6}[-/]?\d{6,}|\bpnr\b/i;
+const PAPERS =
+  /\b(?:number|no|id|roll|ticket|service|consumer|survey|application|booking|order|complaint|reference)\b\W{0,3}[a-z]{0,6}[-/]?\d{6,}|\bpnr\b/i;
 const PLATE = /\b[A-Z]{2}[ -]?\d{1,2}[ -]?[A-Z]{1,3}[ -]?\d{4}\b/;
 /** Their own papers, people and health. */
-const OWN = /\b(?:my|our|(?:the )?caller['’]?s?)\s+(?:[\w-]+\s+){0,2}?(?:names?|phone|mobile|birth|accounts?|balance|aadhaar|pan|passport|ration card|husband|wife|sons?|daughters?|child|children|baby|family|illness|disease|cancer|diabetes|pregnancy|treatment|medicines?|tablets?|bookings?|applications?|tickets?|orders?|complaints?|pension|salary|loans?|polic(?:y|ies)|bills?|certificates?|case|results?|marks|installments?)\b/i;
+const OWN =
+  /\b(?:my|our|(?:the )?caller['’]?s?)\s+(?:[\w-]+\s+){0,2}?(?:names?|phone|mobile|birth|accounts?|balance|aadhaar|pan|passport|ration card|husband|wife|sons?|daughters?|child|children|baby|family|illness|disease|cancer|diabetes|pregnancy|treatment|medicines?|tablets?|bookings?|applications?|tickets?|orders?|complaints?|pension|salary|loans?|polic(?:y|ies)|bills?|certificates?|case|results?|marks|installments?)\b/i;
 /** "Status of the gas booking", which only one person asks. */
-const STATUS = /\bstatus of (?:[\w-]+ ){0,3}?(?:booking|application|complaint|refund|claim|order|parcel|payment|grievance|petition|case)\b/i;
+const STATUS =
+  /\bstatus of (?:[\w-]+ ){0,3}?(?:booking|application|complaint|refund|claim|order|parcel|payment|grievance|petition|case)\b/i;
 
 export const longNumber = (text: string): boolean => LONG_NUMBER.test(text.replace(DATE, " "));
 /** Certainly about the caller and not about the world. What this misses, Prism has to catch. */
-export const aboutThemselves = (goal: string): boolean => longNumber(goal) || PAPERS.test(goal.replace(PIN, " ")) || PLATE.test(goal) || OWN.test(goal) || STATUS.test(goal);
+export const aboutThemselves = (goal: string): boolean =>
+  longNumber(goal) || PAPERS.test(goal.replace(PIN, " ")) || PLATE.test(goal) || OWN.test(goal) || STATUS.test(goal);
 
-const PRIVATE = "It tells an illness, a pregnancy, an age, money or debts, an exam result, a booking, bill, application or complaint, a family matter, a name, a phone number or a home of the caller or of a person they know";
-const PUBLIC = "Anybody could say it: a price, the weather, a train, a place, an office, a hospital, a scheme, a rule, sports, news or another general fact, also when it is for their own village, crop or journey";
+const PRIVATE =
+  "It tells an illness, a pregnancy, an age, money or debts, an exam result, a booking, bill, application or complaint, a family matter, a name, a phone number or a home of the caller or of a person they know";
+const PUBLIC =
+  "Anybody could say it: a price, the weather, a train, a place, an office, a hospital, a scheme, a rule, sports, news or another general fact, also when it is for their own village, crop or journey";
 
 /** Something that says no name and no age, and still is nobody else's business. */
 export const DELICATE = {
@@ -74,19 +81,43 @@ export const DELICATE = {
  */
 export async function mayBeSeen(question: string, words: string, earlier = "", judge = yesNo): Promise<boolean> {
   if (aboutThemselves(question)) return false;
-  const found: Record<string, number> | null = await judge<string>(`${earlier ? `Earlier in the call the caller said:\n${earlier}\n\n` : ""}A caller asks a telephone operator to look something up on a public website.\nThe question: ${question}\nThe caller's own words: ${words || question}`, {
-    own: { ask: "Does the question tell something about the private life of the caller, or of a person they know?", yes: PRIVATE, no: PUBLIC },
-    told: { ask: "Do the caller's own words tell something about their private life, or about a person they know?", yes: PRIVATE, no: PUBLIC },
-    delicate: DELICATE,
-    ...(earlier ? { taken: { ask: "Does the question use something private that the caller told earlier about themselves or a person they know?", yes: "An illness, a name, money, a family matter or another private thing from before is part of the question", no: "The question holds nothing private, or only a place, crop, day or train from before" } } : {}),
-  }).catch(() => null);
+  const found: Record<string, number> | null = await judge<string>(
+    `${earlier ? `Earlier in the call the caller said:\n${earlier}\n\n` : ""}A caller asks a telephone operator to look something up on a public website.\nThe question: ${question}\nThe caller's own words: ${words || question}`,
+    {
+      own: {
+        ask: "Does the question tell something about the private life of the caller, or of a person they know?",
+        yes: PRIVATE,
+        no: PUBLIC,
+      },
+      told: {
+        ask: "Do the caller's own words tell something about their private life, or about a person they know?",
+        yes: PRIVATE,
+        no: PUBLIC,
+      },
+      delicate: DELICATE,
+      ...(earlier
+        ? {
+            taken: {
+              ask: "Does the question use something private that the caller told earlier about themselves or a person they know?",
+              yes: "An illness, a name, money, a family matter or another private thing from before is part of the question",
+              no: "The question holds nothing private, or only a place, crop, day or train from before",
+            },
+          }
+        : {}),
+    },
+  ).catch(() => null);
   return !!found && Object.values(found).every((score) => score < 0.5);
 }
 
 /** Which place, crop, day or train they mean is part of the question. The reply is checked as well. */
 export const asksPlainly = (question: string): boolean =>
-  /\b(?:district|state|village|town|city|mandal|area|crop|variety|vegetable|market|mandi|date|day|month|train|station)\b/i.test(question) &&
-  !/\b(?:phone|mobile|address|age|how old|birth|born|family|live|house|door|street|aadhaar|patient|pregnan\w*|illness|disease|cancer|treatment|surgery|income|salary|account|caste|died|(?:your|full|first|last|father'?s?|husband'?s?) name)\b/i.test(question) && !aboutThemselves(question);
+  /\b(?:district|state|village|town|city|mandal|area|crop|variety|vegetable|market|mandi|date|day|month|train|station)\b/i.test(
+    question,
+  ) &&
+  !/\b(?:phone|mobile|address|age|how old|birth|born|family|live|house|door|street|aadhaar|patient|pregnan\w*|illness|disease|cancer|treatment|surgery|income|salary|account|caste|died|(?:your|full|first|last|father'?s?|husband'?s?) name)\b/i.test(
+    question,
+  ) &&
+  !aboutThemselves(question);
 
 /** What the watchers of one call may see. */
 export class Show {
@@ -145,7 +176,9 @@ export class Show {
       this.costs = !!event.costs;
       const hidden = event.private || aboutThemselves(event.goal) || this.apart;
       this.wipe(hidden ? "hidden" : event.checked ? "shown" : "checking");
-      return this.tell(hidden ? { type: "private", at } : { type: "asked", at, goal: event.goal, site: event.site ?? "" });
+      return this.tell(
+        hidden ? { type: "private", at } : { type: "asked", at, goal: event.goal, site: event.site ?? "" },
+      );
     }
     const { running } = this;
     if (event.type === "task") this.running = false;
@@ -163,15 +196,23 @@ export class Show {
       for (const sight of this.held.splice(0)) this.tell(sight);
       return;
     }
-    if (event.type === "task") return this.tell({ type: "result", at, found: event.state === "done", stopped: !!event.stopped });
-    if (event.type === "caption") return void (event.goal === this.goal && this.tell({ type: "caption", at, part: event.part, text: event.text }));
+    if (event.type === "task")
+      return this.tell({ type: "result", at, found: event.state === "done", stopped: !!event.stopped });
+    if (event.type === "caption")
+      return void (event.goal === this.goal && this.tell({ type: "caption", at, part: event.part, text: event.text }));
     // The checks on the operator's spoken words come later, and can name other things that were said.
     if (!running) return;
-    if (event.type === "screen") this.tell({ type: "screen", at, image: event.image, url: event.url, title: event.title });
+    if (event.type === "screen")
+      this.tell({ type: "screen", at, image: event.image, url: event.url, title: event.title });
     else if (event.type === "step") this.tell({ type: "step", at, text: event.shown ?? event.text });
     else if (event.type === "gate") this.tell({ type: "gate", at, decision: event.decision, action: event.action });
     else if (event.type === "rejected") this.tell({ type: "held", at, text: event.problem });
-    else if (event.type === "proof") this.tell(this.costs ? { type: "step", at, text: "Compared the markets. What the caller pays and earns stays on the phone" } : { ...event, at, canReplay: false });
+    else if (event.type === "proof")
+      this.tell(
+        this.costs
+          ? { type: "step", at, text: "Compared the markets. What the caller pays and earns stays on the phone" }
+          : { ...event, at, canReplay: false },
+      );
   }
 
   private wipe(state: Show["state"]): void {
@@ -200,7 +241,8 @@ export class Show {
 }
 
 /** The question stays, so somebody who comes late still knows what this is about. */
-const trimmed = (sights: Sight[]): Sight[] => (sights.length > MOST_SIGHTS ? sights.toSpliced(sights[0]!.type === "asked" ? 1 : 0, 1) : sights);
+const trimmed = (sights: Sight[]): Sight[] =>
+  sights.length > MOST_SIGHTS ? sights.toSpliced(sights[0]!.type === "asked" ? 1 : 0, 1) : sights;
 
 /** All calls that can be watched now, by their code. */
 export class Viewings {
@@ -243,7 +285,8 @@ export class Viewings {
     if (show) return show.viewers.size < MOST_VIEWERS ? show : "full";
     // The code of a call that just ended is an honest try.
     if (this.now() - (this.rested.get(typed) ?? -Infinity) < REST_MS) return "over";
-    if (!this.misses.some((miss) => miss.who === who && miss.code === typed)) this.misses.push({ who, code: typed, at: this.now() });
+    if (!this.misses.some((miss) => miss.who === who && miss.code === typed))
+      this.misses.push({ who, code: typed, at: this.now() });
     return "wrong";
   }
 }
@@ -252,7 +295,11 @@ const BEAT_MS = 20_000;
 
 /** Sends the sights to a page as they happen. A slow connection misses pictures, never words. */
 export function watchOver(response: ServerResponse, show: Show): void {
-  response.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+  response.writeHead(200, {
+    "content-type": "text/event-stream; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+  });
   const viewer: Viewer = {
     send(sight) {
       if (response.destroyed || response.writableEnded) return;
@@ -277,12 +324,18 @@ export const shareTool: Tool = {
   type: "function",
   function: {
     name: "share_call",
-    description: "Give the caller a watch code, so that other people can watch this call on the Trunk Call web page, or stop that. Use it only when the caller asks for a watch code, wants to show this call to somebody, or wants nobody to watch any more.",
+    description:
+      "Give the caller a watch code, so that other people can watch this call on the Trunk Call web page, or stop that. Use it only when the caller asks for a watch code, wants to show this call to somebody, or wants nobody to watch any more.",
     parameters: {
       type: "object",
       additionalProperties: false,
       required: ["on"],
-      properties: { on: { type: "boolean", description: "true to give the code or repeat it, false when nobody may watch any more" } },
+      properties: {
+        on: {
+          type: "boolean",
+          description: "true to give the code or repeat it, false when nobody may watch any more",
+        },
+      },
     },
   },
 };
@@ -298,19 +351,24 @@ const SECOND_PART = new RegExp(`^${CODE}$`);
 const IN_ONE = new RegExp(`^${WATCH}${CODE}$`);
 /** Never "vachchindi", which is Telugu for "it came". */
 const WATCHING = /^(?:watching|va(?:ch)?ching|voching|vatching?|oyaching?|aching?|oyachin|achin)$/;
-const STOP = /^(?:stop|stap|satap|shtap|srropp|cancel|close|end|remove|delete|disable|hide|block|finish|off|oph|aph|klo[zjs]\w*|k(?:ai|e|ya)na?(?:s|ch)[aeiou]l\w*|d[ie]lit\w*|ap(?:andi|u|ey\w*)|tise\w*|muse\w*|radd?(?:u|akk\w*)?|rattu|bandh?a?|khatma?|mita\w*|hata\w*|rok(?:o|ie|na)?|nirutt\w*|nirtt\w*|nillis\w*|muchchi\w*|muchhe|mutu\w*|teged\w*|etutt\w*|ataykk\w*|tha(?:nb|mb|ma)\w*|kadhun|batila?)$/;
+const STOP =
+  /^(?:stop|stap|satap|shtap|srropp|cancel|close|end|remove|delete|disable|hide|block|finish|off|oph|aph|klo[zjs]\w*|k(?:ai|e|ya)na?(?:s|ch)[aeiou]l\w*|d[ie]lit\w*|ap(?:andi|u|ey\w*)|tise\w*|muse\w*|radd?(?:u|akk\w*)?|rattu|bandh?a?|khatma?|mita\w*|hata\w*|rok(?:o|ie|na)?|nirutt\w*|nirtt\w*|nillis\w*|muchchi\w*|muchhe|mutu\w*|teged\w*|etutt\w*|ataykk\w*|tha(?:nb|mb|ma)\w*|kadhun|batila?)$/;
 const NOT = /^(?:dont|not|never|mat|vaddu|oddu|ventam|venta|beda|nako|nahin?|nathi|na|nai|nei)$/;
 /** "Do not cancel" is one word in the south. */
-const DO_NOT = /.(?:akandi|akudadu|oddu|arut|arutu|atinka|atirkal|abedi|abeda|abaradu|anta|enta)$|..(?:v?addu|aku|alle|ate)$/;
+const DO_NOT =
+  /.(?:akandi|akudadu|oddu|arut|arutu|atinka|atirkal|abedi|abeda|abaradu|anta|enta)$|..(?:v?addu|aku|alle|ate)$/;
 /** In Bengali and Odia "na" after a verb means "do not". */
 const EAST = /[\u0980-\u09ff\u0b00-\u0b7f]/;
 const YES = /^(?:yes|ok|okay)$/;
 /** Not wanted. In Hindi, Bengali, Gujarati and Odia that takes two words. */
-const REFUSED = /^(?:vaddu|akkar?ledu|ventam|venta|beda|nako|without)$|^(?:nahin?|nathi|mat) (?:chah\w*|joi\w*|do|den|de)$|^(?:lagabe|chai|darakar\w*) (?:na|nahin?|nai|nei)$|^(?:dont|not) (?:want|need|give)$/;
+const REFUSED =
+  /^(?:vaddu|akkar?ledu|ventam|venta|beda|nako|without)$|^(?:nahin?|nathi|mat) (?:chah\w*|joi\w*|do|den|de)$|^(?:lagabe|chai|darakar\w*) (?:na|nahin?|nai|nei)$|^(?:dont|not) (?:want|need|give)$/;
 /** They want to hear it, for the first time or again. */
-const GIVE = /^(?:give|tell|say|send|read|repeat|again|once|need|want|have|get|what|whats|show|hear|bata\w*|dij\w*|de|do|den|dobara|dubara|phir|suna\w*|bol\w*|kya|chahi\w*|chepp\w*|cheb\w*|ivv\w*|kaval\w*|malli|inkosari|marosari|enti|emiti|vinapad\w*|choll\w*|kotu\w*|kutu\w*|marupati\w*|tirumpa|enna|venum|ventum|heli|kodi|beku|matte|innomme|enu|para\w*|taru|venan|vintun|onnukuti|entan|sanga|dya|pahije|hava|punha|parat|kay|apo|kaho|joi\w*|phari\w*|shun|balun|balo|din|dao|chai|lagabe|abar|ki|daso|dio|kuhantu|diantu|darakara?|puni|authare|kana|new|another|fresh|nay[ai]|nav\w{1,3}|kotta|putiya|hosa|natuna?|nua)$/;
+const GIVE =
+  /^(?:give|tell|say|send|read|repeat|again|once|need|want|have|get|what|whats|show|hear|bata\w*|dij\w*|de|do|den|dobara|dubara|phir|suna\w*|bol\w*|kya|chahi\w*|chepp\w*|cheb\w*|ivv\w*|kaval\w*|malli|inkosari|marosari|enti|emiti|vinapad\w*|choll\w*|kotu\w*|kutu\w*|marupati\w*|tirumpa|enna|venum|ventum|heli|kodi|beku|matte|innomme|enu|para\w*|taru|venan|vintun|onnukuti|entan|sanga|dya|pahije|hava|punha|parat|kay|apo|kaho|joi\w*|phari\w*|shun|balun|balo|din|dao|chai|lagabe|abar|ki|daso|dio|kuhantu|diantu|darakara?|puni|authare|kana|new|another|fresh|nay[ai]|nav\w{1,3}|kotta|putiya|hosa|natuna?|nua)$/;
 /** Small words around it, which are not a question of their own. */
-const SMALL = /^(?:please|me|my|the|a|an|i|it|is|was|can|could|you|for|to|this|that|call|now|or|of|our|ok|okay|yes|hello|tha(?:i)?n?[nk][ks]?|yu|dhanyava\w*|shukriya|nanri|se|ka|ko|ek|hai|ab|bhi|pl[ie][zjs]h?|krupa\w*|mujhe|mera|na|naku|oka|kuda|dayachesi|dayavi\w*|dayavayi|dayakari|daya|kare|karake|karine|kirapa|inka|ippudu|en|enakku|tayavucheytu|oru|nanna|nanage|enre|enikk|ahe|majha|mala|taka|chhe|maro|mane|amar|amake|mainun|mora|mote|kar|karo|kara|karun|karen|karantu|chey\w*|madi|pannu\w*)$/;
+const SMALL =
+  /^(?:please|me|my|the|a|an|i|it|is|was|can|could|you|for|to|this|that|call|now|or|of|our|ok|okay|yes|hello|tha(?:i)?n?[nk][ks]?|yu|dhanyava\w*|shukriya|nanri|se|ka|ko|ek|hai|ab|bhi|pl[ie][zjs]h?|krupa\w*|mujhe|mera|na|naku|oka|kuda|dayachesi|dayavi\w*|dayavayi|dayakari|daya|kare|karake|karine|kirapa|inka|ippudu|en|enakku|tayavucheytu|oru|nanna|nanage|enre|enikk|ahe|majha|mala|taka|chhe|maro|mane|amar|amake|mainun|mora|mote|kar|karo|kara|karun|karen|karantu|chey\w*|madi|pannu\w*)$/;
 /** Where another part of the sentence begins. */
 const JOINS = /^(?:\||and|also|then|aur|mariyu|alage|appuram|mattu|ani|ane|ar|ate|eban)$/;
 
@@ -330,9 +388,13 @@ function pieces(words: string): Piece[] {
     const heard = englishLetters(text.replace(/[’'"“”]/g, "")).toLowerCase();
     if (text) found.push({ heard, start, end: start + text.length, joins: JOINS.test(heard) });
   };
-  const mark = (text: string, start: number) => void found.push({ heard: "|", start, end: start + text.length, joins: true });
+  const mark = (text: string, start: number) =>
+    void found.push({ heard: "|", start, end: start + text.length, joins: true });
   for (const { 0: text, index } of words.matchAll(/[।॥;?!()]+|,(?!\d)|(?:[^\s।॥;?!(),]|,(?=\d))+/gu)) {
-    if (/^(?:[।॥;?!(),.:]+|[-–—]+)$/.test(text)) { mark(text, index); continue; }
+    if (/^(?:[।॥;?!(),.:]+|[-–—]+)$/.test(text)) {
+      mark(text, index);
+      continue;
+    }
     const ends = /[.:]*$/.exec(text)![0];
     const word = text.slice(0, text.length - ends.length);
     const hyphen = /^watch[-–—](?=code$)/i.exec(word)?.[0].length ?? 0;
@@ -352,14 +414,26 @@ export function watchWish(words: string, open = false, asked = false): WatchWish
   const heard = all.map((piece) => piece.heard);
   const joins = (at: number) => all[at]?.joins ?? true;
   const parts: [first: number, last: number][] = [];
-  for (let at = 0; at < all.length; at += 1) if (!joins(at)) { const first = at; while (!joins(at + 1)) at += 1; parts.push([first, at]); }
+  for (let at = 0; at < all.length; at += 1)
+    if (!joins(at)) {
+      const first = at;
+      while (!joins(at + 1)) at += 1;
+      parts.push([first, at]);
+    }
 
   /** "Nahin chahie" is a refusal, and its "nahin" does not belong to a stop word. */
   const pair = (at: number) => !joins(at) && !joins(at + 1) && REFUSED.test(`${heard[at]} ${heard[at + 1]}`);
-  const plain = (at: number) => !DO_NOT.test(heard[at]!) && [SMALL, GIVE, STOP, NOT, REFUSED].some((kind) => kind.test(heard[at]!)) || REFUSED.test(heard[at]!);
-  const each = ([first, last]: [number, number]) => Array.from({ length: last - first + 1 }, (_, step) => first + step).filter((at) => !joins(at));
+  const plain = (at: number) =>
+    (!DO_NOT.test(heard[at]!) && [SMALL, GIVE, STOP, NOT, REFUSED].some((kind) => kind.test(heard[at]!))) ||
+    REFUSED.test(heard[at]!);
+  const each = ([first, last]: [number, number]) =>
+    Array.from({ length: last - first + 1 }, (_, step) => first + step).filter((at) => !joins(at));
   const phrase = (part: [number, number]): { from: number; to: number; named: boolean } | null => {
-    const at = each(part).find((one) => IN_ONE.test(heard[one]!) || (FIRST_PART.test(heard[one]!) && !joins(one + 1) && SECOND_PART.test(heard[one + 1]!)));
+    const at = each(part).find(
+      (one) =>
+        IN_ONE.test(heard[one]!) ||
+        (FIRST_PART.test(heard[one]!) && !joins(one + 1) && SECOND_PART.test(heard[one + 1]!)),
+    );
     if (at !== undefined) return { from: at, to: IN_ONE.test(heard[at]!) ? at : at + 1, named: true };
     const watching = each(part).find((one) => WATCHING.test(heard[one]!));
     return watching === undefined ? null : { from: watching, to: watching, named: false };
@@ -385,7 +459,8 @@ export function watchWish(words: string, open = false, asked = false): WatchWish
         if (!NOT.test(heard[at]!) || pair(at) || pair(at - 1)) return false;
         const after = stops.some((stop) => stop < at && each([stop, at]).length === at - stop + 1);
         // At the end "na" is only friendly, and in Telugu it means "my".
-        if (heard[at] === "na" && !EAST.test(words)) return after && stops.includes(at - 1) && !joins(at + 1) && at + 1 !== found.from;
+        if (heard[at] === "na" && !EAST.test(words))
+          return after && stops.includes(at - 1) && !joins(at + 1) && at + 1 !== found.from;
         return !REFUSED.test(heard[at]!) || after;
       });
       return against ? mentioned : { want: "close", first, last };
@@ -401,7 +476,14 @@ export function watchWish(words: string, open = false, asked = false): WatchWish
   const { want, first, last } = chosen;
 
   // Only "yes" or "please" came before it.
-  const idle = each([0, first - 1]).every((at) => plain(at) && !STOP.test(heard[at]!) && !NOT.test(heard[at]!) && !REFUSED.test(heard[at]!) && !(asked && YES.test(heard[at]!)));
+  const idle = each([0, first - 1]).every(
+    (at) =>
+      plain(at) &&
+      !STOP.test(heard[at]!) &&
+      !NOT.test(heard[at]!) &&
+      !REFUSED.test(heard[at]!) &&
+      !(asked && YES.test(heard[at]!)),
+  );
   let end = first - 1;
   while (end >= 0 && joins(end)) end -= 1;
   // The full stop or question mark after it belongs to it.
@@ -414,17 +496,61 @@ export function watchWish(words: string, open = false, asked = false): WatchWish
 }
 
 const CODE_WORDS: Record<string, [tell: (code: string) => string, next: string]> = {
-  en: [(code) => `Your watch code is ${code}. Once more: ${code}. Anyone who types it on the Trunk Call web page sees what you ask me to look up. Forms and reminders stay hidden.`, "What should I look up?"],
-  hi: [(code) => `आपका वॉच कोड है ${code}। फिर से सुनिए: ${code}। ट्रंक कॉल के वेब पेज पर यह कोड डालने वाले देख सकेंगे कि आप मुझसे क्या ढूँढने को कहते हैं। फ़ॉर्म और रिमाइंडर छिपे रहेंगे।`, "बताइए, क्या देखूँ?"],
-  te: [(code) => `మీ వాచ్ కోడ్ ${code}. మళ్ళీ చెప్తున్నాను: ${code}. ట్రంక్ కాల్ వెబ్ పేజీలో ఈ కోడ్ టైప్ చేసిన వాళ్ళకి మీరు నన్ను ఏం వెతకమన్నారో కనిపిస్తుంది. ఫారాలు, రిమైండర్లు కనిపించవు.`, "చెప్పండి, ఏం చూడాలి?"],
-  ta: [(code) => `உங்கள் வாட்ச் கோட் ${code}. மறுபடியும் சொல்றேன்: ${code}. டிரங்க் கால் இணையப் பக்கத்தில் இதை டைப் செய்பவர்களுக்கு நீங்கள் என்னைத் தேடச் சொல்வது தெரியும். படிவங்களும் நினைவூட்டல்களும் தெரியாது.`, "சொல்லுங்க, என்ன பார்க்கணும்?"],
-  kn: [(code) => `ನಿಮ್ಮ ವಾಚ್ ಕೋಡ್ ${code}. ಮತ್ತೊಮ್ಮೆ ಹೇಳುತ್ತೇನೆ: ${code}. ಟ್ರಂಕ್ ಕಾಲ್ ವೆಬ್ ಪುಟದಲ್ಲಿ ಈ ಕೋಡ್ ಟೈಪ್ ಮಾಡಿದವರಿಗೆ ನೀವು ನನಗೆ ಏನು ಹುಡುಕಲು ಹೇಳುತ್ತೀರಿ ಎಂಬುದು ಕಾಣುತ್ತದೆ. ಫಾರ್ಮ್‌ಗಳು ಮತ್ತು ರಿಮೈಂಡರ್‌ಗಳು ಕಾಣುವುದಿಲ್ಲ.`, "ಹೇಳಿ, ಏನು ನೋಡಲಿ?"],
-  ml: [(code) => `നിങ്ങളുടെ വാച്ച് കോഡ് ${code}. ഒന്നുകൂടി പറയാം: ${code}. ട്രങ്ക് കോൾ വെബ് പേജിൽ ഈ കോഡ് ടൈപ്പ് ചെയ്യുന്നവർക്ക് നിങ്ങൾ എന്നോട് തിരയാൻ പറയുന്നത് കാണാം. ഫോമുകളും റിമൈൻഡറുകളും കാണില്ല.`, "പറയൂ, എന്താണ് നോക്കേണ്ടത്?"],
-  mr: [(code) => `तुमचा वॉच कोड आहे ${code}. पुन्हा सांगते: ${code}. ट्रंक कॉलच्या वेब पेजवर हा कोड टाकणाऱ्यांना तुम्ही मला काय शोधायला सांगता ते दिसेल. फॉर्म आणि रिमाइंडर दिसणार नाहीत.`, "सांगा, काय पाहू?"],
-  gu: [(code) => `તમારો વૉચ કોડ છે ${code}. ફરીથી સાંભળો: ${code}. ટ્રંક કૉલના વેબ પેજ પર આ કોડ લખનારને દેખાશે કે તમે મને શું શોધવાનું કહો છો. ફોર્મ અને રિમાઇન્ડર દેખાશે નહીં.`, "બોલો, શું જોઈ આપું?"],
-  bn: [(code) => `আপনার ওয়াচ কোড হল ${code}। আবার বলছি: ${code}। ট্রাঙ্ক কলের ওয়েব পেজে যাঁরা এই কোড লিখবেন, তাঁরা দেখতে পাবেন আপনি আমাকে কী খুঁজতে বলছেন। ফর্ম আর রিমাইন্ডার দেখা যাবে না।`, "বলুন, কী দেখব?"],
-  pa: [(code) => `ਤੁਹਾਡਾ ਵਾਚ ਕੋਡ ਹੈ ${code}। ਫਿਰ ਸੁਣੋ: ${code}। ਟਰੰਕ ਕਾਲ ਦੇ ਵੈੱਬ ਪੇਜ 'ਤੇ ਇਹ ਕੋਡ ਭਰਨ ਵਾਲਿਆਂ ਨੂੰ ਦਿਸੇਗਾ ਕਿ ਤੁਸੀਂ ਮੈਨੂੰ ਕੀ ਲੱਭਣ ਲਈ ਕਹਿੰਦੇ ਹੋ। ਫ਼ਾਰਮ ਅਤੇ ਰਿਮਾਈਂਡਰ ਲੁਕੇ ਰਹਿਣਗੇ।`, "ਦੱਸੋ, ਕੀ ਦੇਖਾਂ?"],
-  od: [(code) => `ଆପଣଙ୍କ ୱାଚ୍ କୋଡ୍ ହେଉଛି ${code}। ପୁଣି କହୁଛି: ${code}। ଟ୍ରଙ୍କ କଲ୍‌ର ୱେବ୍ ପେଜରେ ଏହି କୋଡ୍ ଲେଖୁଥିବା ଲୋକେ ଦେଖିପାରିବେ ଆପଣ ମୋତେ କଣ ଖୋଜିବାକୁ କହୁଛନ୍ତି। ଫର୍ମ ଓ ରିମାଇଣ୍ଡର ଦେଖାଯିବ ନାହିଁ।`, "କୁହନ୍ତୁ, କଣ ଦେଖିବି?"],
+  en: [
+    (code) =>
+      `Your watch code is ${code}. Once more: ${code}. Anyone who types it on the Trunk Call web page sees what you ask me to look up. Forms and reminders stay hidden.`,
+    "What should I look up?",
+  ],
+  hi: [
+    (code) =>
+      `आपका वॉच कोड है ${code}। फिर से सुनिए: ${code}। ट्रंक कॉल के वेब पेज पर यह कोड डालने वाले देख सकेंगे कि आप मुझसे क्या ढूँढने को कहते हैं। फ़ॉर्म और रिमाइंडर छिपे रहेंगे।`,
+    "बताइए, क्या देखूँ?",
+  ],
+  te: [
+    (code) =>
+      `మీ వాచ్ కోడ్ ${code}. మళ్ళీ చెప్తున్నాను: ${code}. ట్రంక్ కాల్ వెబ్ పేజీలో ఈ కోడ్ టైప్ చేసిన వాళ్ళకి మీరు నన్ను ఏం వెతకమన్నారో కనిపిస్తుంది. ఫారాలు, రిమైండర్లు కనిపించవు.`,
+    "చెప్పండి, ఏం చూడాలి?",
+  ],
+  ta: [
+    (code) =>
+      `உங்கள் வாட்ச் கோட் ${code}. மறுபடியும் சொல்றேன்: ${code}. டிரங்க் கால் இணையப் பக்கத்தில் இதை டைப் செய்பவர்களுக்கு நீங்கள் என்னைத் தேடச் சொல்வது தெரியும். படிவங்களும் நினைவூட்டல்களும் தெரியாது.`,
+    "சொல்லுங்க, என்ன பார்க்கணும்?",
+  ],
+  kn: [
+    (code) =>
+      `ನಿಮ್ಮ ವಾಚ್ ಕೋಡ್ ${code}. ಮತ್ತೊಮ್ಮೆ ಹೇಳುತ್ತೇನೆ: ${code}. ಟ್ರಂಕ್ ಕಾಲ್ ವೆಬ್ ಪುಟದಲ್ಲಿ ಈ ಕೋಡ್ ಟೈಪ್ ಮಾಡಿದವರಿಗೆ ನೀವು ನನಗೆ ಏನು ಹುಡುಕಲು ಹೇಳುತ್ತೀರಿ ಎಂಬುದು ಕಾಣುತ್ತದೆ. ಫಾರ್ಮ್‌ಗಳು ಮತ್ತು ರಿಮೈಂಡರ್‌ಗಳು ಕಾಣುವುದಿಲ್ಲ.`,
+    "ಹೇಳಿ, ಏನು ನೋಡಲಿ?",
+  ],
+  ml: [
+    (code) =>
+      `നിങ്ങളുടെ വാച്ച് കോഡ് ${code}. ഒന്നുകൂടി പറയാം: ${code}. ട്രങ്ക് കോൾ വെബ് പേജിൽ ഈ കോഡ് ടൈപ്പ് ചെയ്യുന്നവർക്ക് നിങ്ങൾ എന്നോട് തിരയാൻ പറയുന്നത് കാണാം. ഫോമുകളും റിമൈൻഡറുകളും കാണില്ല.`,
+    "പറയൂ, എന്താണ് നോക്കേണ്ടത്?",
+  ],
+  mr: [
+    (code) =>
+      `तुमचा वॉच कोड आहे ${code}. पुन्हा सांगते: ${code}. ट्रंक कॉलच्या वेब पेजवर हा कोड टाकणाऱ्यांना तुम्ही मला काय शोधायला सांगता ते दिसेल. फॉर्म आणि रिमाइंडर दिसणार नाहीत.`,
+    "सांगा, काय पाहू?",
+  ],
+  gu: [
+    (code) =>
+      `તમારો વૉચ કોડ છે ${code}. ફરીથી સાંભળો: ${code}. ટ્રંક કૉલના વેબ પેજ પર આ કોડ લખનારને દેખાશે કે તમે મને શું શોધવાનું કહો છો. ફોર્મ અને રિમાઇન્ડર દેખાશે નહીં.`,
+    "બોલો, શું જોઈ આપું?",
+  ],
+  bn: [
+    (code) =>
+      `আপনার ওয়াচ কোড হল ${code}। আবার বলছি: ${code}। ট্রাঙ্ক কলের ওয়েব পেজে যাঁরা এই কোড লিখবেন, তাঁরা দেখতে পাবেন আপনি আমাকে কী খুঁজতে বলছেন। ফর্ম আর রিমাইন্ডার দেখা যাবে না।`,
+    "বলুন, কী দেখব?",
+  ],
+  pa: [
+    (code) =>
+      `ਤੁਹਾਡਾ ਵਾਚ ਕੋਡ ਹੈ ${code}। ਫਿਰ ਸੁਣੋ: ${code}। ਟਰੰਕ ਕਾਲ ਦੇ ਵੈੱਬ ਪੇਜ 'ਤੇ ਇਹ ਕੋਡ ਭਰਨ ਵਾਲਿਆਂ ਨੂੰ ਦਿਸੇਗਾ ਕਿ ਤੁਸੀਂ ਮੈਨੂੰ ਕੀ ਲੱਭਣ ਲਈ ਕਹਿੰਦੇ ਹੋ। ਫ਼ਾਰਮ ਅਤੇ ਰਿਮਾਈਂਡਰ ਲੁਕੇ ਰਹਿਣਗੇ।`,
+    "ਦੱਸੋ, ਕੀ ਦੇਖਾਂ?",
+  ],
+  od: [
+    (code) =>
+      `ଆପଣଙ୍କ ୱାଚ୍ କୋଡ୍ ହେଉଛି ${code}। ପୁଣି କହୁଛି: ${code}। ଟ୍ରଙ୍କ କଲ୍‌ର ୱେବ୍ ପେଜରେ ଏହି କୋଡ୍ ଲେଖୁଥିବା ଲୋକେ ଦେଖିପାରିବେ ଆପଣ ମୋତେ କଣ ଖୋଜିବାକୁ କହୁଛନ୍ତି। ଫର୍ମ ଓ ରିମାଇଣ୍ଡର ଦେଖାଯିବ ନାହିଁ।`,
+    "କୁହନ୍ତୁ, କଣ ଦେଖିବି?",
+  ],
 };
 
 /** Read out digit by digit, twice, because nobody can see it. */

@@ -9,8 +9,12 @@ export class Meter {
   private halted = false;
   private stop?: () => void;
   private cancelled = new AbortController();
-  get signal(): AbortSignal { return this.cancelled.signal; }
-  close(): void { this.cancelled.abort(); }
+  get signal(): AbortSignal {
+    return this.cancelled.signal;
+  }
+  close(): void {
+    this.cancelled.abort();
+  }
 
   /** Sessions can opt into a local estimate limit. Text prices are known before a request.
    * Token and page counts are known after a response, so this cannot replace provider limits. */
@@ -69,9 +73,9 @@ const CHAT_PRICES: Record<string, [string, number, number, number]> = {
 };
 
 export function textCost(path: string, body: unknown): number {
-  const request = (body ?? {}) as {text?:string; input?:string};
-  if (path === "/text-to-speech") return (request.text?.length ?? 0) * 2 / 1000;
-  if (path === "/translate" || path === "/transliterate") return (request.input?.length ?? 0) * 2 / 1000;
+  const request = (body ?? {}) as { text?: string; input?: string };
+  if (path === "/text-to-speech") return ((request.text?.length ?? 0) * 2) / 1000;
+  if (path === "/translate" || path === "/transliterate") return ((request.input?.length ?? 0) * 2) / 1000;
   return 0;
 }
 

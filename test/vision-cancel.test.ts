@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { test, type TestContext } from "node:test";
+import { type TestContext, test } from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
 import { currentMeter, Meter } from "../src/meter.ts";
-import type { ChatRequest } from "../src/sarvam/chat.ts";
 import type { OperatorBrowser } from "../src/operator/browser.ts";
 import type { Judge } from "../src/operator/gate.ts";
+import type { ChatRequest } from "../src/sarvam/chat.ts";
 
 // Set the local worker's slot budget before loading the vision queue. All HTTP is mocked.
 process.env.SARVAM_API_KEY = "test-key";
@@ -17,10 +17,12 @@ let now = Date.now();
 function simulate(t: TestContext, fetch: (signal: AbortSignal, model: string) => Promise<Response>) {
   now += 300_000;
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
-  t.mock.method(globalThis, "fetch", (_url: string, init: RequestInit) => fetch(init.signal!, JSON.parse(String(init.body)).model));
+  t.mock.method(globalThis, "fetch", (_url: string, init: RequestInit) =>
+    fetch(init.signal!, JSON.parse(String(init.body)).model),
+  );
 }
 
-test("the first vision answer wins while the fallback waits for a slot, with no later charge", async t => {
+test("the first vision answer wins while the fallback waits for a slot, with no later charge", async (t) => {
   const first = Promise.withResolvers<Response>();
   const calls: string[] = [];
   simulate(t, async (_signal, model) => {
@@ -34,7 +36,7 @@ test("the first vision answer wins while the fallback waits for a slot, with no 
   await turn();
   first.resolve(reply("ready"));
   await turn();
-  assert.equal(await Promise.race([answer.then(r => r.text), turn().then(() => "still waiting")]), "ready");
+  assert.equal(await Promise.race([answer.then((r) => r.text), turn().then(() => "still waiting")]), "ready");
   const meter = new Meter();
   meter.limit(1, () => {});
   const blocked = currentMeter.run(meter, () => see(request));
@@ -45,13 +47,22 @@ test("the first vision answer wins while the fallback waits for a slot, with no 
   assert.deepEqual(calls, [request.model, request.model]);
 });
 
-test("a winning fallback aborts the outstanding primary HTTP request", async t => {
+test("a winning fallback aborts the outstanding primary HTTP request", async (t) => {
   const calls: string[] = [];
   let stopped = false;
   simulate(t, async (signal, model) => {
     calls.push(model);
     if (model === "gemma4") return reply("backup");
-    return new Promise<Response>((_, reject) => signal.addEventListener("abort", () => { stopped = true; reject(signal.reason); }, { once: true }));
+    return new Promise<Response>((_, reject) =>
+      signal.addEventListener(
+        "abort",
+        () => {
+          stopped = true;
+          reject(signal.reason);
+        },
+        { once: true },
+      ),
+    );
   });
   const pending = see(request);
   await turn();
@@ -61,7 +72,7 @@ test("a winning fallback aborts the outstanding primary HTTP request", async t =
   assert.ok(stopped);
 });
 
-test("a busy primary permits one fallback and a permanent error permits none", async t => {
+test("a busy primary permits one fallback and a permanent error permits none", async (t) => {
   let status = 429;
   const calls: string[] = [];
   simulate(t, async (_signal, model) => {
@@ -76,12 +87,14 @@ test("a busy primary permits one fallback and a permanent error permits none", a
   assert.deepEqual(calls, [request.model, "gemma4", request.model]);
 });
 
-test("a cancelled call never starts a fallback or a late retry", async t => {
+test("a cancelled call never starts a fallback or a late retry", async (t) => {
   let sent = 0;
   const controller = new AbortController();
-  simulate(t, async signal => {
+  simulate(t, async (signal) => {
     sent++;
-    return new Promise<Response>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+    return new Promise<Response>((_, reject) =>
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
+    );
   });
   const pending = see({ ...request, signal: controller.signal });
   await turn();
@@ -96,20 +109,34 @@ test("both grouped web pages and a single page pass the stop signal to the activ
   const url = "https://example.org/result";
   const text = "This is a public page showing the local bus timetable.";
   const browser = {
-    goto: async () => {}, screenshot: async () => "", visibleDocument: async () => ({ url, text }),
-    observe: async () => ({ url, text, title: "Bus times", elements: [], screenshot: "" }), close: async () => {},
+    goto: async () => {},
+    screenshot: async () => "",
+    visibleDocument: async () => ({ url, text }),
+    observe: async () => ({ url, text, title: "Bus times", elements: [], screenshot: "" }),
+    close: async () => {},
   } as unknown as OperatorBrowser;
   for (const grouped of [false, true]) {
     const stop = new AbortController();
     let active: AbortSignal | undefined;
-    const pending = runTask({ goal: "Bus times?", siteId: "web", ...(grouped
-      ? { readOnlyWeb: true, leads: [{ url, title: "Bus times", shows: text }] } : { start: url, page: browser }) },
+    const pending = runTask(
+      {
+        goal: "Bus times?",
+        siteId: "web",
+        ...(grouped
+          ? { readOnlyWeb: true, leads: [{ url, title: "Bus times", shows: text }] }
+          : { start: url, page: browser }),
+      },
       { signal: stop.signal, ask: async () => "", emit: () => {}, confirm: async () => false },
-      { open: async () => browser, judge: (async () => ({ unfit: 0 })) as Judge, think: async request => {
-        active = request.signal;
-        stop.abort();
-        return new Promise(() => {});
-      } });
+      {
+        open: async () => browser,
+        judge: (async () => ({ unfit: 0 })) as Judge,
+        think: async (request) => {
+          active = request.signal;
+          stop.abort();
+          return new Promise(() => {});
+        },
+      },
+    );
     await assert.rejects(pending, { name: "AbortError" });
     assert.equal(active?.aborted, true);
   }

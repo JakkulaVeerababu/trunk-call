@@ -28,7 +28,7 @@ let lastVoice = null;
 
 function pickLanguage(id) {
   language = id;
-  const name = info.languages.find(lang => lang.id === id)?.english ?? "";
+  const name = info.languages.find((lang) => lang.id === id)?.english ?? "";
   $("lang-now").textContent = name;
   $("lcd-language").textContent = name;
   if (info.inviteRequired && !bell && !pendingDemo) lcd("Preview", ASKS[id][0]);
@@ -157,8 +157,8 @@ class Voice {
     this.onChange = onChange;
   }
   add(mp3, turn, passing = false) {
-    if (!passing) this.queue = this.queue.filter(item => !item.passing);
-    this.queue.push({mp3,turn,passing});
+    if (!passing) this.queue = this.queue.filter((item) => !item.passing);
+    this.queue.push({ mp3, turn, passing });
     if (!this.current) this.next();
   }
   next() {
@@ -172,11 +172,11 @@ class Voice {
     audio.playbackRate = $("slow-voice").checked ? 0.8 : 1;
     audio.onplaying = () => {
       if (this.current === audio) this.playbackWarning = false;
-      if (this.current===audio && clip.turn && line?.turn===clip.turn && !clip.turn.heard) {
+      if (this.current === audio && clip.turn && line?.turn === clip.turn && !clip.turn.heard) {
         clip.turn.heard = true;
         $("signal-audio").textContent = elapsedSince(clip.turn.at);
       }
-      if (this.current===audio && clip.turn && line?.turn===clip.turn && !clip.passing && !clip.turn.replied) {
+      if (this.current === audio && clip.turn && line?.turn === clip.turn && !clip.passing && !clip.turn.replied) {
         clip.turn.replied = true;
         $("signal-answer").textContent = elapsedSince(clip.turn.at);
       }
@@ -242,7 +242,7 @@ async function openMic(onChunk) {
       void context.close();
     };
   } catch (error) {
-    stream.getTracks().forEach(t => t.stop());
+    stream.getTracks().forEach((t) => t.stop());
     void context?.close();
     throw error;
   }
@@ -253,8 +253,7 @@ async function openMic(onChunk) {
 /** A long random name for this browser, so a promised call reaches only the person who asked. */
 const device = (() => {
   // getRandomValues also works on an HTTP LAN preview, where randomUUID can be unavailable.
-  const made = Array.from(crypto.getRandomValues(new Uint8Array(16)),
-    b => b.toString(16).padStart(2, "0")).join("");
+  const made = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
   try {
     const saved = localStorage.getItem("trunk-call-device");
     if (saved && /^[a-f0-9-]{32,40}$/.test(saved)) return saved;
@@ -277,8 +276,12 @@ $("test-ring").addEventListener("click", () => {
     const context = new AudioContext();
     chimeContext = context;
     void context.resume().catch(() => {});
-    setTimeout(() => { if (context.state !== "closed") void context.close(); }, 120_000);
-  } catch { /* Incoming calls also have a visual alert. */ }
+    setTimeout(() => {
+      if (context.state !== "closed") void context.close();
+    }, 120_000);
+  } catch {
+    /* Incoming calls also have a visual alert. */
+  }
 });
 
 function chime() {
@@ -297,7 +300,9 @@ function chime() {
       tone.start(at);
       tone.stop(at + 0.42);
     }
-    setTimeout(() => { if (context.state !== "closed") void context.close(); }, 6000);
+    setTimeout(() => {
+      if (context.state !== "closed") void context.close();
+    }, 6000);
   } catch {
     // No sound before the first click on the page. The screen still rings.
   }
@@ -312,7 +317,7 @@ function ringing(event) {
   $("end").textContent = "Not now";
   $("call").disabled = false;
   $("letter-open").disabled = true;
-  if (!document.querySelector("dialog[open]")) $("phone").scrollIntoView({block:"nearest"});
+  if (!document.querySelector("dialog[open]")) $("phone").scrollIntoView({ block: "nearest" });
   $("end").disabled = false;
   lcd("Incoming call", `Trunk Call, about: ${event.about}`);
   chime();
@@ -335,7 +340,7 @@ function stopRinging() {
   return rung;
 }
 
-const tasks = dashboard(sendTask,() => language);
+const tasks = dashboard(sendTask, () => language);
 let pendingDemo = false;
 
 function sendTask(message) {
@@ -348,7 +353,7 @@ function sendTask(message) {
 }
 
 function showWatches(watches) {
-  if (bell && !watches.some(w => w.id === bell.id && w.state === "ringing")) stopRinging();
+  if (bell && !watches.some((w) => w.id === bell.id && w.state === "ringing")) stopRinging();
   tasks.update(watches);
 }
 
@@ -365,7 +370,7 @@ function standBy() {
       taskMessage(event.message);
       if (pendingDemo && (!event.action || event.action === "answer_demo")) {
         pendingDemo = false;
-        lcd(event.ok ? "Answered" : "Unavailable",event.message);
+        lcd(event.ok ? "Answered" : "Unavailable", event.message);
         if (event.ok && event.sample === "train" && !line) {
           const player = document.querySelector('#watches audio[aria-label="Replay the Telugu answer"]');
           if (player) player.play().catch(() => taskMessage("Press play in My tasks to hear the saved answer."));
@@ -406,7 +411,11 @@ async function readLetter(file) {
   lcd("Reading", "I am reading your letter. This takes about half a minute.");
   try {
     const body = await smaller(file);
-    const response = await fetch("/api/letter", { method: "POST", headers: { "content-type": body.type || file.type, "x-device": device, "x-language": language }, body });
+    const response = await fetch("/api/letter", {
+      method: "POST",
+      headers: { "content-type": body.type || file.type, "x-device": device, "x-language": language },
+      body,
+    });
     if (!response.ok) {
       // A proxy may respond with an HTML error page. Never put the raw
       // response, JSON parser error or upload exception on the keypad.
@@ -425,7 +434,7 @@ async function readLetter(file) {
     uploading = false;
     letterResult(result, language, sendTask);
     await startCall(undefined, { letter: result.id });
-    $("notice").scrollIntoView({ block:"nearest" });
+    $("notice").scrollIntoView({ block: "nearest" });
   } catch {
     lcd("Not read", "I couldn’t read the letter. Check your connection and try again.");
   } finally {
@@ -443,17 +452,17 @@ async function startCall(firstQuestion, hello = {}) {
   if (line || uploading) return;
   for (const audio of document.querySelectorAll("#watches audio")) audio.pause();
   if (bell && firstQuestion) {
-    lcd("Incoming call","Answer or decline the callback first.");
+    lcd("Incoming call", "Answer or decline the callback first.");
     return;
   }
   const rung = stopRinging();
   if (rung?.demo) {
-    pendingDemo = sendTask({type:"answer_demo",id:rung.id});
+    pendingDemo = sendTask({ type: "answer_demo", id: rung.id });
     if (pendingDemo) {
       // Select the task immediately. A late server reply must never undo a later switch to History.
       $("active").click();
-      $("tasks").scrollIntoView({block:"nearest"});
-      lcd("Answering","Opening your reminder…");
+      $("tasks").scrollIntoView({ block: "nearest" });
+      lcd("Answering", "Opening your reminder…");
     }
     return;
   }
@@ -463,8 +472,9 @@ async function startCall(firstQuestion, hello = {}) {
     return;
   }
   if (!info.ready) {
-    if (info.dailyLimitReached) lcd("Daily limit", "Live calls are paused for today. Try the free demo or a browser reminder.");
-    else lcd("No line","Live calls are unavailable. You can still try a browser reminder.");
+    if (info.dailyLimitReached)
+      lcd("Daily limit", "Live calls are paused for today. Try the free demo or a browser reminder.");
+    else lcd("No line", "Live calls are unavailable. You can still try a browser reminder.");
     return;
   }
   if (rung) {
@@ -495,7 +505,9 @@ async function startCall(firstQuestion, hello = {}) {
   $("letter-open").disabled = true;
   lcd("Calling", "Connecting you to the operator…");
 
-  const socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/call?lang=${language}&hello=1`);
+  const socket = new WebSocket(
+    `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/call?lang=${language}&hello=1`,
+  );
   socket.binaryType = "arraybuffer";
   socket.onopen = () => {
     if (line !== call) return socket.close();
@@ -514,8 +526,8 @@ async function startCall(firstQuestion, hello = {}) {
   };
   call.interrupt = () => {
     voice.stop();
-    send({type:"interrupt"});
-    lcd("Listening","Go ahead. You can speak or type a correction.");
+    send({ type: "interrupt" });
+    lcd("Listening", "Go ahead. You can speak or type a correction.");
     if (!call.closeMic) showTyping(true);
   };
   call.toggleMic = async () => {
@@ -541,7 +553,7 @@ async function startCall(firstQuestion, hello = {}) {
       $("mute").textContent = "Mute mic";
     } catch {
       if (line !== call) return;
-      print("bad","The microphone is off. Allow it in your browser or type below.");
+      print("bad", "The microphone is off. Allow it in your browser or type below.");
       showTyping(true);
     } finally {
       if (line === call) $("mute").disabled = false;
@@ -549,38 +561,38 @@ async function startCall(firstQuestion, hello = {}) {
   };
   call.say = (text) => {
     if (voice.current) {
-      send({type:"interrupt"});
+      send({ type: "interrupt" });
       voice.stop();
     }
     if (call.open) send({ type: "text", text });
     else firstQuestion = text;
   };
   call.keep = () => send({ type: "save_replay" });
-  const digits=$("digit-answer");
+  const digits = $("digit-answer");
   let clearDigits;
-  const hideDigits=()=>{
+  const hideDigits = () => {
     clearTimeout(clearDigits);
-    digits.hidden=true;
-    digits.onclick=null;
-    $("digit-question").textContent="";
+    digits.hidden = true;
+    digits.onclick = null;
+    $("digit-question").textContent = "";
   };
   function showDigits(prompt) {
     hideDigits();
-    digits.hidden=false;
-    $("digit-question").textContent=prompt.question;
-    clearDigits=setTimeout(hideDigits,45000);
-    digits.onclick=e=>{
-      const digit=e.target.dataset.key;
-      if (!digit || line!==call || digits.hidden) return;
-      if (digit==="3") {
-        lcd("Confirm",prompt.question);
+    digits.hidden = false;
+    $("digit-question").textContent = prompt.question;
+    clearDigits = setTimeout(hideDigits, 45000);
+    digits.onclick = (e) => {
+      const digit = e.target.dataset.key;
+      if (!digit || line !== call || digits.hidden) return;
+      if (digit === "3") {
+        lcd("Confirm", prompt.question);
         $("lcd-text").focus();
         return;
       }
       hideDigits();
       voice.stop();
-      send({type:"keypad",id:prompt.id,digit});
-      print("caller",digit==="1"?"You · Yes":"You · No");
+      send({ type: "keypad", id: prompt.id, digit });
+      print("caller", digit === "1" ? "You · Yes" : "You · No");
     };
   }
   call.hangUp = () => {
@@ -589,7 +601,10 @@ async function startCall(firstQuestion, hello = {}) {
     call.closeMic?.();
     call.closeMic = null;
     // On a dead connection the server never says goodbye.
-    const done = () => { finish("Call ended."); socket.close(); };
+    const done = () => {
+      finish("Call ended.");
+      socket.close();
+    };
     if (socket.readyState !== WebSocket.OPEN) done();
     else setTimeout(done, 1500);
   };
@@ -598,8 +613,8 @@ async function startCall(firstQuestion, hello = {}) {
     if (line !== call) return;
     hideDigits();
     line = null;
-    $("later-offer").hidden=true;
-    if(call.turn && !call.turn.checked)$("signal-state").textContent="Call ended";
+    $("later-offer").hidden = true;
+    if (call.turn && !call.turn.checked) $("signal-state").textContent = "Call ended";
     clearInterval(call.clock);
     progress(call);
     recordState("Ended");
@@ -624,9 +639,11 @@ async function startCall(firstQuestion, hello = {}) {
   socket.onmessage = ({ data }) => {
     if (line !== call) return;
     const event = JSON.parse(data);
-    if (event.type==="caller" || (event.type==="operator" && !event.passing)) hideDigits();
+    if (event.type === "caller" || (event.type === "operator" && !event.passing)) hideDigits();
     switch (event.type) {
-      case "keypad": showDigits(event); break;
+      case "keypad":
+        showDigits(event);
+        break;
       case "ready": {
         call.open = true;
         recordState("Connected");
@@ -634,7 +651,8 @@ async function startCall(firstQuestion, hello = {}) {
         call.clock = setInterval(() => {
           const seconds = Math.floor((Date.now() - began) / 1000);
           if (call.checkingSince) $("elapsed").textContent = Math.floor((Date.now() - call.checkingSince) / 1000) + "s";
-          $("lcd-time").textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+          $("lcd-time").textContent =
+            `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
           $("receipt-time").textContent = $("lcd-time").textContent;
         }, 500);
         if (firstQuestion) send({ type: "text", text: firstQuestion });
@@ -644,29 +662,47 @@ async function startCall(firstQuestion, hello = {}) {
         break;
       }
       case "language":
-        if (info.languages.some(x=>x.id===event.language)) {
+        if (info.languages.some((x) => x.id === event.language)) {
           pickLanguage(event.language);
-          $("slip-lang").textContent=info.languages.find(x=>x.id===language).english;
+          $("slip-lang").textContent = info.languages.find((x) => x.id === language).english;
         }
         break;
       case "callback_offer":
-        $("later-offer").hidden=event.state!=="available";
-        if(event.state==="accepted") print("step","Callback accepted. Check My tasks for delivery.");
+        $("later-offer").hidden = event.state !== "available";
+        if (event.state === "accepted") print("step", "Callback accepted. Check My tasks for delivery.");
         break;
-      case "partial": lcd("Listening", event.text); break;
+      case "partial":
+        lcd("Listening", event.text);
+        break;
       case "caller":
-        call.turn={at:performance.now(),number:(call.turn?.number??0)+1};
-        $("signal-turn").textContent="Question "+call.turn.number;
-        $("signal-state").textContent="Listening";
-        for(const id of ["signal-audio","signal-answer","signal-fact","signal-count"])$(id).textContent="—";
-        $("signal-source").textContent="";
-        $("signal").hidden=false;
-        print("caller", `You: ${event.text}`); lcd(null, event.text); break;
-      case "operator": print("operator", event.text); lcd("Operator", event.text); break;
-      case "audio": voice.add(event.mp3,call.turn,event.passing===true); break;
-      case "stop_audio": voice.stop(); break;
+        call.turn = { at: performance.now(), number: (call.turn?.number ?? 0) + 1 };
+        $("signal-turn").textContent = "Question " + call.turn.number;
+        $("signal-state").textContent = "Listening";
+        for (const id of ["signal-audio", "signal-answer", "signal-fact", "signal-count"]) $(id).textContent = "—";
+        $("signal-source").textContent = "";
+        $("signal").hidden = false;
+        print("caller", `You: ${event.text}`);
+        lcd(null, event.text);
+        break;
+      case "operator":
+        print("operator", event.text);
+        lcd("Operator", event.text);
+        break;
+      case "audio":
+        voice.add(event.mp3, call.turn, event.passing === true);
+        break;
+      case "stop_audio":
+        voice.stop();
+        break;
       case "task":
-        if (call.turn && !call.turn.checked) $("signal-state").textContent=event.stopped?"Stopped":event.state==="started"?"Looking up":event.state==="failed"?"Incomplete":"Read";
+        if (call.turn && !call.turn.checked)
+          $("signal-state").textContent = event.stopped
+            ? "Stopped"
+            : event.state === "started"
+              ? "Looking up"
+              : event.state === "failed"
+                ? "Incomplete"
+                : "Read";
         if (event.state === "started") {
           $("reset-view").click();
           $("site").textContent = event.site ?? "Checking…";
@@ -710,13 +746,13 @@ async function startCall(firstQuestion, hello = {}) {
       case "proof":
         progress(call);
         renderProof(event);
-        if(call.turn) {
-          if (!call.turn.checked) $("signal-fact").textContent=elapsedSince(call.turn.at);
-          call.turn.checked=true;
-          $("signal-state").textContent=$("quality").textContent;
-          const sites=new Set([event.url,...(event.sources??[]).map(s=>s.url)].filter(Boolean));
-          $("signal-count").textContent=String(sites.size);
-          $("signal-source").textContent=[event.site,$("checked").textContent].filter(Boolean).join(" · ");
+        if (call.turn) {
+          if (!call.turn.checked) $("signal-fact").textContent = elapsedSince(call.turn.at);
+          call.turn.checked = true;
+          $("signal-state").textContent = $("quality").textContent;
+          const sites = new Set([event.url, ...(event.sources ?? []).map((s) => s.url)].filter(Boolean));
+          $("signal-count").textContent = String(sites.size);
+          $("signal-source").textContent = [event.site, $("checked").textContent].filter(Boolean).join(" · ");
         }
         $("followups").hidden = !(event.sources?.length >= 2 && event.quality === "estimate");
         print("step", $("quality").textContent + " · " + (event.site || "Source checked"), $("checked").textContent);
@@ -729,7 +765,9 @@ async function startCall(firstQuestion, hello = {}) {
           .map(([product, rupees]) => `${product} ₹${rupees.toFixed(3)}`)
           .join(", ");
         break;
-      case "watches": showWatches(event.watches); break;
+      case "watches":
+        showWatches(event.watches);
+        break;
       case "replay": {
         $("play-replay").href = "/replay.html?id=" + encodeURIComponent(event.id);
         $("play-replay").hidden = false;
@@ -738,7 +776,8 @@ async function startCall(firstQuestion, hello = {}) {
       }
       case "problem": {
         const message = ["voice", "mic", "lookup", "turn", "replay", "refused"].includes(event.code)
-          ? event.message : "There was a brief interruption. Please try again.";
+          ? event.message
+          : "There was a brief interruption. Please try again.";
         if (event.code === "refused") call.lastProblem = message;
         if (event.code === "mic" && call.closeMic) {
           call.closeMic();
@@ -749,24 +788,37 @@ async function startCall(firstQuestion, hello = {}) {
         print("bad", message);
         break;
       }
-      case "ended": finish(event.reason); break;
+      case "ended":
+        finish(event.reason);
+        break;
     }
   };
   socket.onclose = () => finish(call.lastProblem || "The line dropped. Press Call to try again.");
 }
 
 // Writing a draft never sends a question, places a call or schedules an alert.
-const elapsedSince=at=>((performance.now()-at)/1000).toFixed(1)+"s";
-for(const [id,text] of [["allow-later","call me back"],["deny-later","do not call back"]]){
-  $(id).onclick=()=>{
-    if(line?.open) line.say(text);
-    $("later-offer").hidden=true;
+const elapsedSince = (at) => ((performance.now() - at) / 1000).toFixed(1) + "s";
+for (const [id, text] of [
+  ["allow-later", "call me back"],
+  ["deny-later", "do not call back"],
+]) {
+  $(id).onclick = () => {
+    if (line?.open) line.say(text);
+    $("later-offer").hidden = true;
   };
 }
-$("routine").onsubmit=e=>{
+$("routine").onsubmit = (e) => {
   e.preventDefault();
-  if(sendTask({type:"daily_routine",time:$("routine-time").value,routine:Number($("routine-choice").value),consent:$("routine-agree").checked,language})){
-    $("routine-agree").checked=false;
+  if (
+    sendTask({
+      type: "daily_routine",
+      time: $("routine-time").value,
+      routine: Number($("routine-choice").value),
+      consent: $("routine-agree").checked,
+      language,
+    })
+  ) {
+    $("routine-agree").checked = false;
     $("active").click();
   }
 };
@@ -776,7 +828,7 @@ function draft(question, selectAmount = false) {
   const number = selectAmount ? question.match(/\d+/) : null;
   const position = number?.index ?? 0;
   $("say").setSelectionRange(position, position + (number?.[0].length ?? 0));
-  $("say").scrollIntoView({block:"nearest"});
+  $("say").scrollIntoView({ block: "nearest" });
 }
 $("revise-load").onclick = () => draft("Change my load to 800 kilograms.", true);
 $("net-alert").onclick = () => draft("Call me when the best net proceeds for this load exceed 15000 rupees.", true);
@@ -785,18 +837,29 @@ $("morning-filter").onchange = () => {
   $("morning-conditions").hidden = !active;
   $("morning-gain").disabled = $("morning-rain").disabled = !active;
 };
-$("morning-form").onsubmit = event => {
+$("morning-form").onsubmit = (event) => {
   event.preventDefault();
   const now = event.submitter?.id === "plan-now";
   const rule = !now && $("morning-filter").checked;
   const weather = $("morning-weather").checked && !rule;
   const bulletin = $("morning-trucks").value;
   const market = $("morning-target").value.trim() || "first market";
-  draft((now ? "Farm plan now" : "Morning brief tomorrow at " + $("morning-time").value + " AM") +
-    (weather ? " with weather" : "") + (bulletin ? (weather ? " and" : " with") + " trucks " + bulletin : "") +
-    (rule ? " if " + market + " beats pickup by at least ₹" + $("morning-gain").valueAsNumber +
-      " and rain is at most " + $("morning-rain").valueAsNumber + " mm" + ($("morning-fallback").checked ? ", call me either way" : "") : "") +
-    (!now && $("morning-repeat").checked ? " for three mornings" : ""));
+  draft(
+    (now ? "Farm plan now" : "Morning brief tomorrow at " + $("morning-time").value + " AM") +
+      (weather ? " with weather" : "") +
+      (bulletin ? (weather ? " and" : " with") + " trucks " + bulletin : "") +
+      (rule
+        ? " if " +
+          market +
+          " beats pickup by at least ₹" +
+          $("morning-gain").valueAsNumber +
+          " and rain is at most " +
+          $("morning-rain").valueAsNumber +
+          " mm" +
+          ($("morning-fallback").checked ? ", call me either way" : "")
+        : "") +
+      (!now && $("morning-repeat").checked ? " for three mornings" : ""),
+  );
   $("morning-options").open = false;
 };
 $("call").onclick = () => startCall();
@@ -818,7 +881,12 @@ $("upload").onsubmit = (event) => {
   event.preventDefault();
   const file = $("letter").files[0];
   const error = $("upload").querySelector(".error");
-  if (!file || !["application/pdf","image/jpeg","image/png"].includes(file.type) || !file.size || file.size > 10 * 1024 * 1024) {
+  if (
+    !file ||
+    !["application/pdf", "image/jpeg", "image/png"].includes(file.type) ||
+    !file.size ||
+    file.size > 10 * 1024 * 1024
+  ) {
     error.textContent = "Choose a JPG, PNG or PDF up to 10 MB.";
     return;
   }
@@ -859,7 +927,13 @@ async function init() {
   $("picker").hidden = guest;
   $("access").hidden = !guest && !info.invited;
   if (info.invited) $("access").textContent = "Manage access";
-  $("mode").textContent = guest ? "Free preview" : info.dailyLimitReached ? "Daily limit reached" : info.ready ? "Live calls" : "Practice";
+  $("mode").textContent = guest
+    ? "Free preview"
+    : info.dailyLimitReached
+      ? "Daily limit reached"
+      : info.ready
+        ? "Live calls"
+        : "Practice";
   if (guest) {
     $("call").textContent = "Unlock";
     $("typing").querySelector("button").disabled = true;
@@ -867,24 +941,34 @@ async function init() {
     $("slip-lang").textContent = "Preview";
   }
   updateCost(0);
-  const preferred = preferences(info.languages, () => language, (id) => {
-    if (!line && !uploading && !bell) pickLanguage(id);
-  });
+  const preferred = preferences(
+    info.languages,
+    () => language,
+    (id) => {
+      if (!line && !uploading && !bell) pickLanguage(id);
+    },
+  );
   const selected = new URLSearchParams(location.search).get("lang");
-  if (selected && info.languages.some(entry => entry.id === selected)) language = selected;
+  if (selected && info.languages.some((entry) => entry.id === selected)) language = selected;
   else if (preferred) language = preferred;
   buildPad();
-  if(location.hash.startsWith("#draft=")){
-    const text=new URLSearchParams(location.hash.slice(1)).get("draft")?.replace(/[\u0000-\u001f\u007f]/g," ").trim();
-    history.replaceState(null,"",location.pathname+location.search);
-    if(text && text.length<=600)draft(text);
-    else lcd("Check draft","Please type your question in 600 characters or fewer.");
+  if (location.hash.startsWith("#draft=")) {
+    const text = new URLSearchParams(location.hash.slice(1))
+      .get("draft")
+      ?.replace(/[\u0000-\u001f\u007f]/g, " ")
+      .trim();
+    history.replaceState(null, "", location.pathname + location.search);
+    if (text && text.length <= 600) draft(text);
+    else lcd("Check draft", "Please type your question in 600 characters or fewer.");
   }
-  $("sites").textContent = "The operator can open public websites, including " + info.sites.map(site => site.name).join(", ") + ".";
+  $("sites").textContent =
+    "The operator can open public websites, including " + info.sites.map((site) => site.name).join(", ") + ".";
   standBy();
   $("call").disabled = false;
   $("letter-open").disabled = !info.ready;
-  if (info.dailyLimitReached) lcd("Daily limit", "Live calls are paused for today. Try the free demo or a browser reminder.");
-  else if (!info.ready && !guest) lcd("No line","Live calls are unavailable. You can still test a one-minute browser reminder.");
+  if (info.dailyLimitReached)
+    lcd("Daily limit", "Live calls are paused for today. Try the free demo or a browser reminder.");
+  else if (!info.ready && !guest)
+    lcd("No line", "Live calls are unavailable. You can still test a one-minute browser reminder.");
 }
 await init();

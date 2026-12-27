@@ -78,6 +78,11 @@ export const isListening = (words: string): boolean => {
 };
 
 const ENGLISH = set("what is are how when where who which why can could please my me i you your tell want will does do did give need find call check much many show get know if they he she we it there about from with was were have has not no this that");
+/** Everyday words that a misheard scrap of another language does not have. */
+const EVERYDAY: Record<string, Set<string>> = {
+  hi: set("है हैं हूँ हूं था का की के को में से मुझे मेरा मैं आप क्या कौन कब कहाँ कितना कितने कितनी नहीं और बताओ बताइए चाहिए"),
+  te: set("ఎంత ఏంటి ఏమిటి ఎవరు ఎప్పుడు ఎక్కడ ఎలా చెప్పు చెప్పండి కావాలి ఉంది ఉందా నాకు నేను మీరు రేటు ధర కదా"),
+};
 const SCRIPT: Record<string, RegExp> = {
   te: /\p{Script=Telugu}/u, hi: /\p{Script=Devanagari}/u, mr: /\p{Script=Devanagari}/u, ta: /\p{Script=Tamil}/u, kn: /\p{Script=Kannada}/u,
   ml: /\p{Script=Malayalam}/u, gu: /\p{Script=Gujarati}/u, bn: /\p{Script=Bengali}/u, pa: /\p{Script=Gurmukhi}/u, od: /\p{Script=Oriya}/u, en: /\p{Script=Latin}/u,
@@ -96,5 +101,5 @@ export function shareIn(words: string, language: string): number {
 export function clearlySpeaks(language: Language, words: string): boolean {
   const said = new Set(tokens(words));
   if (shareIn(words, language.id) < 0.65) return false;
-  return language.id === "en" ? said.size >= 3 && [...said].filter((word) => ENGLISH.has(word)).length >= 2 : said.size >= 4;
+  return language.id === "en" ? said.size >= 3 && [...said].filter((word) => ENGLISH.has(word)).length >= 2 : said.size >= 4 || (said.size >= 2 && [...said].some((word) => EVERYDAY[language.id]?.has(word)));
 }

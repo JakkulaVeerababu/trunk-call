@@ -8,7 +8,7 @@ import { OperatorBrowser } from "./browser.ts";
 import { label, mandiRow, MANDI_HEADING, QUINTAL, rupees, vegetableRow, VEGETABLE_HEADING, type MandiRow } from "./market-data.ts";
 import type { TaskHooks, TaskResult } from "./navigator.ts";
 import type { Place } from "./placenames.ts";
-import { isCrop, isPriceQuestion, namesOf, soldAtMandi, startsWithCrop, statePage } from "./prices.ts";
+import { isCrop, isPriceQuestion, isProduct, namesOf, soldAtMandi, startsWithCrop, statePage } from "./prices.ts";
 import { findSite, placeName } from "./sites.ts";
 import { ageInDays } from "./spoken.ts";
 
@@ -341,7 +341,7 @@ export function marketAlert(
   const { task, condition, about } = watch;
   if (!condition || (condition.test !== "above" && condition.test !== "below")) return null;
   // Petrol, gold or an exam's seats: no mandi table can tell, so the number itself is compared.
-  if (condition.per === "other" && !soldAtMandi(task?.item ?? "")) return null;
+  if (condition.per === "other" && (!soldAtMandi(task?.item ?? "") || isProduct(task?.siteId, task?.item ?? ""))) return null;
   const { number, per, test } = condition;
   if (per === "other" || !decimal(number, 1_000_000_000, 100) || !task?.item) return hold("The crop, threshold or weight unit is unclear.");
   const item = task.item;

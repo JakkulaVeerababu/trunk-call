@@ -6,7 +6,7 @@ import { yesNo } from "../sarvam/prism.ts";
 import { OperatorBrowser, type Observation, type PageElement } from "./browser.ts";
 import { longNumber } from "../viewing.ts";
 import { assess, holdsPersonal, type Judge, type PlannedAction, type Verdict } from "./gate.ts";
-import { asksAboutPast, CURRENT_DAYS, isPriceQuestion, LAST_RESORT_DAYS, statePage, withKilos } from "./prices.ts";
+import { asksAboutPast, CURRENT_DAYS, isPriceQuestion, isShopPrice, LAST_RESORT_DAYS, statePage, withKilos } from "./prices.ts";
 import { checkProof } from "./proof.ts";
 import { ageInDays } from "./spoken.ts";
 import { ANY_SITE, findSite, SITES, sourceOf } from "./sites.ts";
@@ -100,8 +100,8 @@ export interface NavigatorDeps {
 /** Plain code has chosen the rows by day and time already, which a judge cannot do from a few of them. */
 export const ROWS_ONLY = "What do the quoted rows say about these trains?";
 
-/** Their answer can be another one an hour later. */
-const CHANGES = /\b(latest|newest|recent|now|today|tonight|tomorrow|yesterday|current(ly)?|live|prices?|rates?|scores?|weather|forecast|running|status|delay)\b/i;
+/** Their answer can be another one an hour later. The price of a phone in a shop is not one of them. */
+const CHANGES = /\b(latest|newest|recent|now|today|tonight|tomorrow|yesterday|current(ly)?|live|rates?|scores?|weather|forecast|running|status|delay|gold|silver|platinum|petrol|diesel|cng|lpg|dollar|exchange|shares?|stocks?|bitcoin|crypto\w*|mandi|vegetables?)\b/i;
 
 /** Government pages often need ten seconds each, so a caller's question gets this long. */
 export const WEB_LOOKUP_MS = 80_000;
@@ -303,7 +303,8 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
     if (!proof.ok || !answer) return { problem: proof.problem ?? "it was empty.", old: null };
     // An old price is wrong, however well the page proves it.
     const age = price ? ageInDays(`${answer}\n${quotes.join("\n")}`) : null;
-    if (age !== null && age > (staleTries > 0 ? LAST_RESORT_DAYS : CURRENT_DAYS)) return { problem: `that price is ${Math.round(age)} days old.`, old: age };
+    // A page about a product also names the day it was launched.
+    if (age !== null && age > (task.siteId === ANY_SITE && isShopPrice(task.goal) ? 500 : staleTries > 0 ? LAST_RESORT_DAYS : CURRENT_DAYS)) return { problem: `that price is ${Math.round(age)} days old.`, old: age };
     return { result: { status: "done", answer: price ? withKilos(answer) : answer, quotes: proof.pieces ?? quotes, url, site: source.name, official: source.official, support: proof.support, steps } };
   };
 

@@ -14,7 +14,7 @@ const ENGLISH_IN = {
 
 /** The model sometimes reads an English page aloud as it stands. The caller asked in their own language. */
 export function otherTongue(spoken: string, language: Language): string | null {
-  if (language.id === "en") return null;
+  if (language.id === "en") return shareIn(spoken, "en") < 0.5 ? "That was not English. Say it in simple English." : null;
   // One word in the letters of another Indian language is read out as nonsense, or not at all.
   const letters = spoken.match(/[\u0900-\u0963\u0966-\u0d7f]/gu) ?? [];
   const foreign = letters.filter((letter) => shareIn(letter, language.id) === 0 && /\p{L}/u.test(letter));

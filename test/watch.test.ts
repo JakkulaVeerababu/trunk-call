@@ -1,7 +1,8 @@
+import { marketAlert } from "../src/operator/markets.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TaskResult } from "../src/operator/navigator.ts";
-import { conditionMet, inSameUnit, Keeper, politeHour, type Watch } from "../src/watch.ts";
+import { conditionMet, inSameUnit, Keeper, politeHour, type Watch, fullPrices } from "../src/watch.ts";
 import { inIndia, isoDay, nextAtTime } from "../src/when.ts";
 import { currentMeter } from "../src/meter.ts";
 
@@ -214,4 +215,19 @@ test("a daily reminder needs no website, and there are at most two daily calls",
   await turn(keeper);
   assert.match(rang[0]!.news!.english, /^You asked me to remind you every day: take the tablet\./);
   assert.equal(nextAtTime("07:00", Date.parse("2026-12-26T01:30:00Z")), Date.parse("2026-12-27T01:30:00Z"));
+});
+
+test("a product alert rings for the full price of that very model, and for nothing else", async () => {
+  const watch = { about: "OnePlus Nord Buds 4 goes below 3000 rupees", condition: { test: "below" as const, number: 3000, per: "other" as const }, task: { goal: "What is the price of OnePlus Nord Buds 4 in India?", siteId: "web", item: "OnePlus Nord Buds 4" } };
+  const sure = { judge: (async () => ({ full: 0.95 })) as never, read: async () => assert.fail("no model picks the number") };
+  const met = async (answer: string, deps: object = sure) => (await conditionMet(watch, answer, deps)).met;
+  assert.equal(await met("The OnePlus Nord Buds 4 cost ₹2,799 on the official website."), true);
+  assert.equal(await met("The OnePlus Nord Buds 4 cost ₹3,499."), false);
+  assert.equal(await met("The OnePlus Nord Buds 4 cost ₹3,499, or ₹584 a month on EMI."), false, "an instalment is no price");
+  assert.equal(await met("The OnePlus Nord Buds 4 cost ₹3,499 with ₹500 off and a cashback of ₹300."), false);
+  assert.equal(await met("The OnePlus Nord Buds 3 cost ₹1,999."), false, "another model");
+  assert.equal(await met("The OnePlus Nord Buds 4 cost ₹2,799.", { ...sure, judge: (async () => ({ full: 0.4 })) as never }), false, "doubt waits");
+  assert.deepEqual(fullPrices("It was ₹4,999 and is now ₹3,499, MRP ₹4,999."), [3499]);
+  // The older check for mandi prices must not hold it back.
+  assert.equal(marketAlert(watch as never, { status: "done", answer: "x", quotes: [], url: "https://a.example/", site: "A", steps: 1 } as never), null);
 });

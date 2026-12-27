@@ -1,3 +1,4 @@
+import { isProduct } from "./operator/prices.ts";
 import { assessEvidence, type Evidence } from "./evidence.ts";
 import { compareMarkets, marketAlert, netAlert, netKey, validComparison, QUOTE_LIFE_MS, type Comparison, type ComparisonResult, type NetCondition } from "./operator/markets.ts";
 import { delayAlert } from "./operator/journey.ts";
@@ -153,8 +154,34 @@ const readNumber: Reader = async (about, answer) => {
   return typeof value === "number" && numbers.includes(value) && ["kg", "quintal", "tonne", "other"].includes(String(per)) ? { value, per: per as Per } : null;
 };
 
+/** Amounts in rupees that somebody could pay for the thing itself. Not a monthly instalment, an old price or what is taken off. */
+export function fullPrices(answer: string): number[] {
+  const text = answer.replace(/(\d),(?=\d)/g, "$1");
+  return [...text.matchAll(/(?:₹|\brs\.?|\binr)\s?(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s?(?:rupees|rs\b)/gi)].flatMap((match) => {
+    const before = text.slice(Math.max(0, match.index - 28), match.index), after = text.slice(match.index + match[0].length, match.index + match[0].length + 22);
+    const other = /\b(?:emi|mrp|was|from an? original|instead of|down from|save|saving|discount of|cashback of|exchange (?:bonus|value)(?: of)?|up to|upto)\b[^.;₹\d]{0,20}$/i.test(before) || /^\s*(?:a|per|\/|every)\s*(?:month|mo\b)|^\s*(?:off|cashback|discount|emi|exchange|less|instalment|installment)/i.test(after);
+    return other ? [] : [Number(match[1] ?? match[2])];
+  });
+}
+
+/** The price of a product has to be its own full price, now. A wrong ring costs trust, so doubt waits for the next check. */
+async function productMet(item: string, condition: { test: "above" | "below"; number: number }, answer: string, judge: Judge): Promise<{ met: boolean; note: string }> {
+  const words = answer.toLowerCase().replace(/[^a-z0-9]+/g, " ");
+  // "Buds 4" is not "Buds 3", and "iPhone 16" is not "iPhone 16e".
+  const model = item.toLowerCase().split(/[^a-z0-9]+/).filter((word) => /\d/.test(word));
+  if (model.some((word) => !` ${words} `.includes(` ${word} `) && !words.replaceAll(" ", "").includes(item.toLowerCase().replace(/[^a-z0-9]+/g, "")))) return { met: false, note: `Another model: ${answer}` };
+  const prices = fullPrices(answer);
+  if (!prices.length) return { met: false, note: `No full price: ${answer}` };
+  const value = condition.test === "below" ? Math.min(...prices) : Math.max(...prices);
+  if (condition.test === "below" ? value >= condition.number : value <= condition.number) return { met: false, note: answer };
+  const { full = 0 } = await judge(`Product: ${item}\nChecked just now on a website: ${answer}`, {
+    full: { ask: `Is ${value} rupees the full price to buy exactly this product, new, right now?`, yes: "It is the current selling price of this very product", no: "It is a monthly instalment, an old price, a discount, an accessory, another model or size, a used one, or it is not clear" },
+  }).catch(() => ({ full: 0 }));
+  return full >= 0.7 ? { met: true, note: answer } : { met: false, note: `Not certain: ${answer}` };
+}
+
 /** Code compares the numbers. Prism only judges what cannot be counted. Doubt means keep waiting. */
-export async function conditionMet(watch: Pick<Watch, "about" | "condition">, answer: string, { judge = yesNo as Judge, read = readNumber as Reader } = {}): Promise<{ met: boolean; note: string }> {
+export async function conditionMet(watch: Pick<Watch, "about" | "condition"> & Partial<Pick<Watch, "task">>, answer: string, { judge = yesNo as Judge, read = readNumber as Reader } = {}): Promise<{ met: boolean; note: string }> {
   const { condition, about } = watch;
   if (!condition) return { met: true, note: answer };
   if (byMarket(condition)) return { met: false, note: "A net alert needs fresh comparable source rows." };
@@ -164,6 +191,7 @@ export async function conditionMet(watch: Pick<Watch, "about" | "condition">, an
     });
     return { met: happened >= 0.7, note: answer };
   }
+  if (condition.per === "other" && watch.task && isProduct(watch.task.siteId, watch.task.item ?? "")) return productMet(watch.task.item!, { test: condition.test, number: condition.number }, answer, judge);
   const found = await read(about, answer);
   const value = found && inSameUnit(found.value, found.per, condition.per);
   if (value === null) return { met: false, note: `Could not compare the number: ${answer}` };
@@ -202,7 +230,8 @@ const evaluate: KeeperDeps["met"] = async (watch, answer, result, at) => {
 /** Persist just the search parameters. Browser handles, conversation fragments, closures and the short limit of a live call stay behind. */
 function lookupDetails(task: Task): Task {
   const { goal, siteId, topic, search, state, item, local, train, home } = task;
-  return { goal, siteId, topic, search, state, item, local, train, home };
+  // The same quick way of reading as on the call, or a page that was good there could be refused here.
+  return { goal, siteId, topic, search, state, item, local, train, home, ...(task.readOnlyWeb || isProduct(siteId, item ?? "") ? { readOnlyWeb: true } : {}) };
 }
 
 /** Keeps every promise to call back: checks websites on a schedule and rings when there is news. */

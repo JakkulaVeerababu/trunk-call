@@ -1,4 +1,4 @@
-import { soldAtMandi } from "./operator/prices.ts";
+import { isProduct, soldAtMandi } from "./operator/prices.ts";
 import type { Tool } from "./sarvam/chat.ts";
 import { departureReminder } from "./operator/journey.ts";
 import type { Task, TaskResult } from "./operator/navigator.ts";
@@ -82,7 +82,15 @@ export function alertCondition(args: Record<string, unknown>, about: string, goa
   const crop = typeof args.item === "string" && soldAtMandi(args.item);
   const location = typeof args.search === "string" && !!args.search.trim();
   const weight = per === "kg" || per === "quintal" || per === "tonne";
-  const price = crop || weight || /\b(?:mandi|per kg|quintal|tonne)\b/i.test(about + " " + goal);
+  // A phone or earbuds have one price for all of India, and no weight.
+  const item = String(args.item ?? "").trim();
+  const search = String(args.search ?? "").toLowerCase();
+  const anywhere = !location || /^\s*(?:all )?india\s*$/.test(search) || (!!item && search.includes(item.toLowerCase().split(" ")[0]!));
+  const product = per === "other" && anywhere && isProduct(args.site_id, item);
+  // An amount is compared in code, and never by a model that reads "drops to 2,000 rupees".
+  if (product && test === "happens" && /\b(?:price|costs?|rupees|rs|drops?|falls?|lower|cheaper|discount|sale)\b|₹/i.test(about) &&
+      /\d/.test(item.toLowerCase().split(/\s+/).reduce((rest, word) => rest.replace(word, " "), about.toLowerCase()))) return null;
+  const price = product ? false : crop || weight || /\b(?:mandi|per kg|quintal|tonne)\b/i.test(about + " " + goal);
   if (test === "happens") {
     if (number !== 0 || (price && /\d|\b(?:exceeds?|above|below|under|over)\b/i.test(about)) || /\b(?:exceeds?|above|below|under|over|more than|less than)\b.{0,20}\d/i.test(about)) return null;
     return { test, what: about };

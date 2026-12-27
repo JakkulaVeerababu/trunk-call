@@ -194,6 +194,9 @@ export async function readPages<Page extends Reading>(goal: string, words: strin
 - If something can change, such as a last date, an amount or who holds an office, use the newest information and give the date the page shows for it.
 - Say it in one short sentence, or two at most. Leave out details they did not ask for. Use everyday words: approved hospitals, not empanelled hospitals.
 - Names were heard on a phone, so a page may spell them a little differently or in another order: Kommula Ravi and Ravi Kammula are the same name. Then answer, with the name as the page writes it. If the pages only show other people, use not_here.
+- The latest or newest product is the one that was launched last. It is not the cheapest one or the first one in a list. Name the model. If no page shows which one was launched last, use not_here.
+- For a price in shops take it from the maker's own website if it is there, then from a page about its price in India. A listing far above the others is from an importer, so leave it out.
+- For a price in shops name the exact model and its price in rupees, and never mix the prices of two models or sizes. If the page shows a range because of sizes, give the lowest price and say from.
 - Somebody's latest post is a dated post in their list. The description of their profile, a heading or a menu is not a post. If no page shows a dated post, use not_here.
 - If the page quotes somebody in another language, give the meaning in plain English.
 - Give numbers and units exactly as the page does. Never work anything out, guess, or add what you know yourself. If no page shows the answer, use not_here.

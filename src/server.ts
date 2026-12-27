@@ -172,7 +172,7 @@ async function fromPhone(path: string, request: IncomingMessage, response: Serve
     // Enough to see where a call went wrong, without what was said or who called.
     console.log(new Date().toISOString(), path, "call", gone ? "given up" : reply.status, Math.round(phones.latency.now()-began), "ms");
     if (gone) return phones.lost(body, reply);
-    return json(response, 200, reply);
+    return json(response, 200, phones.aloud(body, reply));
   }
   if (path === "/phone/ended") {
     console.log(new Date().toISOString(), "/phone/ended", ourCall(body) ? "outbound" : "inbound", Number(body.duration) || 0, "s");

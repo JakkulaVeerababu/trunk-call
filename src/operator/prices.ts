@@ -33,6 +33,13 @@ export function namesOf(item: string): string[] {
   return [...new Set([name, ...(SAME_CROP.find((group) => group.map(stem).includes(name)) ?? []).map(stem)])];
 }
 
+const FARM = new Set([...SAME_CROP.flat(), "tomato", "onion", "potato", "rice", "wheat", "cotton", "banana", "mango", "turmeric", "chilli", "garlic", "ginger", "carrot", "cabbage", "cauliflower", "sugarcane", "sesame", "coconut", "apple", "grapes", "milk", "egg"].map(stem));
+/** Sold by weight at a market, so its price needs a place and a unit. Earbuds need neither. */
+export const isFarmItem = (item: string): boolean => !isShopItem(item) && !/\b(?:oil|powder|juice|soap|shampoo|frother|maker|machine)\b/i.test(item) && (FARM.has(stem(item)) || stem(item).split(" ").some((word) => FARM.has(word)));
+
+/** An alert for something from a shop: no market, no weight, only an amount in rupees. */
+export const isProduct = (siteId: unknown, item: string): boolean => siteId === "web" && !!item.trim() && soldAtMandi(item) && !isFarmItem(item);
+
 /** Words a mandi adds to a crop without making it another one. */
 const NO_OTHER_CROP = new Set(["whole", "common", "fresh", "local", "other"]);
 /** The page's own name for a crop: "Arhar Red Gram (Whole)" is tur, but "Sweet Potato" is not potato. */
@@ -53,6 +60,11 @@ export function startsWithCrop(row: string, item: string): boolean {
 export const soldAtMandi = (item: string): boolean => !!item.trim() && !/\b(?:petrol|diesel|gas|lpg|cng|kerosene|gold|silver|platinum|electricity|power|dollar|share|ticket|fare)\b/i.test(item);
 
 export const isPriceQuestion = (goal: string): boolean => /\b(price|prices|rate|rates|cost|costs|bhav)\b/i.test(goal);
+/** Things with one price for all of India, which stays for weeks. Only these are certain, so nothing else counts as one. */
+const SHOP = /\b(?:(?:smart)?phones?|mobiles?|i ?phones?|earbuds?|buds|airpods|airdopes|headphones?|earphones?|headsets?|neckbands?|laptops?|macbooks?|notebooks?|tablets?|ipads?|tvs?|televisions?|fridges?|refrigerators?|washing machines?|air conditioners?|air coolers?|geysers?|microwaves?|mixers?|grinders?|cookers?|inverters?|cameras?|printers?|monitors?|routers?|power ?banks?|chargers?|speakers?|soundbars?|smart ?watch(?:es)?|watch(?:es)?|consoles?|playstation|xbox|bikes?|motorcycles?|scooters?|scooty|cars?|bicycles?|cycles?|shoes?|oneplus|samsung|galaxy|xiaomi|redmi|realme|vivo|oppo|poco|iqoo|motorola|nokia|pixel|infinix|tecno|lava|boat|noise|jbl|sony|lenovo|asus|acer|dell|kindle)\b/i;
+const NO_SHOP = /\b(?:fees?|fares?|tickets?|charges?|tax|rent|repairs?|service|insurance|loans?|licen[cs]es?|registration|parking|toll|recharge|plans?|tests?|scans?|second ?hand|used|shares?|stocks?)\b/i;
+export const isShopItem = (item: string): boolean => SHOP.test(item) && !NO_SHOP.test(item);
+export const isShopPrice = (goal: string): boolean => isPriceQuestion(goal) && isShopItem(goal);
 /** "on 5 November" asks about the past, so an old date is right there. */
 export const asksAboutPast = (goal: string): boolean => /\b(19|20)\d{2}\b|\b(last|previous) (week|month|year)\b|\byesterday\b|\b\d{1,2}(st|nd|rd|th)? (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(goal);
 

@@ -43,6 +43,8 @@ test("the first search results are used when they are about the right thing", ()
   assert.deepEqual(leads.map((lead) => new URL(lead.url).hostname), ["gudur.ap.gov.in", "news.example.org", "www.linkedin.com"], "official first, closed ones last, no files");
   assert.match(leads[1]!.text!, /Asha Collector/);
   assert.doesNotMatch(leads[1]!.text!, /[|#]/);
+  const shops = part(...["https://www.ubuy.co.in/x", "https://www.amazon.in/x", "https://gadgets.example.org/x", "https://www.samsung.com/in/x"].map((url) => ({ url, title: "Galaxy Buds4 Pro" })));
+  assert.deepEqual(firstLeads(shops, "What is the price of Samsung Galaxy Buds4 Pro in India?").map((lead) => new URL(lead.url).hostname), ["www.samsung.com", "gadgets.example.org", "www.amazon.in", "www.ubuy.co.in"], "the maker first, importers last");
   // A person's name is misheard in its vowels, not in its consonants.
   assert.deepEqual(personIn("Who is Ramana Kommula and what does he do?"), ["Ramana", "Kommula"]);
   assert.deepEqual(personIn("Who is the collector of Gudur?"), []);

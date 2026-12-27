@@ -465,7 +465,7 @@ test("Prism reads every word that led to a lookup, also after long stories, a co
     let talked = 0;
     stub = {
       judge: (said, state): Record<string, number> => ({ told: reads(state) && /my wife|నా భార్య|bharya/.test(state) ? 0.95 : 0.03, change: /no, in/.test(said) ? 0.95 : 0.03, own: 0.1 }),
-      operator: (last) => (/గుంటూరు దగ్గర/.test(last) ? (talked++, say("Yes?")) : hospital(last)),
+      operator: (last) => (/గుంటూరు దగ్గర/.test(last) ? (talked++, say("చెప్పండి.")) : hospital(last)),
     };
     const seen = watchWith(line, await line.turn("watch code"));
     for (const words of sentences) { await line.turn(words); await pause(200); }

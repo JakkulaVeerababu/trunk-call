@@ -411,6 +411,10 @@ test("cut sentences, waiting words and callbacks are recognised in what callers 
   for (const words of ["వద్దు", "gold rate", "లేదు లేదు", "stop"]) assert.ok(!isListening(words), words);
   assert.ok(isHello("హలో? వింటున్నారా?"));
   assert.ok(!clearlySpeaks(languageById("en"), "PIN code 517326"));
+  // Three words are enough when they are everyday words of that language.
+  assert.ok(clearlySpeaks(languageById("hi"), "मुझे पता है।"));
+  assert.ok(clearlySpeaks(languageById("te"), "రేటు ఎంత?"));
+  assert.ok(!clearlySpeaks(languageById("mr"), "ओके, देतो."));
   for (const words of ["సరే, జవాబు దొరికిన తర్వాత నాకు ఫోన్ చేయండి.", "లేదు, జవాబు దొరికాక నాకు మళ్ళీ ఫోన్ చెయ్యి", "okay, call me back when you get the answer", "जवाब मिलने पर मुझे वापस कॉल करना", "ఫోన్ పెట్టేసి నాకు మళ్ళీ కాల్ చేయండి"]) assert.equal(returnChoice(words), "accept", words);
   for (const words of ["వద్దు, తిరిగి కాల్ చేయకండి", "वापस कॉल नहीं करना", "don't call me back"]) assert.equal(returnChoice(words), "decline", words);
   // A time, a price or hanging up is something else, and the operator has to think about it.

@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { languageById } from "../src/config.ts";
 import { Call, type CallEvent } from "../src/call.ts";
 import { Keeper } from "../src/watch.ts";
-import { namedLanguage, quickTask, quickWords, returnChoice, writtenLanguage } from "../src/operator/quick-turn.ts";
+import { alertCondition } from "../src/delegation.ts";
+import { namedLanguage, quickTask, quickWords, returnChoice, wantsRepeat, writtenLanguage } from "../src/operator/quick-turn.ts";
 import type { OperatorBrowser } from "../src/operator/browser.ts";
 import type { Judge } from "../src/operator/gate.ts";
 import { prepare, answerDeps } from "../src/operator/answer.ts";
@@ -172,4 +173,40 @@ test("scheme answers use public guides immediately and keep caller IDs out of pr
   const messages=(call as unknown as {history:unknown[]}).history;
   assert.ok(!JSON.stringify(messages).includes("123456789012"));
   assert.ok(!JSON.stringify(events.filter(e=>e.type!=="caller")).includes("123456789012"));
+});
+
+test("say it again repeats the checked answer at once, in many ways of saying it", () => {
+  for (const words of ["మళ్ళీ చెప్పండి", "సరే, ఇంకోసారి చెప్పు", "ఏమన్నారు?", "फिर से बताइए", "एक बार और बोलो", "क्या कहा?", "Say that again please", "Can you repeat the price?", "Pardon?"]) assert.ok(wantsRepeat(words), words);
+  for (const words of ["మళ్ళీ ఫోన్ చేయండి", "రేపు చెప్పండి", "फिर से लखनऊ का मौसम बताओ", "repeat it every day at 9", "say hello to Ravi", "చెప్పండి"]) assert.ok(!wantsRepeat(words), words);
+  const spoken: string[] = [];
+  const call = new Call(languageById("en"), (event) => { if (event.type === "operator") spoken.push(event.text); }, {}, undefined, { silent: true });
+  const inside = call as unknown as { lastResult: string; history: { role: string; content: string }[] };
+  inside.lastResult = "It is 20 rupees.";
+  inside.history.push({ role: "assistant", content: "It is 20 rupees." });
+  call.heard("say that again", false);
+  assert.deepEqual(spoken, ["It is 20 rupees."]);
+  // After a code or a promise they mean that one, and the planner knows it.
+  inside.history.push({ role: "assistant", content: "Your code is 4, 1, 2, 7." });
+  call.heard("say that again", false);
+  assert.equal(spoken.length, 1);
+  call.end("done", false);
+});
+test("after an offer about a lower price, call me is about that price and not about the last answer", () => {
+  const spoken: string[] = [];
+  const keeper = new Keeper({ file: null });
+  const call = new Call(languageById("en"), (event) => { if (event.type === "operator") spoken.push(event.text); }, {}, undefined, { silent: true, requireCallbackConsent: true, owner, keeper });
+  Object.assign(call, { lastResult: "It costs 3,499 rupees.", dropOffer: Date.now() + 60_000 });
+  call.heard("yes, call me back", false);
+  assert.deepEqual(spoken, [], "the planner asks for the price");
+  assert.equal(keeper.of(owner).length, 0);
+  call.end("done", false);
+  // Earbuds need no market and no weight, and a crop still does.
+  assert.deepEqual(alertCondition({ test: "below", number: 3000, per: "other", site_id: "web", item: "OnePlus Nord Buds 4", search: "" }, "OnePlus Nord Buds 4 costs less than 3000 rupees", "price of OnePlus Nord Buds 4 in India"), { test: "below", number: 3000, per: "other" });
+  assert.ok(alertCondition({ test: "below", number: 10000, per: "other", site_id: "web", item: "Samsung Galaxy Buds4 Pro", search: "Samsung Galaxy Buds4 Pro price India" }, "Samsung Galaxy Buds4 Pro goes below 10000 rupees", "price of Samsung Galaxy Buds4 Pro in India"));
+  for (const item of ["Apple iPhone 16", "rice cooker", "Coconut oil"]) assert.ok(alertCondition({ test: "below", number: 500, per: "other", site_id: "web", item, search: "India" }, item + " costs less than 500 rupees", "price of " + item), item);
+  // An amount is compared in code, never by a model.
+  assert.equal(alertCondition({ test: "happens", number: 0, per: "other", site_id: "web", item: "OnePlus Nord Buds 4", search: "" }, "OnePlus Nord Buds 4 price drops to 2000 rupees", "price"), null);
+  assert.ok(alertCondition({ test: "happens", number: 0, per: "other", site_id: "web", item: "OnePlus Nord Buds 5", search: "" }, "OnePlus Nord Buds 5 is launched in India", "launch date"));
+  assert.equal(alertCondition({ test: "below", number: 30, per: "other", site_id: "web", item: "Tomato", search: "" }, "tomato goes below 30", "price of tomato"), null);
+  assert.equal(alertCondition({ test: "below", number: 30, per: "other", site_id: "mandis", item: "Tomato", search: "" }, "tomato goes below 30", "price of tomato"), null);
 });

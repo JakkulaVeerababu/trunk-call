@@ -18,6 +18,7 @@ import { PhoneLatency, type HandsetTurn, type PhoneLookup } from "./phone-latenc
 import { warmBrowser } from "./operator/browser.ts";
 import { hasApiKey } from "./sarvam/http.ts";
 import { warmSearch } from "./sarvam/scout.ts";
+import { numbersAloud } from "./numbers-aloud.ts";
 import { returnChoice, stopRequest } from "./operator/quick-turn.ts";
 import { clearlySpeaks, continues, isHello, isListening, PACE, type Pace, sameSentence, type Spoken, tooSoon } from "./turn-taking.ts";
 
@@ -488,6 +489,12 @@ export class PhoneDesk {
     return this.next(line, WAIT_MS, true);
   }
 
+  /** The reply as the voice agent gets it. It reads words out as they are, but it miscounts long numbers. */
+  aloud(body: { interaction_id?: unknown; language?: unknown }, reply: PhoneReply): PhoneReply {
+    const line = this.open.get(String(body.interaction_id ?? ""));
+    return { ...reply, say: numbersAloud(reply.say, line?.language.id ?? languageOf(body.language, reply.say).id) };
+  }
+
   /** The voice agent hung up on this request before our reply reached it. */
   lost(body: { interaction_id?: unknown }, reply: PhoneReply): void {
     const told = this.open.get(String(body.interaction_id ?? ""))?.told;
@@ -593,7 +600,7 @@ export class PhoneDesk {
     if (event.type === "task" && event.state === "started") line.steps = { from: Date.now(), seen: [] };
     if ((event.type === "step" || event.type === "rejected") && line.steps) line.steps.seen.push(`${((Date.now() - line.steps.from) / 1000).toFixed(1)} ${event.type === "rejected" ? "Rejected" : /^[A-Za-z]+(?= )/.exec(event.text)?.[0] ?? "Refused"}`);
     if (event.type === "task" && event.state !== "started" && line.steps) {
-      console.log(new Date().toISOString(), "lookup", event.state, ((Date.now() - line.steps.from) / 1000).toFixed(1), "s:", line.steps.seen.slice(0, 12).join(", "));
+      console.log(new Date().toISOString(), "lookup", event.stopped ? "stopped" : event.state, ((Date.now() - line.steps.from) / 1000).toFixed(1), "s:", line.steps.seen.slice(0, 12).join(", "));
       line.steps = undefined;
     }
     if (event.type === "operator") {
@@ -744,7 +751,7 @@ export async function ringPhone(number: string, language: string, words: string,
         app_id: VOICE_AGENT,
         app_version: Number(VOICE_AGENT_VERSION ?? 1),
         connection_config: { connection_id: VOICE_CONNECTION, agent_phone_number: VOICE_NUMBER },
-        app_overrides: { initial_bot_message: words, initial_language_name: languageById(language).english },
+        app_overrides: { initial_bot_message: numbersAloud(words, language), initial_language_name: languageById(language).english },
       },
       user_config: { user_phone_number: to },
       webhook_config: { url: `${PUBLIC_URL!.replace(/\/$/, "")}/phone/ended`, metadata: { to, watch, sign: signature(to, watch) } },

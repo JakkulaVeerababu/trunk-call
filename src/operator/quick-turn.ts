@@ -134,3 +134,7 @@ export function quickTask(input: string): Task | null {
   }
   return null;
 }
+
+const AGAIN = /^(?:(?:ok|okay|sorry|please|సరే|సారీ|ప్లీజ్|दीदी|भैया|प्लीज़|प्लीज|अच्छा) )*(?:(?:can you |could you )?(?:say|tell(?: me)?|repeat)(?: (?:it|that|the answer|the price))?(?: once(?: more| again)| again| one more time)|(?:can you |could you )?repeat(?: (?:it|that|the answer|the price))?|come again|pardon(?: me)?|what did you say|(?:ఇది |అది |దాన్ని )?(?:మళ్ళీ|మళ్లీ|ఇంకోసారి|ఇంకొకసారి|మరోసారి|మరొకసారి|తిరిగి)(?: ఒకసారి)? (?:చెప్పు|చెప్పండి|చెప్పవా|చెప్తారా|చెబుతారా|చెప్పగలరా)|ఏమన్నారు|ఏం చెప్పారు|(?:फिर से|फिर|दोबारा|दुबारा|एक बार फिर|एक बार और|वापस)(?: से)?(?: एक बार)? (?:बोलो|बोलिए|बताओ|बताइए|बताना|कहो|कहिए|बोल दो|बता दो)|क्या कहा(?: आपने)?)(?: (?:please|ప్లీజ్|అండి|प्लीज़|प्लीज|जी))*$/iu;
+/** "Say it again." The checked answer is still there, so nothing has to be thought about. */
+export const wantsRepeat = (words: string): boolean => AGAIN.test(words.normalize("NFC").replace(/[.,!?।]+/g, " ").replace(/\s+/g, " ").trim());

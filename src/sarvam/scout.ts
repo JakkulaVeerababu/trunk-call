@@ -2,6 +2,7 @@ import { currentMeter, spend } from "../meter.ts";
 import { setTimeout as wait } from "node:timers/promises";
 import { JsonFile } from "../store.ts";
 import { englishLetters } from "../operator/letters.ts";
+import { isShopItem, isShopPrice } from "../operator/prices.ts";
 import { sound } from "../operator/sound.ts";
 import { apiKey } from "./http.ts";
 
@@ -157,6 +158,24 @@ export const isAbout = (lead: Lead, person: string[]): boolean => {
   return person.every((part) => words.has(bones(part)) || joined.includes(bones(part)));
 };
 
+/** Importers sell the same thing for twice its price in India. */
+const IMPORTERS = /(^|\.)(ubuy|desertcart|ebay|aliexpress|alibaba|temu|etsy|walmart)\./i;
+const hostOf = (lead: Lead) => new URL(lead.url).hostname.replace(/^www\./, "").toLowerCase();
+/** Lower is better: a government page, then the maker's own website, ordinary pages, big marketplaces, and pages that show nothing. */
+function rankOf(lead: Lead, question: string): number {
+  const host = hostOf(lead);
+  if (CLOSED.test(host) || IMPORTERS.test(host)) return 3;
+  if (/\.(gov|nic)\.in$/.test(host)) return 0;
+  if (isShopPrice(question)) {
+    const maker = question.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length >= 4 && isShopItem(word)).some((word) => host.split(".").includes(word)) || (/\b(?:xiaomi|redmi)\b/i.test(question) && /(^|\.)mi\.com$/.test(host));
+    if (maker) return 0;
+    // Many sellers share one listing there, each with a price of their own.
+    if (/(^|\.)(amazon|flipkart)\./.test(host)) return 2;
+  }
+  return 1;
+}
+export const byRank = (leads: Lead[], question: string): Lead[] => leads.filter((lead) => URL.canParse(lead.url)).toSorted((a, b) => rankOf(a, question) - rankOf(b, question));
+
 /** The best pages of what a search returned so far, or none if it did not find the person they asked for. */
 export function firstLeads(parts: Part[], question: string): Lead[] {
   const found = new Map<string, Lead>();
@@ -166,13 +185,11 @@ export function firstLeads(parts: Part[], question: string): Lead[] {
     found.set(result.url, { url: result.url, title: String(result.title ?? "").slice(0, 120), shows: text.replace(/\s+/g, " ").slice(0, 200), text: text.slice(0, 1500) });
   }
   const person = personIn(question);
-  const host = (lead: Lead) => new URL(lead.url).hostname.replace(/^www\./, "");
-  const worth = (lead: Lead) => (CLOSED.test(host(lead)) ? 2 : /\.(gov|nic)\.in$/.test(host(lead)) ? 0 : 1);
   const good = [...found.values()].filter((lead) => URL.canParse(lead.url) && (!person.length || isAbout(lead, person)));
   const often = new Map<string, number>();
   // Not more than two pages of one website before the others.
-  const again = new Map(good.map((lead) => [lead, often.set(host(lead), (often.get(host(lead)) ?? 0) + 1).get(host(lead))! > 2 ? 1 : 0]));
-  return good.toSorted((a, b) => worth(a) + 2 * again.get(a)! - worth(b) - 2 * again.get(b)!).slice(0, 8);
+  const again = new Map(good.map((lead) => [lead, often.set(hostOf(lead), (often.get(hostOf(lead)) ?? 0) + 1).get(hostOf(lead))! > 2 ? 1 : 0]));
+  return good.toSorted((a, b) => rankOf(a, question) + 2 * again.get(a)! - rankOf(b, question) - 2 * again.get(b)!).slice(0, 8);
 }
 
 /** What one search cost on average on 25 December 2026: ₹52.51 for 30. */
@@ -188,7 +205,7 @@ export async function searchWeb(question: string, search: (question: string, sig
   const key = question.toLowerCase().replace(/\s+/g, " ").trim();
   const before = known.get(key);
   const readable = before?.leads.filter((lead) => isPage(lead.url));
-  if (before && readable?.length && Date.now() - before.at < KEEP_MS) return readable;
+  if (before && readable?.length && Date.now() - before.at < KEEP_MS) return isShopPrice(question) ? byRank(readable, question) : readable;
   return join(searches, key, async active => {
     currentMeter.getStore()?.reserve(SEARCH_RUPEES)();
     spend("Managed Agents", SEARCH_RUPEES);

@@ -1,5 +1,5 @@
 import { compareMarkets, comparisonWords, validComparison, netCondition, recalculate, type Comparison, type QuoteBook, type ComparisonResult } from "./operator/markets.ts";
-import { asksForCall, namedLanguage, writtenLanguage, stopRequest, returnChoice, quickTask, quickWords } from "./operator/quick-turn.ts";
+import { asksForCall, namedLanguage, writtenLanguage, stopRequest, returnChoice, quickTask, quickWords, wantsRepeat } from "./operator/quick-turn.ts";
 import { schemeAnswer } from "./operator/schemes.ts";
 import { SchemeReminders } from "./operator/scheme-reminder.ts";
 import { advantageDraft, pickupDraft, comparisonDraft, confirmedAlert, requestedThreshold, revisionDraft, reviseMarkets, thresholdSummary } from "./operator/market-turn.ts";
@@ -20,6 +20,7 @@ import { answerTask, type AnswerDeps } from "./operator/answer.ts";
 import { type NavigatorDeps, type Task, type TaskEvent } from "./operator/navigator.ts";
 import { clearly } from "./clearly.ts";
 import { placesNamed } from "./operator/placenames.ts";
+import { isProduct, isShopPrice } from "./operator/prices.ts";
 import { misspoken, otherTongue } from "./operator/spoken.ts";
 import { type BoardAsk, boardAsk, boardAskFrom, boardTool, boardWords, contestName, contestPage, readBoard } from "./operator/leaderboard.ts";
 import { englishLetters } from "./operator/letters.ts";
@@ -31,7 +32,7 @@ import { yesNo } from "./sarvam/prism.ts";
 import { Listener, speak, speakFixed } from "./sarvam/speech.ts";
 import { toCaller, toEnglish } from "./sarvam/text.ts";
 import { asksPlainly, codeWords, DELICATE, mayBeSeen, shareTool, type Show, type WatchWish, watchWish } from "./viewing.ts";
-import { type Keeper, MOST_DAILY, MOST_PER_OWNER, type Owner, type Watch } from "./watch.ts";
+import { type Keeper, MOST_DAILY, MOST_PER_OWNER, type Owner, type Watch, fullPrices } from "./watch.ts";
 import { bindBriefing, briefingQuestion, briefingTurn, briefWeather, morningReport, planNow, type BriefingTurn } from "./operator/briefing.ts";
 import { publicTrucks } from "./cooperative.ts";
 import { current as currentBook } from "./operator/markets.ts";
@@ -301,6 +302,8 @@ Rules:
 - On a callback use follow_up only if the person explicitly asks you to mark it done or to snooze the reminder. A greeting or a thank you is not confirmation.
 - For who is first, who is in the top positions, or the place of a person or team in the Sarvam hackathon, use hackathon_board. For its prizes, tracks, dates or rules, use look_up with site_id hackathon.
 - Never answer a question of fact from memory. Use look_up, then say only what it returned.
+- For the price of something sold in shops, such as a phone, earbuds, a fridge or a book, use look_up with site_id web, and put the brand, the exact model and India into the goal, and nothing more. Only if they name no model and ask for the latest one of a brand, the goal is: Which is the newest one of that kind from that brand sold in India, and what does it cost? Never choose the model yourself.
+- If you offered to ring them when a price falls, an amount they say now is that price. Use call_me_when with test below, per other, site_id web, an empty search and the same product. If they only say yes, ask below which price, and nothing else. It is checked for 14 days, so never ask until when.
 - For trains from one city to another use look_up at once with from and to. No train name is needed, and without a day they mean today.
 - If the request is missing something you must know, such as which market, ask for it first. Ask one thing at a time.
 - You can fill in a public form for them, such as a contact, complaint or feedback form, if it needs no sign-in. Use fill_form at once, without asking for their name, place or any other detail first. The form asks for each one itself, and nothing is sent until they say yes.
@@ -410,6 +413,10 @@ export class Call {
   private rerun?: () => void;
   /** The last checked answer of this call, for a caller who asks to be rung with it. */
   private lastResult?: string;
+  /** They were asked for a price below which we should ring, until this time. Once in a call is enough. */
+  private dropOffer = 0;
+  /** What that offer was about, with the exact model. */
+  private dropAnswer = "";
   /** They were asked whether we should go on and ring them, until this time. */
   private offering = 0;
   /** A public lookup that failed, which can still be tried again later. */
@@ -455,6 +462,11 @@ export class Call {
     this.language = language;
     this.emit({ type: "language", language: language.id });
     this.history[0] = { role: "system", content: systemPrompt(language) };
+  }
+
+  /** A reply in another language than the caller's, which can happen right after they changed it. */
+  private wrongTongue(text: string): boolean {
+    return otherTongue(text, this.language) !== null;
   }
 
   /** They picked up a call that we made, and something else has already read them the news. */
@@ -568,7 +580,17 @@ export class Call {
         this.stopSearch();
         return;
       }
-      const choice = returnChoice(words);
+      // Only if the answer was the last thing that was said. After a code or a promise they mean that one.
+      const line = this.history.findLast((one) => one.role === "assistant" && !!one.content)?.content;
+      if (line && line === this.lastResult && !this.wrongTongue(line) && !this.task && !this.unanswered && this.untold !== "wording" && wantsRepeat(words)) {
+        this.inCall(() => {
+          this.history.push({ role: "user", content: words }, { role: "assistant", content: line });
+          void this.say(line, false, false, true);
+        });
+        return;
+      }
+      // "Yes, call me" after the offer about a lower price is about that price, and not about the answer they just got.
+      const choice = this.dropOffer > Date.now() ? null : returnChoice(words);
       if (choice && (this.deferred || this.task || this.extras.requireCallbackConsent)) {
         this.inCall(() => {
           if (choice === "decline" || !this.unanswered) return this.returnDecision(choice);
@@ -766,7 +788,7 @@ export class Call {
     // The answer is found and only needs its words. It comes by itself in a moment.
     if (this.untold === "wording") return;
     // Nothing is left to wait for, so they get the answer itself and not a call about it.
-    if (!this.task && !this.pending && !this.secret && this.lastResult) {
+    if (!this.task && !this.pending && !this.secret && this.lastResult && !this.wrongTongue(this.lastResult)) {
       const line = this.lastResult;
       const ready = this.language.id === "te" ? "జవాబు ఇప్పుడే ఉంది. " : this.language.id === "hi" ? "जवाब अभी मेरे पास है। " : this.language.id === "en" ? "I already have the answer. " : "";
       this.history.push({ role: "assistant", content: ready + line });
@@ -952,7 +974,8 @@ export class Call {
 
   private async sayEnglish(english: string): Promise<string> {
     const signal = this.planAbort.signal;
-    const text = await toCaller(english, this.language).catch(() => english);
+    // The classic way mixes in less English, which many callers do not know.
+    const text = await toCaller(english, this.language, "classic-colloquial").catch(() => english);
     if (!signal.aborted && !this.stale()) void this.say(text);
     return text;
   }
@@ -995,7 +1018,7 @@ export class Call {
       ...(this.deferred && this.canRing() ? {
         ring: {
           ask: "Does the caller ask to be called back when the answer to this lookup is ready?",
-          yes: "They ask the operator to ring or phone them once the answer, update or information is there",
+          yes: "They ask the operator to ring or phone them once the answer, update or information is there, or say that they cannot wait on the line",
           no: "They wait, do not want a call, name a time or a condition for a call, or talk about something else",
         },
       } : {}),
@@ -1219,9 +1242,14 @@ export class Call {
     if (this.pickup && this.quotes && !this.task) previous.push(note("Confirmed pickup for this comparison only, in rupees. " + JSON.stringify(this.pickup)));
     const tools = this.extras.letter ? LETTER_TOOLS : [...TOOLS, ...(this.quotes ? [reviseMarketsTool, pickupTool, ...(this.canRing() ? [netAlertTool, advantageTool] : [])] : []), ...(this.canRing() ? CALLBACK_TOOLS : []), ...(this.canRing() && this.extras.deliveryId ? [followUpTool] : []), ...(this.extras.show ? [shareTool] : [])];
     const offered = (name?: string) => !name || tools.some((tool) => tool.function.name === name);
+    // Everything before was in another language, and the model would go on in that one.
+    const before = this.history.findLast((one) => one.role === "assistant" && typeof one.content === "string" && one.content)?.content;
+    const changed = typeof before === "string" && this.wrongTongue(before) ? [note(`The caller now speaks ${this.language.english}. Write only ${this.language.english}, also in "say".`)] : [];
+    // Without the model, the cheapest one of that brand would set off the alert.
+    const dropped = this.dropOffer > Date.now() && !this.task ? [note(`You offered to ring them when this gets cheaper: ${this.dropAnswer} If you use call_me_when now, name exactly this model in goal, item and about, as in "Galaxy Buds4 Pro" and not "Galaxy Buds".`)] : [];
     const plan = (more: Message[] = []) => chat({
       model: "sarvam-105b-conversations",
-      messages: [...this.history.slice(0, -1), ...preferences, ...callbacks, ...previous, this.history.at(-1)!, ...status, ...more],
+      messages: [...this.history.slice(0, -1), ...preferences, ...callbacks, ...previous, this.history.at(-1)!, ...status, ...changed, ...dropped, ...more],
       tools,
       toolChoice: this.task ? "none" : "auto",
       temperature: 0.3,
@@ -1240,6 +1268,8 @@ export class Call {
     if (!this.ended && !this.extras.letter && !this.task && this.canRing() && !reply.calls[0] && asksForCall(words) && !/[?？]/.test(reply.text)) {
       reply = await plan([note("No callback is saved. If they want one, use a callback tool now, or ask for the missing time or subject. Do not say that you will call without a tool.")]);
     }
+    if (!this.ended && !signal.aborted && !reply.calls[0] && reply.text && this.wrongTongue(reply.text))
+      reply = await plan([note(`They speak ${this.language.english} now. Say that in ${this.language.english} and in nothing else.`)]);
     // Nothing is told from memory. Only what was looked up counts, and only for what it was looked up for.
     const recalled = async () => !this.ended && !signal.aborted && !this.extras.letter && !this.task && !reply.calls[0] && !!reply.text &&
       fromMemory(this.history.slice(-9, -1).map((one) => `${one.role === "assistant" ? "Operator" : "Caller"}: ${typeof one.content === "string" ? one.content : ""}`).join("\n").slice(-2500), meaning ? `${words} (${meaning})` : words, reply.text).catch(() => false);
@@ -1285,7 +1315,7 @@ export class Call {
     const line = String(call.args.say ?? "").trim();
     // The words may be fetched before the lookup itself has begun.
     this.starting = call.name !== "end_call";
-    if (line) void this.say(line);
+    if (line) void this.say(this.wrongTongue(line) ? CHECKING[this.language.id] ?? line : line);
     if (call.name === "end_call") {
       await this.speech;
       this.end("The caller finished.");
@@ -1732,7 +1762,8 @@ export class Call {
       this.deferred = { task: asked, comparison: options.comparison, source: task, expires: Number.POSITIVE_INFINITY };
     const canReturn = () => this.deferred?.source === task && !this.secret && !personal && !this.later.length && this.waiting().length < MOST_PER_OWNER;
     const prompted = !!this.extras.requireCallbackConsent;
-    const invitation = () => this.language.id === "te" ? "ఇంకా చూస్తున్నాను. లైన్‌లో ఉండలేకపోతే, తిరిగి కాల్ చేయండి అని చెప్పండి." : this.language.id === "hi" ? "अभी देख रही हूँ। रुक न सकें तो कहिए, वापस कॉल करें।" : "To get the answer later, say call me back.";
+    // The voice agent often drops the end of a line, so every part of it has to be true on its own.
+    const invitation = () => this.language.id === "te" ? "ఇంకా చూస్తున్నాను. ఆగలేకపోతే చెప్పండి, జవాబు దొరికాక నేనే ఫోన్ చేస్తాను." : this.language.id === "hi" ? "अभी देख रही हूँ। रुक न सकें तो बता दीजिए, जवाब मिलते ही मैं फ़ोन करूँगी।" : "If you can’t wait, tell me, and I’ll ring you with the answer.";
     let offered = false, lastCue = 0;
     const update = (early: boolean) => {
       if (this.pending || this.playing || this.voiceJobs || this.ended || this.task !== task || task.signal.aborted ||
@@ -1929,6 +1960,9 @@ export class Call {
       const goal = await toEnglish(request, this.language).catch(() => request);
       if (this.ended || signal.aborted) return;
       const condition = alertCondition(args, about, goal);
+      // "Yes" to the question below which price is no price yet, and the model then likes to take today's.
+      const today = condition?.test === "below" && this.dropOffer > Date.now() && fullPrices(this.dropAnswer).includes(condition.number);
+      if ((!condition || today) && isProduct(args.site_id, String(args.item ?? ""))) return this.respond("Below how many rupees should I ring you?");
       if (!condition) return this.respond("Please repeat the threshold. For a price alert I need the crop, market, amount, weight unit, and whether to call above or below it.");
       saved = goal && about ? keeper.add({ ...base, kind: "condition", task: this.taskFrom(args, goal), condition, nextAt: Date.now() + 8000 }) : null;
       english = saved ? `I will keep checking, and ring you when ${about}. You can hang up now.` : "I cannot take more callbacks just now.";
@@ -1965,9 +1999,15 @@ export class Call {
     const signal = this.planAbort.signal;
     // Withdrawn by a correction that came at the same moment.
     if (this.untold !== "wording") return;
+    const shop = result.status === "done" && !result.book && !this.dropOffer && !this.later.length && !this.form && !this.secret && this.canRing() &&
+      this.asked?.siteId === ANY_SITE && isShopPrice(goal) && /\d{3}/.test(result.answer);
+    if (shop && result.status === "done") {
+      this.dropOffer = Date.now() + 90_000;
+      this.dropAnswer = result.answer;
+    }
     const prompt = note(
       result.status === "done"
-        ? "Tell the caller this answer now, in their language, in at most two short sentences. They are waiting on the phone, so leave out everything they did not ask for. If the answer itself holds a quotation, give that in their language too, never as English words in their letters. Say nothing from earlier answers. Use only the numbers and facts in it, with every number in digits. If it is a price, a forecast or something else for one day, start with that day, spoken as day and month, and never call it today's unless it is today. A timetable, a rule and advice are not for one day, so give them no date. Add no number of your own, not even a count. Any other date stays with the fact it belongs to, such as since when someone holds an office. Keep the exact units. Only if it is a price that is an average for all India or the usual one in a whole state, say so and name the state, so nobody thinks it is the price in their own village. Then name the website it came from in two or three words, and only if official is false, that it is not a government one. " + (this.later.length ? "Then say that you will now check the other thing they asked for." : "Then ask in two or three words if they need anything else.")
+        ? "Tell the caller this answer now, in their language, in at most two short sentences. They are waiting on the phone, so leave out everything they did not ask for. If the answer itself holds a quotation, give that in their language too, never as English words in their letters. Say nothing from earlier answers. Use only the numbers and facts in it, with every number in digits. If it is a price, a forecast or something else for one day, start with that day, spoken as day and month, and never call it today's unless it is today. A timetable, a rule and advice are not for one day, so give them no date. Add no number of your own, not even a count. Any other date stays with the fact it belongs to, such as since when someone holds an office. Keep the exact units. Only if it is a price that is an average for all India or the usual one in a whole state, say so and name the state, so nobody thinks it is the price in their own village. Then name the website it came from in two or three words, and only if official is false, that it is not a government one. " + (this.later.length ? "Then say that you will now check the other thing they asked for." : shop ? "Then ask in one short question below which price you should ring them, in case it falls. Name no price yourself." : "Then ask in two or three words if they need anything else.")
         : "Tell the caller honestly in one short sentence that you could not get it. Then ask for the one thing that would help most, such as the full name, the place or the work of that person. Never tell them to call again.",
     );
     // Use the exact calculated amounts. There is nothing for a language model to estimate.

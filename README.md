@@ -1,48 +1,53 @@
 <h1 align="center"><img src="public/illustrations/mark.svg" width="34" height="34" alt=""> Trunk Call</h1>
 
 <p align="center">
-  <strong>Give a voice agent a task from a basic phone.</strong><br>
-  Ask once. Hang up. We’ll call you back.
+  <strong>A voice agent that keeps working after you hang up.</strong><br>
+  Ask in your own language on a basic phone. Trunk Call checks the web and calls you back.
 </p>
 
 <p align="center">
-  <a href="https://13-234-200-110.sslip.io/#decision"><strong>Try the demo</strong></a>
-  · <a href="https://13-234-200-110.sslip.io/story.html">Watch film</a>
-  · <a href="https://13-234-200-110.sslip.io/keypad.html">Keypad</a>
-  · <a href="#quickstart">Setup</a>
+  <a href="https://13-234-200-110.sslip.io/"><strong>Open live app</strong></a>
+  &nbsp; · &nbsp;
+  <a href="https://13-234-200-110.sslip.io/story.html"><strong>Watch 1-minute video</strong></a>
 </p>
 
-<a href="https://13-234-200-110.sslip.io/"><img src="docs/media/trunk-call-home.png" width="100%" alt="Trunk Call home page. An illustrated keypad phone greets the caller in Telugu beside a train crossing farmland."></a>
+<a href="https://13-234-200-110.sslip.io/"><img src="docs/media/trunk-call-home.png" width="100%" alt="Open Trunk Call. A keypad phone greets the caller in Telugu as a train crosses farmland."></a>
 
 <p align="center">
   <strong>Sarvam Year-End Hackathon 2026</strong> · Stop&nbsp;Procrastinating<br>
-  <sub><a href="#try-a-call">Calls</a> · <a href="#how-it-works">Architecture</a> · <a href="#report-card">Evaluation</a> · <a href="#connect-a-phone">Phone</a> · <a href="#privacy-and-operating-limits">Privacy</a></sub>
+  <sub><a href="#try-a-call">Try a call</a> · <a href="#how-it-works">Architecture</a> · <a href="#report-card">Evaluation</a> · <a href="#quickstart">Quickstart</a> · <a href="#privacy-and-operating-limits">Privacy</a></sub>
 </p>
+
+## See a callback in action
+
+**Live deployment** &nbsp; [13-234-200-110.sslip.io](https://13-234-200-110.sslip.io/)<br>
+[Try the 30-second market decision](https://13-234-200-110.sslip.io/#decision) with sample prices and a browser callback. No sign-in, microphone or API key required.
+
+**Demo video** &nbsp; [Watch with English or Telugu captions](https://13-234-200-110.sslip.io/story.html) · [Transcript](https://13-234-200-110.sslip.io/story.html#transcript) · [Download MP4](https://13-234-200-110.sslip.io/demo.mp4)<br>
+Hear a Telugu question about the Godavari Express. At **0:33** the browser rings with a saved answer. At **0:51** the film summarises a separate handset test. The voices are synthetic and the wait is shortened.
 
 ## Is the trip worth it?
 
-> “Call me if I’ll earn ₹500 more by taking my tomatoes to Chittoor. Either way, tell me before I book the truck.”
+> “Will I earn at least ₹500 more if I take my tomatoes to Chittoor? Call me either way before 10 AM. I need to book the truck.”
 
-A farmer has 500 kg of tomatoes. A buyer will collect the lot at ₹29/kg, leaving **₹14,500**. The wholesale market pays more per kilo, but the farmer has to cover transport and commission. Prices can change before the truck leaves.
-
-After the farmer hangs up, Trunk Call checks prices online, subtracts the costs and calls back in the farmer’s language. The server handles the search, so **the caller needs no app or mobile data**.
+A buyer will collect 500 kg of tomatoes at ₹29/kg. That leaves the farmer **₹14,500**. The market offers ₹34/kg. The farmer pays the truck fare and a 2% commission. How much can the farmer spend on transport and still come out ₹500 ahead?
 
 ### Try the demo in 30 seconds
 
-1. [Open the sample task](https://13-234-200-110.sslip.io/#decision). Keep the **₹500** target and select **Confirm & hang up**.
-2. Choose **Skip to call**, then **Answer call**. At 8:30 AM, the market clears the target. Open **How the numbers add up** to see why.
-3. Select **₹2,200 fare**. The revised estimate now favours farm pickup by **₹40**. The original callback stays visible for comparison.
+1. [Open the sample task](https://13-234-200-110.sslip.io/#decision), choose a callback language and keep the **₹500** target. Select **Confirm & hang up**.
+2. Choose **Skip to call** and **Answer call**. At 8:30 AM in the simulation, the market beats pickup by **₹760**. Open **How the numbers add up** to check the costs.
+3. Change the fare to **₹2,200**. Now pickup pays **₹40 more**. The original callback stays visible so you can compare the two decisions.
 
-<a href="https://13-234-200-110.sslip.io/#decision"><img src="docs/media/market-decision.png" width="100%" alt="Sample call at 8:30 AM. The original trip beats pickup by ₹760. With the revised ₹2,200 fare, pickup pays ₹40 more."></a>
+<a href="https://13-234-200-110.sslip.io/#decision"><img src="docs/media/market-decision.png" width="100%" alt="At the original fare, the Chittoor trip nets ₹15,260. At ₹2,200 freight it nets ₹14,460, making pickup the better offer."></a>
 
-This browser demo uses [sample prices](src/decision-demo.ts), an accelerated clock and the [live alert logic](src/operator/offer.ts). It needs no sign-in, microphone or API credits. Read captions in Telugu, Hindi or English. Speech uses your device’s available voices.
+The [simulation](src/decision-demo.ts) runs the [same comparison logic](src/operator/offer.ts) as a live alert. It uses an accelerated clock and [saved Sarvam Bulbul speech](public/decision.js) in Telugu, Hindi and English. Replays use no Sarvam credits. The browser demonstration never dials a phone or schedules a real alert.
 
 <details>
 <summary><strong>Check the arithmetic and try two failure cases</strong></summary>
 
 ### When the higher price pays less
 
-At ₹34/kg, Chittoor offers ₹5 more per kilo than the buyer. The market charges 2% commission. Farm pickup pays **₹14,500** with no deductions.
+The farmer can pay **up to ₹1,660 for transport**. At that fare the trip leaves ₹15,000 after commission, exactly ₹500 above pickup.
 
 | Sale of 500 kg | Original trip | Revised trip |
 | --- | ---: | ---: |
@@ -52,7 +57,7 @@ At ₹34/kg, Chittoor offers ₹5 more per kilo than the buyer. The market charg
 | **Take-home amount** | **₹15,260** | **₹14,460** |
 | Change vs pickup | +₹760 | −₹40 |
 
-The farmer can spend up to **₹1,660 on freight** and still earn ₹500 more than pickup. These estimates assume the entire load sells at the quoted price.
+Both estimates assume the entire load sells at the quoted price. To try a different outcome, select **Change task**.
 
 - **Raise the target to ₹800.** At the final check, 9:45 AM IST, the operator reports a ₹40 shortfall.
 - **Select “Try a day with no verified prices”.** The operator reports the missing evidence and gives no estimate.
@@ -63,13 +68,15 @@ A live caller can add “call me either way” to the original request before co
 
 ## Try a call
 
+On a basic phone, **a voice connection is enough**. The server does the browsing, so the caller needs no app or mobile data. The web keypad connects to the same operator over the internet.
+
 | Experience | What to try |
 | --- | --- |
 | [Hear a Telugu conversation](https://13-234-200-110.sslip.io/showcase.html)<br><sub>Saved synthetic speech</sub> | Listen to both voices and check the train time against the dated timetable. |
-| [Get a browser callback](https://13-234-200-110.sslip.io/keypad.html?lang=te&sample=train#tasks)<br><sub>Server timer and saved audio</sub> | Choose **Ring me in 1 min**. Keep the tab open, answer the chime and check **History**. |
+| [Get a browser callback](https://13-234-200-110.sslip.io/keypad.html?lang=te&sample=train#tasks)<br><sub>Server timer and saved audio</sub> | Choose **Ring me in 1 min**. Refresh the page to check that the timer is still running. Keep the tab open, answer the chime and check **History**. |
 | [Negotiate a sale](https://13-234-200-110.sslip.io/tour.html#pickup)<br><sub>Sample worksheet</sub> | Change the fare, practise a buyer conversation or see what happens if the truck cancels. |
 | [Ask a live question](https://13-234-200-110.sslip.io/keypad.html)<br><sub>Shared Sarvam credits</sub> | Select a language, press **Call** and speak. To type, press <kbd>#</kbd> and select **Say it**. |
-| [Check a handset callback](https://13-234-200-110.sslip.io/showcase.html#handset)<br><sub>Phone service and a saved answer</sub> | From your own mobile, call the configured number and say “Callback demo”. Confirm one attempt and keep the receipt code private. |
+| [Check a handset callback](https://13-234-200-110.sslip.io/showcase.html#handset)<br><sub>Phone service and a saved answer</sub> | Dial the [configured number](#connect-a-phone) from your own mobile. Say “Callback demo” and confirm one attempt. Keep the receipt code private. |
 
 <details>
 <summary><strong>Listen in Telugu, explore all 11 keypad languages or watch a walkthrough</strong></summary>
@@ -84,9 +91,9 @@ A live caller can add “call me either way” to the original request before co
 
 Feature coverage varies by language. The [language breakdown](docs/report-card.md) covers the recorded evaluation.
 
-**Walkthroughs** &nbsp; [Telugu](docs/media/proof-te.mp4) · [Hindi](docs/media/proof-hi.mp4) · [English](docs/media/proof-en.mp4) · [Farm pilot](docs/media/pilot-walkthrough.mp4) · [One-minute film](docs/media/trunk-call-demo.mp4)
+**Walkthroughs** &nbsp; [Telugu](docs/media/proof-te.mp4) · [Hindi](docs/media/proof-hi.mp4) · [English](docs/media/proof-en.mp4) · [Farm pilot](docs/media/pilot-walkthrough.mp4) · [Video in this repository](docs/media/trunk-call-demo.mp4)
 
-The film uses synthetic voices and compresses the browser callback wait. For travel, check the current timetable.
+For travel, check the current timetable. The recorded example uses a schedule from 25 December 2026.
 
 </details>
 
@@ -96,6 +103,7 @@ The film uses synthetic voices and compresses the browser callback wait. For tra
 | --- | --- |
 | “What is the first train from Lucknow to Delhi tomorrow morning?” | The [timetable reader](src/operator/between.ts) filters departures by route, operating day and time. A [delay alert](src/operator/journey.ts) separately checks the train number, origin date and reported delay. |
 | “Remind me tomorrow at 9 AM to submit my PM-KISAN form.” | The operator schedules a reminder. Say **Done** to close it or **Not yet** for another call in 15 minutes, up to twice. The caller submits the form. |
+| “Call me when this phone drops below ₹20,000.” | After a shop lookup, set a [price alert](docs/phone.md#when-a-price-falls) for that exact model. It checks the full price for up to 14 days and ignores monthly instalments. |
 | “What do I need to do about this letter?” | On the web keypad, [Document AI](src/letter.ts) reads a JPG, PNG or PDF up to 10 MB. The caller can turn a quoted future deadline into a reminder. |
 | “What if the buyer backs out?” | After a confirmed offer, compare the remaining trips. Say **The truck cancelled** to consider pickup instead. [Practise the conversation](docs/negotiation.md). |
 
@@ -114,13 +122,13 @@ The operator reads back both conditions for confirmation. Missing rain data stay
 
 ### What counts as a completed callback?
 
-Trunk Call tracks **scheduled → attempted → connected → acknowledged**. A caller saying “Received” confirms they heard the update. Saying “Done” closes a reminder. Neither response verifies a sale, payment or form submission.
+Trunk Call records **scheduled → attempted → connected → acknowledged** as separate stages. “Received” acknowledges an update. “Done” closes a reminder. The caller still decides whether to sell, pay or submit a form.
 
-In the [handset trial documented in the film](https://13-234-200-110.sslip.io/story.html), the listener confirmed hearing “5:20 PM”. The automatic receipt recorded only a connection.
+In the [handset trial](https://13-234-200-110.sslip.io/story.html), the listener confirmed hearing “5:20 PM”. The automatic receipt recorded only a connection.
 
 ## How it works
 
-Phone calls through Sarvam Voice Agents and requests from the browser keypad reach the same [TypeScript operator](src/call.ts). Sarvam handles speech and language. Application code calculates prices, checks sources and decides when an authorised task can run.
+A phone call and a web session reach the same [TypeScript operator](src/call.ts). Sarvam handles speech and language. Trunk Call checks sources, calculates costs and saves tasks the caller has confirmed. The [scheduler](src/watch.ts) can keep checking after the call ends.
 
 ```mermaid
 flowchart TD
@@ -145,7 +153,7 @@ flowchart TD
 | Stage | Implementation |
 | --- | --- |
 | **Listen** | [Sarvam Voice Agents](src/phone.ts) connects the telephone. [Saaras and Bulbul](src/sarvam/speech.ts) handle web audio. [Turn handling](src/turn-taking.ts) joins interrupted speech and keeps follow-up questions separate. |
-| **Look up** | Sarvam 105B selects tools. Structured readers handle [trains](src/operator/between.ts), [weather](src/operator/forecast.ts) and [market prices](src/operator/markets.ts). For broader searches, [Managed Agents](src/sarvam/scout.ts) finds pages and [Playwright](src/operator/browser.ts) opens them. |
+| **Look up** | Sarvam 105B selects tools. Structured readers handle [trains](src/operator/between.ts), [weather](src/operator/forecast.ts) and [market prices](src/operator/markets.ts). For broader searches, [Sarvam Managed Agents](src/sarvam/scout.ts) find pages and [Playwright](src/operator/browser.ts) opens them. |
 | **Verify** | [Evidence checks](src/operator/proof.ts) compare quotes and figures with the page. [Prism](src/sarvam/prism.ts) helps assess the evidence and [permission checks](src/operator/gate.ts) guard sensitive actions. |
 | **Follow through** | The [scheduler](src/watch.ts) saves confirmed work in [SQLite](src/store.ts). The [exchange](src/exchange.ts) returns updates to the original phone or browser. |
 
@@ -154,6 +162,8 @@ flowchart TD
 [Engineering guide](docs/engineering.md) · [Source catalogue](src/operator/sites.ts) · [Call permissions](docs/engineering.md#when-the-operator-asks-permission) · [Deployment](docs/server.md) · [Recovery](docs/recovery.md)
 
 ## Report card
+
+[Explore the recorded calls](https://13-234-200-110.sslip.io/report.html) · [Read the methodology](docs/report-card.md) · [Inspect the prompts](evals/questions.ts) · [Field trials](https://13-234-200-110.sslip.io/report.html#field)
 
 <!-- numbers -->
 ### Recorded speech evaluation · 25 December 2026
@@ -165,7 +175,7 @@ A [second audit](evals/audit.ts) flagged **6 of the 95 positive grades** because
 Median response time was **15.7 seconds** and the 95th percentile was **66.6 seconds** across 107 timed replies. We excluded 3 timeouts of 100 seconds. Timing ended at the last recorded operator text with playback disabled. [Handset timing](docs/phone.md#measuring-a-response) requires a separate measurement.
 <!-- /numbers -->
 
-[Explore the calls](https://13-234-200-110.sslip.io/report.html) · [Inspect the records](public/report.json) · [Read the methodology](docs/report-card.md) · [Review the prompts](evals/questions.ts)
+[Latest records](public/report.json) · [Original December 25 dataset](public/report-2026-12-25.json) · [Grading rules](evals/grade.ts)
 
 <details>
 <summary><strong>Run an independent field or sponsor pilot</strong></summary>
@@ -178,7 +188,7 @@ Median response time was **15.7 seconds** and the 95th percentile was **66.6 sec
 
 ## Quickstart
 
-Install [Node.js 24 or newer](https://nodejs.org/) and npm. The sample experiences work without provider credentials.
+Use [Node.js 24 or newer](https://nodejs.org/) and npm. The sample market decision, film and browser callback work without Sarvam credentials. The commands below assume a fresh clone.
 
 ```bash
 git clone https://github.com/JakkulaVeerababu/trunk-call.git
@@ -189,9 +199,11 @@ cp .env.example .env
 npm start
 ```
 
-Open [the local demo](http://127.0.0.1:8787/#decision). On Windows PowerShell, use `Copy-Item .env.example .env` for the copy step. Keep an existing `.env` if you already have one.
+In PowerShell, use `Copy-Item .env.example .env` for the copy step. Skip that step if you already have a `.env` file. The [example configuration](.env.example) binds the server to your local machine.
 
-**For live web calls**, set `SARVAM_API_KEY` in `.env` and restart. The first general web search can create a `trunk-call-scout` agent in your Sarvam account. Live use spends credits. Keep the [example configuration](.env.example) bound to loopback while developing.
+Open [the local demo](http://127.0.0.1:8787/#decision). With the default target, the sample trip should beat pickup by ₹760.
+
+**For live web calls**, set `SARVAM_API_KEY` in `.env` and restart. The first general web search can create a `trunk-call-scout` agent in your Sarvam account. Live calls and searches can use credits. Keep API keys out of Git.
 
 ### Connect a phone
 
@@ -222,7 +234,8 @@ The [offline suite](evals/offline.ts) checks 110 recorded prompts and 550 derive
 **Found a problem?** [Report a reproducible example](https://github.com/JakkulaVeerababu/trunk-call/issues) with the language, a fictional request, the expected answer and what happened. Remove phone numbers, credentials and private documents.
 
 <p align="center">
-  <a href="https://13-234-200-110.sslip.io/#decision"><strong>Try Trunk Call</strong></a>
+  <a href="https://13-234-200-110.sslip.io/"><strong>Open Trunk Call</strong></a>
+  &nbsp; · &nbsp; <a href="https://13-234-200-110.sslip.io/story.html">Watch the video</a>
   &nbsp; · &nbsp; <a href="https://13-234-200-110.sslip.io/schemes.html">Scheme guide</a>
   &nbsp; · &nbsp; <a href="docs/engineering.md">Developer documentation</a>
 </p>

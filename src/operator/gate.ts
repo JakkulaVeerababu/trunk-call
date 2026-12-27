@@ -157,3 +157,65 @@ export async function fromMemory(before: string, words: string, reply: string, j
   // A question about the same answer came out near 0.55, and every new question above 0.9.
   return asks >= 0.75 && fact >= 0.5;
 }
+
+/** "Will it rain in Patna, and how do I apply for the scheme?" One lookup cannot answer both. In doubt it is one question. */
+export async function anotherQuestion(
+  said: string,
+  first: string,
+  second: string,
+  judge: Judge = yesNo,
+): Promise<boolean> {
+  const { apart } = await judge(
+    `The caller said: ${said}\nThe first question that is looked up: ${first}\nA possible second question: ${second}`,
+    {
+      apart: {
+        ask: "Does the second question ask for something that the answer to the first one does not give?",
+        yes: "It is about another subject: rain and a scheme, a train and a price, or the prices of two different things or towns",
+        no: "It repeats, explains or continues the first one, or both are about the same scheme, train, person or price",
+      },
+    },
+    { timeoutMs: 1500, retries: 0 },
+  );
+  return apart >= 0.6;
+}
+
+/** "Who is the collector here, and how do I apply for PM Kisan?" The saved guide would answer only half of it. */
+export async function moreThanScheme(said: string, judge: Judge = yesNo): Promise<boolean> {
+  const { more } = await judge(
+    `The caller said: ${said}`,
+    {
+      more: {
+        ask: "Besides a government scheme, does the caller also ask about something else?",
+        yes: "They also want to know about another subject, such as a person, an office, the weather, a price or a journey",
+        no: "Every part is about the scheme: who gets it, how much, when, which papers, where or how to apply, or why they need it",
+      },
+    },
+    { timeoutMs: 1200, retries: 0 },
+  );
+  return more >= 0.7;
+}
+
+/** What new words mean for a question that waits for its turn. */
+export async function aboutWaiting(
+  said: string,
+  waiting: string,
+  judge: Judge = yesNo,
+): Promise<{ again: boolean; off: boolean }> {
+  const { again, off } = await judge(
+    `The operator is busy with something else. After that the operator will look this up for the caller: ${waiting}\nThe caller now says: ${said}`,
+    {
+      again: {
+        ask: "Does the caller ask that waiting question again, or correct it?",
+        yes: "They repeat it, add a detail to it, or replace it with what they really meant",
+        no: "They ask a new question, talk about the other thing, or only wait",
+      },
+      off: {
+        ask: "Does the caller say that the waiting question is no longer needed?",
+        yes: "They take it back, or want nothing more at all, for example because somebody has told them already",
+        no: "They still want it, take back only something else, or do not speak about it",
+      },
+    },
+    { timeoutMs: 1500, retries: 0 },
+  );
+  return { again: again >= 0.7, off: off >= 0.7 };
+}

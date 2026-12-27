@@ -29,7 +29,7 @@ import {
   morningReport,
   planNow,
 } from "./operator/briefing.ts";
-import { callerAgreed, fromMemory } from "./operator/gate.ts";
+import { aboutWaiting, anotherQuestion, callerAgreed, fromMemory, moreThanScheme } from "./operator/gate.ts";
 import {
   type BoardAsk,
   boardAsk,
@@ -80,7 +80,7 @@ import {
   writtenLanguage,
 } from "./operator/quick-turn.ts";
 import { SchemeReminders } from "./operator/scheme-reminder.ts";
-import { schemeAnswer } from "./operator/schemes.ts";
+import { asksMore, mayAskMore, schemeAnswer } from "./operator/schemes.ts";
 import { ANY_SITE, findSite, SITES } from "./operator/sites.ts";
 import { misspoken, otherTongue } from "./operator/spoken.ts";
 import { CHECK_AGAIN_MINUTES, reminderReply } from "./reminder-reply.ts";
@@ -115,7 +115,8 @@ export type CallEvent =
   | { type: "caller"; text: string }
   /** `passing` words fill a wait. They need not be said once something newer is ready. */
   /** `result` words are what a lookup found, so they are never dropped before the caller heard them. `turn` is the sentence they answer. */
-  | { type: "operator"; text: string; passing?: true; result?: true; turn?: number }
+  /** `soon` ones fill a wait too, but are worth saying at once. */
+  | { type: "operator"; text: string; passing?: true; soon?: true; result?: true; turn?: number }
   | { type: "audio"; mp3: string; passing?: true }
   | { type: "stop_audio" }
   /** `private` ones are about the caller, `checked` ones surely are not, and `costs` ones hold what the caller pays. `stopped` ones were ended by the caller. */
@@ -170,7 +171,17 @@ export interface CallExtras {
   show?: Pick<Show, "apart" | "code" | "open" | "close">;
 }
 
-type Later = { words: string; apart: boolean; run: <T>(work: () => T) => T };
+type Later = {
+  words: string;
+  /** The sentence it was said in. */
+  from: object | undefined;
+  apart: boolean;
+  /** The second of two questions in one sentence, so it is not split again. */
+  alone: boolean;
+  /** Its turn has come, so it must never wait again. */
+  begun?: boolean;
+  run: <T>(work: () => T) => T;
+};
 
 /** What came of taking back half a sentence. */
 export interface Retracted {
@@ -366,7 +377,20 @@ const TOOLS: Tool[] = [
       parameters: {
         type: "object",
         additionalProperties: false,
-        required: ["say", "goal", "topic", "search", "state", "local", "site_id", "item", "train", "from", "to"],
+        required: [
+          "say",
+          "goal",
+          "topic",
+          "search",
+          "state",
+          "local",
+          "site_id",
+          "item",
+          "train",
+          "from",
+          "to",
+          "also",
+        ],
         properties: {
           say: {
             type: "string",
@@ -419,6 +443,11 @@ const TOOLS: Tool[] = [
           to: {
             type: "string",
             description: "For a train: the city or station where they get off, in English. Empty if they did not say",
+          },
+          also: {
+            type: "string",
+            description:
+              "Only if the same sentence asks for a second, different thing, such as rain in a town and also how a scheme works: that second question, whole, in the caller's own words. The goal then holds only the first one. Several questions about one scheme, place or thing are one question. Otherwise empty",
           },
         },
       },
@@ -545,6 +574,8 @@ export const isNoise = (words: string): boolean =>
 
 /** Extra questions kept while a website is open. */
 const MOST_LATER = 4;
+const OFFER_MS = 5500;
+const OFFER_ON_PHONE_MS = 18_500;
 
 export class Call {
   readonly meter = new Meter();
@@ -775,6 +806,11 @@ export class Call {
       };
     // Whatever these words start, also much later, belongs to them.
     sentence.run(this.extras.silent ? this.mark : undefined, () => this.react(words, spoken, own, answeringCompletion));
+    // Some words need no turn of their own, and still a question may wait that nobody would begin.
+    if (this.later.length)
+      this.turns = this.turns
+        .then(() => (this.pending ? undefined : this.nextAsked()))
+        .catch((error) => this.trouble(error));
   }
 
   private react(words: string, spoken: boolean, own: AbortController, answeringCompletion: boolean): void {
@@ -997,7 +1033,9 @@ export class Call {
     this.said = before.said;
     this.letters = before.letters;
     this.aloud = before.aloud;
-    this.later = before.later;
+    // What this half added goes. What it took away comes back, and what another sentence added since then stays.
+    const since = this.later.filter((one) => one.from !== before && !before.later.includes(one));
+    this.later = [...before.later, ...since].filter((one) => !one.begun);
     this.askingCompletion = before.completion;
     this.extras.deliveryId = before.deliveryId;
     this.offering = before.offering;
@@ -1389,7 +1427,7 @@ export class Call {
     this.progressTimer = setTimeout(cue, 650).unref();
   }
 
-  private say(text: string, fixed = false, passing = false, result = false): Promise<void> {
+  private say(text: string, fixed = false, passing = false, result = false, soon = false): Promise<void> {
     if (!text || this.stale()) return this.speech;
     this.clearProgress();
     if (!passing) this.lastWords = Date.now();
@@ -1398,6 +1436,7 @@ export class Call {
       type: "operator",
       text,
       ...(passing ? { passing } : {}),
+      ...(soon ? { soon } : {}),
       ...(result ? { result } : {}),
       ...(turn === undefined ? {} : { turn }),
     });
@@ -1454,7 +1493,7 @@ export class Call {
   /** Said while a website is open: do they change or stop what we look up, or ask for something else as well? */
   private async wish(
     words: string,
-  ): Promise<{ want: "wait" | "change" | "other" | "hide" | "callback"; own: boolean }> {
+  ): Promise<{ want: "wait" | "change" | "other" | "hide" | "callback"; own: boolean; quit?: boolean }> {
     const {
       change = 0,
       other = 0,
@@ -1502,7 +1541,8 @@ export class Call {
     const own = Math.max(tells, delicate) >= 0.5;
     if (hide >= 0.7) return { want: "hide", own };
     if (ring >= 0.8 && quit < 0.7 && !this.form) return { want: "callback", own };
-    if (quit >= 0.7 || (!this.form && change >= 0.7 && change >= other)) return { want: "change", own };
+    if (quit >= 0.7 || (!this.form && change >= 0.7 && change >= other))
+      return { want: "change", own, quit: quit >= 0.7 };
     return { want: other >= 0.7 && !this.form ? "other" : "wait", own };
   }
 
@@ -1512,10 +1552,12 @@ export class Call {
     while (!this.task && !this.ended && this.untold !== "wording" && this.later.length) {
       this.unanswered += 1;
       // One that goes wrong must not hold up the ones after it.
-      const { words, apart, run } = this.later.shift()!;
+      const next = this.later.shift()!;
+      next.begun = true;
+      const { words, apart, run } = next;
       this.apart = apart;
       // It came from an earlier sentence, whatever they are saying now.
-      await run(() => this.turn(words, null, false, sentence.getStore()?.own.signal)).catch((error) =>
+      await run(() => this.turn(words, null, false, sentence.getStore()?.own.signal, next)).catch((error) =>
         this.trouble(error),
       );
       this.apart = false;
@@ -1537,6 +1579,7 @@ export class Call {
     watching: WatchWish | null = null,
     shared = false,
     whole?: AbortSignal,
+    waited?: Later,
   ): Promise<void> {
     if (this.ended) return;
     const signal = whole ? AbortSignal.any([this.planAbort.signal, whole]) : this.planAbort.signal;
@@ -1552,6 +1595,12 @@ export class Call {
         if (watching.want === "ask" || !watching.rest) shared = true;
         else return this.turn(watching.rest, this.watchingWish(watching.rest), true, whole);
       }
+    }
+    // Between two lookups these words may ask for what waits. Then they take its place.
+    if (!waited && !this.task && this.later.length) {
+      const { left } = await this.settleWaiting(words);
+      if (this.ended || signal.aborted) return;
+      this.later = this.later.filter((one) => left(one));
     }
     if (!this.task && !this.extras.letter) {
       this.clearDeferred();
@@ -1587,7 +1636,14 @@ export class Call {
         return;
       }
       const last = this.history.at(-1);
-      const evidence = schemeAnswer(words, this.language.id, last?.role === "assistant" ? last.content : undefined);
+      // The saved guide knows only the scheme, so a sentence that also asks about the rain goes to the planner.
+      let evidence = asksMore(words)
+        ? null
+        : schemeAnswer(words, this.language.id, last?.role === "assistant" ? last.content : undefined);
+      if (evidence && mayAskMore(words)) {
+        if (await moreThanScheme(words).catch(() => false)) evidence = null;
+        if (this.ended || signal.aborted) return;
+      }
       if (evidence) {
         // A scheme may concern personal eligibility. Never show caller details to watchers.
         // Keep only the public source and answer. A request might have contained
@@ -1695,7 +1751,7 @@ export class Call {
       }
     }
     // The live podium is public and structured. No need to translate, plan or pay for a search.
-    const standing = this.task || this.extras.letter ? null : boardAsk(words);
+    const standing = this.task || this.extras.letter || asksMore(words) ? null : boardAsk(words);
     if (standing) {
       this.history.push({ role: "user", content: words });
       this.keep(words);
@@ -1711,16 +1767,23 @@ export class Call {
       ? translated
       : Promise.race([translated, new Promise<string>((resolve) => setTimeout(resolve, 900, "").unref())]));
     // "No, I will wait" starts like a correction in many languages, so its meaning is judged and not its first word.
-    const { want: wish, own } = running
-      ? await this.wish(meaning ? `${meaning} (${words})` : words)
-      : { want: "wait", own: false };
+    const both = meaning ? `${meaning} (${words})` : words;
+    const [{ want: wish, own, quit }, { again, left }] = running
+      ? await Promise.all([this.wish(both), this.settleWaiting(both)])
+      : [
+          { want: "wait", own: false, quit: false },
+          { again: false, left: () => true },
+        ];
     if (this.ended || signal.aborted) return;
     if (wish === "hide") {
       this.history.push({ role: "user", content: words });
       return this.share(false);
     }
     if (wish === "callback") return this.returnDecision("accept");
+    this.later = this.later.filter((one) => left(one, quit));
     const other = wish === "other";
+    // Asking again for what waits: its old words are gone, so the new ones wait. They may also help this lookup.
+    const waits = other || (wish === "wait" && again);
     if (running && this.task === running && wish === "change") {
       this.letters = [];
       this.said = [];
@@ -1742,7 +1805,7 @@ export class Call {
         this.untold = "no";
         this.unheard = this.unheard.filter((one) => one.worded);
       } else {
-        if (other) this.wait(words);
+        if (waits) this.wait(words);
         else {
           this.history.push({ role: "user", content: words });
           this.keep(meaning ? `${words} = ${meaning}` : words);
@@ -1750,7 +1813,7 @@ export class Call {
         return;
       }
     }
-    if (this.task && other) this.wait(words);
+    if (this.task && waits) this.wait(words);
     // A correction stands on the words that it corrects.
     if (wish === "change") this.aloud = [...this.ledTo, ...this.aloud];
     this.letters = [...this.letters, letters].slice(-4);
@@ -1982,9 +2045,17 @@ export class Call {
       return;
     }
     const request = String(call.args.goal ?? words).slice(0, 500);
-    const goal = await toEnglish(request, this.language).catch(() => request);
+    // People ask two things in one breath. The second one gets its turn after the first answer.
+    const also = call.name === "look_up" && !waited?.alone ? String(call.args.also ?? "").trim() : "";
+    const second = also.slice(0, 300);
+    const queued = this.later.map((one) => one.words);
+    const [goal, ...isNew] = await Promise.all([
+      toEnglish(request, this.language).catch(() => request),
+      ...(second ? [request, ...queued] : []).map((first) => anotherQuestion(both, first, second).catch(() => false)),
+    ]);
     this.starting = false;
     if (this.ended || signal.aborted) return;
+    if (second && isNew.every(Boolean)) this.wait(second, true);
     const standingAsked = call.name === "look_up" ? boardAsk(goal) : null;
     if (standingAsked) {
       void this.leaderboard(standingAsked).catch((error) => this.trouble(error));
@@ -2031,8 +2102,27 @@ export class Call {
     await this.say(line);
   }
 
-  private wait(words: string): void {
-    this.later = [...this.later, { ...this.marked(words), run: AsyncLocalStorage.snapshot() }].slice(-MOST_LATER);
+  /** What these words mean for the waiting questions: is one of them asked again, and which ones are left? */
+  private async settleWaiting(
+    words: string,
+  ): Promise<{ again: boolean; left: (one: Later, quit?: boolean) => boolean }> {
+    const waiting = [...this.later];
+    const meant = await Promise.all(waiting.map((one) => aboutWaiting(words, one.words).catch(() => null)));
+    const about = new Map(waiting.map((one, i) => [one, meant[i]]));
+    return {
+      again: meant.some((one) => one?.again),
+      left: (one, quit) => {
+        const said = about.get(one);
+        // Nobody could tell, but they said "leave it".
+        if (said === null) return !quit;
+        return !said?.again && !said?.off;
+      },
+    };
+  }
+
+  private wait(words: string, alone = false): void {
+    const one = { ...this.marked(words), from: sentence.getStore(), alone, run: AsyncLocalStorage.snapshot() };
+    this.later = [...this.later, one].slice(-MOST_LATER);
   }
 
   private keep(words: string): void {
@@ -2657,6 +2747,10 @@ export class Call {
         : this.language.id === "hi"
           ? "अभी देख रही हूँ। रुक न सकें तो बता दीजिए, जवाब मिलते ही मैं फ़ोन करूँगी।"
           : "If you can’t wait, tell me, and I’ll ring you with the answer.";
+    // On the phone most answers come sooner. An offer just before one makes people say "thank you",
+    // and the voice agent then drops the answer that it was about to read.
+    const offerAfter = this.extras.silent ? OFFER_ON_PHONE_MS : OFFER_MS;
+    const offerFrom = Date.now() + offerAfter;
     let offered = false,
       lastCue = 0;
     const update = (early: boolean) => {
@@ -2670,7 +2764,7 @@ export class Call {
         Date.now() - lastCue < 8000
       )
         return;
-      const offer = !offered && canReturn();
+      const offer = !offered && (early || Date.now() >= offerFrom) && canReturn();
       if (early && !offer) return;
       const english = offer
         ? prompted
@@ -2706,11 +2800,11 @@ export class Call {
             if (prompted) this.emit({ type: "callback_offer", state: "available" });
           }
           lastCue = Date.now();
-          return this.say(line, !!ready || lang === "en", true);
+          return this.say(line, !!ready || lang === "en", true, false, offer);
         })
         .catch(() => {});
     };
-    const earlyOffer = setTimeout(() => update(true), 5500);
+    const earlyOffer = setTimeout(() => update(true), offerAfter);
     const patience = setInterval(() => update(false), 10_000);
 
     let result: ComparisonResult;

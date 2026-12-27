@@ -75,7 +75,7 @@ web_on() {
   cd "$WEB" && npm ci --omit=dev --no-fund --no-audit && web_browser
   install -d -o trunkweb -g trunkweb "$WEB/data"
   # A limit for one judging day outlives an update.
-  limits=$(sed -n 's/^TRUNK_WEB_DAY_LIMITS=//p' "$WEB/.env" 2>/dev/null | head -1)
+  limits=$(sed -n 's/^TRUNK_WEB_DAY_LIMITS=//p' "$WEB/.env" 2>/dev/null | tail -1)
   umask 077
   cat > "$WEB/.env" <<SETTINGS
 SARVAM_API_KEY=$key

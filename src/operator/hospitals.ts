@@ -85,6 +85,9 @@ function sameRegion(row: Found, place: Place): boolean {
   );
 }
 
+/** The postal directory writes Rayagada(K) and Kalikiri S.O. The map knows only the town. */
+const townOf = (name: string): string => name.replace(/\s*\([^)]*\)|\s+[SBHG]\.?\s?O\.?$/gi, "").trim() || name;
+
 /** Where a public place is on the map. `renamed` also takes the only town of that name in the state, for answers that name the district they found. */
 export async function centreOf(
   place: Place,
@@ -95,15 +98,16 @@ export async function centreOf(
   const key = placeId(place);
   const saved = centres.get(key);
   if (ask === askMap && saved && saved.until > Date.now() && (renamed || !saved.point.renamed)) return saved.point;
-  const query = [place.name, place.district, place.state, "India"].filter(Boolean).join(", ");
+  const town = townOf(place.name);
+  const query = [town, place.district, place.state, "India"].filter(Boolean).join(", ");
   const settlements = (q: string) =>
     ask({ q, featureType: "settlement", addressdetails: "1", countrycodes: "in", limit: "5" }, signal);
-  const named = (rows: Found[]) => rows.filter((x) => x.name && sound(x.name) === sound(place.name) && pointOf(x));
+  const named = (rows: Found[]) => rows.filter((x) => x.name && sound(x.name) === sound(town) && pointOf(x));
   const found = named(await settlements(query));
   let matches = found.filter((x) => sameRegion(x, place));
   const elsewhere = !matches.length && renamed && !!place.district && !!place.state;
   if (elsewhere)
-    matches = (found.length ? found : named(await settlements(`${place.name}, ${place.state}, India`))).filter((x) =>
+    matches = (found.length ? found : named(await settlements(`${town}, ${place.state}, India`))).filter((x) =>
       sameState(x, place),
     );
   const [first] = matches;
@@ -244,11 +248,12 @@ const kept = new JsonFile<[string, { at: number; page: StartPage }][]>(
 const known = kept.load([]).then((entries) => new Map(entries));
 
 export async function hospitalPage(
-  place: Place,
+  asked: Place,
   goal: string,
   ask: Ask = askMap,
   signal?: AbortSignal,
 ): Promise<StartPage | null> {
+  const place = { ...asked, name: townOf(asked.name) };
   const wantsPublic = /\b(gov\w*|govt|public|free|phc|chc|civil|district)\b/i.test(goal);
   const key = `centre-v2|${wantsPublic}|${place.name}|${place.district}|${place.state}`.toLowerCase();
   const saved = (await known).get(key);

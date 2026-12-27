@@ -20,6 +20,7 @@ import {
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
 import { dayLimits } from "../src/day-limits.ts";
 import { operations } from "../src/operations.ts";
 import { decodeSchedule } from "../src/store.ts";
@@ -302,14 +303,23 @@ export async function maintenance(
   };
 }
 
+/** The service does not get the keys. From .env it takes one line only: another limit for one day. */
+export function dayLimitIn(settings: string): string | undefined {
+  return parseEnv(settings).TRUNK_WEB_DAY_LIMITS || undefined;
+}
+
 if (import.meta.main) {
   process.umask(0o077);
   try {
+    const settings = fileURLToPath(new URL("../.env", import.meta.url));
+    const other = exists(settings) ? dayLimitIn(readFileSync(settings, "utf8")) : undefined;
+    if (other) process.env.TRUNK_WEB_DAY_LIMITS ??= other;
     const summary = await maintenance(fileURLToPath(new URL("../data", import.meta.url)), process.argv.slice(2));
     console.log(JSON.stringify(summary));
     if (summary.alerts.length) {
       console.error("Maintenance alert: " + summary.alerts.join(", "));
-      process.exitCode = 1;
+      // Coming near the day's limit is worth a line in the log. It is no fault of the storage.
+      if (summary.alerts.some((alert) => alert !== "spend-warning")) process.exitCode = 1;
     }
   } catch {
     console.error("Maintenance failed. Check SQLite integrity, storage permissions, snapshots and command arguments.");

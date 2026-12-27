@@ -40,6 +40,7 @@ const TYPES: Record<string, string> = {
   ".woff2": "font/woff2",
   ".png": "image/png",
   ".jpg": "image/jpeg",
+  ".txt": "text/plain; charset=utf-8",
   ".vtt": "text/vtt; charset=utf-8",
 };
 
@@ -245,6 +246,18 @@ function addressOf(request: IncomingMessage): URL | null {
   return URL.parse(request.url ?? "/", "http://localhost");
 }
 
+/** A person gets a page with a way back, and a program gets two words. */
+async function missing(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  const page = request.headers.accept?.includes("text/html")
+    ? await readFile(join(PUBLIC, "404.html"), "utf8").catch(() => null)
+    : null;
+  response.writeHead(404, {
+    "content-type": page ? "text/html; charset=utf-8" : "text/plain",
+    "x-content-type-options": "nosniff",
+  });
+  response.end(page ?? "Not found");
+}
+
 async function answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
   const address = addressOf(request);
   if (!address) return void response.writeHead(400).end();
@@ -381,7 +394,7 @@ async function answer(request: IncomingMessage, response: ServerResponse): Promi
   if (pathname === "/film-720.mp4") return streamMedia(request, response, path, "video/mp4");
   if (extname(path) === ".mp3") return streamMedia(request, response, path, "audio/mpeg");
   const file = await stat(path).catch(() => null);
-  if (!file?.isFile()) return void response.writeHead(404, { "content-type": "text/plain" }).end("Not found");
+  if (!file?.isFile()) return missing(request, response);
   response.writeHead(200, {
     "content-type": TYPES[extname(path)] ?? "application/octet-stream",
     "cache-control": "no-cache",

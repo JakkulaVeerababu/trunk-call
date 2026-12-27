@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { type TestContext, test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { maintenance } from "../scripts/maintenance.ts";
+import { dayLimitIn, maintenance } from "../scripts/maintenance.ts";
 import { bundle, unpack } from "../scripts/vault.ts";
 import { Cooperative } from "../src/cooperative-store.ts";
 import { currentSchedule, scheduleFile } from "../src/store.ts";
@@ -183,4 +183,13 @@ test("refuses linked or world-readable destinations and never purges foreign fil
   await assert.rejects(run(now + 8 * 86400000));
   assert.ok(existsSync(join(today, "unrelated")));
   assert.ok(existsSync(join(today, "schedule.sqlite")));
+});
+
+test("only the limit for one day is taken from the settings, never a key", () => {
+  const settings = "SARVAM_API_KEY=secret\r\nTRUNK_WEB_DAY_LIMITS=2026-12-27,12,150\r\nPHONE_SECRET=other\n";
+  assert.equal(dayLimitIn(settings), "2026-12-27,12,150");
+  assert.equal(dayLimitIn("# TRUNK_WEB_DAY_LIMITS=2026-12-27,12,150\nTRUNK_WEB_DAY_LIMITS=\n"), undefined);
+  // Read as the server reads it: the last one counts, also with quotes and a remark.
+  const twice = 'TRUNK_WEB_DAY_LIMITS=2026-12-20,60,300\nTRUNK_WEB_DAY_LIMITS = "2026-12-27,60,300" # judging\r\n';
+  assert.equal(dayLimitIn(twice), "2026-12-27,60,300");
 });

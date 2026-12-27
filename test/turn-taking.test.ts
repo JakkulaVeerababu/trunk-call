@@ -231,6 +231,21 @@ test("a wait is filled once and then seldom, so the voice agent does not run out
   assert.deepEqual(await third, { say: "20 rupees.", status: "listening" }, "the answer never waits");
 });
 
+test("the offer to ring back does not wait for the next pause", async () => {
+  const line = desk();
+  const first = line.turn("onion price in Gondal", "English");
+  line.emit(task("started"));
+  line.emit(say("Checking.", { passing: true }));
+  await first;
+  const began = Date.now();
+  const second = line.wait();
+  await pause(50);
+  line.emit(say("Still checking.", { passing: true }));
+  line.emit(say("I can ring you.", { passing: true, soon: true }));
+  assert.deepEqual(await second, { say: "I can ring you.", status: "working" });
+  assert.ok(Date.now() - began < 700, "said at once");
+});
+
 test("hello twice does not stop the lookup, because the operator never got the first one", async () => {
   const line = desk();
   const first = line.turn("onion price in Gondal", "English");

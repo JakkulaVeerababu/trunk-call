@@ -15,10 +15,6 @@ for name in trunk-call-web trunk-call; do
   test ! -L "$app/data"
   limit=$(sed -nE 's/^DAILY_RUPEES=([0-9]+)$/\1/p' "$app/.env")
   [[ "$limit" =~ ^[1-9][0-9]*$ ]]
-  if grep -Eq '^TRUNK_WEB_DAY_LIMITS=.+' "$app/.env"; then
-    echo "Configure the date-specific budget in the maintenance service first." >&2
-    exit 1
-  fi
   unit=/etc/systemd/system/$name-maintenance
   cat > "$unit.service" <<UNIT
 [Unit]

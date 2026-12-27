@@ -79,6 +79,8 @@ interface Said {
   text: string;
   /** Only fills a wait. */
   passing: boolean;
+  /** Fills a wait too, but does not wait for the next pause. */
+  soon?: boolean;
   /** What a lookup found. */
   result?: boolean;
   /** Not from the operator, so the same words from the caller bring it again. */
@@ -864,6 +866,7 @@ export class PhoneDesk {
       line.lines.push({
         text: event.text,
         passing: !!event.passing,
+        ...(event.soon ? { soon: true } : {}),
         ...(event.result ? { result: true } : {}),
         turn: event.turn ?? (event.result ? line.taskTurn : line.turn),
       });
@@ -907,6 +910,7 @@ export class PhoneDesk {
   /** Words that only fill a wait are said when they are the first, and then seldom. Each one costs a round trip. */
   private cueAt(line: Line, soon: boolean): number {
     if (!line.lines.length) return Number.POSITIVE_INFINITY;
+    if (line.lines.some((one) => one.soon)) return 0;
     return soon || !line.spokeAt ? 0 : line.spokeAt + (line.cues ? this.pace.laterCue : this.pace.cue);
   }
 
@@ -936,7 +940,7 @@ export class PhoneDesk {
     const ready = line.lines.splice(0);
     const lasting = ready.filter((one) => !one.passing);
     // Of several words that only fill a wait, the first is enough.
-    const lines = lasting.length ? lasting : ready.slice(0, 1);
+    const lines = lasting.length ? lasting : [ready.find((one) => one.soon) ?? ready[0]].filter((one) => !!one);
     const say = lines.map((one) => one.text).join(" ");
     if (say) {
       line.call.delivered();

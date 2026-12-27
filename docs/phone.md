@@ -177,7 +177,7 @@ People stop to think. The voice agent then sends the first half of the sentence,
 
 ## Numbers
 
-The voice agent reads our words aloud, but it turns digits into words by itself. In a real call it said 59,999 for a price of 69,999. So [our server writes every number in words](../src/numbers-aloud.ts) before the voice agent gets it: prices, times, dates, codes and phone numbers in Telugu, Hindi and English. Other languages keep their digits, because we cannot check their number words yet. The call record and the web page always show digits.
+The voice agent reads our words aloud, but it turns digits into words by itself. In a real call it said 59,999 for a price of 69,999. So [our server writes every number in words](../src/numbers-aloud.ts) before the voice agent gets it: prices, times, dates, codes and phone numbers in Telugu, Hindi and English. In the other eight languages nobody has checked all number words yet. There, long prices are split into crore, lakh and thousand, as in “69 ஆயிரம் 999”, so the voice never has more than three digits to count. The call record and the web page always show digits.
 
 ## Measuring a response
 

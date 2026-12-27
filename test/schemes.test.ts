@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { test } from "node:test";
 import { chromium } from "playwright";
 import { assessEvidence } from "../src/evidence.ts";
-import { schemeAnswer } from "../src/operator/schemes.ts";
+import { asksMore, mayAskMore, schemeAnswer } from "../src/operator/schemes.ts";
 
 test("the three scheme guides produce dated guidance, never a live verification", () => {
   for (const [words, language, expected, host] of [
@@ -133,4 +133,43 @@ test("checklists work offline, keep choices local and hand off only the selected
   assert.deepEqual(errors, []);
   assert.ok(requested.every((r) => r.startsWith("GET /") && !r.includes("/api/")));
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
+});
+
+test("a sentence that also asks about the rain is not answered from the scheme guide alone", () => {
+  for (const words of [
+    "Will it rain in Gaya tomorrow and how do I apply for PM Kisan?",
+    "कल गया में बारिश होगी क्या और पीएम किसान के लिए कौन से कागज चाहिए",
+    "గుంటూరులో మిర్చి ధర ఎంత, పీఎం కిసాన్ కి ఎలా అప్లై చేయాలి",
+    "रामपुर का वेदर बताइए और पीएम किसान के लिए कौन से कागज चाहिए",
+    "कल रामपुर में बरसात होगी क्या और उज्ज्वला के लिए कैसे आवेदन करें",
+    "రేపు గుంటూరులో వర్షాలు పడతాయా, పీఎం కిసాన్ పత్రాలు ఏవి",
+    "Is it raining in Gaya now and which documents do I need for PM Kisan",
+    "Will it rain in Gaya tomorrow and which documents for crop insurance",
+  ])
+    assert.ok(asksMore(words), words);
+  for (const words of [
+    "Which documents do I need for PM Kisan?",
+    "बारिश से फसल खराब हुई, फसल बीमा कैसे मिलेगा",
+    "PM Kisan status of 1111 2222 3333, and will it rain?",
+    "PM Kisan for 1111, 2222, 3333, and will it rain?",
+    "पीएम किसान के लिए दरखास्त कहाँ देनी है",
+    "बारिश से फसल खराब हो गई है, फसल बीमा के लिए क्या करना होगा",
+    "వర్షానికి పంట మొత్తం పోయింది, పంట బీమా కోసం రేపు ఎక్కడికి వెళ్ళాలి",
+    "Do I have to go to the collector office for PM Kisan?",
+    "పీఎం కిసాన్ కి దరఖాస్తు ఎలా చేయాలి",
+  ])
+    assert.ok(!asksMore(words), words);
+});
+
+test("a subject that is on no list is worth a look, but never with a number that may be private", () => {
+  assert.ok(mayAskMore("who is the collector of Gaya and how do I apply for PM Kisan"));
+  assert.ok(mayAskMore("మా ఊరి సర్పంచ్ ఎవరు, ఇంకా పీఎం కిసాన్ కి ఎలా అప్లై చేయాలి చెప్పండి"));
+  assert.ok(!mayAskMore("Which documents do I need for PM Kisan?"));
+  for (const words of [
+    "my number is 98765, 43210 and I want to know about my PM Kisan status",
+    "My PAN is ABCDE1234F, and how do I apply for PM Kisan",
+    "My Aadhaar is one two three four five six, please check my PM Kisan status",
+    "मेरा आधार एक दो तीन चार पाँच छह है, और पीएम किसान का स्टेटस बताइए",
+  ])
+    assert.ok(!mayAskMore(words) && !asksMore(words), words);
 });

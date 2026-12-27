@@ -21,14 +21,14 @@ node scripts/maintenance.ts run
 | Exit | Meaning | Action |
 | --- | --- | --- |
 | 0 | Checks passed | Confirm the application health endpoint independently. |
-| 1 | Operational warning | Inspect the alert names on stderr. Review pending work over a minute late, malformed histories, missing cooperative data or spend at 90% of the cap and above. |
+| 1 | Operational warning | Inspect the alert names on stderr. Review pending work over a minute late, malformed histories, missing cooperative data or spend at the cap and above. Spend at 90% of the cap is only a line on stderr, with exit 0. |
 | 2 | Check could not complete | Inspect storage, free space, ownership, SQLite integrity, arguments and the migration marker. Preserve existing files for review. |
 
 Overdue counts exclude paused and practice work. An active server can still be unavailable to callers when storage checks pass. Monitor the app and provider separately. No receipt or budget is inferred from a successful backup.
 
 ## Schedule with systemd
 
-On the standard two-service installation, run `sudo bash deploy/enable-maintenance.sh` from a reviewed release. This installs both timers, reads the integer daily caps and runs both checks. Rerun after a cap change. If date-specific overrides are in use, configure the units manually. Inspect `systemctl list-timers '*-maintenance.timer'` and the corresponding service journals. A warning returns a failing service status and the timer continues checking.
+On the standard two-service installation, run `sudo bash deploy/enable-maintenance.sh` from a reviewed release. This installs both timers, reads the integer daily caps and runs both checks. Rerun after a cap change. A `TRUNK_WEB_DAY_LIMITS` for one day is read from `.env` at each run. Inspect `systemctl list-timers '*-maintenance.timer'` and the corresponding service journals. Every alert except `spend-warning` returns a failing service status, and the timer continues checking.
 
 For the web installation, create a oneshot service and matching timer. Repeat for the phone installation with the corresponding user, working directory, writable path and spend limit. Only the non-secret limits are needed. Route failed units to the operator's existing monitoring system. This tool writes warnings to the journal and never sends notifications itself.
 

@@ -121,6 +121,23 @@ test("the town's own government hospital is opened, not the closest private one"
   ];
   assert.match((await hospitalPage(samana, "government hospital near Samana", map))!.url, /osmid=3$/);
 });
+test("the postal directory's Samana(P) and Samana S.O are the same town on the map", async () => {
+  const asked: string[] = [];
+  const map = async (query: { q: string }) => {
+    asked.push(query.q);
+    return [spot("Civil Hospital Samana", 30.17, {}, 3)];
+  };
+  for (const [name, district] of [
+    ["Samana(P)", "C"],
+    ["Samana S.O", "D"],
+  ] as const)
+    assert.match(
+      (await hospitalPage({ ...samana, name, district }, "government hospital", map as never))!.url,
+      /osmid=3$/,
+      name,
+    );
+  assert.ok(asked.length > 0 && asked.every((query) => !/\(P\)|S\.O/.test(query)), asked.join(" | "));
+});
 test("without a clear government hospital it says so, or finds nothing", async () => {
   const goal = "government hospital near Samana";
   assert.match(

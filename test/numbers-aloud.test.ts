@@ -141,6 +141,37 @@ test("names of models and languages that we cannot check stay as they are", () =
   assert.equal(numbersAloud("It costs 1,399 rupees.", "te"), "It costs one thousand three hundred ninety-nine rupees.");
 });
 
+test("in the other languages a long price is split, so the voice never counts more than three digits", () => {
+  for (const [language, text, spoken] of [
+    ["ta", "விலை ₹69,999.", "விலை 69 ஆயிரம் 999 ரூபாய்."],
+    ["kn", "₹1,25,750 ಆಗುತ್ತದೆ", "1 ಲಕ್ಷ 25 ಸಾವಿರ 750 ರೂಪಾಯಿ ಆಗುತ್ತದೆ"],
+    ["gu", "₹3,00,00,000", "3 કરોડ રૂપિયા"],
+    ["pa", "₹4,999 ਰੁਪਏ", "4 ਹਜ਼ਾਰ 999 ਰੁਪਏ"],
+    ["mr", "भाव ₹2,300-2,500 आहे", "भाव 2 हजार 300-2 हजार 500 रुपये आहे"],
+    ["od", "₹1,05,005.50", "1 ଲକ୍ଷ 5 ହଜାର 5.50 ଟଙ୍କା"],
+    ["bn", "₹35-42 প্রতি কেজি", "₹35-42 প্রতি কেজি"],
+    // A PIN code, a train number, a year, a date and a phone number are no amounts.
+    ["mr", "पिन 425415, रेल्वे 12123, 2026", "पिन 425415, रेल्वे 12123, 2026"],
+    ["ml", "2026-12-27, 98765-43210", "2026-12-27, 98765-43210"],
+    ["ta", "டிசம்பர் 27,28 தேதிகளில்", "டிசம்பர் 27,28 தேதிகளில்"],
+    ["ta", "பேருந்து 10:30,11:45 மணிக்கு", "பேருந்து 10:30,11:45 மணிக்கு"],
+    ["mr", "गाड्या 12123,12124", "गाड्या 12123,12124"],
+    ["kn", "ಸಹಾಯವಾಣಿ 112,108 ಗೆ", "ಸಹಾಯವಾಣಿ 112,108 ಗೆ"],
+    ["mr", "₹20,000 कोटी जमा झाले", "20 हजार कोटी रुपये जमा झाले"],
+    ["bn", "₹18,000 কোটি টাকা", "18 হাজার কোটি টাকা"],
+    ["mr", "₹2,300 रुपयांपासून", "2 हजार 300 रुपयांपासून"],
+    ["mr", "फोन ₹69,999ला मिळतो", "फोन 69 हजार 999 रुपयांना मिळतो"],
+    ["bn", "দাম ₹৬৯,৯৯৯ টাকা", "দাম 69 হাজার 999 টাকা"],
+    ["bn", "২৬শে ডিসেম্বর", "২৬শে ডিসেম্বর"],
+    ["ta", "விலை 69999 ரூபாய்.", "விலை 69 ஆயிரம் 999 ரூபாய்."],
+    ["ta", "விலை ரூ.69,999", "விலை ரூ.69 ஆயிரம் 999"],
+    ["mr", "कांद्याचा भाव ₹2,300 - 25 डिसेंबर", "कांद्याचा भाव 2 हजार 300 रुपये - 25 डिसेंबर"],
+    // The short form of the rupee has a dot, and the price after it is still one number.
+    ["te", "ధర రూ.69,999 మాత్రమే", "ధర రూ.అరవై తొమ్మిది వేల తొమ్మిది వందల తొంభై తొమ్మిది మాత్రమే"],
+  ] as const)
+    assert.equal(numbersAloud(text, language), spoken);
+});
+
 test("the voice agent gets words, and the call itself keeps the digits", async () => {
   let emit: (event: object) => void = () => {};
   const desk = new PhoneDesk(

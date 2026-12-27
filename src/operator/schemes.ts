@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Evidence } from "../evidence.ts";
+import { DIGIT_WORDS } from "../spoken-digits.ts";
 
 type Lang = "en" | "te" | "hi";
 type Key = "kisan" | "bima" | "ujjwala";
@@ -67,6 +68,53 @@ function followup(words: string, previousAnswer?: string | null): Key | undefine
       );
     }),
   );
+}
+
+/** JavaScript's \\b knows no Indian letters. */
+const START = "(?<![\\p{L}\\p{M}])",
+  END = "(?![\\p{L}\\p{M}])";
+/** Prices, trains and hospitals are in none of the saved guides. English words also come in Indian letters. */
+const OTHER_TOPIC = new RegExp(
+  "\\b(?:train|price|rate|gold|hospital|temperature)s?\\b|" +
+    `${START}(?:ट्रेन|रेलगाड़ी|भाव|रेट|दाम|कीमत|प्राइस|अस्पताल|हॉस्पिटल|तापमान)(?:ों|ें|ो)?${END}|` +
+    `${START}(?:రైలు|రైళ్|ట్రైన్|ధర(?!ఖా|ణి)|రేట్|రేటు|ఆసుపత్రి|ఆస్పత్రి|హాస్పిటల్|ఉష్ణోగ్రత)`,
+  "iu",
+);
+const WEATHER = new RegExp(
+  "\\b(?:rain(?:s|y|ing|fall)?|weather|forecast)\\b|" +
+    `${START}(?:बारिश|बरसात|वर्षा|मौसम|वेदर|रेन${END}|पानी\\s+(?:गिर|बरस))|` +
+    `${START}(?:వర్ష|వాన(?!ాకాల)|వాతావరణ|వెదర్|రెయిన్)`,
+  "iu",
+);
+/** Rain that has damaged a crop belongs to crop insurance. Rain that may come is another question. */
+const AHEAD = new RegExp(
+  "\\b(?:forecast|will it (?:be )?rain|is it raining|rain (?:\\w+ ){0,2}(?:tomorrow|tonight))|" +
+    // Not "what will I have to do", which ends in the same word.
+    `${START}(?:होगी|(?<!(?:ना|नी|कैसे)\\s+)होगा|आएगी|आएगा|गिरेगा|रहेगा|बरसेगा)${END}|పడుతుంద|పడతా`,
+  "iu",
+);
+/** An identity, bank or phone number, also said in words, stays with the guide and never reaches a model. */
+const PRIVATE = new RegExp(
+  "(?:\\p{N}[\\s.,:/-]*){6}|\\b[a-z]{5}\\s?\\d{4}\\s?[a-z]\\b|\\botp\\b|ओटीपी|ఓటీపీ|" +
+    `(?:${START}(?:${[...DIGIT_WORDS.keys()].join("|")})${END}[\\s.,-]*){5}`,
+  "iu",
+);
+const JOINED = new RegExp(
+  `\\b(?:and|also|plus)\\b|${START}(?:और|तथा|एवं|भी|ఇంకా|మరియు|అలాగే|కూడా|మరి)${END}|[,.?।]\\s+[\\p{L}]`,
+  "iu",
+);
+
+/** These words surely hold a question that the saved guide cannot answer. */
+export function asksMore(query: string): boolean {
+  const words = query.normalize("NFC");
+  if (PRIVATE.test(words)) return false;
+  return OTHER_TOPIC.test(words) || (WEATHER.test(words) && (!names.bima.test(words) || AHEAD.test(words)));
+}
+
+/** They may hold one, on a subject that is on no list. Then it is worth a short look. */
+export function mayAskMore(query: string): boolean {
+  const words = query.normalize("NFC").trim();
+  return !PRIVATE.test(words) && words.split(/\s+/).length >= 8 && JOINED.test(words);
 }
 
 /** Public guidance only. Never echo the question or assert a benefit, current deadline or enrolment status. */

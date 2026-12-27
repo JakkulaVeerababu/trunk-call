@@ -179,7 +179,8 @@ const TOKENS = [
   `(?<low>${AMOUNT})\\s?[-–—]\\s?(?<high>${AMOUNT})(?![\\d-])`,
   `(?<n>${AMOUNT})`,
 ].join("|");
-const FIND = re(`(?<![\\p{L}\\p{M}\\d.])(?<minus>[-−](?=\\d))?(?:${TOKENS})`, "giu");
+// "Rs.69,999" is a price, but the 3 in "1.2.3" is no number of its own.
+const FIND = re(`(?<![\\p{L}\\p{M}\\d]|\\d\\.)(?<minus>[-−](?=\\d))?(?:${TOKENS})`, "giu");
 
 /** The language the words are written in, because a caller can change it in the middle of a call. */
 function tongueOf(text: string, language: string): Tongue | null {
@@ -206,10 +207,78 @@ function amountWords(raw: string, follows: string, tongue: Tongue): string {
     : `${words} ${tongue === "te" ? "పాయింట్" : tongue === "hi" ? "दशमलव" : "point"} ${digitByDigit(decimals, tongue)}`;
 }
 
+/** In the languages whose other number words nobody has checked yet. `stem` is in every form of the word rupee. */
+const GROUPS: Record<string, { units: [thousand: string, lakh: string, crore: string]; rupees: string; stem: string }> =
+  {
+    ta: { units: ["ஆயிரம்", "லட்சம்", "கோடி"], rupees: "ரூபாய்", stem: "ரூபா" },
+    kn: { units: ["ಸಾವಿರ", "ಲಕ್ಷ", "ಕೋಟಿ"], rupees: "ರೂಪಾಯಿ", stem: "ರೂಪಾಯ" },
+    ml: { units: ["ആയിരം", "ലക്ഷം", "കോടി"], rupees: "രൂപ", stem: "രൂപ" },
+    mr: { units: ["हजार", "लाख", "कोटी"], rupees: "रुपये", stem: "रुप" },
+    gu: { units: ["હજાર", "લાખ", "કરોડ"], rupees: "રૂપિયા", stem: "રૂપિ" },
+    bn: { units: ["হাজার", "লাখ", "কোটি"], rupees: "টাকা", stem: "টাকা" },
+    pa: { units: ["ਹਜ਼ਾਰ", "ਲੱਖ", "ਕਰੋੜ"], rupees: "ਰੁਪਏ", stem: "ਰੁਪ" },
+    od: { units: ["ହଜାର", "ଲକ୍ଷ", "କୋଟି"], rupees: "ଟଙ୍କା", stem: "ଟଙ୍କା" },
+  };
+/** 1,25,750 and not "27,28" or "112,108", which are two numbers. */
+const INDIAN = /^\d{1,2}(?:,\d{2})*,\d{3}(?:\.\d+)?$/;
+
+/**
+ * 69,999 becomes "69 thousand 999", so the voice never has more than three digits to count.
+ * Dates, times, train numbers, PIN codes and phone numbers stay as they are.
+ */
+function inGroups(text: string, language: string): string {
+  const group = GROUPS[language];
+  if (!group) return text;
+  const { units, rupees, stem } = group;
+  const [thousand, lakh, crore] = units;
+  const amountOf = (number = "") => Number(number.replaceAll(",", ""));
+  const grouped = (number: string): string => {
+    const [whole = "", part] = number.replaceAll(",", "").split(".");
+    const value = Number(whole);
+    const parts: [number, string][] = [
+      [Math.floor(value / 1e7), crore],
+      [Math.floor(value / 1e5) % 100, lakh],
+      [Math.floor(value / 1000) % 100, thousand],
+    ];
+    const said = parts.flatMap(([count, word]) => (count ? [`${count} ${word}`] : []));
+    if (value % 1000 || part || !said.length) said.push(`${value % 1000}${part ? `.${part}` : ""}`);
+    return said.join(" ");
+  };
+  // One amount, or a range such as ₹2,300-2,500, and perhaps "crore" after it.
+  const scale = [...units, "இலட்சம்", "লক্ষ"].join("|");
+  const amounts = new RegExp(
+    `(?<!\\d|\\d[,.:])(₹\\s?)?(${AMOUNT})(?:(\\s?[-–]\\s?)₹?\\s?(${AMOUNT}))?(\\s?(?:${scale})(?![\\p{L}\\p{M}]))?`,
+    "gu",
+  );
+  const plain = text.replace(/(?![0-9])\p{Nd}/gu, (digit) => String((digit.codePointAt(0)! - 6) & 15));
+  const spoken = plain.replace(
+    amounts,
+    (all: string, sign = "", from: string, dash = "", to = "", unit = "", at: number, whole: string) => {
+      const named = whole
+        .slice(at + all.length)
+        .trimStart()
+        .startsWith(stem);
+      const long = (number: string) =>
+        (sign !== "" || INDIAN.test(number) || (named && /^\d{4,}/.test(number))) && amountOf(number) >= 1000;
+      if (!long(from) && !long(to)) return all;
+      const money = sign && !named ? ` ${rupees}` : "";
+      // "₹2,300 - 25 December" is one price and a date.
+      if (to && amountOf(to) < amountOf(from)) return grouped(from) + money + dash + to + unit;
+      return grouped(from) + (to ? dash + grouped(to) : "") + unit + money;
+    },
+  );
+  if (spoken === plain) return text;
+  // An ending such as -ला belongs to another form of the Marathi word.
+  return language === "mr"
+    ? spoken.replace(/रुपये(?=[\p{L}])/gu, "रुपयां").replace(/रुपयांला(?![\p{L}\p{M}])/gu, "रुपयांना")
+    : spoken;
+}
+
 /** The same text with every number written as people say it. Languages whose number words we cannot check stay as they are. */
 export function numbersAloud(text: string, language: string): string {
   const tongue = tongueOf(text, language);
-  if (!tongue || !/\p{Nd}/u.test(text)) return text;
+  if (!tongue) return inGroups(text, language);
+  if (!/\p{Nd}/u.test(text)) return text;
   // ౧౨ and १२ are 12.
   const plain = text.normalize("NFC").replace(/(?![0-9])\p{Nd}/gu, (digit) => String((digit.codePointAt(0)! - 6) & 15));
   const to = tongue === "te" ? "నుంచి" : tongue === "hi" ? "से" : "to";

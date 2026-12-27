@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /api/
+Disallow: /phone/
+Disallow: /invite.html
+Disallow: /replay.html

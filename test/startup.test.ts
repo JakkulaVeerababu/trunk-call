@@ -66,6 +66,27 @@ test("an address that is none is refused, and the server goes on", { timeout: 25
   assert.equal((await fetch(`http://127.0.0.1:${phone}/phone/turn`, { method: "POST" })).status < 500, true);
 });
 
+test("a wrong address gives a person a page, a program two words, and a shared link a picture", async (t) => {
+  const port = await freePort();
+  const server = start(t, { PORT: String(port) });
+  await server.until(/http:\/\/localhost/);
+  const get = (path: string, accept = "text/html") => fetch(`http://127.0.0.1:${port}${path}`, { headers: { accept } });
+  const page = await get("/no-such-page");
+  assert.equal(page.status, 404);
+  assert.match(await page.text(), /This page does not exist/);
+  const program = await get("/no-such.json", "application/json");
+  assert.equal(program.status, 404);
+  assert.equal(await program.text(), "Not found");
+  assert.match(await (await get("/robots.txt")).text(), /Disallow: \/phone\//);
+  const picture = await get("/share.jpg");
+  assert.equal(picture.headers.get("content-type"), "image/jpeg");
+  for (const path of ["/", "/keypad.html", "/story.html", "/report.html", "/showcase.html", "/schemes.html"]) {
+    const html = await (await get(path)).text();
+    assert.match(html, /<meta property="og:image" content="https:[^"]+\/share\.jpg">/, path);
+    assert.match(html, /<meta name="description" content="[^"]{30,}">/, path);
+  }
+});
+
 test("a port that is taken is explained in one sentence", { timeout: 25_000 }, async (t) => {
   const port = await freePort();
   const other = createServer().listen(port, "127.0.0.1");

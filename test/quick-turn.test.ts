@@ -192,6 +192,26 @@ test("hangup, refusal, and an ambiguous yes never schedule a paid callback on pu
     if (response) assert.ok(events.some((e) => e.type === "callback_offer" && e.state === "declined"));
   }
 });
+test("on the phone the offer to ring back does not come just before a normal answer", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: Date.parse("2026-12-28T06:00:00Z") });
+  const { call, events } = slowLine();
+  t.after(() => call.end("test"));
+  await tick();
+  const pass = async (seconds: number) => {
+    for (let i = 0; i < seconds; i++) {
+      t.mock.timers.tick(1000);
+      await tick();
+    }
+  };
+  const offers = () => events.filter((e) => e.type === "callback_offer").length;
+  const waits = () => events.filter((e) => e.type === "operator" && /still checking/.test(e.text)).length;
+  await pass(17);
+  assert.deepEqual([offers(), waits()], [0, 1], "after ten seconds only: still checking");
+  await pass(3);
+  assert.equal(offers(), 1, "a really slow lookup still gets the offer, before it gives up");
+  const offer = events.findLast((e) => e.type === "operator");
+  assert.ok(offer?.type === "operator" && offer.soon && /ring you/.test(offer.text));
+});
 test("explicit callback consent saves the right task once in the latest selected language", async (t) => {
   const { call, events, keeper, stopped } = slowLine();
   t.after(() => call.end("test"));

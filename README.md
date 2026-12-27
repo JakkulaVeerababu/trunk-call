@@ -156,7 +156,7 @@ We asked 110 spoken questions, ten in each of 11 languages, and marked every ans
 
 - **No independent field study yet.** Our results come from synthetic callers. The [study kit](docs/field-tests.md) is ready, and the [public page](https://13-234-200-110.sslip.io/report.html#field) stays empty until real people have agreed to share theirs.
 - **Callbacks to a real phone need more tests.** In one test a real phone rang and the listener heard “5:20 PM”. Our server could only record that the call connected, not that the answer was heard. We made this test before our latest changes.
-- **Long numbers can be spoken wrongly in eight languages.** On the phone, we write numbers as words in Telugu, Hindi and English. The other eight languages still send digits to the voice, and a long price can come out wrong.
+- **Eight languages still need a native check on the phone.** In Telugu, Hindi and English we write every number in words before the voice reads it. In the other eight we only split long prices, such as “69 thousand 999”, so there are fewer digits to get wrong.
 - **Many market prices come from non-government websites.** The operator names its source. An [official export](docs/pilot.md#review-an-official-daily-report) can confirm a price.
 - **Some websites refuse robots or cloud servers.** We respect that, so a few questions stay unanswered.
 - **Cost is capped.** Each server stops taking paid calls at a [daily limit](src/budget.ts). The free demos keep working.

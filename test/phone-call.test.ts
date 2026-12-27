@@ -289,6 +289,124 @@ test("a result that is ready while the caller says they will wait is told once, 
   await line.hangUp();
 });
 
+/** The planner takes the first of two questions and passes on the second. */
+const twoAtOnce = (also: string) => ({
+  operator: (last: string) =>
+    /could not get it/.test(last)
+      ? say(/check the other thing/.test(last) ? "No forecast. Now the school." : "I could not find it.")
+      : /school/.test(last) && !/rain/.test(last)
+        ? lookUp("Checking the school.", "When does the school in Gaya open")
+        : tool("look_up", { say: "Checking the rain.", goal: "Will it rain in Gaya tomorrow", site_id: "any", also }),
+});
+
+test("two questions in one sentence are both looked up, one after the other", async () => {
+  stub = { ...twoAtOnce("when does the school in Gaya open"), judge: () => ({ apart: 0.95 }) };
+  const line = phone();
+  const reply = await line.turn("will it rain in Gaya tomorrow and when does the school in Gaya open");
+  await until(() => line.searches.length > 0);
+  line.searches.shift()!();
+  await until(() => line.events.filter((event) => event.type === "task" && event.state === "started").length === 2);
+  await until(() => line.searches.length > 0);
+  line.searches.shift()!();
+  await line.listen(reply);
+  const goals = line.events.flatMap((event) =>
+    event.type === "task" && event.state === "started" ? [event.goal] : [],
+  );
+  assert.deepEqual(goals, ["Will it rain in Gaya tomorrow", "When does the school in Gaya open"]);
+  assert.equal(line.calls[0]!.working(), false);
+  await line.hangUp();
+});
+
+test("a second question that is only the first one again is not looked up twice", async () => {
+  for (const judge of [() => ({ apart: 0.1 }), () => new Promise<never>(() => {})]) {
+    stub = { ...twoAtOnce("is there rain in Gaya"), judge };
+    const line = phone();
+    const reply = await line.turn("will it rain in Gaya tomorrow, is there rain");
+    await until(() => line.searches.length > 0);
+    line.searches.shift()!();
+    await line.listen(reply);
+    assert.equal(line.events.filter((event) => event.type === "task" && event.state === "started").length, 1);
+    assert.equal(line.calls[0]!.working(), false);
+    await line.hangUp();
+  }
+});
+
+test("a waiting second question is asked once, whatever the caller says about it meanwhile", async () => {
+  const RAIN = "Will it rain in Gaya tomorrow",
+    SCHOOL = "When does the school in Gaya open";
+  const waiting = /After that the operator will look this up/;
+  type Marks = Record<string, number>;
+  const cases: [string, words: string, first: Marks, about: Marks, goals: string[]][] = [
+    ["asked again", "and the school, when does it open", { other: 0.95 }, { again: 0.95 }, [RAIN, SCHOOL]],
+    ["again, taken for waiting", "yes and the school, when", {}, { again: 0.95 }, [RAIN, SCHOOL]],
+    ["only the second", "leave that, only the school please", { change: 0.95 }, { again: 0.95 }, [RAIN, SCHOOL]],
+    ["taken back", "I do not need the school any more", {}, { off: 0.95 }, [RAIN]],
+    ["nothing at all", "it is fine, my son told me", { quit: 0.95 }, { off: 0.95 }, [RAIN]],
+    ["only the first taken back", "I do not need the rain any more", { quit: 0.95 }, {}, [RAIN, SCHOOL]],
+    ["small talk", "okay, I am here", {}, {}, [RAIN, SCHOOL]],
+  ];
+  for (const [name, words, first, about, wanted] of cases) {
+    const two = twoAtOnce("when does the school in Gaya open");
+    stub = {
+      operator: (last) => (/my son|need the rain/.test(last) ? say("All right.") : two.operator(last)),
+      judge: (_said, state) =>
+        waiting.test(state) ? about : /A possible second question/.test(state) ? { apart: 0.95 } : first,
+    };
+    const line = phone();
+    await line.turn("will it rain in Gaya tomorrow and when does the school in Gaya open");
+    await until(() => line.searches.length > 0);
+    const reply = line.turn(words);
+    // Long enough for the words to be understood while the first lookup still runs.
+    await pause(600);
+    // The stopped lookups are still in the list, and ending them changes nothing.
+    const release = setInterval(() => line.searches.shift()?.(), 20);
+    await line.listen(await reply);
+    await until(() => !line.calls[0]!.working());
+    clearInterval(release);
+    const goals = line.events.flatMap((e) => (e.type === "task" && e.state === "started" ? [e.goal] : []));
+    assert.deepEqual(goals, wanted, name);
+    await line.hangUp();
+  }
+});
+
+test("a waiting question survives a sentence that grows, and the line is never left waiting", async () => {
+  const two = twoAtOnce("when does the school in Gaya open");
+  const wants = /After that the operator will look this up/;
+  for (const [half, whole] of [
+    ["no", "no call me back"],
+    ["and the school", "and the school in Gaya, when does it open"],
+  ] as const) {
+    stub = {
+      operator: (last) => (/"no"/.test(last) ? say("All right.") : two.operator(last)),
+      judge: (said, state): Record<string, number> =>
+        /A possible second question/.test(state)
+          ? { apart: 0.95 }
+          : wants.test(state)
+            ? { again: /school/.test(said) ? 0.95 : 0.03 }
+            : /call me back/.test(said)
+              ? { ring: 0.95 }
+              : /^\W*no\W*$/.test(said)
+                ? { quit: 0.95 }
+                : { other: 0.95 },
+    };
+    const line = phone();
+    await line.turn("will it rain in Gaya tomorrow and when does the school in Gaya open");
+    await until(() => line.searches.length > 0);
+    const call = line.calls[0]!;
+    call.heard(half, false);
+    await pause(300);
+    call.retract(whole);
+    call.heard(whole, false);
+    await pause(300);
+    const release = setInterval(() => line.searches.shift()?.(), 20);
+    await until(() => !call.working());
+    clearInterval(release);
+    const school = line.events.filter((e) => e.type === "task" && e.state === "started" && /school/.test(e.goal));
+    assert.equal(school.length, 1, whole);
+    await line.hangUp();
+  }
+});
+
 test("after a hang-up every unheard answer follows by phone, and never the caller's own words", async () => {
   stub = {
     judge: second(/scheme/),

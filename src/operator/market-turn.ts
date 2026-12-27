@@ -78,6 +78,21 @@ export function rupeeValue(text: string): number | null {
   return /^(?:\d+|\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text) ? Number(text.replaceAll(",", "")) : null;
 }
 
+/** Spoken repairs only. Never normalize a negative confirmation or a watch
+ * request into permission. Preserve the old number for a same-field check. */
+export function correctedAssumption(line: string): { text: string; previous?: string } {
+  const text = line.replace(/^(?:no|actually|correction|sorry|i meant|లేదు|కాదు|కరెక్షన్|नहीं|नही|गलती से)[,:]?\s+/u, "")
+    .replace(/^(?:the |my )/u, "")
+    .replace(/(?:\s+(?:గా లెక్కించు|గా తీసుకో|గా తీసుకోండి|అనుకోండి|అనుకో|గా మార్చండి|కి మార్చండి|కి మార్చు|గా మార్చు|తీసుకోండి|గా పెట్టండి|చేయండి|cheyandi|anuko|कर दो|कर दीजिए|मान लो|मान लीजिए|रखो|करो|करें|kar do|instead))$/u, "")
+    .replace(/^(?:change|correct|make|set) (?:the )?((?:truck )?(?:fare|transport|pickup rate|commission|spoilage|deductions)) to /u, "$1 ");
+  // Commas as thousands separators must never split into separate amounts.
+  const after = /^([^0-9]+?)₹?\s*(\d[\d,.]*)\s*,? not ₹?\s*(\d[\d,.]*)$/u.exec(text);
+  if (after) return { text: after[1]!.trimEnd() + " " + after[2]!.replace(/,$/u,""), previous: after[3] };
+  const before = /^([^0-9]+?)₹?\s*(\d[\d,.]*) (?:కాదు|కాదండి|नहीं|नही|kaadu|nahi)[, ]+₹?\s*(\d[\d,.]*)$/u.exec(text);
+  if (before) return { text: before[1]!.trimEnd() + " " + before[3]!, previous: before[2] };
+  return { text };
+}
+
 /** Closed templates can be handled without a language model. An unstated deduction is not zero. */
 export function pickupDraft(words: string) {
   // Saaras codemix can emit Latin units joined to a Telugu suffix, e.g.

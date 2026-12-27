@@ -3,6 +3,7 @@ import type { Keeper, Owner, Watch } from "./watch.ts";
 import { reminderTime } from "./operator/scheme-reminder.ts";
 import { QUOTE_LIFE_MS } from "./operator/markets.ts";
 import { Negotiator } from "./operator/negotiation-turn.ts";
+import { acknowledged } from "./handset.ts";
 import { namedLanguage } from "./operator/quick-turn.ts";
 import { isoDay } from "./when.ts";
 import { CHECK_AGAIN_MINUTES, reminderReply } from "./reminder-reply.ts";
@@ -51,6 +52,7 @@ interface Session {
   ids?: string[];
   change?: Change;
   reminder?: string;
+  receipt?: string;
   estimate?: { id: string; version: string; calculator: Negotiator };
   preferred?: string;
 }
@@ -169,6 +171,10 @@ export class PrivateTasks {
       "స్టేటస్ 1, మళ్ళీ 1, రద్దు 1, మార్చు 1 రేపు ఉదయం 9 గంటలకు, లక్ష్యం 1 800 లేదా ఆపు అనండి.",
       "स्थिति 1, दोहराओ 1, रद्द 1, बदलो 1 कल सुबह 9 बजे, लक्ष्य 1 800 या बंद करो कहें।");
 
+    const receipt=session.receipt;
+    delete session.receipt;
+    if (receipt && !session.change && acknowledged(words) && keeper.receipt(receipt,owner))
+      return reply(say("Receipt noted. Task status unchanged.", "విన్నట్లు నమోదు చేశాను. పని స్థితి మారలేదు.", "सुनने की पुष्टि दर्ज हुई। काम की स्थिति नहीं बदली।"));
     const change = session.change;
     const reminder = session.reminder;
     delete session.change;
@@ -213,6 +219,7 @@ export class PrivateTasks {
       const spoken = w.news.spoken;
       const trade = w.news.trade;
       if (w.state === "ringing") keeper.pickUp(w.id, owner);
+      if (w.state==="delivered") session.receipt=w.id;
       if (trade && w.state === "delivered") {
         const calculator = new Negotiator();
         calculator.open(trade);

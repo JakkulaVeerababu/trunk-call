@@ -60,6 +60,8 @@ export interface Watch {
   task?: Task;
   comparison?: Comparison;
   briefing?: Briefing;
+  /** Last independently authorized morning. Calendar boundaries never shift after a missed attempt. */
+  briefingLast?: number;
   condition?: Condition;
   state: "waiting" | "ringing" | "delivered" | "completed" | "cancelled" | "ended";
   createdAt?: number;
@@ -73,6 +75,8 @@ export interface Watch {
   trialStarted?: number;
   trialSentAt?: number;
   trialAttempt?: string;
+  deliveryAttempt?: string;
+  acknowledgedAt?: number;
   trialOutcome?: "missed" | "unavailable" | "connected" | "acknowledged";
   routine?: boolean;
   pausedUntil?: number;
@@ -243,10 +247,12 @@ export class Keeper {
     if (!this.healthy()) return null;
     const active = this.activeLine(request.owner);
     const morning = request.briefing && briefingTime(request.briefing, now);
+    const lastMorning = morning && morning + ((request.briefing?.days ?? 1) - 1) * DAY;
     if (request.briefing && (!morning || !request.owner.id || request.owner.id === "unknown" ||
         request.kind !== "answer" || request.condition || request.time || request.demo || request.routine ||
         !validComparison(request.comparison) || active.some(w => w.briefing) ||
-        (request.owner.taskKey && (request.owner.accessUntil ?? 0) < morning + QUOTE_LIFE_MS))) return null;
+        (request.briefing.filter && !request.comparison.markets.some(m => m.name === request.briefing?.filter?.market)) ||
+        (request.owner.taskKey && (request.owner.accessUntil ?? 0) < lastMorning! + QUOTE_LIFE_MS))) return null;
     if (request.owner.taskKey && (request.owner.kind !== "phone" || request.handsetTrial ||
         !(request.owner.accessUntil && request.owner.accessUntil > now) ||
         (request.nextAt ?? now) >= request.owner.accessUntil)) return null;
@@ -268,7 +274,8 @@ export class Keeper {
       if (active.some(w => w.condition?.test === "advantage" && w.comparison && advantageKey(w.comparison, w.condition) === key)) return null;
     } else if (request.comparison && request.kind !== "answer") return null;
     const due = request.kind === "daily" ? nextAtTime(request.time ?? "", now) : undefined;
-    if (due === null || (due && active.filter(w => w.kind === "daily").length >= MOST_DAILY)) return null;
+    if (due === null || ((due || request.briefing?.days) &&
+        active.filter(w => w.kind === "daily" || w.briefing?.days).length >= MOST_DAILY)) return null;
     if (active.length >= MOST_PER_OWNER || (request.demo && active.some(w => w.demo))) return null;
     if (this.watches.size >= MOST_IN_ALL) {
       const oldest = [...this.watches.values()].find(w => w.state !== "ringing" && w.state !== "waiting");
@@ -289,6 +296,7 @@ export class Keeper {
       ...(request.comparison ? { comparison: structuredClone(request.comparison) } : {}),
       ...(morning && request.briefing && request.comparison ? {
         briefing: structuredClone(request.briefing), due: morning, nextAt: morning,
+        ...(request.briefing.days ? { briefingLast: lastMorning! } : {}),
         deadline: morning + QUOTE_LIFE_MS, endsAt: morning + QUOTE_LIFE_MS,
         task: { goal: request.about, siteId: "mandis", item: request.comparison.item },
       } : {}),
@@ -470,6 +478,8 @@ export class Keeper {
     w.state = "waiting";
     w.nextAt = next;
     w.rings = 0;
+    delete w.acknowledgedAt;
+    delete w.deliveryAttempt;
     w.news = undefined;
     w.endsAt = next + 2 * DAY;
     this.record(w, "Rescheduled for " + minutes + " minutes from now");
@@ -515,11 +525,37 @@ export class Keeper {
     return true;
   }
 
+  /** A receipt never completes a task. Private callers must unlock the result first. */
+  receipt(id:string,owner:Owner):boolean {
+    const w=this.owned(id,owner);
+    if (!w || w.demo || w.handsetTrial || w.acknowledgedAt!==undefined || !w.news ||
+      !["completed","delivered"].includes(w.state)) return false;
+    w.acknowledgedAt=this.deps.now();
+    this.record(w,"Recipient acknowledged update");
+    void this.save();
+    return true;
+  }
+
+  carrierReport(id:string,owner:Owner,attempt:string,status:string,seconds:number,heard:boolean):void {
+    const w=this.owned(id,owner);
+    if (!w || owner.kind!=="phone" || w.owner.taskKey || w.handsetTrial || w.demo ||
+        (w.deliveryAttempt && w.deliveryAttempt!==attempt) ||
+        !["ringing","delivered","completed"].includes(w.state)) return;
+    if (status==="connected" && Number.isFinite(seconds) && seconds>=0 && (seconds>=4 || heard)) {
+      if(w.state==="ringing" && !this.pickUp(id,owner)) return;
+      if(heard) this.receipt(id,owner);
+    } else if(w.state==="ringing") {
+      this.record(w,["busy","no_answer","unreachable"].includes(status) ? "Phone unanswered" :
+        status==="connected" ? "Phone disconnected early" : "Connection not verified");
+      void this.save();
+    }
+  }
+
   /** The owner picked up. Returns the news once, and only to its owner. */
   pickUp(id: string, owner: Owner): Watch | null {
     const watch = this.of(owner).find((item) => item.id === id && item.state === "ringing" && item.news);
     if (!watch || watch.handsetTrial || (watch.due && watch.due > this.deps.now()) || this.expired(watch, this.deps.now())) return null;
-    // A browser reads the news now. A phone pickup acknowledges words already delivered by a call.
+    // A connection is separate from hearing the answer or completing the task.
     if (owner.kind === "browser" && this.refreshIfStale(watch, this.deps.now())) {
       void this.save();
       return null;
@@ -531,6 +567,7 @@ export class Keeper {
       watch.endsAt = this.deps.now() + DAY;
     }
     this.record(watch, owner.kind === "phone" ? "Phone connected" : "Answered in browser");
+    this.nextBrief(watch, this.deps.now());
     void this.save();
     return told;
   }
@@ -650,10 +687,11 @@ export class Keeper {
     };
     if (watch.briefing && watch.comparison) {
       const { briefing, comparison } = watch;
+      const place = briefing.filter ? comparison.markets.find(m => m.name === briefing.filter!.market) : comparison.markets[0];
       const [prices, weather] = await Promise.all([
         this.deps.compare(comparison, hooks, {}, new Date(now), briefing.grade)
-          .catch((): TaskResult => ({ status: "failed", reason: "Could not compare.", steps: 0 })),
-        briefing.weather ? this.deps.weather(comparison.markets[0]!, now, hooks.signal).catch(() => null) : null,
+          .catch((): ComparisonResult => ({ status: "failed", reason: "Could not compare.", steps: 0 })),
+        briefing.weather && place ? this.deps.weather(place, now, hooks.signal).catch(() => null) : null,
       ]);
       if (!this.active(watch) || this.expired(watch, this.deps.now())) return;
       const after = this.deps.now();
@@ -663,13 +701,24 @@ export class Keeper {
         catch { /* Missing bulletin never suppresses a verified market or weather answer. */ }
       }
       if (hooks.signal.aborted || watch.state!=="waiting" || this.expired(watch,this.deps.now())) return;
-      const report = morningReport(comparison, briefing, prices, weather, trucks, this.deps.now());
+      const fresh = prices.book && prices.book.checkedAt >= watch.due! ? prices :
+        { status: "failed" as const, reason: "Missing fresh market rows.", steps: 0 };
+      const report = morningReport(comparison, briefing, fresh, weather, trucks, this.deps.now());
       watch.proof = report.proof;
       watch.checks = [{ at: after, note: report.en }];
+      if (!report.ring) {
+        watch.state = "ended";
+        watch.endsAt = this.deps.now() + DAY;
+        this.record(watch, "No ring. " + report.en.split(". ")[0]);
+        this.nextBrief(watch, this.deps.now());
+        return;
+      }
       const spoken = watch.language === "te" ? report.te : watch.language === "hi" ? report.hi : watch.language === "en" ? report.en : undefined;
       const { url, site, quotes } = report.proof ?? {};
       this.record(watch, "Morning checks complete");
-      return this.tell(watch, report.en, { url, site, quotes, proof: report.proof }, spoken);
+      return this.tell(watch, report.en, { url, site, quotes, proof: report.proof,
+        trade: briefing.filter && prices.book && report.proof?.sources?.length ?
+          tradeContext(prices.book, briefing.filter.pickup, briefing.filter.market, briefing.filter.minimum) : undefined }, spoken);
     }
     const grade = byMarket(watch.condition) ? watch.condition.grade : undefined;
     const lookup = async () => watch.comparison
@@ -752,6 +801,8 @@ export class Keeper {
     const spoken = localized ?? (watch.handsetTrial ? demoWords(watch.language)[3] : watch.demo || watch.routine ? english : await this.deps.words(english, language, watch.task?.local));
     if (!this.active(watch) || this.expired(watch, this.deps.now())) return;
     watch.news = { ...proof, english, spoken };
+    delete watch.acknowledgedAt;
+    delete watch.deliveryAttempt;
     watch.state = "ringing";
     if (!byMarket(watch.condition)) watch.rings = 0;
     if (watch.kind === "daily" && watch.due! > this.deps.now()) {
@@ -772,12 +823,41 @@ export class Keeper {
     Object.assign(watch, { missed, due, rings: 0, news: undefined, nextAt: watch.task ? due - HEAD_START_MS : due, ...(over ? { state: "ended", endsAt: this.deps.now() - 1 } : { state: "waiting" }) });
   }
 
+  /** A late delivery webhook for Monday must never pick up Tuesday's call.
+   * Finish each day under its own ID. Carry only the original plan forward. */
+  private nextBrief(w: Watch, now: number): void {
+    const { briefing, briefingLast, due, comparison, task } = w;
+    if (briefing?.days !== 3 || !briefingLast || !due || !comparison || !task ||
+        briefingLast > due + 2 * DAY || !this.healthy() ||
+        (w.owner.taskKey && (w.owner.accessUntil ?? 0) < briefingLast + QUOTE_LIFE_MS) ||
+        this.activeLine(w.owner).some(other => other.briefing)) return;
+    let next = due + DAY;
+    while (next <= briefingLast && next + QUOTE_LIFE_MS <= now) next += DAY;
+    if (next > briefingLast) return;
+    if (this.watches.size >= MOST_IN_ALL) {
+      const old = [...this.watches.values()].find(other => !this.active(other) && other !== w);
+      if (!old) { this.record(w, "No room for the next briefing"); return; }
+      this.watches.delete(old.id);
+      this.deps.changed(old.owner);
+    }
+    const remaining = 1 + Math.round((briefingLast - next) / DAY);
+    const job: Watch = {
+      id: crypto.randomUUID(), owner: w.owner, language: w.language, kind: "answer",
+      about: w.about.replace(/ · (?:3 mornings|[12] remaining)$/, " · " + remaining + " remaining"),
+      task, comparison, briefing, briefingLast, due: next, nextAt: next, createdAt: now,
+      endsAt: next + QUOTE_LIFE_MS, deadline: next + QUOTE_LIFE_MS, everyMs: DAY, rings: 0, checks: [], state: "waiting",
+    };
+    this.watches.set(job.id, job);
+    this.record(job, "Morning brief scheduled · " + remaining + " remaining");
+  }
+
   private expired(watch: Watch, now: number): boolean {
     if ((watch.deadline && now >= watch.deadline) || (watch.kind !== "daily" && now >= watch.endsAt && (watch.state === "ringing" || watch.kind === "reminder"))) {
       watch.state = "ended";
       this.checking.get(watch.id)?.abort();
       watch.endsAt = now + DAY;
       this.record(watch, "Window closed");
+      this.nextBrief(watch, now);
       return true;
     }
     return false;
@@ -848,6 +928,7 @@ export class Keeper {
       watch.nextAt = watch.condition?.test === "advantage" || watch.briefing ? watch.deadline! : now + REST_MS;
     }
     if (phone) {
+      delete watch.deliveryAttempt;
       if (!await this.flush()) {
         watch.state = "ended";
         this.record(watch,"Dial skipped because the reservation could not be saved");
@@ -870,7 +951,10 @@ export class Keeper {
     if (phone) {
       if (!rang) {
         this.record(watch, "Could not confirm dial request");
-        if (oneShot) watch.state = "ended";
+        if (oneShot) {
+          watch.state = "ended";
+          this.nextBrief(watch, this.deps.now());
+        }
       }
       return;
     }

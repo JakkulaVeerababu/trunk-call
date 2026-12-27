@@ -35,11 +35,18 @@ export class Exchange {
     // but never cache an unprotected opening or send private news to the dialer.
     const locked = !!watch?.owner.taskKey;
     if (locked) words = privateGreeting(language);
+    if (watch?.news && !watch.handsetTrial && !locked && watch.kind!=="reminder") {
+      if(language==="te") words+=" విన్నట్లయితే అందింది అని చెప్పండి.";
+      if(language==="hi") words+=" सुन लिया तो सुन लिया कहें।";
+      if(language==="en") words+=" Say received if you heard this update.";
+    }
     const call = { at: Date.now(), locked, ...(watch?.news ? { watchId: watch.id, ...(locked ? {} : { news: watch.news }) } : {}) };
     this.dialled.set(name(owner), call);
     const rang = await (watch?.handsetTrial
       ? this.place(owner.id, language, words, watch.id, attempt => { watch.trialAttempt = attempt; })
-      : this.place(owner.id, language, words, watch?.id)).catch(() => false);
+      : this.place(owner.id, language, words, watch?.id, attempt=>{
+        if(watch && attempt.length<=180) watch.deliveryAttempt=attempt;
+      })).catch(() => false);
     if (!rang && this.dialled.get(name(owner)) === call) this.dialled.delete(name(owner));
     return rang;
   }

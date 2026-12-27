@@ -25,6 +25,30 @@ function fixture(t: TestContext, quota = 100) {
   return { db, a, b, c, admin, member, other, action, view, offer, trip, tick: (ms: number) => now += ms };
 }
 
+test("allocation is coordinator-only, counted once per request, and expires after 30 IST days", t => {
+  const {db,a,b,action,view,tick}=fixture(t,1);
+  const ticket={nonce:randomUUID(),topic:"Scheme",note:"Check form",consent:true};
+  action(b,"request",ticket);
+  action(b,"request",ticket);
+  const today=view(a).sponsor!;
+  assert.equal(today.requests,1);
+  assert.equal(today.days[0]!.help,1);
+  assert.equal(today.remaining,0);
+  assert.equal(today.averagePaise,null);
+  assert.equal("sponsor" in view(b),false);
+  const day=today.days[0]!.day;
+  assert.throws(()=>db.administer("allocation","alpha",day,"225"),DeskError);
+  tick(5_400_000);
+  assert.throws(()=>db.administer("allocation","alpha",day,"-1"),DeskError);
+  db.administer("allocation","alpha",day,"225");
+  assert.throws(()=>db.administer("allocation","alpha",day,"0"),DeskError);
+  const ledger=view(a).sponsor!;
+  assert.deepEqual([ledger.billed,ledger.averagePaise,ledger.remaining],[1,225,1]);
+  assert.doesNotMatch(JSON.stringify(ledger),/Check form|Scheme/);
+  tick(29*86_400_000);
+  assert.equal(view(a).sponsor!.requests,0);
+});
+
 test("reopening a file keeps state, stores only hashed codes and invalidates rotated credentials", t => {
   const dir = mkdtempSync(join(tmpdir(), "trunk-coop-"));
   const path = join(dir, "test.sqlite");

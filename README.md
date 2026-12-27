@@ -41,9 +41,11 @@ The server does the browsing. The caller needs a voice connection. No smartphone
 
 ### When the driver calls back with a new price
 
-After a fresh comparison and a confirmed pickup offer, ask **“How much can I pay the truck driver?”** Then try **“What if the driver asks for ₹2,200?”** Switch to **“కిరాయి ౧౪౦౦ అయితే?”** or **“अगर सिर्फ ३०० किलो हो तो?”** to change one assumption. **“Plan B”** compares the next market if pickup falls through. **“Reset estimate”** restores the original inputs. The operator keeps hypothetical changes separate from the agreed alert.
+After a fresh comparison and a confirmed pickup offer, ask **“How much can I pay the truck driver?”** Then try **“What if the driver asks for ₹2,200?”** Switch to **“కిరాయి ౧౪౦౦ అయితే?”** or **“अगर सिर्फ ३०० किलो हो तो?”** to change one assumption. **“Plan B”** ranks pickup and the best market trips. **“The buyer cancelled”** rules out pickup. **“The truck cancelled”** rules out the trip. **“Reset estimate”** restores the original inputs. Practice a counteroffer on the [free worksheet](https://13-234-200-110.sslip.io/tour.html#pickup) or read the [negotiation guide](docs/negotiation.md).
 
-Ask for **“Farm plan now with weather”** or **“Morning brief tomorrow at 8 AM with weather”**. Add a six-digit public truck bulletin number to include open listings. The scheduled version asks for confirmation and tries once. Each source can fail independently. The operator only ranks comparable same-day prices and leaves bookings and payments to people.
+**“Call me tomorrow morning at eight if Chittoor beats pickup by at least ₹270 and rain is at most 1.8 mm.”** After checking the load and confirming the pickup terms, the operator reads back both conditions. Say **“call me either way”** if you also want to hear about a shortfall or missing data. A request covers one morning by default. A three-morning series requires confirmation. **“Cancel my morning brief”** stops the remaining checks. People handle bookings and payments.
+
+**On a noisy line**, say **“Just the numbers”** for a short reading. Before disconnecting from a phone comparison, say **“Save my comparison”**. Call from the same mobile within ten minutes, say **“Resume comparison”** and give the single-use code in private. The operator checks prices again. Pickup agreements, private tasks and permission to call back stay out of the saved comparison. A service restart clears saved comparisons.
 
 [Try the free calculation](https://13-234-200-110.sslip.io/#decision) · [Plan a call](docs/farm-plan.md) · [Coordinate with a group](docs/cooperative.md) · [Check participant outcomes](https://13-234-200-110.sslip.io/report.html#field)
 
@@ -134,6 +136,8 @@ You can also close a reminder before it rings. Try **“Cancel my crop insurance
 A browser reminder rings in the original open tab. A real phone callback uses a configured Sarvam number and returns to the requesting mobile.
 
 **Requested → Dial attempted → Connected → Acknowledged**
+
+For ordinary phone updates, a qualifying connected call can count as delivered. A separate receipt records an explicit response such as **“I heard it”**. Only a task-specific confirmation such as **“Done”** marks a reminder complete. A private result requires unlocking before acknowledgement. See the [operating guide](docs/recovery.md) for receipt checks, monitoring and restore drills.
 
 The [handset demo](https://13-234-200-110.sslip.io/showcase.html#handset) lets a caller verify those stages. On a configured line, say **“callback demo”**, consent to one attempt, note the eight-digit receipt and hang up. On the return call, listen to the saved train time and say **“received”** or **“అందింది”**. The private receipt expires after 15 minutes. A missed call stays marked as missed.
 

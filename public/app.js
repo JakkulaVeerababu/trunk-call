@@ -156,8 +156,9 @@ class Voice {
     this.playbackWarning = false;
     this.onChange = onChange;
   }
-  add(mp3, turn) {
-    this.queue.push({mp3,turn});
+  add(mp3, turn, passing = false) {
+    if (!passing) this.queue = this.queue.filter(item => !item.passing);
+    this.queue.push({mp3,turn,passing});
     if (!this.current) this.next();
   }
   next() {
@@ -168,11 +169,16 @@ class Voice {
       return;
     }
     const audio = new Audio(`data:audio/mpeg;base64,${clip.mp3}`);
+    audio.playbackRate = $("slow-voice").checked ? 0.8 : 1;
     audio.onplaying = () => {
       if (this.current === audio) this.playbackWarning = false;
       if (this.current===audio && clip.turn && line?.turn===clip.turn && !clip.turn.heard) {
         clip.turn.heard = true;
         $("signal-audio").textContent = elapsedSince(clip.turn.at);
+      }
+      if (this.current===audio && clip.turn && line?.turn===clip.turn && !clip.passing && !clip.turn.replied) {
+        clip.turn.replied = true;
+        $("signal-answer").textContent = elapsedSince(clip.turn.at);
       }
     };
     this.current = audio;
@@ -503,6 +509,9 @@ async function startCall(firstQuestion, hello = {}) {
     if (call.open) lcd(playing ? "Operator" : "Listening");
   });
   lastVoice = voice;
+  $("slow-voice").onchange = () => {
+    if (voice.current) voice.current.playbackRate = $("slow-voice").checked ? 0.8 : 1;
+  };
   call.interrupt = () => {
     voice.stop();
     send({type:"interrupt"});
@@ -649,12 +658,12 @@ async function startCall(firstQuestion, hello = {}) {
         call.turn={at:performance.now(),number:(call.turn?.number??0)+1};
         $("signal-turn").textContent="Question "+call.turn.number;
         $("signal-state").textContent="Listening";
-        for(const id of ["signal-audio","signal-fact","signal-count"])$(id).textContent="—";
+        for(const id of ["signal-audio","signal-answer","signal-fact","signal-count"])$(id).textContent="—";
         $("signal-source").textContent="";
         $("signal").hidden=false;
         print("caller", `You: ${event.text}`); lcd(null, event.text); break;
       case "operator": print("operator", event.text); lcd("Operator", event.text); break;
-      case "audio": voice.add(event.mp3,call.turn); break;
+      case "audio": voice.add(event.mp3,call.turn,event.passing===true); break;
       case "stop_audio": voice.stop(); break;
       case "task":
         if (call.turn && !call.turn.checked) $("signal-state").textContent=event.stopped?"Stopped":event.state==="started"?"Looking up":event.state==="failed"?"Incomplete":"Read";
@@ -771,12 +780,23 @@ function draft(question, selectAmount = false) {
 }
 $("revise-load").onclick = () => draft("Change my load to 800 kilograms.", true);
 $("net-alert").onclick = () => draft("Call me when the best net proceeds for this load exceed 15000 rupees.", true);
+$("morning-filter").onchange = () => {
+  const active = $("morning-filter").checked;
+  $("morning-conditions").hidden = !active;
+  $("morning-gain").disabled = $("morning-rain").disabled = !active;
+};
 $("morning-form").onsubmit = event => {
   event.preventDefault();
-  const weather = $("morning-weather").checked;
+  const now = event.submitter?.id === "plan-now";
+  const rule = !now && $("morning-filter").checked;
+  const weather = $("morning-weather").checked && !rule;
   const bulletin = $("morning-trucks").value;
-  draft((event.submitter?.id==="plan-now" ? "Farm plan now" : "Morning brief tomorrow at " + $("morning-time").value + " AM") +
-    (weather ? " with weather" : "") + (bulletin ? (weather ? " and" : " with") + " trucks " + bulletin : ""));
+  const market = $("morning-target").value.trim() || "first market";
+  draft((now ? "Farm plan now" : "Morning brief tomorrow at " + $("morning-time").value + " AM") +
+    (weather ? " with weather" : "") + (bulletin ? (weather ? " and" : " with") + " trucks " + bulletin : "") +
+    (rule ? " if " + market + " beats pickup by at least ₹" + $("morning-gain").valueAsNumber +
+      " and rain is at most " + $("morning-rain").valueAsNumber + " mm" + ($("morning-fallback").checked ? ", call me either way" : "") : "") +
+    (!now && $("morning-repeat").checked ? " for three mornings" : ""));
   $("morning-options").open = false;
 };
 $("call").onclick = () => startCall();

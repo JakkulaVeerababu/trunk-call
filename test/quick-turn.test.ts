@@ -73,14 +73,14 @@ test("the live turn follows the actual timetable, verifies the row and speaks in
     "2 RJY RAJAHMUNDRY 200 kms Platform: 1 A 20:10 (Day 1) D 20:15 (Day 1)",
     "3 HYB HYDERABAD 810 kms Platform: 4 A D 07:10 (Day 2) Destination (Day 2)"].join("\n");
   const url="https://etrain.info/train/Godavari-Exp-12727/schedule";
-  let closed=false,verified=false;
+  let closed=false,verified=false,opened=0;
   const events:CallEvent[]=[];
   const page={
     goto:async()=>{},fullText:async()=>body,close:async()=>{closed=true},
     observe:async()=>({title:"Schedule",text:body,url,elements:[],screenshot:""}),
   } as unknown as OperatorBrowser;
   const call=new Call(languageById("te"),e=>events.push(e),{
-    open:async()=>page,
+    open:async()=>{opened++;return page;},
     judge:(async()=>{verified=true;return {supported:1,planted:0}}) as Judge,
     think:async()=>assert.fail("a verified departure needs no vision model"),
   },undefined,{silent:true,requireCallbackConsent:true,answer:{routes:new Routes(null),findTimetable:async()=>({url,note:"Schedule"})}});
@@ -90,6 +90,13 @@ test("the live turn follows the actual timetable, verifies the row and speaks in
   assert.ok(closed&&verified);
   assert.ok(events.some(e=>e.type==="operator"&&e.text.includes("17:21")&&e.text.includes("బయలుదేరుతుంది")));
   assert.ok(events.some(e=>e.type==="proof"&&e.url===url&&e.answer.includes("17:21")));
+  call.heard("గోదావరి ఎక్స్‌ప్రెస్ విశాఖపట్నం నుంచి ఎన్ని గంటలకు బయలుదేరుతుంది?",false);
+  for(let i=0;i<10 && call.working();i++)await tick();
+  const proofs=events.filter(e=>e.type==="proof");
+  assert.equal(proofs.length,2);
+  assert.equal(proofs[0]!.checkedAt,proofs[1]!.checkedAt);
+  assert.equal(proofs[1]!.steps,0);
+  assert.equal(opened,1,"no second trip to the timetable for an immediate repeat");
   assert.ok(!events.some(e=>e.type==="problem"));
 });
 test("a stop cancels a live task immediately and drops late work without making a callback", async t=>{

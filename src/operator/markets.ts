@@ -1,5 +1,5 @@
 import type { Watch } from "../watch.ts";
-import { benchmarkRows, crossChecks, validateBenchmarks } from "./benchmarks.ts";
+import { verifyBenchmarks, validateBenchmarks } from "./benchmarks.ts";
 import { MarketTables } from "./market-cache.ts";
 import { marketSpelling } from "./market-data.ts";
 import { isoDay } from "../when.ts";
@@ -211,7 +211,7 @@ function describe({ item, quantityKg }: Comparison, ranked: ReturnType<typeof ra
 
 function estimate(book: QuoteBook, hooks: TaskHooks, reused: boolean): ComparisonResult {
   const steps = reused ? 1 : book.offers.length;
-  const mismatch = validateBenchmarks(book);
+  const { problem: mismatch, sources: evidence } = verifyBenchmarks(book);
   if (mismatch) return { status: "failed", reason: mismatch, steps };
   if (reused) hooks.emit({ type: "step", n: 1, text: "Recalculating from the same dated quotes. No new website request." });
   const ranked = rank(book);
@@ -222,7 +222,7 @@ function estimate(book: QuoteBook, hooks: TaskHooks, reused: boolean): Compariso
     hooks.emit({ type: "step", n: steps + i + 1, text: `${o.market.name} · ${loss}Gross ${rupees(o.gross)}, transport ${rupees(o.transport)}, commission ${o.market.commissionPct}% (${rupees(o.commission)}), net ${rupees(o.net)}.`, shown: `Worked out the estimate for ${o.market.name}` });
     return { site: `Mandi Bhav India · ${o.market.name}`, url: o.url, quotes: o.quotes };
   });
-  for (const {site, url, quotes} of crossChecks(book, benchmarkRows())) sources.push({site,url,quotes});
+  for (const {site, url, quotes} of evidence) sources.push({site,url,quotes});
   return { status: "done", answer: reused ? "Recalculated using the same quotes. " + answer : answer, book,
     quotes: winner.quotes, sources, url: winner.url, site: "Mandi Bhav India", official: false, support: null, steps: steps + ranked.length };
 }
@@ -248,7 +248,7 @@ export function current(book: QuoteBook, now: number): boolean {
       offer.market.transport === request.markets[i]!.transport && offer.market.commissionPct === request.markets[i]!.commissionPct &&
       (offer.market.spoilagePct ?? 0) === (request.markets[i]!.spoilagePct ?? 0) &&
       offer.url === marketUrl(offer.market) && offer.quotes.some(q => QUINTAL.test(q));
-  });
+  }) && !validateBenchmarks(book);
 }
 
 /** Read each destination from the verified calculation rather than translating a list of numbers. */
@@ -379,6 +379,11 @@ export function marketAlert(
   const rows = lines.map(mandiRow).filter((r) => r && startsWithCrop(r.itemAndGrade, item));
   const row = rows[0];
   if (!row || rows.length !== 1 || !fresh(row.date)) return hold("Waiting for a single recent, dated crop quote.");
+  const full = label(row.itemAndGrade), crop = label(item);
+  if (full.startsWith(crop + " ") && validateBenchmarks({
+    request: { item }, offers: [{ market: { name: path[3]!, district: path[2]!, state: path[1]! },
+      grade: full.slice(crop.length + 1), date: row.date, modal: row.modal }]
+  })) return hold("I could not confirm this price against the imported market check.");
   const column = /\bmin(?:imum)?\b/i.test(wanted) ? "minimum" : /\bmax(?:imum)?\b/i.test(wanted) ? "maximum" : "modal";
   const value = column === "minimum" ? row.min : column === "maximum" ? row.max : row.modal;
   const answer = `${task.search} reported ${row.itemAndGrade} at a ${column} price of ${rupees(value)} per quintal on ${row.date}.`;

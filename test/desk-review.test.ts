@@ -113,6 +113,16 @@ test("live call shows a capped estimate and prepares quantity and alert follow-u
     await page.click("#morning-options summary");
     await page.click("#morning-form button:not(#plan-now)");
     assert.equal(await page.inputValue("#say"),"Morning brief tomorrow at 09:20 AM with weather and trucks 042456");
+    await page.click("#morning-options summary");
+    await page.check("#morning-repeat");
+    await page.check("#morning-filter");
+    await page.fill("#morning-target","Chittoor");
+    await page.fill("#morning-gain","250");
+    await page.fill("#morning-rain","2.5");
+    await page.check("#morning-fallback");
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.click("#morning-form button:not(#plan-now)");
+    assert.equal(await page.inputValue("#say"),"Morning brief tomorrow at 09:20 AM with trucks 042456 if Chittoor beats pickup by at least ₹250 and rain is at most 2.5 mm, call me either way for three mornings");
     assert.equal(sent.filter(type=>type==="text").length,1);
     send({type:"keypad",id:"q",question:"Do you approve these details?"});
     await page.click('#digit-answer [data-key="3"]');
@@ -200,6 +210,22 @@ test("draft handoff, call evidence timings, language switch and callback choice 
     await page.waitForFunction(()=>document.querySelector("#signal-count")?.textContent==="1");
     assert.match(await page.innerText("#signal-fact"),/^\d+\.\ds$/);
     assert.equal(await page.innerText("#slip-lang"),"English");
+    await page.evaluate(()=>{
+      HTMLMediaElement.prototype.play=function(){
+        this.dispatchEvent(new Event("playing"));
+        document.body.dataset.speed=String(this.playbackRate);
+        setTimeout(()=>this.dispatchEvent(new Event("ended")),10);
+        return Promise.resolve();
+      };
+    });
+    await page.check("#slow-voice");
+    send({type:"audio",passing:true,mp3:"AA=="});
+    await page.waitForFunction(()=>document.querySelector("#signal-audio")?.textContent!=="—");
+    assert.equal(await page.innerText("#signal-answer"),"—");
+    send({type:"audio",mp3:"AA=="});
+    await page.waitForFunction(()=>document.querySelector("#signal-answer")?.textContent!=="—");
+    assert.match(await page.innerText("#signal-answer"),/^\d+\.\ds$/);
+    assert.equal(await page.getAttribute("body","data-speed"),"0.8");
     send({type:"callback_offer",state:"available"});
     await page.click("#allow-later");
     assert.equal(await page.isVisible("#later-offer"),false);

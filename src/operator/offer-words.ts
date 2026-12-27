@@ -67,9 +67,19 @@ export function finalReport(c: Advantage, check?: Extract<AdvantageDecision, { s
 
 export function offerAnswer({ best, date, net, gap, target }: NonNullable<ReturnType<typeof evaluateOffer>>) {
   const amount = Math.abs(gap);
+  // The algebraic matching rate can be below the existing offer, even zero.
+  // Only read it as a counteroffer when it would actually improve pickup.
+  const counter = gap > 0 && target <= 100_000_000;
+  const en = counter ? "With these deductions, ask for at least " + rupees(target) + " per kg." :
+    gap > 0 ? "Check the weight and charges again." : "Keep the existing offer or ask for more.";
+  const te = counter ? "ఇవే కోతలతో కిలోకు కనీసం " + target / 100 + " రూపాయలు అడగండి." :
+    gap > 0 ? "బరువు, కోతలు సరిచూడండి." : "ప్రస్తుత ధర తగ్గించాల్సిన అవసరం లేదు.";
+  const hi = counter ? "इसी कटौती पर कम से कम " + target / 100 + " रुपये प्रति किलो माँगें।" :
+    gap > 0 ? "वज़न और कटौती फिर जाँचें।" : "मौजूदा भाव घटाने की ज़रूरत नहीं है।";
+  const loss = best.net < 0;
   return {
-    en: `On ${date}, pickup leaves ${rupees(net)}. The best mandi estimate is ${rupees(best.net)} at ${best.name}. ${gap ? (gap > 0 ? best.name : "Pickup") + " leads by " + rupees(amount) : "Both estimates are equal"}. With these deductions, a pickup price of ${rupees(target)} per kg would match or beat that estimate. Confirm the grade and final price with the buyer.`,
-    te: `${date} న పికప్‌లో ${net / 100} రూపాయలు మిగులుతాయి. మార్కెట్లలో అత్యధిక అంచనా ${best.name}లో ${best.net / 100} రూపాయలు. ${gap ? (gap > 0 ? best.name + "లో" : "పికప్‌లో") + " " + amount / 100 + " రూపాయలు ఎక్కువ" : "రెండూ సమానం"}. ఇవే కోతలతో కిలోకు కనీసం ${target / 100} రూపాయలు అడిగితే ఆ మార్కెట్ అంచనాకు సరిపోతుంది. గ్రేడ్, తుది ధరను వ్యాపారితో నిర్ధారించుకోండి.`,
-    hi: `${date} को पिकअप से ${net / 100} रुपये बचेंगे। मंडियों में सबसे अधिक अनुमान ${best.name} में ${best.net / 100} रुपये है। ${gap ? (gap > 0 ? best.name : "पिकअप") + " में " + amount / 100 + " रुपये ज़्यादा" : "दोनों बराबर हैं"}। इसी कटौती पर सबसे अच्छे अनुमान की बराबरी के लिए कम से कम ${target / 100} रुपये प्रति किलो माँगें। खरीदार से ग्रेड और अंतिम भाव की पुष्टि करें।`,
+    en: `On ${date}, pickup leaves ${rupees(net)}. ${loss ? "Even the best trip loses " + rupees(-best.net) : "The best mandi estimate is " + rupees(best.net)} at ${best.name}. ${gap ? (gap > 0 ? best.name : "Pickup") + " leads by " + rupees(amount) : "Both estimates are equal"}. ${en} Confirm the grade and price. You can ask, “What should I say to the buyer?”`,
+    te: `${date} న పికప్‌లో ${net / 100} రూపాయలు మిగులుతాయి. ${loss ? best.name + "కు వెళ్లినా " + (-best.net / 100) + " రూపాయల నష్టం" : "మార్కెట్లలో అత్యధిక అంచనా " + best.name + "లో " + best.net / 100 + " రూపాయలు"}. ${gap ? (gap > 0 ? best.name + "లో" : "పికప్‌లో") + " " + amount / 100 + " రూపాయలు ఎక్కువ" : "రెండూ సమానం"}. ${te} గ్రేడ్, ధర నిర్ధారించుకోండి. “వ్యాపారికి ఏం చెప్పాలి?” అని అడగవచ్చు.`,
+    hi: `${date} को पिकअप से ${net / 100} रुपये बचेंगे। ${loss ? best.name + " में भी " + (-best.net / 100) + " रुपये का नुकसान है" : "मंडियों में सबसे अधिक अनुमान " + best.name + " में " + best.net / 100 + " रुपये है"}। ${gap ? (gap > 0 ? best.name : "पिकअप") + " में " + amount / 100 + " रुपये ज़्यादा" : "दोनों बराबर हैं"}। ${hi} ग्रेड और भाव पक्का करें। आप पूछ सकते हैं, “खरीदार से क्या कहूँ?”`,
   };
 }

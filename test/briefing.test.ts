@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate as tick } from "node:timers/promises";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { Call, type CallEvent } from "../src/call.ts";
 import { languageById } from "../src/config.ts";
 import { Keeper, type Owner, type Watch } from "../src/watch.ts";
 import { inIndia, isoDay } from "../src/when.ts";
 import type { OperatorBrowser } from "../src/operator/browser.ts";
-import { briefingTime, briefingTurn, briefWeather, morningReport } from "../src/operator/briefing.ts";
+import { briefingTime, briefingTurn, briefWeather, morningReport, bindBriefing } from "../src/operator/briefing.ts";
 import { comparisonDraft } from "../src/operator/market-turn.ts";
 import { compareMarkets, QUOTE_LIFE_MS } from "../src/operator/markets.ts";
 
@@ -180,5 +184,181 @@ test("read only today's forecast on the selected page and always close it", asyn
   assert.equal(await read(yr + "/other", text), null);
   assert.equal(await read(yr, text.replace("1.8mm", "—")), null);
   assert.equal(await read(yr, text.replace("Today 27", "Today 26")), null);
-  assert.equal(closes, 4);
+  const wrong = yr.replace("Annamayya", "Another");
+  assert.equal(await briefWeather(comparison.markets[0]!, due, hooks.signal, async () => ({
+    url: wrong, note: "", browser: { visibleDocument: async () => ({ url: wrong, text }), close: async () => { closes++; } } as unknown as OperatorBrowser,
+  })), null);
+  assert.equal(closes, 5);
+});
+
+const day = 86_400_000;
+const filter = { market: "Chittoor", minimum: 270, maxRain: 1.8, eitherWay: false, pickup: { perKg: 29, deductions: 0 } };
+const conditional = { ...briefing, pin: undefined, filter };
+const compound = "Call me tomorrow morning at eight if Chittoor beats pickup by at least ₹270 and rain is at most 1.8 mm";
+
+test("natural Telugu, Hindi and mixed spoken times bind to the same verified market and pickup", async () => {
+  const book = (await prices(due).read()).book!;
+  for (const command of [
+    compound,
+    "రేపు ఉదయం ఎనిమిది గంటలకు పికప్ కంటే చిత్తూరులో కనీసం ₹౨౭౦ ఎక్కువ వస్తే వర్షం ౧.౮ mm మించకపోతే కాల్ చేయండి",
+    "రేపు ఉదయం ఎనిమిది గంటలకు pickup కంటే Chittoor lo at least 270 rupees ఎక్కువ వస్తే rain 1.8 mm మించకపోతే కాల్ చేయండి",
+    "कल सुबह आठ बजे पिकअप से चित्तूर में कम से कम ₹२७० ज्यादा मिले और बारिश १.८ mm से अधिक न हो कॉल करें",
+  ]) {
+    const choice = briefingTurn(command);
+    assert.ok(choice && typeof choice === "object");
+    assert.equal(bindBriefing(choice, book), null);
+    assert.deepEqual(bindBriefing(choice, book, filter.pickup), { time: "08:00", grade: "Red", weather: true, filter });
+  }
+  for (const command of [
+    "कल सुबह साढ़े आठ बजे मंडी की रिपोर्ट बताओ तीन दिन तक",
+    "రేపు ఉదయం ఎనిమిది గంటలన్నరకు మార్కెట్ వివరాలు చెప్పండి మూడు రోజులు",
+    "రేపు మార్నింగ్ బ్రీఫ్ 8:30 AM for three days",
+  ]) assert.deepEqual(briefingTurn(command), { time: "08:30", weather: false, days: 3 });
+  assert.deepEqual(briefingTurn("कल सुबह आठ बजे मौसम और मंडी की रिपोर्ट बताइए"), { time: "08:00", weather: true });
+  for (const text of [compound.replace("at most", "above"), compound.replace("₹270", "-₹10"), compound + ", don't call me either way",
+    compound + " for seven days", compound.replace(" if", " only if") + ", call me either way", "Morning brief tomorrow at 8 AM forever"])
+    assert.equal(briefingTurn(text), "help", text);
+  assert.equal(briefingTime({ ...conditional, weather: false }, eve), null);
+  assert.equal(briefingTime({ ...conditional, filter: { ...filter, maxRain: -1 } }, eve), null);
+});
+
+test("both inclusive conditions require matching fresh sources, and missing precipitation is never zero", async () => {
+  const pricesToday = await prices(due).read();
+  const report = morningReport(comparison, conditional, pricesToday, forecast, null, due);
+  assert.equal(report.ring, true);
+  assert.match(report.en, /Both conditions met.*Chittoor is ₹270 above pickup.*Chittoor forecast/);
+  for (const rain of [null, { ...forecast, rain: undefined }, { ...forecast, rain: 1.81 }]) {
+    assert.equal(morningReport(comparison, conditional, pricesToday, rain, null, due).ring, false);
+  }
+  assert.equal(morningReport(comparison, { ...conditional, filter: { ...filter, minimum: 270.01 } }, pricesToday, forecast, null, due).ring, false);
+  const unavailable = await prices(due, "Yellow").read();
+  assert.equal(morningReport(comparison, conditional, unavailable, forecast, null, due).ring, false);
+  const fallback = morningReport(comparison, { ...conditional, filter: { ...filter, eitherWay: true } }, unavailable, forecast, null, due);
+  assert.ok(fallback.ring);
+  assert.match(fallback.en, /could not be verified/);
+  assert.doesNotMatch(fallback.en, /above pickup|₹14770/);
+});
+
+test("a recurring plan needs a separate affirmative readback and remains cancellable by voice", async t => {
+  t.mock.method(globalThis, "fetch", async () => assert.fail("Unexpected external request"));
+  const keeper = new Keeper({ file: null });
+  await keeper.loaded;
+  const events: CallEvent[] = [];
+  const call = new Call(languageById("en"), e => events.push(e), { open: prices(Date.now()).open }, undefined,
+    { silent: true, owner, keeper, requireCallbackConsent: true });
+  t.after(() => call.end("done", false));
+  const send = async (words: string) => { call.delivered(); call.heard(words, false); await tick(); };
+  const said = () => events.filter(e => e.type === "operator").at(-1)!.text;
+  const repeat = compound + ", call me either way for three mornings";
+  await send(draft);
+  await send(repeat);
+  assert.match(said(), /confirm a pickup/);
+  await send("Compare pickup at ₹29 per kg with ₹0 deductions.");
+  await send("Yes");
+  await send(repeat);
+  assert.match(said(), /Chittoor.*₹29.*₹0.*₹270.*1.8 mm.*missed or unknown.*three mornings.*Chittoor.*each morning/);
+  await send("Yes, but only two days");
+  assert.equal(keeper.of(owner).length, 0);
+  await send(repeat);
+  await send("Yes");
+  assert.equal(keeper.of(owner)[0]?.briefing?.days, 3);
+  assert.equal(keeper.of(owner)[0]?.briefing?.filter?.eitherWay, true);
+  await send("Cancel my morning brief");
+  assert.equal(keeper.of(owner).length, 0);
+});
+
+test("three mornings share one approved window and keep separate IDs, receipts and cancellation scope", async () => {
+  let now = eve, rain = 2, checks = 0;
+  const targets: string[] = [], rings: string[] = [];
+  const keeper = new Keeper({ file: null, now: () => now, afford: () => true,
+    compare: async () => { checks++; return prices(now).read(); },
+    weather: async place => { targets.push(place.name); return { ...forecast, rain }; },
+    ring: async w => { rings.push(w.id); return true; },
+  });
+  await keeper.loaded;
+  const repeat = { ...request, briefing: { ...conditional, days: 3 as const } };
+  const first = keeper.add(repeat)!;
+  assert.equal(keeper.add(repeat), null);
+  const advance = async (at: number) => { now = at; await keeper.tick(); await keeper.settled(); };
+  await advance(due);
+  assert.equal(first.state, "ended");
+  assert.equal(rings.length, 0);
+  const second = keeper.of(owner)[0]!;
+  assert.notEqual(first.id, second.id);
+  assert.equal(second.due, due + day);
+  rain = 1;
+  await advance(due + day);
+  assert.deepEqual(rings, [second.id]);
+  assert.ok(keeper.pickUp(second.id, owner));
+  const third = keeper.of(owner)[0]!;
+  assert.notEqual(third.id, second.id);
+  await advance(due + 2 * day);
+  assert.equal(keeper.pickUp(second.id, owner), null);
+  assert.equal(third.state, "ringing");
+  assert.ok(keeper.pickUp(third.id, owner));
+  await advance(due + 3 * day);
+  assert.equal(checks, 3);
+  assert.deepEqual(targets, ["Chittoor", "Chittoor", "Chittoor"]);
+  assert.deepEqual(rings, [second.id, third.id]);
+  assert.equal(keeper.of(owner).length, 0);
+});
+
+test("missed windows skip elapsed days, cancellation ends the series, and no pre-slot quote can trigger a call", async () => {
+  for (const mode of ["skip", "cancel", "old", "budget", "either"]) {
+    let now = eve, checks = 0, rings = 0;
+    const keeper = new Keeper({ file: null, now: () => now, afford: () => mode !== "budget",
+      compare: async () => { checks++; return prices(now - (mode === "old" ? 1 : 0)).read(); },
+      weather: async () => mode === "either" ? null : forecast,
+      ring: async () => { rings++; return true; },
+    });
+    await keeper.loaded;
+    const job = keeper.add({ ...request, briefing: { ...conditional, days: 3, filter: { ...filter, eitherWay: mode === "either" } } })!;
+    assert.equal(keeper.add({ ...request, owner: { kind: "phone", id: "private", taskKey: "key", accessUntil: due + day },
+      briefing: { ...conditional, days: 3 } }), null);
+    if (mode === "cancel") assert.equal(keeper.cancel(job.id, owner), true);
+    now = mode === "skip" ? due + 2 * day : due;
+    await keeper.tick(); await keeper.settled();
+    assert.equal(rings, mode === "skip" || mode === "either" ? 1 : 0);
+    if (mode === "either") assert.match(job.news!.english, /could not be verified/);
+    now = due + 4 * day;
+    await keeper.tick(); await keeper.settled();
+    assert.equal(checks, mode === "cancel" || mode === "budget" ? 0 : 1);
+    assert.equal(keeper.of(owner).length, 0);
+  }
+});
+
+test("a restart preserves the reserved ring, rejects a late receipt and keeps a cancelled series cancelled", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "briefing-restart-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = pathToFileURL(join(dir, "mock.json")).href;
+  let now = eve;
+  const rings: string[] = [];
+  const open = () => new Keeper({ file, now: () => now, afford: () => true,
+    compare: () => prices(now).read(), weather: async () => forecast,
+    ring: async w => { rings.push(w.id); return true; },
+  });
+  const before = open();
+  await before.loaded;
+  const first = before.add({ ...request, briefing: { ...conditional, days: 3 } })!;
+  now = due;
+  await before.tick(); await before.settled(); await before.flush();
+  const after = open();
+  await after.loaded;
+  now += 60_000;
+  await after.tick(); await after.settled();
+  assert.deepEqual(rings, [first.id]);
+  now = due + day;
+  await after.tick(); await after.settled();
+  const second = after.of(owner)[0]!;
+  assert.deepEqual(rings, [first.id, second.id]);
+  after.carrierReport(first.id, owner, "old-attempt", "connected", 15, true);
+  assert.equal(second.state, "ringing");
+  assert.equal(after.cancel(second.id, owner), true);
+  await after.flush();
+  const stopped = open();
+  await stopped.loaded;
+  now += day;
+  await stopped.tick(); await stopped.settled(); await stopped.flush();
+  assert.equal(rings.length, 2);
+  assert.equal(stopped.of(owner).length, 0);
 });

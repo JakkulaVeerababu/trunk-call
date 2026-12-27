@@ -129,7 +129,7 @@
             <div class="stats">
               <div class="stat">Pickup net<strong id="pickup-net"></strong></div>
               <div class="stat">Best mandi<strong id="mandi-net"></strong></div>
-              <div class="stat">Match per kg<strong id="match-rate"></strong></div>
+              <div class="stat">Ask per kg<strong id="match-rate"></strong></div>
             </div>
             <p id="negotiation" aria-live="polite" aria-atomic="true"></p>
             <div class="readout">
@@ -137,6 +137,27 @@
               <button type="button" id="hear-offer" aria-controls="negotiation">Hear comparison</button>
             </div>
             <p class="thin" id="offer-audio" role="status"></p>
+            <details id="rehearse">
+              <summary>Practise a conversation or try Plan B</summary>
+              <div class="stack">
+                <label>Situation
+                  <select id="speech-scene">
+                    <option value="buyer">Ask the farm buyer</option>
+                    <option value="driver">Talk to the truck driver</option>
+                    <option value="no-buyer">The buyer cancelled</option>
+                    <option value="no-truck">The truck cancelled</option>
+                    <option value="both">Both cancelled</option>
+                  </select>
+                </label>
+                <p id="speech-line" aria-live="polite" aria-atomic="true"></p>
+                <div class="row">
+                  <button type="button" id="hear-line" aria-controls="speech-line">Hear this line</button>
+                  <button type="button" id="copy-line" aria-controls="speech-line">Copy line</button>
+                </div>
+                <p class="thin" role="status" id="speech-note"></p>
+                <p class="thin">Practice uses your sample inputs and an offline device voice when available. No one is contacted.</p>
+              </div>
+            </details>
           </div>
         </div>
       </div>

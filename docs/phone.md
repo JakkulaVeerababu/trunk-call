@@ -1,5 +1,15 @@
 # Connecting a real phone number
 
+## Resume a market comparison
+
+After giving the load and both markets, say **“Save my comparison”**, **“పోలిక దాచండి”** or **“तुलना सहेजें”**. Call back on the same mobile within ten minutes. Say **“Resume comparison”**, **“పోలిక కొనసాగించండి”** or **“तुलना जारी रखो”** and give the eight digits in private. Use only the comparison code. Never share a bank code. Trunk Call retrieves the inputs once, opens the market pages again and checks the current prices. Confirm any subsequent pickup or callback separately.
+
+Saving replaces an earlier draft on the same mobile. A restart, expiry, five failed attempts or **“Forget my comparison”** removes it. Private tasks use their own access procedure. The comparison code cannot unlock a task. If a call drops before you save the comparison you will need to give the inputs again.
+
+## Measuring a response
+
+On the web keypad, first audio can include a progress message. Reply audio excludes those cues but can include a clarifying question. Evidence records the arrival of a source. None of those automatically establishes that the caller understood the answer. For an immediate repeat of the same checked train timetable or forecast, this call can reuse the original result for under one minute within the same India calendar day. The original source timestamp stays visible.
+
 Trunk Call works in a browser without any of this. With it, people can call from a keypad phone, hang up and be rung back, get their "call me when" news by phone, and be rung every day at a time they choose.
 
 A **Sarvam Voice Agent** answers the phone. It listens and speaks, and nothing more. For every sentence it asks our server, and reads out our words. So a phone caller gets the same safety rules and the same proof checks as a browser caller.

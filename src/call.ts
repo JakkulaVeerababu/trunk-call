@@ -5,7 +5,7 @@ import { SchemeReminders } from "./operator/scheme-reminder.ts";
 import { advantageDraft, pickupDraft, comparisonDraft, confirmedAlert, requestedThreshold, revisionDraft, reviseMarkets, thresholdSummary } from "./operator/market-turn.ts";
 import { advantageCondition, evaluateOffer, validPickup, type Pickup } from "./operator/offer.ts";
 import { tradeContext, type TradeContext } from "./operator/negotiation.ts";
-import { Negotiator } from "./operator/negotiation-turn.ts";
+import { comparisonNumbers, Negotiator } from "./operator/negotiation-turn.ts";
 import { offerQuestion, offerAnswer } from "./operator/offer-words.ts";
 import { pickupTool, advantageTool } from "./delegation.ts";
 import { assessEvidence, type Assessment, type Evidence, type Preferences } from "./evidence.ts";
@@ -31,7 +31,7 @@ import { Listener, speak, speakFixed } from "./sarvam/speech.ts";
 import { toCaller, toEnglish } from "./sarvam/text.ts";
 import { asksPlainly, codeWords, DELICATE, mayBeSeen, shareTool, type Show, type WatchWish, watchWish } from "./viewing.ts";
 import { type Keeper, MOST_DAILY, MOST_PER_OWNER, type Owner, type Watch } from "./watch.ts";
-import { briefingQuestion, briefingTurn, briefWeather, morningReport, planNow, type BriefingTurn } from "./operator/briefing.ts";
+import { bindBriefing, briefingQuestion, briefingTurn, briefWeather, morningReport, planNow, type BriefingTurn } from "./operator/briefing.ts";
 import { publicTrucks } from "./cooperative.ts";
 import { current as currentBook } from "./operator/markets.ts";
 import { CHECK_AGAIN_MINUTES, reminderReply } from "./reminder-reply.ts";
@@ -47,7 +47,7 @@ export type CallEvent =
   | { type: "caller"; text: string }
   /** `passing` words fill a wait. They need not be said once something newer is ready. */
   | { type: "operator"; text: string; passing?: true }
-  | { type: "audio"; mp3: string }
+  | { type: "audio"; mp3: string; passing?: true }
   | { type: "stop_audio" }
   /** `private` ones are about the caller, `checked` ones surely are not, and `costs` ones hold what the caller pays. `stopped` ones were ended by the caller. */
   | { type: "task"; state: "started" | "done" | "failed"; goal: string; site?: string; private?: true; checked?: true; costs?: true; stopped?: true }
@@ -323,6 +323,8 @@ export class Call {
     this.farmDefaults = defaults && { ...defaults };
   }
   private replay: Replay | null = null;
+  // One exact, public, structured answer for this call only. Never extend its timestamp on a repeat.
+  private recentAnswer?:{goal:string;at:number;result:ComparisonResult};
   /** What the caller said since the last answer, as it sounds and translated by Mayura. */
   private said: string[] = [];
   /** Said while a website is open. */
@@ -517,7 +519,8 @@ export class Call {
     const line = this.language.id === "te" ? te : this.language.id === "hi" ? hi : this.language.id === "en" ? en : null;
     if (line) {
       this.history.push({ role: "assistant", content: line });
-      void this.say(line, true);
+      // These can include a caller's own amounts and timings. Only fixed phrases belong in the shared cache.
+      void this.say(line);
     } else void this.respond(en).catch(error => this.trouble(error));
   }
 
@@ -692,7 +695,7 @@ export class Call {
       const signal = AbortSignal.any([voice.signal, this.meter.signal, AbortSignal.timeout(1700)]);
       void speakFixed(text, this.language, signal).then(mp3 => {
         if (!signal.aborted && !this.ended && this.working() && !this.playing && !this.voiceJobs)
-          this.emit({type:"audio", mp3});
+          this.emit({type:"audio", mp3, passing:true});
       }).catch(() => { /* A missing cue never interrupts the answer. */ });
     }, 650).unref();
   }
@@ -718,7 +721,7 @@ export class Call {
       this.speech = this.speech.then(async () => {
         const mp3 = await audio;
         if (round === this.speechRound) this.voiceJobs--;
-        if (mp3 && round === this.speechRound) this.emit({ type: "audio", mp3 });
+        if (mp3 && round === this.speechRound) this.emit({ type: "audio", mp3, ...(passing ? {passing:true as const} : {}) });
         this.reportCost();
       });
     }
@@ -853,7 +856,8 @@ export class Call {
       }
       // This is read-only even on an outgoing call. A simulated amount never
       // becomes a confirmed input or part of another model conversation.
-      const estimate = this.negotiator.reply(words, this.language.id);
+      const estimate = this.negotiator.reply(words, this.language.id)
+        ?? comparisonNumbers(words, this.language.id, this.quotes);
       if (estimate) {
         this.said = []; this.letters = [];
         this.replay = null;
@@ -1204,6 +1208,20 @@ export class Call {
     return this.respond(args.action === "complete" ? "I marked this task complete." : "I will remind you again in " + minutes + " minutes.");
   }
 
+  /** Only caller-supplied trip inputs may be saved. An old buyer, price,
+   * callback instruction or signed-in desk is never restored. */
+  recoverable():Comparison|undefined {
+    if (this.ended || this.form || this.extras.letter || this.secret || this.pending || this.extras.owner?.taskKey) return;
+    return this.comparison && validComparison(this.comparison) ? structuredClone(this.comparison) : undefined;
+  }
+  resumeComparison(draft:Comparison):boolean {
+    if(this.ended || this.form || this.secret || this.pending || this.extras.letter || this.task ||
+        this.extras.owner?.taskKey || !validComparison(draft))return false;
+    this.emit({type:"private"});
+    this.inCall(()=>this.compare(draft));
+    return true;
+  }
+
   private compare(comparison: Comparison, revise = false): void {
     this.said = [];
     this.letters = [];
@@ -1306,7 +1324,11 @@ export class Call {
     if (!book || !currentBook(book, Date.now()))
       return this.shortReply("Compare this load at two or more markets first, then ask within five minutes.",
         "ముందు రెండు లేదా ఎక్కువ మార్కెట్ల ధరలు పోల్చి ఐదు నిమిషాల్లో అడగండి.", "पहले दो या ज़्यादा मंडियों के भाव मिलाएँ और पाँच मिनट में पूछें।");
-    const briefing = { ...choice, grade: book.offers[0]!.grade };
+    const briefing = bindBriefing(choice, book, this.pickup);
+    if (!briefing) return this.shortReply(
+      "Name one of the markets you compared and confirm a pickup price and deductions first. No call was scheduled.",
+      "ముందు పోల్చిన మార్కెట్ పేరు, పికప్ ధర, కోతలు నిర్ధారించండి. కాల్ సేవ్ కాలేదు.",
+      "पहले तुलना वाली मंडी, पिकअप का भाव और कटौती पक्की करें। कॉल तय नहीं हुई।");
     const question = briefingQuestion(book, briefing, owner.kind === "browser");
     const language = this.language.id;
     const spoken = language === "te" ? question.te : language === "hi" ? question.hi : language === "en" ? question.en :
@@ -1316,7 +1338,8 @@ export class Call {
     const day = isoDay();
     const reply = await this.askAndWait("net", question.en, spoken);
     if (this.ended) return;
-    if (!reply || !confirmedAlert(reply.text) || this.quotes !== book || !currentBook(book, Date.now()) || day !== isoDay())
+    if (!reply || !confirmedAlert(reply.text) || this.quotes !== book || !currentBook(book, Date.now()) || day !== isoDay() ||
+        (briefing.filter && (this.pickup?.perKg !== briefing.filter.pickup.perKg || this.pickup?.deductions !== briefing.filter.pickup.deductions)))
       return this.shortReply("No morning brief saved.", "ఉదయం నివేదిక సేవ్ కాలేదు.", "सुबह की रिपोर्ट तय नहीं हुई।");
     const job = keeper.add({ kind: "answer", owner, language, comparison: book.request, briefing, about: question.about });
     if (!job || !await keeper.flush()) {
@@ -1325,6 +1348,10 @@ export class Call {
         "సేవ్ కాలేదు. పనుల జాబితా చూడండి.", "सहेज नहीं सकी। काम की सूची जाँचें।");
     }
     this.reportWatches();
+    if (briefing.days) return this.shortReply(
+      "Saved for three mornings. Say cancel my morning brief to stop." + (owner.kind === "browser" ? " Keep this tab open." : ""),
+      "మూడు రోజుల కోసం సేవ్ చేశాను. ఆపాలంటే ఉదయం నివేదిక రద్దు చేయండి అని చెప్పండి." + (owner.kind === "browser" ? " ఈ ట్యాబ్ తెరిచి ఉంచండి." : ""),
+      "तीन दिन के लिए सहेजा। रोकने के लिए कहें, सुबह की रिपोर्ट रद्द करें।" + (owner.kind === "browser" ? " टैब खुला रखें।" : ""));
     return owner.kind === "browser"
       ? this.shortReply("Saved for tomorrow. Keep this tab open for the call.", "రేపటి కోసం సేవ్ చేశాను. ఈ ట్యాబ్ తెరిచి ఉంచండి.", "कल के लिए सहेजा। इस टैब को खुला रखें।")
       : this.shortReply("Saved for tomorrow. You can hang up.", "రేపటి కోసం సేవ్ చేశాను. కాల్ ముగించండి.", "कल के लिए सहेजा। फ़ोन रख दीजिए।");
@@ -1442,9 +1469,10 @@ export class Call {
     const canReturn = () => this.deferred?.source === task && !this.secret && !personal && !this.later.length && this.waiting().length < MOST_PER_OWNER;
     const prompted = !!this.extras.requireCallbackConsent;
     const invitation = () => this.language.id === "te" ? "తిరిగి కాల్ కావాలంటే, తిరిగి కాల్ చేయండి అని చెప్పండి." : this.language.id === "hi" ? "बाद में जवाब चाहिए तो कहिए, वापस कॉल करें।" : "To get the answer later, say call me back.";
-    let offered = false;
+    let offered = false, lastCue = 0;
     const update = (early: boolean) => {
-      if (this.pending || this.playing || this.ended || this.task !== task || task.signal.aborted) return;
+      if (this.pending || this.playing || this.voiceJobs || this.ended || this.task !== task || task.signal.aborted ||
+          Date.now()-lastCue<8000) return;
       const offer = !offered && canReturn();
       if (early && !offer) return;
       const english = offer ? (prompted ? "I’m checking. " + invitation() : "I am still checking. You can wait, or hang up and I will call you back with the answer.") : "I am still checking. Please stay on the line.";
@@ -1454,13 +1482,18 @@ export class Call {
       void (ready ? Promise.resolve(ready) : toCaller(english, this.language)).then(line => {
         if (this.task !== task || task.signal.aborted || this.ended || this.pending || this.playing || (offer && (!canReturn() || offered))) return;
         if (offer) { offered = true; if (prompted) this.emit({ type: "callback_offer", state: "available" }); }
+        lastCue=Date.now();
         return this.say(line, !!ready || lang === "en", true);
       }).catch(() => {});
     };
     const earlyOffer = setTimeout(() => update(true), 5500);
-    const patience = setInterval(() => update(false), 22_000);
+    const patience = setInterval(() => update(false), 10_000);
 
     let result: ComparisonResult;
+    const recent = this.recentAnswer, now = Date.now();
+    const repeat = options.quick && !personal && !apart && !this.secret && recent && recent.goal===goal &&
+      recent.at<=now && now-recent.at<60_000 && isoDay(recent.at)===isoDay(now) ? recent : undefined;
+    this.recentAnswer=undefined;
     try {
       const hooks: Parameters<typeof answerTask>[1] = {
         signal: task.signal,
@@ -1493,7 +1526,7 @@ export class Call {
         },
       };
       const revised = options.comparison && previous && recalculate(previous, options.comparison, hooks);
-      result = revised ?? (options.comparison
+      result = repeat?.result ?? revised ?? (options.comparison
         ? await compareMarkets(options.comparison, hooks, this.answer)
         : await answerTask(!options.form && !options.journey && !this.extras.letter
           ? { ...asked, timeoutMs: options.quick ? 28_000 : 42_000 } : asked, hooks, this.answer));
@@ -1522,9 +1555,13 @@ export class Call {
     if (result.status === "done") {
       const { answer, quotes, url, site, official, support, steps } = result;
       // A search that needed the caller's own details is never offered as a replay.
-      this.replay = personal || this.secret || options.comparison ? null : tape.finish({ question: goal, language: this.language.id, answer, quotes, url, site });
+      this.replay = personal || this.secret || options.comparison || repeat ? null : tape.finish({ question: goal, language: this.language.id, answer, quotes, url, site });
       this.quotes = result.book;
-      this.emitProof({ answer, quotes, url, site, official, support, checkedAt: result.book?.checkedAt ?? Date.now(), sources: result.sources }, steps);
+      const checkedAt=repeat?.at ?? result.book?.checkedAt ?? Date.now();
+      if (options.quick && !personal && !apart && !this.secret && !result.book && quotes.length &&
+          quickWords(answer,"te",site) && this.asked===asked)
+        this.recentAnswer={goal,at:checkedAt,result};
+      this.emitProof({ answer, quotes, url, site, official, support, checkedAt, sources: result.sources }, repeat ? 0 : steps);
       if (!options.form && !this.extras.letter && !options.journey && !options.comparison) this.caption("answer", answer);
     }
     this.emit({ type: "task", state: result.status, goal });

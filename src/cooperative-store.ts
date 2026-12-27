@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { isoDay } from "./when.ts";
+import {countSponsored,recordAllocation,rollLedger,sponsorReport} from "./sponsorship.ts";
 
 const DAY = 86_400_000;
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -62,6 +63,7 @@ interface Sale extends Post {
   expected: number; net: number; witnessed?: number;
 }
 interface Desk {
+  usage?:Parameters<typeof sponsorReport>[0]["usage"];
   family?: boolean;
   name: string; quota: number; day: string; used: number;
   offers: Offer[]; trips: Trip[]; requests: Request[]; sales: Sale[];
@@ -77,6 +79,7 @@ function find<T extends Post>(items: T[], id: unknown) {
 }
 
 function trim(desk: Desk, now: number) {
+  rollLedger(desk,now);
   if (desk.day !== isoDay(now)) {
     desk.day = isoDay(now);
     desk.used = 0;
@@ -107,9 +110,10 @@ export function splitFare(totalPaise: number, weights: number[]) {
   return result;
 }
 
-function sponsored(d: Desk) {
+function sponsored(d: Desk,kind:"join"|"help"|"family") {
   check(d.used < d.quota, "The cooperative has used today’s requests. Try again after midnight in India.", 429);
   d.used++;
+  countSponsored(d,kind);
 }
 
 function addListing(input: Input, now: number) {
@@ -169,6 +173,7 @@ function mutate(d: Desk, a: Account, input: Input, now: number) {
         check(!t.agreed && t.loads.length >= 2 && t.loads.every(l => l.approved),
           "At least two members must share this route and everyone must approve.");
         t.agreed = true;
+        countSponsored(d,"tripAgreed");
         t.revision++;
       } else if (input.action === "join") {
         memberOnly();
@@ -176,7 +181,7 @@ function mutate(d: Desk, a: Account, input: Input, now: number) {
         const weight = kg(input.kg);
         check(!load && !t.agreed && t.loads.length < 40, "This route is closed or you already joined.");
         check(t.loads.reduce((s, l) => s + l.kg, weight) <= t.capacity, "The load exceeds the remaining capacity.");
-        sponsored(d);
+        sponsored(d,"join");
         t.loads.push({ member, kg: weight, approved: false });
         reprice(t);
       } else {
@@ -202,7 +207,7 @@ function mutate(d: Desk, a: Account, input: Input, now: number) {
       const errands = d.errands ??= [];
       check(errands.length < 500 && !errands.some(r => r.member === member && r.topic === topic &&
         (r.state === "pending" || r.state === "accepted")), "Already requested or desk full.", 409);
-      sponsored(d);
+      sponsored(d,"family");
       errands.unshift({ ...post(), topic, state: "pending" });
       break;
     }
@@ -215,6 +220,7 @@ function mutate(d: Desk, a: Account, input: Input, now: number) {
         check(item.state === "pending" || item.state === "accepted", "Request closed.", 409);
         item.state = item.state === "pending" ? pick(input.next, ["accepted", "declined"] as const)
           : pick(input.next, ["done", "declined"] as const);
+        if(item.state==="done")countSponsored(d,"familyDone");
       } else {
         check(input.next === "withdrawn" && ["pending","accepted"].includes(item.state), "Cannot withdraw.", 409);
         item.state = "withdrawn";
@@ -226,7 +232,7 @@ function mutate(d: Desk, a: Account, input: Input, now: number) {
       requiredConsent(input.consent);
       check(d.requests.length < 500 && d.requests.filter(r => r.member === member && !r.reply).length < 3,
         "Please wait for the coordinator to reply or remove an older request.");
-      sponsored(d);
+      sponsored(d,"help");
       d.requests.unshift({ ...post(), topic: pick(input.topic, ["Transport", "Buyer offer", "Market price", "Scheme"]),
         note: label(input.note, 140) });
       break;
@@ -235,6 +241,7 @@ function mutate(d: Desk, a: Account, input: Input, now: number) {
       coordinatorOnly();
       const ticket = find(d.requests, input.id);
       check(!ticket.reply, "This request already has a reply.");
+      countSponsored(d,"answered");
       ticket.reply = label(input.reply, 140);
       break;
     }
@@ -290,6 +297,7 @@ function view(d: Desk, account: Account, bulletin: string) {
     requests: d.requests.filter(r => coordinator || r.member === id),
     errands: (d.errands ?? []).filter(r => coordinator || r.member === id),
     quota: { limit: d.quota, used: d.used },
+    ...(coordinator?{sponsor:sponsorReport(d)}:{}),
     reported: metrics(sales.filter(s => !s.witnessed)), reviewed: metrics(sales.filter(s => s.witnessed))
   };
 }
@@ -371,7 +379,9 @@ export class Cooperative {
         this.db.prepare("INSERT INTO accounts VALUES(?,?,?,?)").run(id, org, Number(command !== "member"), digest(token));
         return { org, bulletin, id, token };
       }
-      if (command === "quota") {
+      if(command==="allocation"){
+        check(recordAllocation(desk,value,extra),"Choose a closed day with usage, no prior allocation and a whole amount in paise.");
+      } else if (command === "quota") {
         desk.quota = quota(value);
       } else if (command !== "purge") {
         const row = this.db.prepare("SELECT coordinator FROM accounts WHERE org=? AND id=?").get(org, value);

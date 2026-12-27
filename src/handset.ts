@@ -12,6 +12,9 @@ const refusal = /(?:^|[^\p{L}\p{M}])(?:no|nope|not|never|don['’]?t|cancel|stop
 // Voice Agents may split an honorific, mix Latin and Indic words or add a
 // polite lead-in. Match the entire statement. "Yes" alone proves nothing.
 const receiptPhrases = [
+  /^(?:i (?:heard|understood) (?:it|the answer|the message)|message received|i got the message|heard it|understood)$/u,
+  /^(?:విన్నాను|విన్నానండి|వినిపించింది|అర్థమైంది|అర్థం అయింది|సమాధానం విన్నాను|ardham (?:ayindi|ayyindi)|vinnanu)(?: ?అండి)?$/u,
+  /^(?:समझ (?:गया|गई|आया)|सुन लिया|जवाब मिल गया|sun liya|samajh (?:gaya|gayi))$/u,
   /^(?:(?:i(?:'ve| have)? )?received(?: it| the call| the message| the answer)?|(?:i )?got it|confirmed)$/u,
   /^(?:నాకు )?(?:కాల్ |సమాధానం )?(?:అందింది|అందిందండి|అందినది|వచ్చింది|వచ్చిందండి|రిసీవ్ అయింది|రిసీవ్ అయ్యింది)(?: ?అండి)?$/u,
   /^(?:naaku )?andh?indh?(?:i(?: andi)?|andi)$/u,

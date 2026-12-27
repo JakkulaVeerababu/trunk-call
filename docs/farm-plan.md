@@ -28,7 +28,30 @@ For a fresh check tomorrow, choose **Farm plan now or tomorrow** under the compa
 - “రేపు ఉదయం నివేదిక 8 గంటలకు వాతావరణం”
 - “कल सुबह की रिपोर्ट 8 बजे मौसम”
 
-Choose a time from 7 AM to 11:59 AM in India. Confirm the read-back to schedule a single check. The operator rechecks the same load and grade using the agreed trip costs, with a five-minute delivery window and a single ring attempt. The browser tab must stay open for a web callback. Say “Cancel my morning brief” to cancel a pending brief on the same line.
+Choose a time from 7 AM to 11:59 AM in India. One morning is the default. For a short series, choose **Repeat for three mornings** or say “Morning brief tomorrow at eight AM with weather for three mornings”. The operator reads back the duration, time, market and delivery channel before asking for confirmation. Spoken times also work in Telugu and Hindi.
+
+- “రేపు ఉదయం ఎనిమిది గంటలకు మార్కెట్ వివరాలు చెప్పండి మూడు రోజులు”
+- “कल सुबह साढ़े आठ बजे मंडी की रिपोर्ट बताओ तीन दिन तक”
+
+The operator checks the same load and grade each morning using your original trip costs. Each check has a five-minute delivery window. A missed day is skipped. The series ends after the third morning, with at most one ring per morning and no catch-up calls. The browser tab must stay open for web callbacks. Keep the phone line available for phone callbacks. Say **“Cancel my morning brief”** on the same line or cancel the pending item in **Tasks** to stop all remaining checks.
+
+### Call only when the trip meets two conditions
+
+After confirming a pickup price and deductions, choose the conditions in the morning form or say one of these requests. The amounts below are examples for a load already compared at Chittoor.
+
+- “Call me tomorrow morning at eight if Chittoor beats pickup by at least ₹270 and rain is at most 1.8 mm.”
+- “రేపు ఉదయం ఎనిమిది గంటలకు పికప్ కంటే చిత్తూరులో కనీసం ₹270 ఎక్కువ వస్తే వర్షం 1.8 mm మించకపోతే కాల్ చేయండి.”
+- “कल सुबह आठ बजे पिकअप से चित्तूर में कम से कम ₹270 ज्यादा मिले और बारिश 1.8 mm से अधिक न हो कॉल करें।”
+
+The operator compares the **whole load's net proceeds** after stated costs against the confirmed pickup offer. It checks the day's rainfall forecast at the **named market** using Yr. Both thresholds include equality. The buyer's offer is an assumption you supplied and should be reconfirmed before selling.
+
+| Morning check | Default | With “call me either way” |
+| --- | --- | --- |
+| Both conditions verified and met | Ring once | Ring once |
+| Gain too low or forecast too wet | Stay silent | Explain the shortfall |
+| Price, grade or rain amount unavailable | Stay silent | Identify what could be checked |
+
+For updates even on a shortfall, append “call me either way” to the request. To schedule three mornings, add “for three mornings” at the end. Review the read-back and confirm explicitly. An unavailable precipitation amount is never treated as zero. A call can still be skipped when the budget is exhausted, the line is busy for the full window or the service is offline. Each morning has a separate delivery ID so a late carrier report cannot acknowledge a later call.
 
 ## Answer by key
 

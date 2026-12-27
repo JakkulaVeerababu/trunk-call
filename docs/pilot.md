@@ -46,7 +46,7 @@ Say **“remember farm Kalikiri tomato 1400”**, **“నా పొలం క�
 
 ## Independent price checks
 
-The main comparison uses public mandi pages. For extra checks, an operator can import a reviewed export from AGMARKNET or eNAM. There is no automatic official feed. Verify the original publication, including the source URL, district, date, unit and grade, before importing. The origin checks validate structure and allowed hosts, not the authenticity of a file. A buyer's offer is never an official market observation.
+The main comparison uses public mandi pages. An operator can stage the [AGMARKNET daily mandi resource](https://data.gov.in/resource/current-daily-price-various-commodities-various-markets-mandi) or import a reviewed AGMARKNET or eNAM export. Verify the original publication, including its URL, district, date, unit, variety and grade, before installing it. The importer checks structure and allowed hosts. It cannot authenticate a file supplied by an operator. A buyer's offer is never an official market observation.
 
 Use a JSON array in the following shape. This row illustrates the format with fictional values. It must not be loaded as live evidence.
 
@@ -65,6 +65,20 @@ Use a JSON array in the following shape. This row illustrates the format with fi
 ```
 
 Run `npm run import:prices -- /path/to/reviewed.json` as the service user in each installation. An accepted file replaces the previous snapshot. A matching independent record appears with the source evidence. Conflicting modal prices block the ranking. An unmatched record adds no corroboration. Interactive visits can reuse the same public price table for less than one minute within the Indian day. Scheduled grade-specific checks fetch the source again.
+
+### Stage a government export
+
+For the [Open Government Data API](https://data.gov.in/apis/9ef84268-d588-465a-a308-a864a43d0070), make the operator’s key available only to the import process as `DATA_GOV_IN_API_KEY`. Never paste a key into a command or set it in browser code. This optional command requests only the fixed mandi resource. It stages a private file for inspection and leaves the active snapshot unchanged. Normal calls do not access this API.
+
+```sh
+npm run import:prices -- --stage-agmarknet /private/mandi-review.json
+# After checking the staged export against the original publication
+npm run import:prices -- /private/mandi-review.json
+```
+
+If you already reviewed a complete API response or an array of official rows, install it with `npm run import:prices -- --agmarknet-json /private/reviewed-rows.json`. Supply the state, district, market, commodity, variety, grade, arrival date in DD/MM/YYYY and minimum, maximum and modal prices in rupees per quintal. The converter joins variety and grade for matching. It rejects incomplete pages, missing grades, future dates, conflicting units and invalid price ranges. Both import modes accept up to 25,000 rows and 10 MB. For larger or incompatible feeds, use a smaller reviewed export.
+
+The check uses the same crop, market, district, state, grade and market day. Repeating the same row never adds another source. A conflicting comparable modal value blocks the estimate, reuse, target alert and morning ranking. No matching row means only the original market source supports that quote. The government and third-party sites may draw from the same underlying report. The check demonstrates agreement across publications.
 
 ## Run and measure
 

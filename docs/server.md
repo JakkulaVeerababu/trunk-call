@@ -6,6 +6,8 @@ The phone line needs a computer that never sleeps. This puts it on a small Ubunt
 
 Each service owns a separate `data/schedule.sqlite`. At first startup the server validates the previous `data/watches.json`, commits the queue and its revision, then retires the old file. It waits for storage before serving requests and persists phone reservations before sending a dial request. One writer per installation is supported. A stale writer or failed transaction pauses new calls. A missing database after migration or two conflicting queues requires operator review.
 
+See [scheduled checks and recovery drills](recovery.md) for the per-installation monitor and seven days of verified local snapshots.
+
 Run `node scripts/schedule-check.ts` from each installation as its service user. It prints counts only. Before restarting, wait for active calls and imminent telephone deliveries to finish. Verify both services, the counts and the website’s `/api/health` response after the update. Keep `/internal/*` blocked at the reverse proxy. A green health result means the queue loaded and has reported no write failure. It does not test Sarvam.
 
 The scheduler permits two background searches at once. Each receives an isolated ₹3 estimated spending limit and a 170-second cancellation signal. A timed-out check backs off for five minutes or until an earlier agreed final check. Voice Agent telephony, provider-side charges and post-response token counts can fall outside this estimate. Daily limits still apply.

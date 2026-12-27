@@ -44,6 +44,7 @@
     <div class="voice-tools" hidden id="voice-tools">
       <button id="mute" type="button">Use mic</button>
       <button id="interrupt" type="button" disabled>Interrupt</button>
+      <label><input type="checkbox" id="slow-voice">Slower speech</label>
       <label><input type="checkbox" id="echo-guard">Pause mic when the operator speaks</label>
     </div>
     <div id="digit-answer" class="later" role="group" aria-label="Confirm market details" hidden>
@@ -147,8 +148,23 @@
               <label>Public truck bulletin (optional)
                 <input type="text" id="morning-trucks" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="6 digits" title="Enter the six-digit public bulletin number">
               </label>
-              <small>One call in this tab with fresh market checks. Keep it open. You'll confirm the details before scheduling.</small>
               <button type="submit" id="plan-now">Draft plan for now</button>
+              <label><input type="checkbox" id="morning-repeat"> Repeat for three mornings starting tomorrow</label>
+              <label><input type="checkbox" id="morning-filter"> Call only if a market beats my pickup offer and rain stays within my limit</label>
+              <div id="morning-conditions" hidden>
+                <small>Confirm your pickup offer first. These conditions apply only to morning calls. Weather will be checked at this market.</small>
+                <label>Market name (defaults to the first market)
+                  <input type="text" id="morning-target" maxlength="64" placeholder="First market">
+                </label>
+                <label>Minimum extra net for the load (₹)
+                  <input type="number" id="morning-gain" min="0.01" max="1000000000" step="0.01" inputmode="decimal" disabled required>
+                </label>
+                <label>Maximum forecast rain (mm)
+                  <input type="number" id="morning-rain" min="0" max="3000" step="0.01" inputmode="decimal" disabled required>
+                </label>
+                <label><input type="checkbox" id="morning-fallback"> Also call if the target is missed or a check fails</label>
+              </div>
+              <small>At most one call per morning in this tab. Keep it open. Review the terms before confirming. Cancel in Tasks.</small>
               <button type="submit">Draft morning brief</button>
             </form>
           </details>
@@ -210,11 +226,12 @@
       <div class="signal-top"><strong id="signal-turn">This question</strong><span id="signal-state">Listening</span></div>
       <dl>
         <div><dt>First audio</dt><dd id="signal-audio">—</dd></div>
+        <div><dt>Reply audio</dt><dd id="signal-answer">—</dd></div>
         <div><dt>Evidence</dt><dd id="signal-fact">—</dd></div>
         <div><dt>Sources</dt><dd id="signal-count">—</dd></div>
       </dl>
       <div id="signal-source"></div>
-      <details><summary>How timing works</summary><p>Times start when this device receives the recognized question. First audio includes spoken progress. Evidence is the time to a sourced answer. Estimates at the foot of this record cover the whole call.</p></details>
+      <details><summary>How timing works</summary><p>Times start when this device receives the recognized question. First audio includes progress. Reply audio starts with the first spoken response or follow-up question after any progress messages. Evidence measures when a source arrives. Cost estimates cover the whole call.</p></details>
     </section>
     <div class="callback-ticket" aria-live="polite">
       <span class="ticket-label">Browser callback</span>

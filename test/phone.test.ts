@@ -238,6 +238,46 @@ test("a promise kept by phone is only closed by our own signed call, and they ca
     assert.equal(exchange.keeper.history(owner)[0]?.state, "delivered");
     assert.equal(exchange.keeper.of(owner).length, 0);
   }));
+test("a carrier connection, an explicit receipt and completing the task stay separate", () =>
+  withPhoneLine(async sent => {
+    const {desk:phone,exchange}=desk();
+    const owner={kind:"phone",id:"+919876543210"} as const;
+    const watch=exchange.keeper.add({owner,language:"te",about:"x",kind:"reminder",nextAt:Date.now()-1})!;
+    watch.news={english:"Check the form.",spoken:"x"};
+    watch.state="ringing";
+    await ringPhone(owner.id,"te","x",watch.id);
+    watch.deliveryAttempt="current";
+    const webhook_config=sent[0]!.body.webhook_config;
+    const report=(attempt_id:string,status:string,text:string,duration=10)=>phone.ended({
+      attempt_id,status,webhook_config,duration,interaction_id:attempt_id,
+      interaction_transcript:[{role:"agent",text:"received"},{role:"user",text}]
+    });
+    await report("old","connected","received");
+    assert.equal(watch.state,"ringing");
+    await report("current","pending","అందింది");
+    assert.equal(watch.state,"ringing");
+    assert.equal(watch.acknowledgedAt,undefined);
+    watch.deliveryAttempt="next";
+    await report("next","connected","అందింది",3);
+    assert.equal(watch.state,"delivered");
+    assert.equal(typeof watch.acknowledgedAt,"number");
+    assert.equal(exchange.keeper.receipt(watch.id,owner),false);
+    assert.equal(watch.state,"delivered");
+  }));
+test("a receipt requires explicit words and an authenticated owner for private updates",()=>{
+  const {exchange}=desk();
+  const phone={kind:"phone",id:"+919876543210"} as const;
+  const owner={...phone,taskKey:"private-a",accessUntil:Date.now()+600_000};
+  const w=exchange.keeper.add({owner,language:"te",about:"x",kind:"reminder",nextAt:Date.now()-1})!;
+  w.news={english:"Check the form.",spoken:"x"};
+  w.state="ringing";
+  exchange.keeper.carrierReport(w.id,owner,"x","connected",10,true);
+  assert.equal(w.state,"ringing");
+  exchange.keeper.pickUp(w.id,owner);
+  assert.equal(exchange.keeper.receipt(w.id,phone),false);
+  assert.equal(exchange.keeper.receipt(w.id,owner),true);
+  assert.equal(exchange.keeper.receipt(w.id,owner),false);
+});
 test("the settings for ringing are found from three values, without placing a call", async () => {
   const line = { deployment_id: "dep-1", app_id: "Trunk-1", app_version: 6, channel_direction: "inbound", status: "active" };
   const sarvam = (over: { key?: number; probe?: number; items?: object[]; connection?: object } = {}) => {

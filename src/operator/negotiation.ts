@@ -61,3 +61,19 @@ export interface TradeContext {
 export function tradeContext(book?: QuoteBook, pickup?: Pickup, target?: string, minimum = 0): TradeContext | undefined {
   return book && pickup ? { book, pickup: { ...pickup }, target, minimum } : undefined;
 }
+
+/** An individual price or cost edit only changes the named destination.
+ * Changes to the common load and pickup terms apply to every comparison. */
+export function marketOptions(book: QuoteBook, selected: string, input: TradeInput) {
+  const routes = [];
+  for (const offer of book.offers) {
+    const market = offer.market;
+    const result = negotiate(market.name === selected ? input : {
+      ...input, marketPerKg: offer.modal / 10000, transport: market.transport,
+      commissionPct: market.commissionPct, spoilagePct: market.spoilagePct ?? 0,
+    });
+    if (!result) return null;
+    routes.push({ name: market.name, ...result });
+  }
+  return routes.sort((a,b) => b.marketNet - a.marketNet);
+}

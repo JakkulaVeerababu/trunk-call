@@ -21,12 +21,29 @@
 <div class="pair">
 <label>Result<select id="result" required><option value="">Choose…</option><option>Independent</option><option>With help</option><option>Unanswered</option><option>Incorrect</option><option>Disconnected</option></select></label>
 <label>Callback<select id="ring"><option>Not requested</option><option>Scheduled only</option><option>Rang, no answer</option><option>Answered</option><option>Acknowledged</option><option>Failed</option></select></label></div>
-<div class="pair"><label>Wait in seconds<input id="seconds" type="number" inputmode="decimal" step="0.1" min="0" max="86400" placeholder="If measured"></label>
+<div class="pair">
+<label>Participant confirmed task completion<select id="confirmation"><option>Not checked</option><option>Confirmed</option><option>Not confirmed</option></select></label>
+<label>Where they disconnected<select id="dropStage" disabled><option>Not recorded</option><option>Before audio</option><option>During reply</option><option>Before callback</option><option>During callback</option></select></label>
+</div>
+<div class="pair">
+<label>First audible reply (s)<input id="audibleSeconds" type="number" inputmode="decimal" step="0.1" min="0" max="86400" placeholder="If measured"></label>
+<label>First useful reply (s)<input id="seconds" type="number" inputmode="decimal" step="0.1" min="0" max="86400" placeholder="If measured"></label></div>
+<div class="pair">
+<label>Actual task charge (₹)<input id="receipt" type="number" inputmode="decimal" step="0.01" min="0" max="10000" placeholder="If itemised"></label>
 <label>Source checked<select id="checked"><option>Not checked</option><option>Matches</option><option>Conflict</option><option>Not applicable</option></select></label></div>
-<p class="thin">Measure from the end of the question to the first useful reply. Verify any price against the source, grade, date and unit. Skip personal details.</p>
+<label class="check" id="receipt-check" hidden><input type="checkbox" id="receipt-verified"> I checked a provider receipt that covers this specific task, including any callback.</label>
+<p class="thin">Use the timer or enter observed times. Include a spoken progress update in first audio. For useful reply, wait for the answer. Leave unmeasured values blank. Skip names, estimates and receipt details.</p>
 <label class="check"><input type="checkbox" id="public-consent"> Optional. This is a real participant who separately agreed to include this result in public totals. The attempt will be eligible for private review.</label>
 <button class="loud" type="submit">Add observation</button>
 </form></section>
+<div class="stack">
+<section class="card"><div class="cap serial">Observer timer <output id="clock" aria-live="off">0.0 s</output></div>
+<div class="pad stack">
+<p class="thin">Start when the participant finishes speaking. Mark each reply as you hear it. No microphone or recording is used.</p>
+<div class="row"><button id="start-clock" type="button" class="loud" disabled>Start timer</button><button id="reset-clock" type="button" disabled>Clear times</button></div>
+<div class="row"><button id="mark-audio" type="button" disabled>Heard first audio</button><button id="mark-useful" type="button" disabled>Heard answer</button></div>
+<p class="thin" role="status" id="timing">Obtain consent to enable the timer.</p>
+</div></section>
 <section class="card"><div class="cap serial">Results on this device</div><div class="pad stack">
 <label>Report for<select id="filter"><option>Handset</option><option>Live web</option><option>Free practice</option></select></label>
 <div class="stats" id="stats" aria-live="polite"></div>
@@ -36,6 +53,6 @@
 <p class="thin">The review file stays on your device. It includes only consenting handset and live web trials in the selected channel. Keep it private.</p>
 <p id="message" role="status" class="notice">No observations yet. A simulated run does not count as a human field trial.</p>
 <details><summary>Trial procedure</summary><p>Give a volunteer a goal in their preferred language, such as “Find which market leaves you more for 500 kg of tomatoes after these charges.” Ask them to try unaided. Record any help and include unsuccessful attempts.</p><p>For callbacks, record the furthest step observed. Choose Acknowledged when the recipient confirms completion. The answered fraction includes only callbacks that rang. A browser chime only verifies the browser. Export each channel separately.</p></details>
-</div></section></div>
+</div></section></div></div>
 <div class="row after"><p class="thin">Export your observations before closing this tab.</p><a href="/report.html">View the test report →</a></div>
 </main><script src="/field.js" type="module"></script></body></html>

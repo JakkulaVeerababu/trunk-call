@@ -51,6 +51,7 @@ export function operations(day:string, queue:unknown, log:string|null, now = Dat
     pendingByChannel:{phone:0,browser:0}, pendingByKind:{condition:0,answer:0,daily:0,reminder:0,other:0} };
   const dataQuality = {queuePresent:queue!==null, retained:0, skippedRecords:0, skippedEvents:0, cappedHistories:0};
   const activity = {phone:count(),browser:count(),practice:count()};
+  const receiptEvents={acknowledged:0,unanswered:0,cutShort:0,unverified:0};
   const demos = {scheduled:0,providerAccepted:0,unconfirmedDialRequests:0,connected:0,acknowledged:0,missed:0,unavailable:0};
   const schedulingLanguages = new Map<string,number>();
   for (const row of queue ?? []) {
@@ -78,6 +79,12 @@ export function operations(day:string, queue:unknown, log:string|null, now = Dat
     for (const e of row.events) {
       if (!record(e) || typeof e.note !== "string" || !Number.isSafeInteger(e.at)) { dataQuality.skippedEvents++; continue; }
       if (!inPeriod(e.at)) continue;
+      if (!practice && row.owner.kind==="phone") {
+        if(e.note==="Recipient acknowledged update") receiptEvents.acknowledged++;
+        if(e.note==="Phone unanswered") receiptEvents.unanswered++;
+        if(e.note==="Phone disconnected early") receiptEvents.cutShort++;
+        if(e.note==="Connection not verified") receiptEvents.unverified++;
+      }
       if (e.note === "Scheduled" || e.note.startsWith("Scheduled with one final update")) {
         bucket.scheduled++;
         if (trial) demos.scheduled++;
@@ -107,7 +114,7 @@ export function operations(day:string, queue:unknown, log:string|null, now = Dat
   const cost = (results:number) => results && !dataQuality.skippedEvents && !dataQuality.skippedRecords && spend.estimatedRupees !== null
     ? Math.round(spend.estimatedRupees / results * 1e6) / 1e6 : null;
   return {
-    dayIST:day, snapshotDayIST:isoDay(now), dataQuality, current, activity, handsetDemos:demos,
+    dayIST:day, snapshotDayIST:isoDay(now), dataQuality, current, activity, receiptEvents, handsetDemos:demos,
     scheduledByLanguage:Object.fromEntries(schedulingLanguages), spend,
     blendedRupees:{perObservedDelivery:cost(delivered),perConfirmedTask:cost(completed)},
     limits:[

@@ -20,7 +20,7 @@ function showDeal(which) {
     deal.gain === 0 ? "Both pay the same." : "The mandi pays " + rupees(deal.gain) + " more.";
   const fare = deal.maximumFare === null ? "Even a free ride misses your target." :
     "To earn " + rupees(run.minimum) + " extra, pay at most " + rupees(deal.maximumFare) + " for transport.";
-  get("bid").textContent = deal.quantityKg + " kg · " + rupees(deal.transport) + " fare. " +
+  get("bid").textContent = (which===0 ? "Original estimate · " : "Revised estimate · ") + deal.quantityKg + " kg · " + rupees(deal.transport) + " fare. " +
     rupees(deal.marketNet) + " at the mandi vs " + rupees(deal.pickupNet) + " at the farm. " + outcome + " " + fare;
 }
 choices.forEach((button,i) => button.onclick = () => showDeal(i));

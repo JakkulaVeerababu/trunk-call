@@ -9,6 +9,8 @@
 #choose:before{position:absolute;content:"";inset:24% auto 24% 0;width:1px;background:#fff5}
 #choose:hover{background:#185d4a}
 #choose svg{width:17px;height:17px}
+.intro .try-task{display:inline-block;font-weight:650;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px;color:inherit}
+.intro .try-task:is(:hover,:focus-visible){text-decoration-thickness:2px}
 .hint{left:120%}.film span{transition:box-shadow .25s,background .25s}
 .film:hover span{background:#ffbf36;box-shadow:0 0 0 6px #ffbf3633}
 @media(prefers-reduced-motion:no-preference){

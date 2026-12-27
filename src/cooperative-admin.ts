@@ -5,8 +5,9 @@ import { createInterface } from "node:readline/promises";
 const [cmd, org, ...args] = process.argv.slice(2);
 const arity = new Map([["create", 2], ["family", 2], ["member", 0], ["rotate", 1], ["revoke", 1], ["quota", 1], ["purge", 0]]);
 arity.set("pass", 1);
+arity.set("allocation",2);
 if (!cmd || !org || arity.get(cmd) !== args.length) {
-  console.error("See docs/cooperative.md for create, family, member, pass, rotate, revoke, quota and purge.");
+  console.error("See docs/cooperative.md for create, family, member, pass, rotate, revoke, quota, allocation and purge.");
   process.exitCode = 1;
 } else {
   process.umask(0o077);

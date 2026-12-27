@@ -11,9 +11,10 @@ import { isoDay, inIndia } from "../src/when.ts";
 import type { OperatorBrowser } from "../src/operator/browser.ts";
 import { compareMarkets, QUOTE_LIFE_MS } from "../src/operator/markets.ts";
 import { comparisonDraft } from "../src/operator/market-turn.ts";
-import { advantageCondition } from "../src/operator/offer.ts";
+import { advantageCondition, evaluateOffer } from "../src/operator/offer.ts";
 import { negotiate, tradeContext } from "../src/operator/negotiation.ts";
-import { Negotiator } from "../src/operator/negotiation-turn.ts";
+import { comparisonNumbers, Negotiator } from "../src/operator/negotiation-turn.ts";
+import { offerAnswer } from "../src/operator/offer-words.ts";
 
 const sample = { quantityKg: 500, marketPerKg: 34, pickupPerKg: 29, commissionPct: 2, transport: 1400, minimum: 500 };
 const buyer = { perKg: 29, deductions: 0 };
@@ -97,6 +98,158 @@ test("what-if changes carry across languages, keep the original quote and reset 
   assert.deepEqual(book, original);
 });
 
+async function scenario() {
+  const book = (await market(today).load()).book!;
+  const trade = new Negotiator();
+  trade.open(tradeContext(book, buyer, "Chittoor", 500));
+  const ask = (words: string, lang = "en") => trade.reply(words, lang, today) ?? "";
+  return { trade, book, ask };
+}
+
+test("Plan B ranks available choices only, distinguishes cancellations and clarifies an ambiguous reply", async () => {
+  const { ask, trade } = await scenario();
+  ask("Fare 2200");
+  assert.match(ask("Plan B"), /Pickup ₹14,500.*Chittoor ₹14,460.*Madanapalle ₹13,400.*Pickup leads by ₹40/);
+  assert.match(ask("What if the buyer backs out?"), /Chittoor ₹14,460.*Madanapalle ₹13,400.*Chittoor leads by ₹1,060/);
+  assert.doesNotMatch(ask("No buyer"), /pickup|14,500/i);
+  assert.match(ask("What if the truck doesn’t come?"), /farm pickup.*₹29.*14,500/);
+  assert.doesNotMatch(ask("The driver cancelled"), /Madanapalle|Chittoor/);
+  assert.match(ask("What if both fall through?"), /Neither option/);
+  assert.match(ask("What if they cancel?"), /buyer.*truck.*both/);
+  assert.match(ask("The buyer"), /Chittoor leads by ₹1,060/);
+  assert.equal(ask("The buyer"), "");
+  assert.match(ask("లారీ రాకపోతే?"), /పికప్.*14,500/);
+  assert.match(ask("अगर खरीदार मना कर दे तो?"), /Chittoor.*1,060/);
+  assert.match(ask("రాకపోతే?"), /లారీ/);
+  assert.match(ask("दोनों"), /दोनों विकल्प/);
+  ask("Fare 2160");
+  assert.match(ask("Plan B"), /tie/);
+  ask("Fare 3500");
+  assert.match(ask("What if the buyer says no?"), /Madanapalle ₹13,400.*Chittoor ₹13,160.*Madanapalle leads by ₹240/);
+  assert.match(ask("What if they cancel?"), /buyer.*truck/);
+  assert.match(trade.reply("Truck", "en", today + QUOTE_LIFE_MS + 1)!, /Compare today's markets/);
+  assert.equal(ask("Truck"), "");
+});
+
+test("buyer preparation never undercuts a confirmed bid and warns when all trips lose money", async () => {
+  const { ask, book } = await scenario();
+  assert.match(ask("What should I say to the buyer?"), /500 kg.*Tomato.*grade Red.*₹30.52.*deductions of ₹0.*When will you pay/);
+  assert.match(ask("What should I tell the truck driver?"), /500 kg.*Chittoor.*₹1,400.*tolls/);
+  ask("Fare 2200");
+  assert.match(ask("What should I ask the buyer?"), /Pickup leads by ₹40.*at least ₹29 per kg/);
+  assert.doesNotMatch(ask("Buyer script"), /28.92/);
+  assert.match(ask("Driver script"), /₹1,660/);
+  assert.match(ask("వ్యాపారికి ఏం చెప్పాలి?"), /మొత్తం 500.*₹29.*కోతలు/);
+  assert.match(ask("ड्राइवर से क्या कहूँ?"), /500 किलो.*1,660/);
+  ask("Pickup 25");
+  ask("Fare 3500");
+  assert.match(ask("Buyer script"), /₹29 per kg/);
+  ask("Reset estimate");
+  ask("What if I sell 10 kg?");
+  assert.match(ask("What should I ask the buyer?"), /loses ₹320.*at least ₹29 per kg/);
+  assert.match(ask("What if the buyer backs out?"), /All trips lose money.*Madanapalle loses ₹320/);
+  assert.match(ask("What should I say to the driver?"), /Even free transport/);
+  assert.match(ask("Is the trip worth it?"), /Chittoor loss ₹1,066.8/);
+  book.request.quantityKg = 10;
+  const adverse = offerAnswer(evaluateOffer(book, buyer, today)!);
+  assert.match(adverse.en, /loses ₹320.*Keep the existing offer/);
+  assert.match(adverse.te, /నష్టం.*తగ్గించాల్సిన/);
+  assert.match(adverse.hi, /नुकसान.*घटाने/);
+  assert.doesNotMatch(adverse.en, /₹0 per kg/);
+  book.request.quantityKg = 500;
+  const tie = offerAnswer(evaluateOffer(book, { perKg: 30.52, deductions: 0 }, today)!);
+  assert.match(tie.en, /equal.*Keep the existing offer/);
+});
+
+test("spoken corrections accept only the stated field and reject a stale readback or conflicting amounts", async () => {
+  const { ask, book, trade } = await scenario();
+  const before = structuredClone(book);
+  assert.match(ask("No, the fare is ₹2,200, not ₹1,400."), /Pickup leads by ₹40/);
+  assert.match(ask("కాదు, లారీ కిరాయి ౨,౨౦౦ కాదు ౧,౪౦౦"), /కిరాయి ₹1,400.*760/);
+  assert.match(ask("नहीं, truck का किराया १,४०० नहीं २,२०० कर दो।"), /किराया ₹2,200.*₹40/);
+  assert.match(ask("కాదు, truck కిరాయి 1400 అనుకోండి"), /కిరాయి ₹1,400.*760/);
+  assert.match(ask("Driver २२०० माँगे तो?"), /किराया ₹2,200.*₹40/);
+  assert.match(ask("Actually, fare 1500, not 2100."), /doesn't match.*Nothing changed/);
+  assert.match(ask("Repeat estimate"), /fare ₹2,200/);
+  assert.match(ask("కాదు, లోడ్ ౩౦౦ kg మాత్రమే"), /300 కిలోలు.*904/);
+  assert.match(ask("नहीं, load को ५०० kg कर दो"), /500 किलो/);
+  assert.match(ask("పికప్ kg-కు ₹30 అయితే"), /పికప్ ₹30/);
+  assert.match(ask("Actually, commission is 3%"), /Commission 3%/);
+  assert.match(ask("What if 7 percent spoil?"), /Spoilage 7%/);
+  assert.match(ask("Actually fare 100 and 300 kg"), /Nothing changed/);
+  assert.match(ask("What if commission is -2%?"), /Nothing changed/);
+  assert.match(ask("Repeat estimate"), /500 kg, fare ₹2,200/);
+  assert.equal(ask("Call me tomorrow before 10 AM if Chittoor beats pickup by at least ₹500."), "");
+  assert.deepEqual(book, before);
+  for (const words of ["Buyer script", "Plan B", "Truck cancelled", "కాదు, కిరాయి 2200"]) {
+    const expired = trade.reply(words, "en", today + QUOTE_LIFE_MS + 1)!;
+    assert.ok(expired && !/₹|kg|Chittoor/.test(expired));
+  }
+});
+
+test("a short numbers-only reading keeps each amount labelled, pauses between values, and expires with its evidence", async () => {
+  const { ask, trade } = await scenario();
+  assert.equal(new Negotiator().reply("Just the numbers", "en", today), null);
+  assert.equal(ask("Just the numbers"), "Estimate. 500 kg. Fare ₹1,400. Chittoor ₹15,260. Pickup ₹14,500. Chittoor leads by ₹760.");
+  ask("Fare 2200");
+  assert.match(ask("Repeat the numbers slowly"), /What-if only\. 500 kg\. Fare ₹2,200\. Chittoor ₹14,460\. Pickup ₹14,500\. Pickup leads by ₹40\./);
+  for (const q of ["అంకెలు మాత్రమే", "లెక్క నెమ్మదిగా చెప్పు", "నంబర్లు మెల్లగా చెప్పండి"])
+    assert.match(ask(q), /500 కిలోలు\. కిరాయి ₹2,200\. Chittoor ₹14,460\. పికప్ ₹14,500\./);
+  for (const q of ["सिर्फ़ आँकड़े", "हिसाब धीरे बोलो", "सिर्फ नंबर बताओ"])
+    assert.match(ask(q), /500 किलो। किराया ₹2,200। Chittoor ₹14,460। पिकअप ₹14,500।/);
+  assert.match(trade.reply("Just the numbers", "en", today + QUOTE_LIFE_MS + 1)!, /Compare today's markets/);
+});
+
+test("a bare market comparison repeats labelled nets only for fresh, matching same-day quotes", async () => {
+  const book = (await market(today).load()).book!;
+  const ask = (at = today) => comparisonNumbers("Just the numbers", "en", book, at)!;
+  assert.equal(ask(), "500 kg. Chittoor estimated net ₹15,260. Madanapalle estimated net ₹13,400.");
+  assert.equal(comparisonNumbers("Compare another market", "te", book, today), null);
+  assert.match(comparisonNumbers("అంకెలు మాత్రమే", "en", book, today)!, /500 కిలోలు\. Chittoor నికర అంచనా ₹15,260\./);
+  assert.match(comparisonNumbers("हिसाब धीरे बोलो", "en", book, today)!, /500 किलो। Chittoor शुद्ध अनुमान ₹15,260।/);
+  for (const at of [today - 1, today + QUOTE_LIFE_MS + 1])
+    assert.match(ask(at), /fresh prices/);
+  const midnight = inIndia("2026-12-28", "00:00")!;
+  const previous = (await market(midnight - 30_000).load()).book!;
+  assert.match(comparisonNumbers("Just the numbers", "en", previous, midnight)!, /fresh prices/);
+  assert.doesNotMatch(comparisonNumbers("సంఖ్యలు మాత్రమే", "te", undefined, today)!, /₹|kg|pickup/i);
+  book.request.quantityKg = 10;
+  assert.match(ask(), /Madanapalle loss ₹320\. Chittoor loss ₹1,066\.8/);
+  book.offers[0]!.modal++;
+  assert.match(ask(), /fresh prices/);
+});
+
+test("the caller can request a short reading before confirming pickup without starting a new lookup", async t => {
+  const events: CallEvent[] = [];
+  let reads = 0;
+  const source = market(Date.now());
+  const call = new Call(languageById("en"), e => events.push(e), { open: async () => {
+    reads++;
+    return source.open();
+  } }, undefined, { silent: true });
+  t.after(() => call.end("done", false));
+  const network = t.mock.method(globalThis, "fetch", async () => assert.fail("No network for reading back a comparison"));
+  const ask = async (words: string) => {
+    call.delivered();
+    call.heard(words, false);
+    await tick();
+    return events.filter(e => e.type === "operator").at(-1)?.text ?? "";
+  };
+  assert.match(await ask("Just the numbers"), /Compare two markets first/);
+  assert.equal(reads, 0);
+  await ask(request);
+  assert.equal(reads, 2);
+  assert.match(await ask("Repeat the numbers slowly"), /500 kg\. Chittoor estimated net ₹15,260\. Madanapalle estimated net ₹13,400\./);
+  assert.match(await ask("అంకెలు మాత్రమే"), /నికర అంచనా ₹15,260/);
+  assert.match(await ask("सिर्फ नंबर बताओ"), /शुद्ध अनुमान ₹13,400/);
+  const later = Date.now() + QUOTE_LIFE_MS + 1;
+  t.mock.method(Date, "now", () => later);
+  assert.match(await ask("Just the numbers"), /fresh prices/);
+  assert.equal(reads, 2);
+  assert.equal(network.mock.callCount(), 0);
+  assert.equal(call.meter.rupees, 0);
+});
+
 test("stale, mismatched and missing evidence cannot produce a recommendation", async () => {
   const book = (await market(today).load()).book!;
   const trade = new Negotiator();
@@ -129,6 +282,7 @@ test("web caller can switch languages and correct a scenario without buying, sav
   await send("Compare pickup at ₹29 per kg with ₹0 deductions.");
   await send("Yes");
   assert.match(await send("What if I sell only 300 kg?"), /Pickup leads by ₹104/);
+  assert.match(await send("Just the numbers"), /300 kg\. Fare ₹1,400\..*₹104/);
   await send("Switch to Telugu");
   assert.match(await send("కిరాయి 1000 అయితే"), /300 కిలోలు.*296/);
   await send("Switch to Hindi");
@@ -176,6 +330,11 @@ test("browser callback and real handset transport with simulated dialer each get
   const say = async (words: string) => (await desk.turn({ words, language: "English", interaction_id: "negotiation", caller: mobile })).say;
   assert.match(await say("Is the trip worth it?"), /Chittoor leads by ₹760/);
   assert.match(await say("अगर किराया 2200 हो तो"), /पिकअप आगे ₹40/);
+  assert.match(await say("किराया २२०० नहीं १४००"), /पिकअप.*760/);
+  assert.match(await say("డ్రైవర్ కి ఏం చెప్పాలి?"), /500 కిలోలు.*₹1,400/);
+  assert.match(await say("లారీ రాకపోతే?"), /పికప్.*14,500/);
+  assert.match(await say("What if they cancel?"), /buyer.*truck/);
+  assert.match(await say("Buyer"), /Chittoor leads by ₹1,860/);
   assert.match(await say("గరిష్ట కిరాయి ఎంత"), /1,660/);
   assert.equal(network.mock.callCount(), 0);
 });
@@ -206,6 +365,8 @@ test("a saved private alert can be replayed and negotiated only within that same
   assert.match(await say("Maximum fare"), /1,660/);
   assert.match(await say("Switch to Hindi"), /हिंदी/);
   assert.match(await say("What if transport is 2200?"), /पिकअप आगे ₹40/);
+  assert.match(await say("Buyer script"), /₹29 प्रति किलो/);
+  assert.match(await say("Just the numbers"), /किराया ₹2,200।/);
   clock += 2 * 60_000;
   assert.doesNotMatch(await say("Maximum fare"), /1,660/);
   assert.equal(job.rings, 1);

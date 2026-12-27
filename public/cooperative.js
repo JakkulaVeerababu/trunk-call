@@ -408,12 +408,31 @@ function voice(admin) {
   help.append(info("Changes require a separate “confirm”. Say “no” to skip. Say “stop” to close. Access ends after four minutes or when you hang up."));
 }
 
+function sponsor(){
+  const ledger=view.sponsor;
+  if(!ledger)return;
+  const overview=panel("Sponsored requests · Last 30 days");
+  const money=p=>p==null?"Awaiting reviewed costs":"₹"+(p/100).toFixed(2);
+  overview.append(notice(ledger.requests+" requests · "+ledger.remaining+" left today"),
+    info("Group cost assigned by the organiser · "+money(ledger.costPaise)),
+    info("Cost per sponsored request · "+money(ledger.averagePaise)),
+    info("Cost coverage · "+ledger.billed+" of "+ledger.requests+" requests. Only closed days with entered costs count towards the average."),
+    info("A request is a truck join, a help request or a family task. Replies and agreed routes can relate to earlier days. These figures exclude unassigned costs and do not establish actual bookings or sales."));
+  const activity=panel("Activity by day · IST");
+  for(const day of ledger.days) {
+    const item=post(activity,day.day+" · "+day.used+" requests");
+    item.append(info(day.join+" truck joins · "+day.help+" help requests · "+day.family+" family tasks"),
+      info(day.tripAgreed+" route agreements · "+day.answered+" replies · "+day.familyDone+" family tasks reported done"));
+    if(day.costPaise!=null)item.append(info("Assigned cost · "+money(day.costPaise)));
+  }
+}
 function render() {
   clearTimeout(hidePass);
   $("content").replaceChildren();
   document.querySelector('[data-page="family"]').hidden = !view.family;
+  document.querySelector('[data-page="sponsor"]').hidden = !view.sponsor;
   for (const b of document.querySelectorAll("[data-page]")) b.setAttribute("aria-pressed", String(b.dataset.page === page));
-  ({ trips, offers, requests, sales, family, voice })[page](view.account.coordinator);
+  ({ trips, offers, requests, sales, family, voice, sponsor })[page](view.account.coordinator);
   clearTimeout(expiry);
   const next = [...view.trips, ...view.offers].map(t => t.until - Date.now()).filter(t => t > 0);
   if (next.length) expiry = setTimeout(() => {

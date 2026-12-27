@@ -2,6 +2,14 @@
 
 Open [the desk](https://13-234-200-110.sslip.io/cooperative.html) at `/cooperative.html`. Try the three-load calculator without signing in. A ₹2,000 truck carrying 500, 700 and 800 kg costs those members ₹500, ₹700 and ₹800 respectively. The browser can do this example without sending anything to the server.
 
+## Sponsored requests and operating costs
+
+The coordinator’s **Sponsored usage** tab covers the last 30 India calendar days. A request counts when someone joins a truck, sends a family task or asks for help. A repeated submission with the same request identifier only counts once. Replies, route agreements and reported completions may refer to earlier requests. The daily quota resets at midnight IST. The report contains aggregate counts and costs. Members cannot see the group report.
+
+After reconciling costs for a closed day with activity, the operator can run `node src/cooperative-admin.ts allocation GROUP YYYY-MM-DD PAISE` as the web service account. Replace the three arguments with a group ID, day and reviewed whole paise. The entry is final. The average covers only the requests on costed days. Unassigned cost stays unknown. This command neither charges a sponsor nor issues a payment.
+
+Before quoting a price to a cooperative, record its agreed spending ceiling, period and definition of success. Review the covered requests and [independently observed outcomes](field-tests.md) with the coordinator. Record whether they would pay to renew. A quota, an allocation or a completed demo alone cannot establish willingness to pay.
+
 ## Start a pilot
 
 An operator with shell access provisions each group on the **web** server. Use the web service account in the application directory and a private terminal. On the standard two-service installation these are `trunkweb` and `/opt/trunk-call-web`. Node 24 or newer includes the required SQLite module.

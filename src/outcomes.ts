@@ -12,16 +12,46 @@ const fields = {
   checked:["Not checked","Matches","Conflict","Not applicable"]
 };
 const invalid=():never=>{throw Error("Invalid field cohort");};
+const duration = (n: unknown) => typeof n === "string" &&
+  (n === "" || (/^(0|[1-9]\d{0,4})(\.\d)?$/.test(n) && Number(n) <= 86400));
+const medianSeconds = (values:number[]) => {
+  values.sort((a,b)=>a-b);
+  return values.length < 5 ? null :
+    Math.round(5*(values[Math.floor((values.length-1)/2)]!+values[Math.floor(values.length/2)]!))/10;
+};
 export function observed(input:unknown) {
   if (!Array.isArray(input) || input.length>10000) return invalid();
   const waits:number[]=[];
   let independent=0, helped=0, requested=0, answered=0, acknowledged=0, conflicts=0, matched=0;
+  const audible:number[] = [];
+  let extended = 0, confirmed = 0, asked = 0, dropoffs = 0, beforeAudio = 0, billed = 0, costPaise = 0;
   for (const row of input) {
-    if (!row || typeof row!=="object" || Object.keys(row).length!==8 || row.publicConsent!==true ||
+    if (!row || typeof row!=="object" || Array.isArray(row) || row.publicConsent!==true ||
         !Object.entries(fields).every(([key,allowed])=>allowed.includes(row[key])) ||
-        typeof row.seconds!=="string" || (row.seconds!=="" && (!/^(0|[1-9]\d{0,4})(\.\d)?$/.test(row.seconds) || Number(row.seconds)>86400))) return invalid();
+        !duration(row.seconds)) return invalid();
     const success=row.result==="Independent" || row.result==="With help";
     if (row.checked==="Conflict" && success) return invalid();
+    if (Object.keys(row).length !== 8) {
+      if (Object.keys(row).length !== 12 || !duration(row.audibleSeconds) ||
+          !["Not checked","Confirmed","Not confirmed"].includes(row.confirmation) ||
+          !["Not recorded","Before audio","During reply","Before callback","During callback"].includes(row.dropStage) ||
+          (row.receiptPaise !== null && (!Number.isSafeInteger(row.receiptPaise) ||
+            row.receiptPaise < 0 || row.receiptPaise > 1_000_000)) ||
+          (row.confirmation === "Confirmed" && !success) || (row.confirmation === "Not confirmed" && success) ||
+          (row.seconds !== "" && !success && row.result !== "Incorrect") ||
+          (row.dropStage !== "Not recorded" && row.result !== "Disconnected") ||
+          (row.dropStage === "Before audio" && row.audibleSeconds !== "") ||
+          (row.dropStage === "Before callback" && row.ring === "Not requested") ||
+          (row.dropStage === "During callback" && !["Answered","Acknowledged"].includes(row.ring)) ||
+          (row.audibleSeconds !== "" && row.seconds !== "" && Number(row.audibleSeconds) > Number(row.seconds))) return invalid();
+      extended++;
+      if (row.audibleSeconds !== "") audible.push(Number(row.audibleSeconds));
+      if (row.confirmation !== "Not checked") asked++;
+      if (row.confirmation === "Confirmed") confirmed++;
+      if (row.result === "Disconnected") dropoffs++;
+      if (row.dropStage === "Before audio") beforeAudio++;
+      if (row.receiptPaise !== null) { billed++; costPaise += row.receiptPaise; }
+    }
     if (row.result==="Independent") independent++;
     if (row.result==="With help") helped++;
     if (row.ring!=="Not requested") requested++;
@@ -33,17 +63,19 @@ export function observed(input:unknown) {
   }
   // Do not release tiny cohorts or any potentially identifying breakdowns.
   if (input.length<5) return {published:false as const};
-  waits.sort((a,b)=>a-b);
-  const n=waits.length;
-  const median=n<5 ? null : Math.round(5*(waits[Math.floor((n-1)/2)]!+waits[Math.floor(n/2)]!))/10;
   return {published:true as const, attempts:input.length,independent,helped,requested,answered,acknowledged,
-    conflicts,matched,timed:n,median};
+    conflicts,matched,timed:waits.length,median:medianSeconds(waits),
+    ...(extended >= 5 ? { observations: {
+      attempts:extended, heard:audible.length, medianAudible:medianSeconds(audible),
+      confirmed:asked >= 5 ? confirmed : null, asked, dropoffs, beforeAudio,
+      billed, meanReceiptPaise:billed >= 5 ? Math.round(costPaise / billed) : null
+    }} : {})};
 }
 
 export async function fieldOutcomes(file=new URL("../data/field-cohort.json",import.meta.url)) {
   try {
     const text=await readFile(file,"utf8");
-    if (text.length>3_000_000) return invalid();
+    if (text.length>4_000_000) return invalid();
     const data=JSON.parse(text);
     if (!data || typeof data.reviewed!=="string" || !/^20\d\d-\d\d-\d\d$/.test(data.reviewed) ||
         !Number.isFinite(Date.parse(data.reviewed)) || new Date(data.reviewed).toISOString().slice(0,10)!==data.reviewed ||

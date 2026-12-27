@@ -28,6 +28,10 @@ No paid handset test was performed for this release. The earlier connected hands
 
 [The field recorder](https://13-234-200-110.sslip.io/field.html) keeps observations in memory. Obtain consent for measurement, then separate consent to include an observation in public totals. Log one attempt per volunteer, including failures. Export the private JSON for each live channel before closing the tab. Practice runs are ineligible.
 
+1. Start the observer timer as soon as the participant finishes their question. Tap **Heard first audio** for the first audible response including a progress prompt. Tap **Heard answer** when useful information starts. If the answer is also the first audio, tap only **Heard answer**. These timings include the observer's reaction time. No microphone is used.
+2. For a disconnection, select the furthest observed stage and leave unavailable timings empty. Count a spoken acknowledgment of a callback separately from the participant confirming their task was completed. Ask whether the task was completed and record the response when available.
+3. Enter a charge only when the provider has itemised that exact task, including any callback. Check it against the receipt before ticking the box. Never enter an installation-wide budget, an estimated cost or a receipt number. An empty field means unknown and is excluded from the mean. The software records the observer’s attestation and cannot independently verify a receipt.
+
 Review the files offline. Check that the attempts came from different people and that none are synthetic or repeated. The software can validate fields and consent flags but cannot independently verify identity or consent. As the web service account, run the following on a private server with the reviewed files.
 
 ```sh
@@ -37,6 +41,8 @@ node scripts/field-cohort.ts --reviewed /private/handset.json /private/web.json
 This replaces the complete cohort. Supply at least five consented attempts. Keep the private files outside the public directory. Correct or withdraw results by replacing the cohort, or remove the private `data/field-cohort.json` file to stop publication. No automatic upload or public write endpoint exists.
 
 [The outcomes panel](https://13-234-200-110.sslip.io/report.html#field) reports aggregate independence, assistance, unsuccessful attempts, answered calls, acknowledgements, checked source matches and median wait. Five measured replies are required for timing. A blank cohort has no implied accuracy or user count. The archived synthetic tests remain separate.
+
+Additional metrics appear after five observations using the new form. The median to first audio, participant confirmation rate and mean itemised charge each require at least five corresponding measurements. Earlier exports remain eligible for the original summary only. No public API accepts field observations.
 
 ## Three minutes at the keypad
 

@@ -120,6 +120,8 @@ function stop(){
   if(playing) {playing=null;window.speechSynthesis.cancel();}
   $("speak").textContent="Hear estimate";
   $("hear-offer").textContent="Hear comparison";
+  $("hear-line").textContent="Hear this line";
+  $("speech-note").textContent="";
   $("audio-state").textContent=$("offer-audio").textContent="";
 }
 function readAloud(button,output,status){
@@ -145,6 +147,10 @@ function readAloud(button,output,status){
 }
 $("speak").onclick=()=>readAloud($("speak"),$("spoken"),$("audio-state"));
 $("hear-offer").onclick=()=>readAloud($("hear-offer"),$("negotiation"),$("offer-audio"));
+$("hear-line").onclick=()=>readAloud($("hear-line"),$("speech-line"),$("speech-note"));
+$("copy-line").onclick=()=>copyRequest("speech-line","speech-note");
+$("speech-scene").onchange=()=>{ stop(); renderSpeech(); };
+$("rehearse").ontoggle=()=>{if(!$("rehearse").open)stop();};
 window.addEventListener("pagehide", stop);
 function render(){
   stop();
@@ -209,6 +215,14 @@ function offerText({best,delta,target,net}){
   const en=delta===0?"Both options tie.":delta>0?best.name+" leads by "+difference+".":"Pickup leads by "+difference+".";
   const te=delta===0?"రెండింటికీ సమానమే.":(delta>0?best.te+"లో":"పికప్‌లో")+" "+difference+" ఎక్కువ.";
   const hi=delta===0?"दोनों बराबर हैं।":(delta>0?best.hi:"पिकअप")+" में "+difference+" ज़्यादा मिलेंगे।";
+  if(delta<=0)return translated(
+    "Pickup leaves "+money(net)+". "+en+(best.net<0?" Even the best trip loses "+money(-best.net)+".":"")+" Keep the existing offer or ask for more.",
+    "పికప్‌లో నికరంగా "+money(net)+" వస్తుంది. "+te+(best.net<0?" ఉత్తమ మార్కెట్‌కు వెళ్లినా నష్టం "+money(-best.net)+".":"")+" ప్రస్తుత ధర తగ్గించాల్సిన అవసరం లేదు.",
+    "पिकअप पर शुद्ध रकम "+money(net)+" है। "+hi+(best.net<0?" सबसे अच्छी मंडी जाने पर भी नुकसान "+money(-best.net)+" है।":"")+" मौजूदा भाव घटाने की ज़रूरत नहीं है।");
+  if(target>100_000_000)return translated(
+    "The matching rate exceeds the supported range. Check the buyer’s deductions and load.",
+    "సరిపోలే ధర పరిమితి దాటింది. కోతలు, బరువు సరిచూడండి.",
+    "बराबरी का भाव सीमा से बाहर है। कटौती और वज़न जाँचें।");
   return translated(
     "Pickup leaves "+money(net)+". "+en+" At "+money(target)+" per kg or more, pickup matches or beats the best market estimate.",
     "పికప్‌లో నికరంగా "+money(net)+" వస్తుంది. "+te+" కిలోకు కనీసం "+money(target)+" ఇస్తే పికప్‌లో ఉత్తమ మార్కెట్ అంచనాకు సమానంగా లేదా ఎక్కువ వస్తుంది.",
@@ -229,7 +243,7 @@ function renderOffer(sorted,rows){
       "खरीदार पूरे "+kg+" किलो "+crops[crop.value][1]+" के लिए "+money(price)+" प्रति किलो देगा। कुल कटौती "+money(cuts)+" है।")
     :"Confirm the load and all pickup charges.";
   $("agreed").disabled=!valid || net<0;
-  $("quote-note").textContent=!valid?"Check the load, market prices, offer and deductions.":net<0?"Deductions exceed the value of the load. Check the offer.":!ready?"Check the buyer’s terms to see the price that matches your best mandi.":"";
+  $("quote-note").textContent=!valid?"Check the load, market prices, offer and deductions.":net<0?"Deductions exceed the value of the load. Check the offer.":!ready?"Check the buyer’s terms to see a suggested asking price.":"";
   $("offer-result").hidden=$("offer-options").hidden=!ready;
   $("copy-status").textContent="";
   const key=ready?JSON.stringify([$("crop").value,g,price,cuts,sorted]):null;
@@ -239,6 +253,7 @@ function renderOffer(sorted,rows){
   }
   offer=null;
   if(!ready){
+    $("speech-line").textContent="";
     $("ask-offer").removeAttribute("href");
     return;
   }
@@ -249,8 +264,9 @@ function renderOffer(sorted,rows){
   offer={key,best,sorted,net,target,delta:best.net-net};
   $("pickup-net").textContent=money(net);
   $("mandi-net").textContent=money(best.net);
-  $("match-rate").textContent=money(target);
+  $("match-rate").textContent=target>100_000_000?"Check terms":money(Math.max(price,target));
   $("negotiation").textContent=offerText(offer);
+  renderSpeech();
   $("accepted").max=String(g/1000);
   $("sold-to").lastElementChild.hidden=$("sold-to").lastElementChild.disabled=!third;
   if(!third && $("sold-to").value==="c")$("sold-to").value="pickup";
@@ -281,6 +297,47 @@ async function copyRequest(source,status){
 }
 $("copy-offer").onclick=()=>copyRequest("follow-up","copy-status");
 $("copy-watch").onclick=()=>copyRequest("watch-words","watch-status");
+function renderSpeech(){
+  if(!offer)return;
+  const {best,sorted,net,target}=offer;
+  const kg=number("kg"), cuts=money(cents("cuts")), crop=$("crop").value;
+  const bid=money(Math.max(cents("rate"),target));
+  const scene=$("speech-scene").value;
+  const voice=$("speech-line");
+  voice.lang=$("lang").value;
+  if(scene==="buyer")voice.textContent=target>100_000_000?offerText(offer):translated(
+    "Can you collect all "+kg+" kg of "+crop.toLowerCase()+" at "+bid+" per kg with total deductions of "+cuts+"? When will you pay?",
+    "మొత్తం "+kg+" కిలోల "+crops[crop][0]+" కిలోకు "+bid+" చొప్పున తీసుకుంటారా? మొత్తం కోతలు "+cuts+" కదా? డబ్బు ఎప్పుడు ఇస్తారు?",
+    "पूरे "+kg+" किलो "+crops[crop][1]+" क्या आप "+bid+" प्रति किलो में उठा लेंगे? कुल कटौती "+cuts+" ही होगी? भुगतान कब होगा?");
+  if(scene==="driver"){
+    // Only propose a fare up to the current trip cost, preserving the requested gain.
+    const valid=$("minimum").checkValidity(), limit=best.net+best.trip-net-cents("minimum");
+    const fare=money(Math.max(0,Math.min(best.trip,limit)));
+    voice.textContent=!valid?translated("Check the extra amount in the practice watch.","అదనపు మొత్తం సరిచూడండి.","अतिरिक्त रकम जाँचें।")
+      :limit<0?translated("Even free transport misses the "+money(cents("minimum"))+" target. Check market prices again.",
+        "ఉచిత రవాణాతో కూడా లక్ష్యం చేరదు. మార్కెట్ ధరలు మళ్లీ అడగండి.","मुफ़्त ढुलाई से भी लक्ष्य नहीं मिलेगा। मंडी भाव फिर पूछें।")
+      :translated("Can you take all "+kg+" kg to "+best.name+" for "+fare+" total, including loading and tolls?",
+        "మొత్తం "+kg+" కిలోలు "+best.te+"కు లోడింగ్, టోల్ కలిపి "+fare+"కి తీసుకెళ్తారా?",
+        "क्या आप पूरे "+kg+" किलो "+best.hi+" तक लदाई और टोल समेत कुल "+fare+" में ले जाएँगे?");
+  }
+  if(scene==="no-buyer"){
+    const edge=money(best.net-sorted[1].net);
+    voice.textContent=best.net<=0?translated("No trip leaves a positive net. Get a new price or fare first.",
+      "ఏ ప్రయాణంలోనూ డబ్బు మిగలదు. కొత్త ధర లేదా కిరాయి కనుక్కోండి.","किसी भी सफ़र में रकम नहीं बचेगी। नया भाव या किराया पूछें।")
+      :best.net===sorted[1].net?translated("The best two markets tie at "+money(best.net)+". Recheck before leaving.",
+        "మొదటి రెండు మార్కెట్లలో సమానం "+money(best.net)+". ధరలు సరిచూడండి.","दोनों प्रमुख मंडियों में बराबर "+money(best.net)+" मिलेंगे। भाव फिर जाँचें।")
+      :translated(best.name+" leaves "+money(best.net)+", "+edge+" more than "+sorted[1].name+". Confirm transport and grade before leaving.",
+        best.te+"లో "+money(best.net)+" మిగులుతుంది. "+sorted[1].te+" కంటే "+edge+" ఎక్కువ. రవాణా, గ్రేడ్ నిర్ధారించండి.",
+        best.hi+" में "+money(best.net)+" बचेंगे। "+sorted[1].hi+" से "+edge+" ज़्यादा। ढुलाई और ग्रेड पक्का करें।");
+  }
+  if(scene==="no-truck")voice.textContent=translated(
+    "Farm pickup leaves "+money(net)+". Confirm the buyer can collect before deciding.",
+    "పికప్‌లో "+money(net)+" మిగులుతుంది. వ్యాపారి వచ్చి తీసుకుంటారో అడగండి.",
+    "पिकअप से "+money(net)+" बचेंगे। पहले पूछें कि खरीदार खेत से ले जाएगा या नहीं।");
+  if(scene==="both")voice.textContent=translated(
+    "Neither option is confirmed. Get a new offer or fare first.",
+    "రెండూ కుదరలేదు. కొత్త పికప్ ధర లేదా కిరాయి అడగండి.","दोनों विकल्प उपलब्ध नहीं हैं। नया भाव या किराया पूछें।");
+}
 // Each practice run is a two-step calculation on the page. No schedule or simulated
 // quote can reach the live draft. Edits to the original assumptions reset the run.
 function resetPractice(){
@@ -321,6 +378,7 @@ function showPractice(){
 }
 $("either-way").onchange=()=>{if(practice?.at)showPractice();};
 $("preview").oninput=e=>{
+  if(e.target===$("minimum")){stop();renderSpeech();}
   if(e.target===$("before") || e.target===$("minimum"))resetPractice();
   else if(practice){practice.at="";$("preview-result").hidden=$("watch-draft").hidden=true;}
 };

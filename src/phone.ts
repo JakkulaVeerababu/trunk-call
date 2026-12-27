@@ -10,6 +10,7 @@ import type { Owner } from "./watch.ts";
 import { dailyDials } from "./dial-limit.ts";
 import { acknowledged, demoWords, HandsetTrials, isDemo } from "./handset.ts";
 import { FarmMemory, isFarmCommand } from "./farm-memory.ts";
+import { Recovery } from "./recover.ts";
 import { cooperativeVoice } from "./cooperative.ts";
 import { MemberLines } from "./cooperative-line.ts";
 import { PrivateTasks, startsPrivate, taskRequest } from "./private-tasks.ts";
@@ -62,8 +63,6 @@ const WAIT_MS = 22_000;
 const MISSED_CALL_SECONDS = 12;
 /** Their phone needs a moment to be free again. */
 const RING_BACK_AFTER_MS = 5000;
-/** Shorter than this, and they cannot have heard the news. */
-const HEARD_SECONDS = 4;
 
 /** Indian mobile numbers only, as +919876543210. */
 export function mobile(raw: unknown): string | null {
@@ -108,9 +107,11 @@ const signature = (to: string, watch: string): string => createHmac("sha256", pr
 export class PhoneDesk {
   private members = new MemberLines();
   private farms = new FarmMemory(process.env.PHONE_SECRET ?? "");
+  private recovery=new Recovery();
   private privateTasks = new PrivateTasks(process.env.PHONE_SECRET ?? "");
   readonly trials = new HandsetTrials();
   private finishes = new Map<string, number>();
+  private heard = new Map<string,{watch:string;number:string;until:number}>();
   readonly viewings = new Viewings();
   readonly passes = new PhonePasses();
   private open = new Map<string, Line>();
@@ -167,6 +168,13 @@ export class PhoneDesk {
     }
     if (!taskMode && !line?.owner.taskKey && number && acknowledged(words) && this.trials.noteReply(id, number, this.exchange.keeper))
       return { say: demoWords(trialLanguage)[4], status: "ended" };
+    if (!taskMode && !line?.owner.taskKey && number && !line?.busy && !line?.call.waitingForCaller() && acknowledged(words)) {
+      const watch=this.exchange.currentDelivery({kind:"phone",id:number});
+      if(watch && this.heard.size<2000){
+        this.heard.set(id,{watch,number,until:Date.now()+300_000});
+        return {status:"listening",say:trialLanguage==="te"?"ధన్యవాదాలు. ఇంకేమైనా అడగాలా?":trialLanguage==="hi"?"धन्यवाद। और कुछ पूछना है?":"Thank you. Any questions about the update?"};
+      }
+    }
     if (!taskMode && !line?.owner.taskKey && (this.trials.handles(id) || isDemo(words))) {
       const reply = this.trials.turn(id, number, trialLanguage, words,
         this.passes.accepts(number) && canRingPhones() && !budget.reached() && (!!line || this.open.size + this.members.size < this.most),
@@ -193,7 +201,23 @@ export class PhoneDesk {
       if (language.id !== line.language.id) line.call.speakIn((line.language = language));
     }
     if (line.owner.id !== "unknown") this.spoke.set(line.owner.id, line.language);
+    if (!taskMode && this.recovery.handles(id,words)) {
+      line.show.close(true);
+      line.usedAt=Date.now();
+      this.farms.forgetTurn(id);
+      if (line.owner.taskKey || !number || number!==line.owner.id || line.lines.length || line.call.waitingForCaller() ||
+          (!this.recovery.saving(words) && (line.busy || line.call.working() || budget.reached())) ||
+          this.exchange.newsToldTo(line.owner)) {
+        this.recovery.close(id);
+        return {say:"Finish the current question on the same mobile first.",status:"listening"};
+      }
+      const action=this.recovery.turn(id,number,words,line.language.id,line.call.recoverable?.());
+      if ("say" in action) return {say:action.say,status:"listening"};
+      if (!budget.reached() && !line.busy && line.call.resumeComparison(action.draft)) return this.next(line,FIRST_WAIT_MS);
+      return {say:"I couldn't restart this comparison. Please try a fresh lookup later.",status:"listening"};
+    }
     if (taskMode) {
+      this.recovery.close(id);
       line.show.close(true);
       line.usedAt = Date.now();
       this.farms.forgetTurn(id);
@@ -251,7 +275,7 @@ export class PhoneDesk {
   }
 
   /** Sent by Voice Agents when a phone call is over. */
-  async ended(body: { interaction_id?: unknown; attempt_id?: unknown; user_phone_number?: unknown; duration?: unknown; interaction_transcript?: unknown; status?: unknown }): Promise<void> {
+  async ended(body: { interaction_id?: unknown; attempt_id?: unknown; webhook_config?: unknown; user_phone_number?: unknown; duration?: unknown; interaction_transcript?: unknown; status?: unknown }): Promise<void> {
     const id = String(body.interaction_id ?? "");
     const ours = ourCall(body);
     const attempt = typeof body.attempt_id === "string" ? body.attempt_id : "";
@@ -276,6 +300,8 @@ export class PhoneDesk {
     }
     if (ours) {
       const owner: Owner = { kind: "phone", id: ours.to };
+      const bound=this.exchange.keeper.of(owner).find(w=>w.id===ours.watch)?.deliveryAttempt;
+      if(bound && bound!==attempt)return;
       this.exchange.rungOff(owner, ours.watch);
       if (trial) {
         // Only the outbound report for this attempt can confirm a connection.
@@ -293,9 +319,13 @@ export class PhoneDesk {
         this.exchange.keeper.finishTrial(ours.watch, owner, outcome);
         return;
       }
-      // Connection duration suggests delivery only. Task completion needs explicit acknowledgment.
-      const missed = /no.?answer|failed|busy|unreachable|cancel/i.test(String(body.status ?? ""));
-      if (ours.watch && seconds >= HEARD_SECONDS && !missed) this.exchange.keeper.pickUp(ours.watch, owner);
+      const provisional=this.heard.get(id);
+      this.heard.delete(id);
+      const firstUser=Array.isArray(body.interaction_transcript) ? body.interaction_transcript.find(turn=>turn?.role==="user") : undefined;
+      const first=typeof firstUser?.text==="string" && firstUser.text.trim() ? firstUser.text : firstUser?.en_text;
+      const heard=!!(provisional && provisional.number===owner.id && provisional.watch===ours.watch && provisional.until>Date.now()) ||
+        (typeof first==="string" && acknowledged(first));
+      if (ours.watch) this.exchange.keeper.carrierReport(ours.watch,owner,attempt,String(body.status??""),seconds,heard);
       return;
     }
     const spoke = Array.isArray(body.interaction_transcript) && body.interaction_transcript.some((turn: { role?: string }) => turn?.role === "user");
@@ -334,6 +364,7 @@ export class PhoneDesk {
     if (event.type === "operator") line.lines.push({ text: event.text, passing: !!event.passing });
     else if (event.type === "task") line.busy = event.state === "started";
     else if (event.type === "ended") {
+      this.recovery.close(id);
       this.farms.forgetTurn(id);
       this.privateTasks.close(id);
       line.ended = true;
@@ -375,6 +406,8 @@ export class PhoneDesk {
   }
 
   private sweep(): void {
+    this.recovery.sweep();
+    for(const [key,row] of this.heard) if(row.until<=Date.now()) this.heard.delete(key);
     this.members.sweep();
     this.privateTasks.sweep();
     try { this.farms.sweep(); } catch { console.error("Farm profile cleanup unavailable"); }

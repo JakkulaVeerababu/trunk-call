@@ -86,6 +86,8 @@ interface Line {
   held?: { words: string; local: boolean };
   /** What the voice agent got last. It is not certain that the caller heard it. */
   told?: { at: number; lines: Said[]; reply: PhoneReply; lost?: boolean; again?: boolean };
+  /** When the steps of the running lookup came. */
+  steps?: { from: number; seen: string[] };
   /** When something was last said in this turn, and how many times it only filled a wait. */
   spokeAt: number;
   cues: number;
@@ -586,6 +588,13 @@ export class PhoneDesk {
     if (event.type === "language") {
       line.language = languageById(event.language);
       if (line.owner.id !== "unknown") this.spoke.set(line.owner.id, line.language);
+    }
+    // Where the time of a lookup goes, without a word of what it was about.
+    if (event.type === "task" && event.state === "started") line.steps = { from: Date.now(), seen: [] };
+    if ((event.type === "step" || event.type === "rejected") && line.steps) line.steps.seen.push(`${((Date.now() - line.steps.from) / 1000).toFixed(1)} ${event.type === "rejected" ? "Rejected" : /^[A-Za-z]+(?= )/.exec(event.text)?.[0] ?? "Refused"}`);
+    if (event.type === "task" && event.state !== "started" && line.steps) {
+      console.log(new Date().toISOString(), "lookup", event.state, ((Date.now() - line.steps.from) / 1000).toFixed(1), "s:", line.steps.seen.slice(0, 12).join(", "));
+      line.steps = undefined;
     }
     if (event.type === "operator") {
       if (event.text && !event.passing) this.latency.readyReply(line.timing);

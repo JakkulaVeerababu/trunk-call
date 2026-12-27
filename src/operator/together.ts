@@ -10,6 +10,8 @@ import { turnsRobotsAway } from "./web.ts";
 export const SIDE_BY_SIDE = 4;
 /** After one page is in, the others get this long before the first reading. */
 const GRACE_MS = 1200;
+/** One of the two best pages is worth a longer wait than the first one that happens to be quick. */
+const BETTER_MS = 3000;
 const TEXT_PER_PAGE = 5000;
 
 /** Why a website may not be used for a caller, or an empty string. */
@@ -50,6 +52,8 @@ export class SideBySide {
   private start: (lead: Lead) => Promise<OpenPage | null>;
 
   private more: Lead[];
+  /** The two pages that the search put first, while they are still loading. */
+  private best = new Set<string>();
   private launching = 0;
 
   /** `more` pages take the place of those that do not open. */
@@ -64,6 +68,7 @@ export class SideBySide {
       }
       return null;
     };
+    for (const lead of leads.slice(0, 2)) this.best.add(lead.url);
     for (const lead of leads) this.add(lead);
   }
 
@@ -72,6 +77,7 @@ export class SideBySide {
     this.left += 1;
     this.visits.set(lead.url, visit);
     void visit.then((page) => page && this.fresh.push(page)).finally(() => {
+      this.best.delete(lead.url);
       this.left -= 1;
       this.wake.resolve();
     });
@@ -143,10 +149,11 @@ export class SideBySide {
       await this.wake.promise;
       this.wake = Promise.withResolvers<void>();
     }
-    const until = Date.now() + grace;
-    while (this.left && this.fresh.length && Date.now() < until) {
+    const from = Date.now();
+    const until = () => from + (grace === GRACE_MS && this.best.size === 2 ? BETTER_MS : grace);
+    while (this.left && this.fresh.length && Date.now() < until()) {
       let timer: ReturnType<typeof setTimeout> | undefined;
-      await Promise.race([this.wake.promise, new Promise((resolve) => (timer = setTimeout(resolve, until - Date.now())))]);
+      await Promise.race([this.wake.promise, new Promise((resolve) => (timer = setTimeout(resolve, until() - Date.now())))]);
       clearTimeout(timer);
       if (this.left) this.wake = Promise.withResolvers<void>();
     }
@@ -187,6 +194,7 @@ export async function readPages<Page extends Reading>(goal: string, words: strin
 - If something can change, such as a last date, an amount or who holds an office, use the newest information and give the date the page shows for it.
 - Say it in one short sentence, or two at most. Leave out details they did not ask for. Use everyday words: approved hospitals, not empanelled hospitals.
 - Names were heard on a phone, so a page may spell them a little differently or in another order: Kommula Ravi and Ravi Kammula are the same name. Then answer, with the name as the page writes it. If the pages only show other people, use not_here.
+- Somebody's latest post is a dated post in their list. The description of their profile, a heading or a menu is not a post. If no page shows a dated post, use not_here.
 - If the page quotes somebody in another language, give the meaning in plain English.
 - Give numbers and units exactly as the page does. Never work anything out, guess, or add what you know yourself. If no page shows the answer, use not_here.
 - [...] marks a part that was left out. Never quote across it.

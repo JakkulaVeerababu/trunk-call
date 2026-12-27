@@ -99,6 +99,19 @@ test("a page that does not open is replaced by the next one", async () => {
   assert.deepEqual(sites.count(), { opened: 3, closed: 3 });
 });
 
+test("a quick page does not push aside the two best ones that still load", async () => {
+  const lead = (name: string) => ({ url: `https://${name}.example.org/`, title: name, shows: "" });
+  const texts = Object.fromEntries("abc".split("").map((name) => [lead(name).url, `Page ${name} has enough text to be read by somebody.`]));
+  const names = async (delay: Record<string, number>) => {
+    const sites = page(texts, Object.fromEntries(Object.entries(delay).map(([name, ms]) => [lead(name).url, ms])));
+    const side = new SideBySide([lead("a"), lead("b"), lead("c")], sites.open, agree, () => {});
+    const first = (await side.next()).map((one) => one.lead.title);
+    await side.close();
+    return first.toSorted().join("");
+  };
+  assert.deepEqual(await Promise.all([names({ a: 1700, b: 2600, c: 10 }), names({ a: 10, b: 2600, c: 20 }), names({ a: 5000, b: 5000, c: 10 })]), ["ac", "ac", "c"]);
+});
+
 const HEAD = "Trains from LUCKNOW NR (LKO) to NEW DELHI (NDLS) Railway Station";
 const row = (number: string, name: string, departs: string, to: string, arrives: string, time: string, days = "Y Y Y Y Y Y Y") => [number, name, "LKO", departs, to, arrives, `${time}H`, ...days.split(" "), "3A"].join("\t");
 const LIST = [HEAD, "No.\tName\tFrom\tDep.\tTo\tArr.\tTime\tSu\tMo\tTu\tWe\tTh\tFr\tSa",
@@ -131,7 +144,7 @@ test("trains between two cities come from their rows, for the right day and time
   const night = betweenAnswer(route, "Which trains go from Lucknow to Delhi tomorrow night?", LIST, noon)!;
   assert.match(night.answer, /14205, leaves Lucknow at 22:00 and reaches Old Delhi at 07:00 the next day/);
   assert.doesNotMatch(night.answer, /22541/, "it runs on Monday at 01:05, which is the night before, and not on Tuesday");
-  assert.match(betweenAnswer(route, "first train from Lucknow to Delhi tonight", LIST.replace("22:00", "23:50"), new Date("2026-12-27T18:05:00Z"))!.answer, /^Today at night.*23:50.*22541, leaves Lucknow at 01:05 after midnight, so on Monday/);
+  assert.match(betweenAnswer(route, "first train from Lucknow to Delhi tonight", LIST.replace("22:00", "23:50"), new Date("2026-12-27T18:05:00Z"))!.answer, /^Today at night.*23:50.*Anand Vihar Garib Rath, number 22541, leaves Lucknow at 01:05 after midnight, so on Monday/);
   // A station that we cannot name is never called by the city's name.
   assert.equal(betweenAnswer(route, "What is the last train from Lucknow to Delhi today?", LIST.replace("22:00\tDLI", "22:00\tXYZ"), noon), null);
 });

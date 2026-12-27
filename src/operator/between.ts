@@ -48,7 +48,9 @@ const PARTS: [RegExp, string, number, number][] = [
   [/\bevening\b/i, "in the evening", 17 * 60, 21 * 60], [/\b(?:night|tonight)\b/i, "at night", 21 * 60, 28 * 60],
 ];
 const minuteOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
-const spokenName = (name: string) => name.split(/\s+/).map((word) => ({ EXP: "Express", EXPRES: "Express", EXPRESS: "Express", SF: "Superfast", SPL: "Special", AC: "AC" })[word] ?? word[0] + word.slice(1).toLowerCase()).join(" ");
+const cityOf = new Map([...CODES.split(/,\s*/).toReversed().map((one) => [one.slice(one.lastIndexOf(" ") + 1), one.slice(0, one.lastIndexOf(" "))] as const), ...Object.entries(STATIONS)]);
+/** "VSKP LTT EXPRESS" is the Visakhapatnam Lokmanya Tilak Terminus Express. Nobody knows the codes by ear. */
+const spokenName = (name: string) => name.split(/\s+/).map((word) => ({ EXP: "Express", EXPRES: "Express", EXPRESS: "Express", SF: "Superfast", SPL: "Special", AC: "AC", INTRCITY: "Intercity" })[word] ?? (word.length > 2 ? cityOf.get(word) : undefined) ?? word[0] + word.slice(1).toLowerCase()).join(" ");
 
 /** Words that ask for nothing beyond the day and the time of day. */
 const PLAIN = /\b(?:what|which|when|is|are|the|a|an|there|any|of|for|in|at|on|do|does|and|i|we|can|could|me|please|tell|show|find|list|give|check|trains?|railway|station|junction|city|from|to|between|leaves?|leaving|departs?|departing|departures?|goes|go|going|gets?|take|catch|travel|runs?|times?|timings?|schedules?|timetable|available|early|late|first|earliest|last|next|now|today|tonight|tomorrow|morning|afternoon|evening|night|day|after|(?:sun|mon|tues|wednes|thurs|fri|satur)day)\b/gi;
@@ -75,7 +77,7 @@ function dayMeant(goal: string, local: Date): { ahead: number; named: boolean } 
   return { ahead: ahead ?? 0, named: ahead !== undefined };
 }
 
-/** Up to three trains for the day and the time of day they asked about. Null for any question that asks more than that. */
+/** Up to two trains, which is what one can remember on the phone, for the day and the time of day they asked about. Null for any question that asks more than that. */
 export function betweenAnswer(route: Route, goal: string, text: string, now = new Date()): { answer: string; quotes: string[] } | null {
   const heading = text.split("\n").map((line) => line.replace(/\s+/g, " ").trim()).find((line) => /^Trains from .+ to .+/i.test(line));
   const rows = trainRows(text);
@@ -105,7 +107,7 @@ export function betweenAnswer(route: Route, goal: string, text: string, now = ne
   const known = byTime.filter(({ row }) => station(row.from, stationCode(route.from), route.from) && station(row.to, stationCode(route.to), route.to));
   // A train from a station we cannot name must not be left out in silence when they want the first or the last one.
   const ends3 = /\b(first|earliest|next|now)\b/i.test(goal) ? byTime.slice(0, 2) : /\blast\b/i.test(goal) ? byTime.slice(-1) : null;
-  const chosen = ends3 ?? known.toSorted((a, b) => a.row.minutes - b.row.minutes).slice(0, 3).toSorted((a, b) => a.at - b.at);
+  const chosen = ends3 ?? known.toSorted((a, b) => a.row.minutes - b.row.minutes).slice(0, 2).toSorted((a, b) => a.at - b.at);
   if (!chosen.length || chosen.some((one) => !known.includes(one))) return null;
   const nameOf = (date: number) => WEEK[(local.getUTCDay() + date) % 7]!;
   const each = chosen.map(({ row, date }) => {
@@ -118,7 +120,7 @@ export function betweenAnswer(route: Route, goal: string, text: string, now = ne
   };
 }
 
-export const BETWEEN_READING = "Each row is one train: number, name, station where it leaves, departure, station where it arrives, arrival, duration, and then Y or X for Sunday, Monday, Tuesday, Wednesday, Thursday, Friday and Saturday. Y means that it runs on that day. Three of the fastest trains were chosen for the time asked about.";
+export const BETWEEN_READING = "Each row is one train: number, name, station where it leaves, departure, station where it arrives, arrival, duration, and then Y or X for Sunday, Monday, Tuesday, Wednesday, Thursday, Friday and Saturday. Y means that it runs on that day. A train's name often holds station codes, such as VSKP for Visakhapatnam. Two of the fastest trains were chosen for the time asked about.";
 
 export function betweenPage(route: Route): StartPage | null {
   const [from, to] = [stationCode(route.from), stationCode(route.to)];
@@ -126,6 +128,6 @@ export function betweenPage(route: Route): StartPage | null {
   const slug = (city: string) => city.trim().replace(/[^A-Za-z]+/g, "-");
   return {
     url: `https://etrain.info/trains/${slug(route.from)}-${from}-to-${slug(route.to)}-${to}`,
-    note: `This page lists every train from ${route.from} to ${route.to}. ${BETWEEN_READING} Name at most three trains that fit the day and the time they asked about, each with its number, departure and arrival, and quote their rows and the heading.`,
+    note: `This page lists every train from ${route.from} to ${route.to}. ${BETWEEN_READING} Name at most two trains that fit the day and the time they asked about, each with its number, departure and arrival, and quote their rows and the heading.`,
   };
 }

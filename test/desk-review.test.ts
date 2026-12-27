@@ -46,7 +46,7 @@ async function preview(inviteRequired = true, dailyLimitReached = false) {
       return route.fulfill({body:await readFile(new URL("../public/" + file, import.meta.url)),
         contentType:file.endsWith(".svg") ? "image/svg+xml" : "font/woff2"});
     }
-    if (!/^(?:(index|keypad|field)\.html|(type|secondary|console|visit)\.css|(app|outcomes|field)\.js|desk\.(css|js)|style\.css|report\.(js|css|html))$/.test(file)) return route.abort();
+    if (!/^(?:(index|keypad|field)\.html|(type|secondary|console|visit)\.css|(app|outcomes|field|timing)\.js|desk\.(css|js)|style\.css|report\.(js|css|html))$/.test(file)) return route.abort();
     const type = file.endsWith("css") ? "text/css" : file.endsWith("js") ? "application/javascript" : "text/html";
     return route.fulfill({body:await readFile(new URL("../public/" + file, import.meta.url)),contentType:type + ";charset=utf-8"});
   });

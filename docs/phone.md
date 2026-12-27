@@ -167,7 +167,7 @@ Ask the voice agent to forward each utterance verbatim with the provider's calle
 
 1. Call from your own Indian mobile and say “Callback demo”. Confirm only after hearing the offer. Say “no” to decline.
 2. The operator schedules one attempt for that same incoming number, reads an eight-digit code and ends the turn. Hang up. Visit `/showcase.html#handset` to check progress. Never publish the code.
-3. Say “received”, “అందింది” or “मिल गया” during the return call. Hang up and check the receipt. A connected call and a spoken acknowledgment appear as distinct outcomes.
+3. Say “received”, “అందింది” or “मिल गया” during the return call. You can say hello, ask who is calling or ask to hear it again first. Hang up and check the receipt. A connected call and a spoken acknowledgment appear as distinct outcomes.
 4. The receipt expires after 15 minutes or when the phone service restarts. The callback is subject to available credits, the connected voice agent, caller ID and the delivery window. A provider timeout does not trigger another attempt.
 
 The code is held temporarily in memory. The website accepts only a code for receipt lookup. It never takes a destination number to dial. A browser reminder is a separate, free experiment.

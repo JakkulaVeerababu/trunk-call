@@ -4,6 +4,7 @@ import { test } from "node:test";
 import type { CallEvent } from "../src/call.ts";
 import { lineSettings } from "../deploy/ring-settings.ts";
 import { Exchange } from "../src/exchange.ts";
+import { receivedIn } from "../src/handset.ts";
 import { allowed, canRingPhones, languageNamed, languageOf, mobile, ourCall, PhoneDesk, ringPhone } from "../src/phone.ts";
 
 const SECRET = "a-long-shared-secret-for-tests";
@@ -279,6 +280,43 @@ test("a carrier connection, an explicit receipt and completing the task stay sep
     assert.equal(typeof watch.acknowledgedAt,"number");
     assert.equal(exchange.keeper.receipt(watch.id,owner),false);
     assert.equal(watch.state,"delivered");
+  }));
+test("a receipt counts after a greeting, a question about who it is or a request to repeat",()=>{
+  const said=(...words:string[])=>receivedIn(words.flatMap(text=>[{role:"agent",text:"received"},{role:"user",text}]));
+  for(const words of [
+    ["Received."], ["Hello?","Received."], ["Hello","Who is this?","Yes, received."], ["Hello, received."], ["Say it again","Got it"],
+    ["హలో","అందింది"], ["హలో?","ఎవరు మాట్లాడుతున్నారు?","నాకు అందిందండి"], ["హలో అందింది."], ["హలో","మళ్ళీ చెప్పండి","సరే, అందింది"],
+    ["हैलो","मिल गया"], ["हैलो?","कौन बोल रहा है?","जी, मिल गया।"], ["हैलो","","मिल गया"],
+  ]) assert.ok(said(...words),words.join(" / "));
+  for(const words of [
+    [], ["Hello"], ["Hello","I did not receive it"], ["Hello","I did not receive it","Received"], ["Hello","What is the onion price in Guntur?","Got it"],
+    ["హలో","నాకు అందలేదు"], ["హలో","గుంటూరులో ఉల్లి ధర ఎంత?","అర్థమైంది"], ["हैलो","अभी नहीं मिला"], ["हैलो","कल बारिश होगी क्या?","समझ गया"], ["Yes","Okay"],
+  ]) assert.ok(!said(...words),words.join(" / "));
+  assert.ok(!receivedIn(undefined) && !receivedIn([{role:"agent",text:"Received"}]));
+  assert.ok(!receivedIn([{role:"user",text:"హలో"},{role:"user",text:"నాకు అందలేదు",en_text:"I got it."}]));
+});
+test("hello and then received is recorded for this delivery, with and without the live reply",()=>
+  withPhoneLine(async sent=>{
+    for(const [live,words,ok] of [[false,["హలో","అందింది"],true],[true,["హలో","అందింది"],true],[false,["Hello","I never got it"],false]] as const) {
+      const {desk:phone,exchange,emits}=desk();
+      const owner={kind:"phone",id:mobile("9876543210")!} as const;
+      const watch=exchange.keeper.add({owner,language:"te",about:"x",kind:"reminder",nextAt:Date.now()-1})!;
+      watch.news={english:"Check the form.",spoken:"x"};
+      watch.state="ringing";
+      if(live){
+        await exchange.dial(owner,"te","x",watch);
+        const hello=phone.turn({interaction_id:"out",caller:owner.id,language:"te",words:words[0]});
+        setTimeout(()=>emits[0]?.(say("చెప్పండి")),5);
+        await hello;
+        assert.match((await phone.turn({interaction_id:"out",caller:owner.id,language:"te",words:words[1]})).say,/ధన్యవాదాలు/);
+      }
+      await ringPhone(owner.id,"te","x",watch.id);
+      watch.deliveryAttempt="now";
+      await phone.ended({attempt_id:"now",status:"connected",webhook_config:sent.at(-1)!.body.webhook_config,duration:12,interaction_id:"out",
+        interaction_transcript:live?[]:words.map(text=>({role:"user",text}))});
+      assert.equal(watch.state,"delivered");
+      assert.equal(watch.acknowledgedAt!==undefined,ok,words.join(" / "));
+    }
   }));
 test("a receipt requires explicit words and an authenticated owner for private updates",()=>{
   const {exchange}=desk();

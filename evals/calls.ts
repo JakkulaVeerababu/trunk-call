@@ -27,6 +27,8 @@ const LIMIT_MS = 100_000;
 const FOLDER = new URL("../data/report/", import.meta.url);
 
 export interface Outcome {
+  /** The day it was asked, in India. The first saved calls do not have it. */
+  day?: string;
   language: string;
   kind: string;
   says: string;
@@ -40,7 +42,7 @@ export interface Outcome {
   /** right: the checked answer fits the question. none: said honestly that it has no answer. wrong: anything else. */
   result: "right" | "none" | "wrong";
   why: string;
-  /** From the end of the question to the start of the answer. */
+  /** From the end of the question to the last text the operator wrote. Nothing is played aloud, so this is not when a caller hears it. */
   seconds: number;
   rupees: number;
 }
@@ -102,7 +104,7 @@ async function place(question: Question): Promise<Outcome> {
   call.end("done");
   const found = proof as Extract<CallEvent, { type: "proof" }> | null;
   const base = {
-    language: question.language, kind: question.kind, says: question.says, want: question.want, heard: heard.join(" / "), spoken: spoken.at(-1) ?? "",
+    day: isoDay(Date.now()), language: question.language, kind: question.kind, says: question.says, want: question.want, heard: heard.join(" / "), spoken: spoken.at(-1) ?? "",
     answer: found?.answer ?? (watch ? `${watch.kind === "reminder" ? "Reminder" : "Callback"}: ${watch.about}, ${watch.kind === "reminder" ? new Date(watch.nextAt + 19_800_000).toISOString().slice(0, 16) : "checked every few hours"}` : ""),
     quotes: found?.quotes ?? [], url: found?.url ?? "", site: found?.site ?? "", seconds: answeredAt && saidAt ? Math.round((answeredAt - saidAt) / 100) / 10 : 0, rupees: Math.round(call.meter.rupees * 100) / 100,
   };

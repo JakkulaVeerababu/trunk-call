@@ -1,19 +1,10 @@
+import { timed, timedOut, timing } from "/timing.js";
+
 const $ = id => document.getElementById(id);
 const make = (tag, text = "", name = "") => Object.assign(document.createElement(tag), { textContent: text, className: name });
 const names = { right: "Right", none: "No answer", wrong: "Wrong" };
 
-// evals/calls.ts records the most recent operator text event. A timed-out lookup may
-// have an interim response, so keep those rows for grades but exclude their timings.
-const timedOut = call => call.result === "none" && /\b100\s+seconds\b|timed out/i.test(call.why ?? "");
-const timed = call => !timedOut(call) && call.spoken?.trim() && Number.isFinite(call.seconds) && call.seconds > 0;
 const seconds = n => n == null ? "—" : n.toFixed(1) + " s";
-function timing(calls) {
-  const times = calls.filter(timed).map(call => call.seconds).sort((a,b) => a-b);
-  const n = times.length;
-  if (!n) return { n };
-  const median = (times[Math.floor((n - 1) / 2)] + times[Math.floor(n / 2)]) / 2;
-  return { n, p50: median, p95: times[Math.ceil(.95 * n) - 1] };
-}
 
 function bars(rows, calls, key) {
   return rows.map(row => {

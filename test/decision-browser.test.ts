@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile, stat } from "node:fs/promises";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
@@ -32,13 +33,16 @@ test("the farmer demo uses isolated decisions, rings once, explains outcomes and
 
   // No microphone, network speech engine or audible output during tests.
   await page.addInitScript(() => {
-    const voices = [{lang:"en-IN"},{lang:"hi-IN"}];
-    Object.defineProperty(window, "speechSynthesis", {configurable:true, value:{
-      getVoices: () => voices,
-      speak: (line:SpeechSynthesisUtterance) => {document.body.dataset.voice = line.lang;},
-      cancel: () => {delete document.body.dataset.voice;}
+    Object.defineProperty(window, "Audio", {value:class {
+      private clip:string;
+      constructor(src:string) {this.clip = src;}
+      play() {
+        if (document.body.dataset.broken) return Promise.reject(Error("No sound device"));
+        document.body.dataset.voice = this.clip;
+        return Promise.resolve();
+      }
+      pause() {delete document.body.dataset.voice;}
     }});
-    Object.defineProperty(window, "SpeechSynthesisUtterance", {value:class {}});
     Object.defineProperty(window, "AudioContext", {value:class {
       state = "running";
       resume() {return Promise.resolve();}
@@ -73,7 +77,7 @@ test("the farmer demo uses isolated decisions, rings once, explains outcomes and
   await state("answer");
   assert.match(await page.innerText("#decision-caption"), /ఖర్చులు/);
   assert.match(await page.innerText("#decision-english"), /760 rupees/);
-  assert.equal(await page.getAttribute("body","data-voice"), "en-IN");
+  assert.equal(await page.getAttribute("body","data-voice"), "/samples/decision-te-met.mp3");
   await page.click("#decision-math summary");
   assert.match(await page.innerText("#decision-equation"), /₹15,260 − ₹14,500/);
   assert.match(await page.innerText("#decision-bid"),/at most ₹1,660/);
@@ -85,9 +89,9 @@ test("the farmer demo uses isolated decisions, rings once, explains outcomes and
   await next.click();
   assert.equal(await page.getAttribute("body","data-voice"), null);
   await next.click();
-  assert.equal(await page.getAttribute("body","data-voice"), "en-IN");
+  assert.equal(await page.getAttribute("body","data-voice"), "/samples/decision-te-met.mp3");
   await page.selectOption("#decision-language", "hi");
-  assert.equal(await page.getAttribute("body","data-voice"), "hi-IN");
+  assert.equal(await page.getAttribute("body","data-voice"), "/samples/decision-hi-met.mp3");
   await reset.click();
   assert.equal(await page.getAttribute("body","data-voice"), null);
 
@@ -112,13 +116,13 @@ test("the farmer demo uses isolated decisions, rings once, explains outcomes and
   assert.match(await page.innerText("#decision-caption"), /270 rupees/);
   await reset.click();
 
-  await page.evaluate(() => {window.speechSynthesis.getVoices = () => [];});
+  await page.evaluate(() => {document.body.dataset.broken = "1";});
   await page.check("#decision-unavailable");
   await submit.click();
   await next.click();
   await next.click();
   assert.match(await page.innerText("#decision-caption"), /could not verify/);
-  assert.match(await page.innerText("#decision-audio-status"), /No device voice/);
+  assert.match(await page.innerText("#decision-audio-status"), /could not play/);
   assert.doesNotMatch(await page.innerText("#decision-log"), /₹/);
   assert.ok(await page.isHidden("#decision-math"));
   await reset.click();
@@ -138,4 +142,12 @@ test("the farmer demo uses isolated decisions, rings once, explains outcomes and
   await submit.click();
   assert.ok(await submit.isVisible());
   assert.deepEqual(errors,[]);
+});
+
+test("every answer of the farmer demo has a saved voice in its own language", async () => {
+  const captions = JSON.parse(await readFile(new URL("../public/samples/decision.json", import.meta.url), "utf8"));
+  for (const lang of ["te","hi","en"]) for (const clip of ["met","early","short","unavailable"]) {
+    assert.ok(captions[lang][clip], lang + " " + clip);
+    assert.ok((await stat(new URL("../public/samples/decision-" + lang + "-" + clip + ".mp3", import.meta.url))).size > 10_000, lang + " " + clip);
+  }
 });

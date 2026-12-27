@@ -158,11 +158,12 @@ flowchart TD
 ### Recorded speech evaluation · 25 December 2026
 
 <!-- numbers -->
-**95 graded correct · 11 unanswered · 4 wrong** across 110 synthetic calls on an earlier build. Estimated Sarvam usage was **₹38.08**, excluding web searches.
+**95 graded correct · 11 unanswered · 4 wrong** across 110 synthetic calls on 25 December 2026. They measure the build of that day. Estimated Sarvam usage was **₹38.08**, excluding web searches.
 
-A [second audit](evals/audit.ts) flagged **six of the 95 positive grades** because the answers described wholesale market prices as retail prices. That leaves 89 positive grades without this flag. Independent review is still pending. Prism contributed to both answering and grading.
+A [second audit](evals/audit.ts) flagged **6 of the 95 positive grades** because the answers described wholesale market prices as retail prices. That leaves 89 positive grades without this flag. Independent review is still pending. Prism contributed to both answering and grading.
 
-Median response time was **15.7 seconds** and the 95th percentile was **66.6 seconds** across 107 timed replies. Three 100-second timeouts were excluded. Timing ended at the last recorded operator text with playback disabled. [Handset timing](docs/phone.md#measuring-a-response) requires a separate measurement.
+Median response time was **15.7 seconds** and the 95th percentile was **66.6 seconds** across 107 timed replies. We excluded 3 timeouts of 100 seconds. Timing ended at the last recorded operator text with playback disabled. [Handset timing](docs/phone.md#measuring-a-response) requires a separate measurement.
+<!-- /numbers -->
 
 [Explore the calls](https://13-234-200-110.sslip.io/report.html) · [Inspect the records](public/report.json) · [Read the methodology](docs/report-card.md) · [Review the prompts](evals/questions.ts)
 

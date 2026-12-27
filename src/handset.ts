@@ -1,4 +1,6 @@
 import { randomInt } from "node:crypto";
+import { wantsRepeat } from "./operator/quick-turn.ts";
+import { isListening } from "./turn-taking.ts";
 import type { Keeper } from "./watch.ts";
 import type { PhoneReply } from "./phone.ts";
 
@@ -47,9 +49,30 @@ export function acknowledged(text: string): boolean {
   if (/[?？]/u.test(text)) return false;
   const statement = clean(text.normalize("NFC").toLowerCase().replace(/[\u200c\u200d]/gu,"")
     .replace(/[,，।!.…]+/gu," ").replace(/’/gu,"'"))
-    .replace(/^(?:yes|yeah|ok(?:ay)?|అవును|అవునండి|సరే|ఓకే|हाँ|हां|जी) /u,"")
+    .replace(/^(?:(?:hello|yes|yeah|ok(?:ay)?|హలో|అవును|అవునండి|సరే|ఓకే|हैलो|हेलो|हाँ|हां|जी) )+/u,"")
     .replace(/ (?:thank you|thanks|ధన్యవాదాలు|థాంక్స్|धन्यवाद|जी)$/u,"");
   return receiptPhrases.some(phrase => phrase.test(statement));
+}
+
+/** "Who is this?" is a natural first reply to a number they do not know. */
+const whoIsThis = /^(?:(?:hello|హలో|हैलो|हेलो) )*(?:who (?:is this|is it|are you|is calling|is speaking)|ఎవరు(?: ?అండి| మీరు| మాట్లాడుతున్నారు| మాట్లాడేది)?|ఎవరండి|(?:आप )?कौन(?: है| हैं| हो| बोल रहा है| बोल रहे हैं| बोल रही है| बोल रही हैं)?)$/u;
+/**
+ * Whether the caller said that the update reached them, from the record of a finished call.
+ * People say hello, ask who it is or ask to hear it again first. Anything else, such as
+ * "I did not get it" or a new question, ends the search: a later "got it" is about that.
+ */
+export function receivedIn(transcript: unknown): boolean {
+  if (!Array.isArray(transcript)) return false;
+  for (const turn of transcript) {
+    if (turn?.role !== "user") continue;
+    // The original words come first. A translation can lose a "not".
+    const words = typeof turn.text === "string" && turn.text.trim() ? turn.text : turn.en_text;
+    if (typeof words !== "string" || !words.trim()) continue;
+    if (acknowledged(words)) return true;
+    const plain = clean(words.normalize("NFC").toLowerCase().replace(/[\u200c\u200d]/gu,"").replace(/[,.!?।]+/gu," "));
+    if (!isListening(words) && !wantsRepeat(words) && !whoIsThis.test(plain)) return false;
+  }
+  return false;
 }
 
 /** Handset only. The web receipt cannot request a call or supply a destination. */

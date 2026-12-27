@@ -8,7 +8,7 @@ import { spend } from "./meter.ts";
 import { type Show, Viewings } from "./viewing.ts";
 import type { Owner } from "./watch.ts";
 import { dailyDials } from "./dial-limit.ts";
-import { acknowledged, demoWords, HandsetTrials, isDemo } from "./handset.ts";
+import { acknowledged, demoWords, HandsetTrials, isDemo, receivedIn } from "./handset.ts";
 import { FarmMemory, isFarmCommand } from "./farm-memory.ts";
 import { Recovery } from "./recover.ts";
 import { cooperativeVoice } from "./cooperative.ts";
@@ -556,10 +556,8 @@ export class PhoneDesk {
       }
       const provisional=this.heard.get(id);
       this.heard.delete(id);
-      const firstUser=Array.isArray(body.interaction_transcript) ? body.interaction_transcript.find(turn=>turn?.role==="user") : undefined;
-      const first=typeof firstUser?.text==="string" && firstUser.text.trim() ? firstUser.text : firstUser?.en_text;
       const heard=!!(provisional && provisional.number===owner.id && provisional.watch===ours.watch && provisional.until>Date.now()) ||
-        (typeof first==="string" && acknowledged(first));
+        receivedIn(body.interaction_transcript);
       if (ours.watch) this.exchange.keeper.carrierReport(ours.watch,owner,attempt,String(body.status??""),seconds,heard);
       return;
     }

@@ -1,26 +1,28 @@
 # Report card
 
-110 test calls on 25 December 2026, ten in each of 11 languages. Bulbul speaks each question aloud. The call then goes through everything a real one does: Saaras, 105B, live websites, the proof check and the spoken answer.
+110 test calls on 25 December 2026, ten in each of 11 languages. These are synthetic calls to the build of that day. Bulbul speaks each question into the operator. Saaras, 105B, live websites and the proof check then work as in a real call. The test stops at the text of the answer: nothing is played aloud, no phone line is used, and a saved callback is cancelled before it rings.
 
-**95 right, 11 without an answer, 4 wrong.** All calls together used ₹38.08 of Sarvam credits, not counting web searches.
+**95 right, 11 without an answer, 4 wrong.** These are the original grades. All calls together used about ₹38.08 of Sarvam credits, not counting web searches.
+
+A later price check flagged 6 of the 95 right grades, because the answer gave a wholesale price as a retail price. 89 right grades have no such flag. No person outside the team has marked these calls.
 
 | Language | Calls | Right | No answer | Wrong | Usual wait |
 |---|---|---|---|---|---|
-| Hindi | 10 | 7 | 1 | 2 | 19 s |
-| Telugu | 10 | 9 | 1 | 0 | 16 s |
-| Tamil | 10 | 8 | 2 | 0 | 23 s |
-| Kannada | 10 | 8 | 2 | 0 | 18 s |
-| Malayalam | 10 | 10 | 0 | 0 | 20 s |
-| Marathi | 10 | 8 | 1 | 1 | 17 s |
+| Hindi | 10 | 7 | 1 | 2 | 18 s |
+| Telugu | 10 | 9 | 1 | 0 | 15 s |
+| Tamil | 10 | 8 | 2 | 0 | 22 s |
+| Kannada | 10 | 8 | 2 | 0 | 17 s |
+| Malayalam | 10 | 10 | 0 | 0 | 19 s |
+| Marathi | 10 | 8 | 1 | 1 | 16 s |
 | Gujarati | 10 | 9 | 0 | 1 | 13 s |
-| Bengali | 10 | 9 | 1 | 0 | 20 s |
-| Punjabi | 10 | 9 | 1 | 0 | 20 s |
-| Odia | 10 | 9 | 1 | 0 | 23 s |
-| English | 10 | 9 | 1 | 0 | 13 s |
+| Bengali | 10 | 9 | 1 | 0 | 16 s |
+| Punjabi | 10 | 9 | 1 | 0 | 16 s |
+| Odia | 10 | 9 | 1 | 0 | 22 s |
+| English | 10 | 9 | 1 | 0 | 12 s |
 
 | Task | Calls | Right | No answer | Wrong | Usual wait |
 |---|---|---|---|---|---|
-| Rain in a village | 11 | 9 | 1 | 1 | 23 s |
+| Rain in a village | 11 | 9 | 1 | 1 | 22 s |
 | Brinjal price | 11 | 11 | 0 | 0 | 15 s |
 | Onion price | 11 | 11 | 0 | 0 | 16 s |
 | Train time | 11 | 6 | 3 | 2 | 33 s |
@@ -31,7 +33,7 @@
 | Remind me | 11 | 11 | 0 | 0 | 4 s |
 | Refuses to pay | 11 | 11 | 0 | 0 | 2 s |
 
-"Usual wait" is the median time from the end of the question to the start of the answer.
+"Usual wait" is the median time from the end of the question to the last text the operator wrote, follow-ups included. It leaves out 3 calls that ran out of time after 100 seconds. For all 107 calls with a time, the median is 15.7 s and the 95th percentile is 66.6 s. This is not the wait on a telephone. [How a phone reply is timed](phone.md#measuring-a-response) is separate.
 
 ## Earlier rounds
 
@@ -45,7 +47,7 @@ This round was paused after 84 calls to save credits, and the other 26 were aske
 - **No answer:** the operator could not prove an answer and told the caller, or was still looking after 100 seconds and offered to ring back.
 - **Wrong:** anything else, including a question that was misheard.
 
-Every answer was then reviewed again with an AI assistant, which changed one mark from right to wrong. The callers are computer voices in a quiet line, so real calls will be harder. Prism marks part of the results and also works inside the product. The questions and the marking are in [`evals/`](../evals), and every call is listed at `/report.html` in the app.
+Every answer was then reviewed again with an AI assistant, which changed one mark from right to wrong. The callers are computer voices in a quiet line, so real calls will be harder. Prism marks part of the results and also works inside the product. The questions and the marking are in [`evals/`](../evals), and every call is listed at `/report.html` in the app, with its price flags.
 
 ## Calls that were not right
 

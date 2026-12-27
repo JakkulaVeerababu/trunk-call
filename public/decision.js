@@ -7,8 +7,7 @@ const minimum = get("minimum"), unavailable = get("unavailable"), language = get
 const presets = [...form.querySelectorAll("[data-minimum]")];
 const next = get("next"), reset = get("reset");
 const rupees = n => "₹" + n.toLocaleString("en-IN");
-const synth = window.speechSynthesis;
-let timer, bell, speech, pending, run, captions, index;
+let timer, bell, voice, pending, run, captions, index;
 
 let preset = 500;
 const choices = [...get("plan").querySelectorAll("button")];
@@ -59,9 +58,9 @@ function chime() {
   } catch { silence(); }
 }
 function stopVoice() {
-  if (!speech) return;
-  speech = null;
-  synth.cancel();
+  const playing = voice;
+  voice = null;
+  playing?.pause();
 }
 function answer() {
   clearTimeout(timer);
@@ -88,30 +87,21 @@ function answer() {
   next.textContent = "Replay answer";
   const status = get("audio-status");
   const muted = () => {
-    speech = null;
-    status.textContent = "No device voice available. Read the answer above.";
+    voice = null;
+    status.textContent = "The audio could not play. Read the answer above.";
     next.textContent = "Retry voice";
   };
-  try {
-    const voices = synth?.getVoices() ?? [];
-    const pick = id => voices.find(v => v.lang.split(/[-_]/)[0].toLowerCase() === id);
-    const voice = pick(lang) || pick("en");
-    if (!voice) return muted();
-    const fallback = lang !== "en" && voice !== pick(lang);
-    const line = new SpeechSynthesisUtterance(captions[fallback ? "en" : lang][clip]);
-    speech = line;
-    line.voice = voice;
-    line.lang = voice.lang;
-    status.textContent = fallback ? "English audio. This device has no voice for the selected language." : "Using your device’s voice.";
-    next.textContent = "Stop voice";
-    line.onend = () => {
-      if (speech !== line) return;
-      speech = null;
-      next.textContent = "Replay answer";
-    };
-    line.onerror = () => { if (speech === line) muted(); };
-    synth.speak(line);
-  } catch { muted(); }
+  // Bulbul spoke these twelve answers once. The page plays the saved files.
+  const line = new Audio("/samples/decision-" + lang + "-" + clip + ".mp3");
+  voice = line;
+  status.textContent = "Saved Bulbul voice. The prices are samples.";
+  next.textContent = "Stop voice";
+  line.onended = () => {
+    if (voice !== line) return;
+    voice = null;
+    next.textContent = "Replay answer";
+  };
+  line.play().catch(() => { if (voice === line) muted(); });
 }
 language.onchange = () => {
   if (ticket.dataset.state === "answer") answer();
@@ -190,7 +180,7 @@ next.onclick = () => {
     case "watching": advance(true); break;
     case "ring": answer(); break;
     case "answer":
-      if (speech) { stopVoice(); next.textContent = "Replay answer"; }
+      if (voice) { stopVoice(); next.textContent = "Replay answer"; }
       else answer();
       break;
   }
@@ -217,7 +207,6 @@ form.onsubmit = async event => {
     bell = new AudioContext();
     void bell.resume().catch(() => {});
   } catch { /* The visual incoming call works without sound. */ }
-  try { synth?.getVoices(); } catch { /* Text remains available. */ }
   ticket.dataset.state = "loading";
   showControls(false);
   get("clock").textContent = "Fast clock";

@@ -1,6 +1,12 @@
 /* A two-part ticket, with the caller's choices on paper and the operator on the line. */
 #decision{padding-top:clamp(38px,4vw,66px);margin-bottom:12px}
 #decision .eyebrow{margin-bottom:10px}
+#decision-plan{border-top:1px dashed #17243e61;margin-top:18px;padding-top:18px;font-size:15px;line-height:1.5}
+#decision-plan [role=group]{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+#decision-plan button{border:1px solid #17243e61;padding:7px 11px;border-radius:12px;min-height:44px;font:inherit;font-weight:650;font-size:14px;color:inherit}
+#decision-plan button[aria-pressed=true]{color:#fffdf8;background:var(--pine)}
+#decision-plan small{display:block;margin-top:7px}
+#decision-plan[hidden]{display:none}
 #decision h2 em{font:italic 490 1.04em/1 var(--serif);color:#bd4312}
 #decision h3{font-size:clamp(22px,2vw,30px);letter-spacing:-.045em;line-height:1.14;text-wrap:balance}
 .decision-voice,.decision-bar,.decision-label,.decision-controls,.decision-foot,.decision-target,.decision-target div,.decision-outage,#decision-preview dl div{display:flex;align-items:center;gap:10px}

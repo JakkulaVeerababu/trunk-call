@@ -11,6 +11,19 @@ const synth = window.speechSynthesis;
 let timer, bell, speech, pending, run, captions, index;
 
 let preset = 500;
+const choices = [...get("plan").querySelectorAll("button")];
+function showDeal(which) {
+  const deal = run?.alternatives?.[which];
+  if (!deal) return;
+  choices.forEach((button,i) => button.setAttribute("aria-pressed",String(i===which)));
+  const outcome = deal.gain < 0 ? "Farm pickup pays " + rupees(-deal.gain) + " more." :
+    deal.gain === 0 ? "Both pay the same." : "The mandi pays " + rupees(deal.gain) + " more.";
+  const fare = deal.maximumFare === null ? "Even a free ride misses your target." :
+    "To earn " + rupees(run.minimum) + " extra, pay at most " + rupees(deal.maximumFare) + " for transport.";
+  get("bid").textContent = deal.quantityKg + " kg · " + rupees(deal.transport) + " fare. " +
+    rupees(deal.marketNet) + " at the mandi vs " + rupees(deal.pickupNet) + " at the farm. " + outcome + " " + fare;
+}
+choices.forEach((button,i) => button.onclick = () => showDeal(i));
 function priceChanged(amount) {
   preset = amount;
   minimum.required = !preset;
@@ -63,6 +76,10 @@ function answer() {
   get("explain").textContent = final.net === null ? "No comparison was possible. You still got the agreed final update." :
     rupees(final.net) + " at Chittoor vs " + rupees(run.pickup) + " at the farm. Estimated gain of " + rupees(final.gain) + ".";
   get("reply").hidden = false;
+  if (get("plan").hidden && final.price !== null && run.alternatives?.length === choices.length) {
+    get("plan").hidden = false;
+    showDeal(0);
+  }
   get("caption").lang = lang;
   get("caption").textContent = captions[lang][clip];
   get("english").textContent = captions.en[clip];
@@ -147,6 +164,8 @@ function showControls(editing) {
   form.hidden = get("preview").hidden = !editing;
   get("history").hidden = get("run").hidden = editing;
   get("reply").hidden = get("math").hidden = true;
+  get("plan").hidden = true;
+  get("bid").textContent = "";
   get("math").open = false;
   get("log").replaceChildren();
   get("equation").replaceChildren();

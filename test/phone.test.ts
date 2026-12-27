@@ -26,6 +26,35 @@ function desk(most = 2, asking = () => false) {
 const say = (text: string) => ({ type: "operator", text }) as CallEvent;
 const task = (state: string) => ({ type: "task", state, goal: "g" }) as CallEvent;
 
+test("digits require a live interaction, current prompt and same caller, once only", async()=>{
+  let active=true;
+  const accepted:string[]=[];
+  const prompt={id:"opaque",question:"Accept these terms?"};
+  const make=((_:unknown,emit:Emit)=>({
+    heard:()=>emit(say(prompt.question)), delivered:()=>{}, waitingForCaller:()=>active,working:()=>false,
+    keypadPrompt:()=>active?prompt:undefined,
+    keypadAnswer:(id:string,d:string)=>{
+      if (!active || id!==prompt.id || !["1","2"].includes(d)) return false;
+      accepted.push(d);
+      active=false;
+      setImmediate(()=>emit(say("Accepted")));
+      return true;
+    }
+  })) as never;
+  const phone=new PhoneDesk(new Exchange(null),2,make,0);
+  const base={interaction_id:"call",caller:"9876543210",language:"en"};
+  const digit={...base,dtmf:"1",keypad_id:prompt.id};
+  await phone.turn(digit);
+  assert.equal((await phone.turn({...base,words:"Review market terms"})).keypad_id,prompt.id);
+  for(const bad of [{words:"yes"},{caller:"9876543211"},{caller:""},{keypad_id:"old"},{interaction_id:"no"},{dtmf:1},{dtmf:"11"}])
+    await phone.turn({...digit,...bad});
+  assert.equal((await phone.turn({...digit,dtmf:"3"})).say,prompt.question);
+  assert.deepEqual(accepted,[]);
+  assert.equal((await phone.turn(digit)).say,"Accepted");
+  await phone.turn(digit);
+  assert.deepEqual(accepted,["1"]);
+});
+
 test("only Indian mobile numbers are ever rung", () => {
   assert.equal(mobile("098765 43210"), "+919876543210");
   assert.equal(mobile("+91-98765-43210"), "+919876543210");

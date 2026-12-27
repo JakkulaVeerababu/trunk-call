@@ -46,6 +46,13 @@
       <button id="interrupt" type="button" disabled>Interrupt</button>
       <label><input type="checkbox" id="echo-guard">Pause mic when the operator speaks</label>
     </div>
+    <div id="digit-answer" class="later" role="group" aria-label="Confirm market details" hidden>
+      <strong>Are these details correct?</strong>
+      <p id="digit-question"></p>
+      <button type="button" data-key="1">1 · Yes</button>
+      <button type="button" data-key="2">2 · No</button>
+      <button type="button" data-key="3">3 · Show again</button>
+    </div>
     <div id="later-offer" class="later" hidden>
       <strong>Still checking</strong>
       <p>Let this tab ring when the answer is ready? Leave the tab open. Standard call costs apply.</p>
@@ -130,6 +137,21 @@
           <span>Draft a follow-up</span>
           <button type="button" id="revise-load">Change to 800 kg</button>
           <button type="button" id="net-alert">Alert above ₹15,000</button>
+          <details id="morning-options">
+            <summary>Farm plan now or tomorrow</summary>
+            <form id="morning-form" autocomplete="off">
+              <label>Tomorrow, 7–11:59 AM IST
+                <input type="time" id="morning-time" min="07:00" max="11:59" value="08:00" required>
+              </label>
+              <label><input type="checkbox" id="morning-weather"> Include weather at the first market</label>
+              <label>Public truck bulletin (optional)
+                <input type="text" id="morning-trucks" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="6 digits" title="Enter the six-digit public bulletin number">
+              </label>
+              <small>One call in this tab with fresh market checks. Keep it open. You'll confirm the details before scheduling.</small>
+              <button type="submit" id="plan-now">Draft plan for now</button>
+              <button type="submit">Draft morning brief</button>
+            </form>
+          </details>
         </div>
         <div id="proof-reason"></div>
         <details id="evidence"><summary id="source-title">Source excerpts</summary><ul id="proof-quote"></ul></details>

@@ -48,6 +48,7 @@ function signOut() {
   session++;
   pending?.abort();
   clearTimeout(expiry);
+  clearTimeout(hidePass);
   token = "";
   view = undefined;
   busy = false;
@@ -60,7 +61,7 @@ function signOut() {
   [$("title").textContent, $("intro").textContent] = original;
   message("");
 }
-let expiry;
+let expiry, hidePass;
 async function send(input, success = "") {
   if (busy) return;
   busy = true;
@@ -81,6 +82,11 @@ async function send(input, success = "") {
       message(data.problem || "Please check your request.", true);
       return;
     }
+    if (input.action === "pass") {
+      showPass(data);
+      message("");
+      return;
+    }
     view = data;
     $("login").reset();
     $("welcome").hidden = true;
@@ -91,7 +97,7 @@ async function send(input, success = "") {
         " · Public phone bulletin " + data.bulletin + ". Say “cooperative offers " + data.bulletin +
         "” or “cooperative trucks " + data.bulletin + "” on the phone line.");
     $("budget").textContent = data.quota.used + " of " + data.quota.limit +
-      " sponsored requests used today across the group. Joining a truck or asking for help uses one.";
+      " sponsored requests used today across the group. Joining a truck, asking for help or sending a family task uses one.";
     render();
     message(success);
   } catch {
@@ -332,10 +338,82 @@ function sales(admin) {
       "Share this record and my member ID with the coordinator for 30 days. I can delete it earlier.", "checkbox");
   }
 }
+function family(admin) {
+  const titles = { Transport: "Check transport", "Market price": "Check market price", Scheme: "Check scheme details" };
+  const labels = { pending: "Awaiting consent", accepted: "Accepted", declined: "Declined", done: "Reported done", withdrawn: "Withdrawn" };
+  const list = panel(admin ? "Tasks for you" : "Your family requests");
+  if (!view.errands.length) list.append(info("No family tasks yet."));
+  for (const item of view.errands) {
+    const p = post(list, titles[item.topic]);
+    p.append(info((admin ? "Member " + item.member + " · " : "") + date(item.created)), notice(labels[item.state]));
+    if (item.state !== "pending" && item.state !== "accepted") continue;
+    const change = (next, title, ask) => action(title, {
+      action: "respond", id: item.id, state: item.state, next, consent: true
+    }, "Updated. The other person can check the status on their desk.", ask);
+    const controls = make("div", "", "row");
+    if (!admin) controls.append(change("withdrawn", "Withdraw", "Withdraw this request? Your coordinator can see the change."));
+    else controls.append(item.state === "pending"
+      ? change("accepted", "Accept", "Do you agree to check this personally? The member can see your decision.")
+      : change("done", "Mark done", "Have you checked this and shared the result with the member?"),
+      change("declined", "Decline", "Decline this request and let the member know on their desk?"));
+    p.append(controls);
+  }
+  const side = panel(admin ? "Your choice" : "Ask your family coordinator");
+  side.append(info("Only this member and the family coordinator see each task. Check back here or say “status” on a desk call. Records expire after 14 days."));
+  if (admin) side.append(info("Accept a task only if you can help. Contact the member privately to agree on the details. Mark it done after you share the result."));
+  else {
+    const f = form(side, { action: "delegate" }, "Send request", "Request sent. Your coordinator can accept or decline.");
+    f.field("topic", "What should they check?", "select", titles);
+    f.field("consent", "Share this task and my member ID with my family coordinator. Use one request.", "checkbox");
+  }
+  side.append(info("This sends a request to the desk. It does not ring anyone, share sale records or grant access to your account."));
+}
+
+function showPass(data) {
+  const wrap = $("passForm");
+  if (!wrap || !/^\d{8}$/.test(data.code)) return;
+  const pass = notice(data.code.slice(0, 4) + " " + data.code.slice(4));
+  pass.classList.add("one-use");
+  pass.setAttribute("role", "status");
+  const hide = () => {
+    clearTimeout(hidePass);
+    wrap.replaceChildren(info("Pass hidden. A new one replaces it."), button("Get a new pass", render));
+  };
+  wrap.replaceChildren(info("One-use pass · Expires " + date(data.expires) + " IST"), pass,
+    info("Call from that mobile in private. Say “open desk”, then speak the eight digits one by one. This display hides after two minutes."),
+    button("Hide digits", hide));
+  hidePass = setTimeout(hide, 120000);
+}
+
+function voice(admin) {
+  const side = panel("One call, one pass");
+  if (admin && !view.family) {
+    side.append(info("Use your member account for private calls. To publish a public notice, select phone publication when creating a listing."));
+    return;
+  }
+  side.id = "passForm";
+  const f = form(side, { action: "pass" }, "Show my one-use pass", "");
+  f.field("number", "Indian mobile you will call from", "tel");
+  f.line("Valid for 15 minutes. Creating a new pass replaces the previous unused one. No text or call is sent. Your voice provider may retain audio and transcripts.");
+  f.field("consent", "Allow private desk access for one call from this mobile with the pass. I’ll speak in private.", "checkbox");
+  const help = panel("What to say");
+  help.append(notice("Open desk · డెస్క్ తెరువు · डेस्क खोलो"),
+    info("Call the Trunk Call line. Start with one of these phrases. Give only the temporary eight digits when prompted. Never say the long sign-in code."));
+  if (!admin) {
+    help.append(info("Say “trucks” to hear a route. Try “join 500” for 500 kg. Check the estimate before you confirm. Say “approve” or “leave” to review a change."),
+      info("Say “history” for your recorded net compared with your estimate. Say “next” for another entry."));
+  }
+  if (view.family) help.append(info(admin ? "Say “status” to hear a task, then “accept”, “decline” or “done”." :
+    "Say “family price”, “family transport” or “family scheme”. Ask for “status” or say “withdraw”."));
+  help.append(info("Changes require a separate “confirm”. Say “no” to skip. Say “stop” to close. Access ends after four minutes or when you hang up."));
+}
+
 function render() {
+  clearTimeout(hidePass);
   $("content").replaceChildren();
+  document.querySelector('[data-page="family"]').hidden = !view.family;
   for (const b of document.querySelectorAll("[data-page]")) b.setAttribute("aria-pressed", String(b.dataset.page === page));
-  ({ trips, offers, requests, sales })[page](view.account.coordinator);
+  ({ trips, offers, requests, sales, family, voice })[page](view.account.coordinator);
   clearTimeout(expiry);
   const next = [...view.trips, ...view.offers].map(t => t.until - Date.now()).filter(t => t > 0);
   if (next.length) expiry = setTimeout(() => {

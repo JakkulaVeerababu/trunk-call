@@ -13,6 +13,11 @@
 .report section { padding:clamp(16px,2.3vw,28px); border-radius:12px; box-shadow:0 4px 0 #97570b4d; overflow-wrap:anywhere; }
 .report .slip { font:16px/1.5 var(--sign); padding-bottom:38px; }
 .snapshot { background:var(--blue-deep); color:white; }
+#field .numbers dd{color:var(--blue-deep)}
+#field .numbers[hidden]{display:none}
+#field-method{font-size:15px;line-height:1.55;margin:12px 0 0}
+#field a{color:inherit;font-weight:700}
+#field{scroll-margin:22px}
 .snapshot h2 { color:white; }
 .snapshot>p { font-size:16px; margin:10px 0; color:#dae6f9; }
 .snapshot a { color:#ffdf54; }

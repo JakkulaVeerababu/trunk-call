@@ -2,6 +2,8 @@ import { createHmac, randomInt } from "node:crypto";
 import type { Keeper, Owner, Watch } from "./watch.ts";
 import { reminderTime } from "./operator/scheme-reminder.ts";
 import { QUOTE_LIFE_MS } from "./operator/markets.ts";
+import { Negotiator } from "./operator/negotiation-turn.ts";
+import { namedLanguage } from "./operator/quick-turn.ts";
 import { isoDay } from "./when.ts";
 import { CHECK_AGAIN_MINUTES, reminderReply } from "./reminder-reply.ts";
 
@@ -49,6 +51,8 @@ interface Session {
   ids?: string[];
   change?: Change;
   reminder?: string;
+  estimate?: { id: string; version: string; calculator: Negotiator };
+  preferred?: string;
 }
 
 function date(at: number, lang: string): string {
@@ -119,6 +123,7 @@ export class PrivateTasks {
   }
 
   async turn(id: string, number: string, words: string, lang: string, keeper: Keeper, delivery?: string) {
+    lang = this.sessions.get(id)?.preferred ?? lang;
     const now = this.now(), text = plain(words), say = sayIn(lang);
     const failed = say("I couldn't open private tasks. Use the same mobile and a valid task code.",
       "ప్రైవేట్ పనులు తెరవలేకపోయాను. అదే మొబైల్, సరైన కోడ్ వాడండి.", "निजी काम नहीं खुले। उसी मोबाइल से सही कोड दें।");
@@ -193,6 +198,7 @@ export class PrivateTasks {
     }
     const replay = /^(?:replay|repeat|మళ్ళీ|మళ్లీ|दोहराओ) (?:task )?([1-5])$/u.exec(text);
     if ((opened && session.recover) || missed.test(text) || replay) {
+      delete session.estimate;
       // A different reminder on this mobile must never replace the one that rang.
       const requested = session.delivery;
       const w = replay ? item(+replay[1]!) : opened && requested ? rows.find(r => r.id === requested)
@@ -205,11 +211,31 @@ export class PrivateTasks {
           "మార్కెట్ ధరల గడువు ముగిసింది. కొత్తగా పోల్చమని అడగండి.", "मंडी भाव पुराना है। नई तुलना माँगें।"));
       // Picking up a daily task immediately clears its old news for tomorrow.
       const spoken = w.news.spoken;
+      const trade = w.news.trade;
       if (w.state === "ringing") keeper.pickUp(w.id, owner);
+      if (trade && w.state === "delivered") {
+        const calculator = new Negotiator();
+        calculator.open(trade);
+        session.estimate = { id: w.id, version: version(w), calculator };
+      }
       if (w.kind === "reminder" && w.state === "delivered") session.reminder = w.id;
       const intro = say("Saved update. ", "నిల్వ చేసిన సమాచారం. ", "सहेजा हुआ उत्तर। ");
       const warning = w.kind === "reminder" ? "" : say(" Verify again before acting.", " మళ్ళీ నిర్ధారించుకోండి.", " फिर जाँच लें।");
       return reply(intro + date(at, lang) + " IST. " + spoken + warning);
+    }
+    const language = namedLanguage(words)?.id;
+    if (!opened && language && ["en", "hi", "te"].includes(language)) {
+      session.preferred = language;
+      return reply(sayIn(language)("Let's continue in English.", "తెలుగులో కొనసాగిద్దాం.", "हिंदी में बात करते हैं।"));
+    }
+    if (session.estimate) {
+      const saved = session.estimate;
+      const row = rows.find(w => w.id === saved.id && version(w) === saved.version);
+      if (row && !list.test(text)) {
+        const answer = saved.calculator.reply(words, lang, now);
+        if (answer) return reply(answer);
+      }
+      delete session.estimate;
     }
     if (opened || list.test(text)) return reply(session.ids.map((_, i) => {
       const w = item(i + 1);

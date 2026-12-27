@@ -56,7 +56,7 @@ check() {
 write_caddy() {
   local name=$1
   if [ -f "$WEB/.env" ]; then
-    printf '%s {\n\theader X-Robots-Tag noindex\n\thandle /phone/* {\n\t\treverse_proxy 127.0.0.1:8788\n\t}\n\thandle {\n\t\treverse_proxy 127.0.0.1:8080\n\t}\n}\n' "$name" > /etc/caddy/Caddyfile
+    printf '%s {\n\theader X-Robots-Tag noindex\n\thandle /internal/* {\n\t\trespond 404\n\t}\n\thandle /phone/* {\n\t\treverse_proxy 127.0.0.1:8788\n\t}\n\thandle {\n\t\treverse_proxy 127.0.0.1:8080\n\t}\n}\n' "$name" > /etc/caddy/Caddyfile
   else
     printf '%s {\n\treverse_proxy 127.0.0.1:8788\n}\n' "$name" > /etc/caddy/Caddyfile
   fi

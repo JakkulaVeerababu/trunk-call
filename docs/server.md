@@ -2,6 +2,18 @@
 
 The phone line needs a computer that never sleeps. This puts it on a small Ubuntu server.
 
+## Scheduled task storage
+
+Each service owns a separate `data/schedule.sqlite`. At first startup the server validates the previous `data/watches.json`, commits the queue and its revision, then retires the old file. It waits for storage before serving requests and persists phone reservations before sending a dial request. One writer per installation is supported. A stale writer or failed transaction pauses new calls. A missing database after migration or two conflicting queues requires operator review.
+
+Run `node scripts/schedule-check.ts` from each installation as its service user. It prints counts only. Before restarting, wait for active calls and imminent telephone deliveries to finish. Verify both services, the counts and the website’s `/api/health` response after the update. Keep `/internal/*` blocked at the reverse proxy. A green health result means the queue loaded and has reported no write failure. It does not test Sarvam.
+
+The scheduler permits two background searches at once. Each receives an isolated ₹3 estimated spending limit and a 170-second cancellation signal. A timed-out check backs off for five minutes or until an earlier agreed final check. Voice Agent telephony, provider-side charges and post-response token counts can fall outside this estimate. Daily limits still apply.
+
+### Recovery
+
+Stop the affected service first. Keep a restricted backup of the current database, marker and any journal. Prefer a storage-compatible release. If a legacy release is essential, check pending tasks before running `node scripts/schedule-check.ts --export-stopped` as the service user while stopped. It refuses to overwrite a file or export a pending morning brief or ringing task. Resolve those tasks first. The export contains private data. Archive the database and `schedule.migrated` marker together outside the active directory before starting the older release. Reconcile any in-flight dials with the provider. Import only the latest queue when moving forward again. Never restore a pre-dial snapshot over newer reservations.
+
 ## 1. Create the server
 
 On AWS EC2, in the Mumbai region: Ubuntu 24.04, 64-bit x86, 2 GB of memory (`t3.small`), 16 GB of disk, with ports 22, 80 and 443 open. Under **Advanced details → User data**, paste:

@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { inIndia, isoDay } from "./when.ts";
+import { currentSchedule } from "./store.ts";
 
 /** Private local operations summary. Never forward arbitrary strings from the files. */
 const languages = new Set(["en","hi","te","ta","kn","ml","mr","gu","bn","pa","od"]);
@@ -77,7 +78,7 @@ export function operations(day:string, queue:unknown, log:string|null, now = Dat
     for (const e of row.events) {
       if (!record(e) || typeof e.note !== "string" || !Number.isSafeInteger(e.at)) { dataQuality.skippedEvents++; continue; }
       if (!inPeriod(e.at)) continue;
-      if (e.note === "Scheduled") {
+      if (e.note === "Scheduled" || e.note.startsWith("Scheduled with one final update")) {
         bucket.scheduled++;
         if (trial) demos.scheduled++;
         if (!practice) {
@@ -129,9 +130,10 @@ async function optionalText(file:URL) {
 export async function localOperations(data:URL, day:string, now = Date.now()) {
   startOfDay(day);
   if (data.protocol !== "file:") throw new Error("Expected a local directory");
-  const records = await optionalText(new URL("watches.json",data));
+  const snapshot = currentSchedule(data);
+  const records = snapshot ? null : await optionalText(new URL("watches.json",data));
   const spend = await optionalText(new URL("spend/"+day+".log",data));
-  let queue: unknown = null;
+  let queue: unknown = snapshot ?? null;
   if (records !== null) {
     try { queue = JSON.parse(records); } catch { throw new Error("Malformed queue"); }
     if (!Array.isArray(queue)) throw new Error("Malformed queue");

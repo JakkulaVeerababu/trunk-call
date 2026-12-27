@@ -30,6 +30,7 @@ async function preview(inviteRequired = true, dailyLimitReached = false) {
       inviteRequired, invited:!inviteRequired, ready:!inviteRequired, webCallRupees:1.5,
       dailyLimitReached, languages:LANGUAGES, sites:[]
     }});
+    if (url.pathname === "/api/field-outcomes") return route.fulfill({json:{published:true,reviewed:"2026-12-27",attempts:8,independent:5,helped:1,requested:3,answered:2,acknowledged:1,timed:6,median:7.5,matched:4,conflicts:1}});
     if (url.pathname === "/api/report") {
       const calls = [20,10,40,30,99].map((seconds,i) => ({
         language:"Hindi", kind:"Market", spoken:"Reply", want:"Question", seconds, rupees:.5,
@@ -45,7 +46,7 @@ async function preview(inviteRequired = true, dailyLimitReached = false) {
       return route.fulfill({body:await readFile(new URL("../public/" + file, import.meta.url)),
         contentType:file.endsWith(".svg") ? "image/svg+xml" : "font/woff2"});
     }
-    if (!/^(?:(index|keypad)\.html|(type|secondary|console)\.css|app\.js|desk\.(css|js)|style\.css|report\.(js|css|html))$/.test(file)) return route.abort();
+    if (!/^(?:(index|keypad|field)\.html|(type|secondary|console|visit)\.css|(app|outcomes|field)\.js|desk\.(css|js)|style\.css|report\.(js|css|html))$/.test(file)) return route.abort();
     const type = file.endsWith("css") ? "text/css" : file.endsWith("js") ? "application/javascript" : "text/html";
     return route.fulfill({body:await readFile(new URL("../public/" + file, import.meta.url)),contentType:type + ";charset=utf-8"});
   });
@@ -102,7 +103,25 @@ test("live call shows a capped estimate and prepares quantity and alert follow-u
     assert.match(await page.inputValue("#say"),/800 kilograms/);
     await page.click("#net-alert");
     assert.match(await page.inputValue("#say"),/15000 rupees/);
+    await page.click("#morning-options summary");
+    await page.fill("#morning-time","09:20");
+    await page.check("#morning-weather");
+    await page.fill("#morning-trucks","042456");
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.click("#plan-now");
+    assert.equal(await page.inputValue("#say"),"Farm plan now with weather and trucks 042456");
+    await page.click("#morning-options summary");
+    await page.click("#morning-form button:not(#plan-now)");
+    assert.equal(await page.inputValue("#say"),"Morning brief tomorrow at 09:20 AM with weather and trucks 042456");
     assert.equal(sent.filter(type=>type==="text").length,1);
+    send({type:"keypad",id:"q",question:"Do you approve these details?"});
+    await page.click('#digit-answer [data-key="3"]');
+    assert.match(await page.innerText("#lcd-text"),/approve/);
+    assert.equal(sent.filter(type=>type==="keypad").length,0);
+    await page.click('#digit-answer [data-key="1"]');
+    await page.waitForSelector("#digit-answer",{state:"hidden"});
+    assert.equal(sent.filter(type=>type==="keypad").length,1);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   } finally { await close(); }
 });
 
@@ -116,11 +135,38 @@ test("daily limit preserves the free reminder and prevents live calls or uploads
   } finally { await close(); }
 });
 
+test("a participant must consent separately to a field export and practice is excluded",async()=>{
+  const {page,close}=await preview();
+  try {
+    await page.goto("http://localhost:8826/field.html");
+    await page.check("#consent");
+    await page.selectOption("#result","Independent");
+    await page.click("#trial button");
+    assert.equal(await page.isDisabled("#review-export"),true);
+    await page.check("#consent");
+    await page.check("#public-consent");
+    await page.selectOption("#result","Disconnected");
+    await page.click("#trial button");
+    assert.equal(await page.isEnabled("#review-export"),true);
+    assert.equal(await page.isChecked("#public-consent"),false);
+    const file=page.waitForEvent("download");
+    await page.click("#review-export");
+    const rows=JSON.parse(await readFile(await (await file).path(),"utf8"));
+    assert.equal(rows.length,1);
+    assert.equal(rows[0].result,"Disconnected");
+    await page.selectOption("#channel","Free practice");
+    assert.equal(await page.isDisabled("#public-consent"),true);
+  } finally {await close();}
+});
+
 test("report preserves original grades and excludes timed-out interim replies from percentiles",async () => {
   const {page,close} = await preview();
   try {
     await page.click('a[href="/report.html"]');
     await page.waitForSelector("#report");
+    await page.waitForSelector("#field-counts dd");
+    assert.match(await page.innerText("#field-counts"),/5 \/ 8/);
+    assert.match(await page.innerText("#field-counts"),/7.5 s/);
     assert.equal(await page.innerText("#p50"),"25.0 s");
     assert.equal(await page.innerText("#p95"),"40.0 s");
     assert.equal(await page.innerText("#graded"),"4 / 5");

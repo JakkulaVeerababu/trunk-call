@@ -1,4 +1,5 @@
 import { inIndia } from "./when.ts";
+import { negotiate } from "./operator/negotiation.ts";
 import { mandiRow, marketSpelling } from "./operator/market-data.ts";
 import { type Comparison, type ComparisonResult, type QuoteBook } from "./operator/markets.ts";
 import { advantageAlert, advantageCondition, pickupValue } from "./operator/offer.ts";
@@ -57,7 +58,17 @@ export function decisionDemo(query: URLSearchParams) {
     const decision = report.met ? "met" : final ? (verified ? "short" : "unavailable") : (verified ? "wait" : "retry");
     steps.push({time, decision, price:verified ? price : null,
       net:verified ? report.target / 100 : null, gain:verified ? report.margin / 100 : null});
-    if (decision !== "wait" && decision !== "retry") return {sample:true, minimum, pickup, outcome:decision, steps};
+    if (decision !== "wait" && decision !== "retry") {
+      // These alternatives are a calculation on the last *verified* sample.
+      // No stale estimate survives the outage case.
+      const alternatives = verified && price !== null ? [[500,1400],[500,2200],[300,1400]].map(pair=>{
+        const [quantityKg, transport]=pair as [number,number];
+        const deal=negotiate({quantityKg,transport,marketPerKg:price,pickupPerKg:buyer.perKg,commissionPct:2,minimum});
+        if (!deal) throw Error("Invalid sample costs");
+        return {quantityKg,transport,...deal};
+      }) : [];
+      return {sample:true, minimum, pickup, outcome:decision, steps, alternatives};
+    }
   }
   throw new Error("Sample did not reach its final check");
 }

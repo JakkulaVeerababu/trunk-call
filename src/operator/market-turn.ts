@@ -69,12 +69,12 @@ export function reviseMarkets(before: Comparison, args: Record<string, unknown>)
 }
 
 /** Keep the words intact. Only normalize spoken-command punctuation and local numerals. */
-function utterance(text: string): string {
+export function utterance(text: string): string {
   return text.normalize("NFC").replace(/([్्])[\u200c\u200d]/gu, "$1").trim().replace(/\s+/g, " ").replace(/[.!।]$/, "")
     .replace(/[౦-౯०-९]/gu, d => String(d.charCodeAt(0) - (d >= "౦" ? 0x0c66 : 0x0966)));
 }
 
-function rupeeValue(text: string): number | null {
+export function rupeeValue(text: string): number | null {
   return /^(?:\d+|\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text) ? Number(text.replaceAll(",", "")) : null;
 }
 

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Cooperative, deskPath, DeskError } from "./cooperative-store.ts";
+import { DeskCalls, type DeskMessage } from "./cooperative-calls.ts";
 
 let instance: Cooperative | undefined;
 function store() {
@@ -9,7 +10,42 @@ function store() {
   return instance = new Cooperative(deskPath);
 }
 export function cooperativeAction(token: string, input: unknown) {
+  if (typeof input === "object" && input && "action" in input && input.action === "pass") {
+    const { number, consent } = input as Record<string, unknown>;
+    if (typeof number !== "string") throw new DeskError("Enter a mobile number.");
+    return store().issuePass(token, number, consent);
+  }
   return store().action(token, input);
+}
+
+export function truckCount(pin: string, now: number): number | null {
+  if (!/^\d{6}$/.test(pin)) return null;
+  try { return store().truckCount(pin, now); } catch { return null; }
+}
+
+// Phone and web run under different OS accounts. The phone process has no
+// direct access to the cooperative's private database.
+export async function publicTrucks(pin:string,now:number):Promise<number|null> {
+  if (!/^\d{6}$/.test(pin)) return null;
+  if (process.env.TRUNK_BULLETIN_WEB!=="1") return truckCount(pin,now);
+  try {
+    const reply=await fetch("http://127.0.0.1:8080/internal/trucks",{
+      method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({pin}),
+      redirect:"error",signal:AbortSignal.timeout(1500)
+    });
+    if (!reply.ok) return null;
+    const {count}=await reply.json() as {count:unknown};
+    return typeof count==="number" && Number.isSafeInteger(count) && count>=0 ? count : null;
+  } catch { return null; }
+}
+
+let deskCalls: DeskCalls | undefined;
+export function deskTurn(message: DeskMessage) {
+  try {
+    return (deskCalls ??= new DeskCalls(store())).turn(message);
+  } catch {
+    return { say: "Private desk unavailable. Check with your organiser.", status: "ended" } as const;
+  }
 }
 
 const attempts = new Map<string, { until: number; count: number }>();

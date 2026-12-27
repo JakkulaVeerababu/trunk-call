@@ -32,6 +32,24 @@ Rotation replaces a lost code, including a coordinator code. Revocation removes 
 
 ## Try a complete workflow
 
+### Use a private phone session
+
+Sign in and choose **Phone access**. With the caller’s consent, enter the mobile that will call, then obtain a one-use pass. A trusted organiser can also issue one in person with `node src/cooperative-admin.ts pass GROUP ACCOUNT_ID` on the web server. The command prompts for the mobile. The eight-digit pass lasts 15 minutes, replaces any unused pass for that account and can only be redeemed on the specified line. The phone service must forward the actual calling number. Keep the long-lived account code off the voice channel. Provider audio and transcripts may be retained.
+
+On a new call, say **“Open desk”**, **“డెస్క్ తెరువు”** or **“डेस्क खोलो”** in private and provide the one-use pass when asked. Access ends after four minutes or on hang-up. Say **“Stop”** to close earlier. No phone session starts a new call or sends a personal message.
+
+| Task | What to say |
+| --- | --- |
+| Join a route | Say “trucks” and “next” to find a route. Say “join 500” for 500 kg and review the estimate. Say “confirm” to join. |
+| Review a fare | Say “approve” or “leave” and confirm separately. Changed loads invalidate earlier approvals. A human coordinator still confirms the shares. |
+| Review past decisions | Say “history” and “next” to hear your own recorded settlement compared with your estimate. These amounts are self-reported. |
+| Request family help | A family member says “family transport”, “family price” or “family scheme”. Review and confirm. Say “status” or “withdraw” later. |
+| Respond to a family request | The family coordinator says “status”, then “accept”, “decline” or “done”. Changes require a separate confirmation. The recipient must check the desk. |
+
+The web process owns the desk. Set `TRUNK_BULLETIN_WEB=1` on a separate phone process on the same host. Block `/internal/*` at the public proxy. Only the web account should have access to the desk database.
+
+### Use the web desk
+
 1. The coordinator signs in and proposes a route, fare, capacity and closing time in India. Confirm the source. Leave phone publication unchecked for a private proposal.
 2. Two members sign in separately, review the route and opt in with whole kilograms. Refresh the first member’s desk after the second joins. Each person approves their own exact share. Changes in membership reset approval for everyone. After all approvals the coordinator confirms the group shares. All bookings and payments remain with the people involved.
 3. A coordinator posts a local price or buyer offer with the source, crop, grade, area and gross rate per kilogram. These are coordinator attestations. Confirm terms with the original source. Listings expire within 48 hours and truck proposals within seven days.

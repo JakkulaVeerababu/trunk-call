@@ -20,6 +20,14 @@
   </nav>
 </header>
 <div class="heading"><p class="kicker">Archived evaluation</p><h1>Report card</h1><p id="lead" role="status">Loading saved results…</p></div>
+<div class="report">
+  <section class="slip wide" id="field" aria-labelledby="field-title">
+    <div class="intro"><h2 id="field-title">Real-world outcomes</h2><a href="/field.html">Record a trial →</a></div>
+    <p id="field-status" role="status">Checking for reviewed participant trials…</p>
+    <dl id="field-counts" class="numbers" hidden></dl>
+    <p id="field-method">A volunteer tries one task by handset or live web. We include unsuccessful attempts and count help separately. Publication requires consent and at least five participants. Practice and synthetic calls are excluded.</p>
+  </section>
+</div>
 <main class="report" id="report" hidden>
   <section class="snapshot wide" aria-label="Archived evaluation">
     <div class="intro">
@@ -63,5 +71,6 @@
   </section>
 </main>
 <script type="module" src="/report.js"></script>
+<script type="module" src="/outcomes.js"></script>
 </body>
 </html>

@@ -350,6 +350,11 @@ body.console {
 .signal summary,.routine-box summary{cursor:pointer}
 .routine-box{margin-top:13px;border-top:1px solid #d5d6bd;padding-top:12px;font-size:14px}
 .routine-box summary{font-weight:700}
+.console #morning-options {flex:1 1 100%;min-width:0}
+.console #morning-options summary {cursor:pointer;color:var(--ink);font-weight:600;padding:10px 0}
+.console #morning-form {display:grid;gap:12px;padding:12px;border-radius:10px;background:#fff9ea;font-size:15px}
+.console #morning-form input:not([type=checkbox]) {display:block;margin-top:4px;max-width:100%;min-width:0;padding:8px;border:1px solid #b8ab94;border-radius:8px;background:white;color:inherit;font:inherit}
+.console #morning-form input[type=checkbox] {width:18px;height:18px;vertical-align:middle}
 .console #routine{display:grid;grid-template-columns:1fr minmax(120px,36%);align-items:end;gap:10px;margin-top:12px}
 .console #routine label{display:grid;gap:4px;min-width:0}
 .console #routine label.optin{display:flex;align-items:center;gap:9px}

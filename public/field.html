@@ -24,6 +24,7 @@
 <div class="pair"><label>Wait in seconds<input id="seconds" type="number" inputmode="decimal" step="0.1" min="0" max="86400" placeholder="If measured"></label>
 <label>Source checked<select id="checked"><option>Not checked</option><option>Matches</option><option>Conflict</option><option>Not applicable</option></select></label></div>
 <p class="thin">Measure from the end of the question to the first useful reply. Verify any price against the source, grade, date and unit. Skip personal details.</p>
+<label class="check"><input type="checkbox" id="public-consent"> Optional. This is a real participant who separately agreed to include this result in public totals. The attempt will be eligible for private review.</label>
 <button class="loud" type="submit">Add observation</button>
 </form></section>
 <section class="card"><div class="cap serial">Results on this device</div><div class="pad stack">
@@ -31,6 +32,8 @@
 <div class="stats" id="stats" aria-live="polite"></div>
 <p id="detail" class="thin"></p>
 <div class="row"><button id="download" class="loud" disabled>Export CSV</button><button id="undo" disabled>Undo last</button></div>
+<button type="button" id="review-export" disabled>Export consented results for review</button>
+<p class="thin">The review file stays on your device. It includes only consenting handset and live web trials in the selected channel. Keep it private.</p>
 <p id="message" role="status" class="notice">No observations yet. A simulated run does not count as a human field trial.</p>
 <details><summary>Trial procedure</summary><p>Give a volunteer a goal in their preferred language, such as “Find which market leaves you more for 500 kg of tomatoes after these charges.” Ask them to try unaided. Record any help and include unsuccessful attempts.</p><p>For callbacks, record the furthest step observed. Choose Acknowledged when the recipient confirms completion. The answered fraction includes only callbacks that rang. A browser chime only verifies the browser. Export each channel separately.</p></details>
 </div></section></div>

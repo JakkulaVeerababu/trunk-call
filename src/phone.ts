@@ -11,6 +11,7 @@ import { dailyDials } from "./dial-limit.ts";
 import { acknowledged, demoWords, HandsetTrials, isDemo } from "./handset.ts";
 import { FarmMemory, isFarmCommand } from "./farm-memory.ts";
 import { cooperativeVoice } from "./cooperative.ts";
+import { MemberLines } from "./cooperative-line.ts";
 import { PrivateTasks, startsPrivate, taskRequest } from "./private-tasks.ts";
 
 async function bulletin(words:string, lang:string):Promise<string|null> {
@@ -33,6 +34,8 @@ async function bulletin(words:string, lang:string):Promise<string|null> {
  * here, and reads our words out. Setup: docs/phone.md.
  */
 export interface PhoneReply {
+  /** Opaque single-use read-back handle for a digit-capable gateway. Never speak. */
+  keypad_id?:string;
   /** Read out word for word. */
   say: string;
   /** working: call /phone/wait again. listening: let the caller speak. ended: hang up. */
@@ -103,6 +106,7 @@ export function ourCall(body: unknown): { to: string; watch: string } | null {
 const signature = (to: string, watch: string): string => createHmac("sha256", process.env.PHONE_SECRET ?? "").update(`${to} ${watch}`).digest("hex");
 
 export class PhoneDesk {
+  private members = new MemberLines();
   private farms = new FarmMemory(process.env.PHONE_SECRET ?? "");
   private privateTasks = new PrivateTasks(process.env.PHONE_SECRET ?? "");
   readonly trials = new HandsetTrials();
@@ -127,13 +131,33 @@ export class PhoneDesk {
   }
 
   /** The caller said something. */
-  async turn(body: { interaction_id?: unknown; caller?: unknown; language?: unknown; words?: unknown }): Promise<PhoneReply> {
+  async turn(body: { interaction_id?: unknown; caller?: unknown; language?: unknown; words?: unknown; dtmf?:unknown; keypad_id?:unknown }): Promise<PhoneReply> {
     const id = String(body.interaction_id ?? "");
     const words = String(body.words ?? "").trim();
+    if (body.dtmf!==undefined || body.keypad_id!==undefined) {
+      const live=this.open.get(id);
+      const rejected:PhoneReply={say:"Please answer the current question by voice.",status:"listening"};
+      if (!live || words || live.ended || live.owner.taskKey || live.owner.id!==mobile(body.caller) ||
+          live.lines.length || this.privateTasks.active(id)) return rejected;
+      const prompt=live.call.keypadPrompt?.();
+      if (!prompt || prompt.id!==body.keypad_id) return rejected;
+      if (body.dtmf==="3") return {say:prompt.question,keypad_id:prompt.id,status:"listening"};
+      if (!live.call.keypadAnswer(body.keypad_id,body.dtmf)) return rejected;
+      return this.next(live,FIRST_WAIT_MS);
+    }
     if (!id || !words) return { say: "", status: "listening" };
     let line = this.open.get(id);
     const number = mobile(body.caller);
     const trialLanguage = languageOf(body.language, words, line?.language).id;
+    if (this.members.accepts(id, words)) {
+      if (line) {
+        line.show.close(true);
+        line.call.end("Please start a new desk call.", false);
+        return { say: "Say open desk at the beginning of a new call.", status: "ended" };
+      }
+      return this.members.turn(id, number, words, trialLanguage,
+        this.passes.accepts(number) && !budget.reached() && this.open.size + this.members.size < this.most);
+    }
     const returning = number && !line ? this.exchange.privateDelivery({ kind:"phone", id:number }) : undefined;
     const taskMode = !!returning || this.privateTasks.active(id) || taskRequest(words);
     if (line && ((number && line.owner.id !== number) || (!number && (taskMode || line.owner.taskKey)))) {
@@ -145,7 +169,7 @@ export class PhoneDesk {
       return { say: demoWords(trialLanguage)[4], status: "ended" };
     if (!taskMode && !line?.owner.taskKey && (this.trials.handles(id) || isDemo(words))) {
       const reply = this.trials.turn(id, number, trialLanguage, words,
-        this.passes.accepts(number) && canRingPhones() && !budget.reached() && (!!line || this.open.size < this.most),
+        this.passes.accepts(number) && canRingPhones() && !budget.reached() && (!!line || this.open.size + this.members.size < this.most),
         this.exchange.keeper);
       if (reply) return reply;
       return {say:"This phone demonstration has ended.",status:"ended"};
@@ -155,7 +179,7 @@ export class PhoneDesk {
       if (!this.passes.accepts(caller) && !(caller && this.exchange.newsToldTo({ kind: "phone", id: caller })))
         return {say: "This is a private demo line. Please activate your invitation on the project page.", status:"ended"};
       if (budget.reached()) return { say: "The operator has reached the limit for today. Please call again tomorrow.", status: "ended" };
-      if (this.open.size >= this.most) return { say: "All lines are busy. Please try again in a few minutes.", status: "ended" };
+      if (this.open.size + this.members.size >= this.most) return { say: "All lines are busy. Please try again in a few minutes.", status: "ended" };
       if (!returning && startsPrivate(words)) {
         const issued = caller && canRingPhones() && this.privateTasks.issue(id, caller, trialLanguage, this.exchange.keeper);
         if (!issued) return { say: "Private tasks are unavailable on this line.", status: "ended" };
@@ -246,6 +270,10 @@ export class PhoneDesk {
     spend("Voice Agents", Math.ceil(seconds / 60) * 3.5 + Math.ceil(seconds / 30) * 0.2);
     const line = this.open.get(id);
     line?.call.end("You hung up.");
+    if (this.members.handles(id)) {
+      this.members.close(id);
+      return;
+    }
     if (ours) {
       const owner: Owner = { kind: "phone", id: ours.to };
       this.exchange.rungOff(owner, ours.watch);
@@ -341,10 +369,13 @@ export class PhoneDesk {
     const lasting = ready.filter((one) => !one.passing);
     const say = (lasting.length ? lasting : ready).map((one) => one.text).join(" ");
     if (say) line.call.delivered();
-    return { say, status: line.ended ? "ended" : line.call.waitingForCaller() || (!line.busy && !line.call.working()) ? "listening" : "working" };
+    const prompt=line.call.keypadPrompt?.();
+    const keypad=prompt && !line.owner.taskKey && lasting.some(item=>item.text===prompt.question) ? {keypad_id:prompt.id} : {};
+    return { say, ...keypad, status: line.ended ? "ended" : line.call.waitingForCaller() || (!line.busy && !line.call.working()) ? "listening" : "working" };
   }
 
   private sweep(): void {
+    this.members.sweep();
     this.privateTasks.sweep();
     try { this.farms.sweep(); } catch { console.error("Farm profile cleanup unavailable"); }
     for (const line of this.open.values()) if (Date.now() - line.usedAt > 120_000) line.call.end("The line went quiet.");

@@ -53,6 +53,10 @@ interface Trip extends Listing {
   loads: Load[]; agreed: boolean;
 }
 interface Request extends Post { member: string; topic: string; note: string; reply?: string }
+interface Errand extends Post {
+  member: string; topic: "Transport" | "Market price" | "Scheme";
+  state: "pending" | "accepted" | "declined" | "done" | "withdrawn";
+}
 interface Sale extends Post {
   member: string; crop: string; kg: number; paise: number; charges: number;
   expected: number; net: number; witnessed?: number;
@@ -61,6 +65,7 @@ interface Desk {
   family?: boolean;
   name: string; quota: number; day: string; used: number;
   offers: Offer[]; trips: Trip[]; requests: Request[]; sales: Sale[];
+  errands?: Errand[];
   receipts: Record<string, { timestamp: number; hash: string }>;
 }
 interface Account { id: string; coordinator: boolean }
@@ -80,6 +85,7 @@ function trim(desk: Desk, now: number) {
   desk.trips = desk.trips.filter(t => t.until > now);
   desk.sales = desk.sales.filter(s => now - s.created < 30 * DAY);
   desk.requests = desk.requests.filter(r => now - r.created < 14 * DAY);
+  desk.errands = (desk.errands ?? []).filter(r => now - r.created < 14 * DAY);
   for (const [key, value] of Object.entries(desk.receipts))
     if (now - value.timestamp >= DAY) delete desk.receipts[key];
 }
@@ -188,6 +194,33 @@ function mutate(d: Desk, a: Account, input: Input, now: number) {
       }
       break;
     }
+    case "delegate": {
+      memberOnly();
+      check(d.family, "Private family desk required.", 403);
+      requiredConsent(input.consent);
+      const topic = pick(input.topic, ["Transport", "Market price", "Scheme"] as const);
+      const errands = d.errands ??= [];
+      check(errands.length < 500 && !errands.some(r => r.member === member && r.topic === topic &&
+        (r.state === "pending" || r.state === "accepted")), "Already requested or desk full.", 409);
+      sponsored(d);
+      errands.unshift({ ...post(), topic, state: "pending" });
+      break;
+    }
+    case "respond": {
+      check(d.family, "Private family desk required.", 403);
+      requiredConsent(input.consent);
+      const item = find((d.errands ?? []).filter(r => a.coordinator || r.member === member), input.id);
+      check(input.state === item.state, "Refresh and review the current request.", 409);
+      if (a.coordinator) {
+        check(item.state === "pending" || item.state === "accepted", "Request closed.", 409);
+        item.state = item.state === "pending" ? pick(input.next, ["accepted", "declined"] as const)
+          : pick(input.next, ["done", "declined"] as const);
+      } else {
+        check(input.next === "withdrawn" && ["pending","accepted"].includes(item.state), "Cannot withdraw.", 409);
+        item.state = "withdrawn";
+      }
+      break;
+    }
     case "request": {
       memberOnly();
       requiredConsent(input.consent);
@@ -255,6 +288,7 @@ function view(d: Desk, account: Account, bulletin: string) {
   return {
     name: d.name, family: !!d.family, bulletin: d.family ? "" : bulletin, account, offers: d.offers, trips, sales,
     requests: d.requests.filter(r => coordinator || r.member === id),
+    errands: (d.errands ?? []).filter(r => coordinator || r.member === id),
     quota: { limit: d.quota, used: d.used },
     reported: metrics(sales.filter(s => !s.witnessed)), reviewed: metrics(sales.filter(s => s.witnessed))
   };
@@ -275,7 +309,9 @@ export class Cooperative {
     this.db.exec(
       "CREATE TABLE IF NOT EXISTS desks (id TEXT PRIMARY KEY, bulletin TEXT UNIQUE NOT NULL, snapshot TEXT NOT NULL);" +
       "CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, org TEXT REFERENCES desks(id), coordinator INTEGER, token TEXT UNIQUE NOT NULL);" +
-      "CREATE INDEX IF NOT EXISTS by_org ON accounts(org);"
+      "CREATE INDEX IF NOT EXISTS by_org ON accounts(org);" +
+      "CREATE TABLE IF NOT EXISTS desk_tickets (account TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE," +
+      " proof TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL);"
     );
   }
 
@@ -342,12 +378,14 @@ export class Cooperative {
         check(row, "Unknown account.");
         if (command === "rotate") {
           const token = issue();
+          this.db.prepare("DELETE FROM desk_tickets WHERE account=?").run(value);
           this.db.prepare("UPDATE accounts SET token=? WHERE id=? AND org=?").run(digest(token), value, org);
           return { org, bulletin, id: value, token };
         }
         check(command === "revoke" && !row.coordinator, "Rotate the coordinator code instead.");
         this.db.prepare("DELETE FROM accounts WHERE id=? AND org=?").run(value, org);
         desk.requests = desk.requests.filter(r => r.member !== value);
+        desk.errands = desk.errands?.filter(r => r.member !== value);
         desk.sales = desk.sales.filter(s => s.member !== value);
         for (const trip of desk.trips) {
           if (trip.loads.some(l => l.member === value)) {
@@ -363,10 +401,15 @@ export class Cooperative {
 
   action(token: string, raw: unknown): DeskView {
     check(typeof token === "string" && /^[A-Za-z0-9_-]{43}$/.test(token), "Check your private access code.", 401);
+    return this.authenticatedAction(digest(token), raw);
+  }
+
+  /** Internal only. Never accept this credential from an HTTP body. */
+  authenticatedAction(credential: string, raw: unknown): DeskView {
     check(raw && typeof raw === "object" && !Array.isArray(raw));
     const input = raw as Input;
     return this.tx(() => {
-      const row = this.db.prepare("SELECT id, org, coordinator FROM accounts WHERE token=?").get(digest(token));
+      const row = this.db.prepare("SELECT id, org, coordinator FROM accounts WHERE token=?").get(credential);
       check(row, "Check your private access code.", 401);
       const org = String(row.org), account = { id: String(row.id), coordinator: !!row.coordinator };
       const now = this.now();
@@ -389,6 +432,66 @@ export class Cooperative {
     });
   }
 
+  /** Preview the exact share without returning other members' loads. Join rechecks the same revision. */
+  proposedShare(credential: string, id: string, revision: number, weight: number) {
+    return this.tx(() => {
+      const row = this.db.prepare("SELECT id, org FROM accounts WHERE token=? AND coordinator=0").get(credential);
+      check(row, "Check your private access code.", 401);
+      const trip = find(this.load(String(row.org), this.now()).desk.trips, id);
+      check(trip.revision === revision && !trip.agreed && trip.loads.length < 40 &&
+        !trip.loads.some(l => l.member === row.id) && trip.loads.reduce((s, l) => s + l.kg, kg(weight)) <= trip.capacity,
+        "Review the route again.", 409);
+      return splitFare(trip.fare, [...trip.loads.map(l => l.kg), weight]).at(-1)!;
+    });
+  }
+
+  /** One active pass per account. Neither the mobile nor the eight digits are stored. */
+  private ticket(account: string, number: string) {
+    const mobile = number.replace(/[ -]/g, "").replace(/^(?:\+?91|0)(?=\d{10}$)/, "");
+    check(/^[6-9]\d{9}$/.test(mobile), "Enter a ten digit Indian mobile number.");
+    const now = this.now(), expires = now + 15 * 60_000;
+    this.db.prepare("DELETE FROM desk_tickets WHERE expires<=? OR account=?").run(now, account);
+    const code = String(randomInt(10000000, 100000000));
+    this.db.prepare("INSERT INTO desk_tickets VALUES(?,?,?)").run(account, digest("desk:" + mobile + ":" + code), expires);
+    return { code, expires };
+  }
+
+  issuePass(token: string, number: string, consent: unknown) {
+    requiredConsent(consent);
+    return this.tx(() => {
+      const row = this.db.prepare("SELECT id FROM accounts WHERE token=?").get(digest(token));
+      check(row, "Check your private access code.", 401);
+      return this.ticket(String(row.id), number);
+    });
+  }
+
+  /** Local operator only, for members with no browser. Never exposed by a route. */
+  issueInPerson(org: string, account: string, number: string) {
+    return this.tx(() => {
+      check(this.db.prepare("SELECT 1 FROM accounts WHERE org=? AND id=?").get(org, account), "Unknown account.");
+      return this.ticket(account, number);
+    });
+  }
+
+  redeemPass(number: string, code: string): string | null {
+    if (!/^\+91[6-9]\d{9}$/.test(number) || !/^\d{8}$/.test(code)) return null;
+    return this.tx(() => {
+      const proof = digest("desk:" + number.slice(-10) + ":" + code);
+      const row = this.db.prepare("DELETE FROM desk_tickets WHERE proof=? AND expires>? RETURNING account").get(proof, this.now());
+      const credential = row && this.db.prepare("SELECT token FROM accounts WHERE id=?").get(String(row.account));
+      return credential ? String(credential.token) : null;
+    });
+  }
+
+  truckCount(bulletin: string, now: number) {
+    const row = this.db.prepare("SELECT snapshot FROM desks WHERE bulletin=?").get(bulletin);
+    if (!row) return null;
+    const desk: Desk = JSON.parse(String(row.snapshot));
+    if (desk.family) return null;
+    trim(desk, now);
+    return desk.trips.filter(openPublicTrip).length;
+  }
+
   /** Only explicitly public offers and advertised routes. Never read identities, requests or loads aloud. */
   announcement(bulletin: string, trucks: boolean) {
     const row = this.db.prepare("SELECT snapshot FROM desks WHERE bulletin=?").get(bulletin);
@@ -397,11 +500,14 @@ export class Cooperative {
     if (d.family) return null;
     trim(d, this.now());
     if (trucks) {
-      const t = d.trips.find(t => t.spoken && !t.agreed && t.loads.length < 40 &&
-        t.loads.reduce((s, l) => s + l.kg, 0) < t.capacity);
+      const t = d.trips.find(openPublicTrip);
       return t ? { type: "truck", from: t.from, to: t.to, fare: t.fare, until: t.until } as const : null;
     }
     const o = d.offers.find(o => o.spoken);
     return o ? { type: o.kind, source: o.source, area: o.area, grade: o.grade, crop: o.crop, paise: o.paise, until: o.until } as const : null;
   }
+}
+
+function openPublicTrip(t: Trip) {
+  return t.spoken && !t.agreed && t.loads.length < 40 && t.loads.reduce((s, l) => s + l.kg, 0) < t.capacity;
 }

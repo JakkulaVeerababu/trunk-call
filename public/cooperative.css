@@ -21,6 +21,9 @@
 .stats .stat{font-size:13px}
 .stats strong{font-size:clamp(19px,2.5vw,26px)}
 .stats .stat:first-child{background:#ffe5a0}
+.one-use{font-size:clamp(24px,4vw,36px);font-variant-numeric:tabular-nums;letter-spacing:.08em}
+.menu button[hidden]{display:none}
+#passForm>*+*{margin-top:14px}
 @media(max-width:540px){
   .menu{display:grid;grid-template-columns:1fr 1fr;gap:6px}
   .menu button{border-color:var(--edge);padding-inline:5px}

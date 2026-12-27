@@ -28,6 +28,8 @@ Choose a target and press **Confirm & hang up**. Change the target and try again
 | Call if the trip earns at least ₹500 more | Rings at 8:30 AM when the estimated gain reaches ₹760. |
 | Raise the target to ₹800 | Reports a ₹40 shortfall at the 9:45 AM final check. |
 | Try a day with no verified prices | Reports that the outcome is unknown and leaves out the price. |
+| After answering, try a ₹2,200 fare | At ₹34/kg, farm pickup now pays ₹40 more. The maximum fare for a ₹500 advantage was ₹1,660. |
+| Instead, take just 300 kg with the original fare | Farm pickup pays ₹104 more. The fixed trip cost now takes a larger share of the sale. |
 
 [Hear both sides of a Telugu call](https://13-234-200-110.sslip.io/) or [try a one-minute callback](https://13-234-200-110.sslip.io/keypad.html?lang=te&sample=train#tasks). Choose **Ring me in 1 min**, keep the tab open and answer. The server runs the timer. The browser plays a saved train answer without a microphone, phone number or API credits.
 
@@ -36,6 +38,14 @@ A farmer has 500 kg of tomatoes, two markets to choose from and a truck to pay f
 With Trunk Call, the farmer can ask in Telugu from a basic phone. The operator checks published prices, asks about transport and commission, and reads back the estimated proceeds. The farmer can change a cost mid-call or ask for a callback when the estimate crosses a target.
 
 The server does the browsing. The caller needs a voice connection. No smartphone, app, mobile data or Trunk Call account is required on the handset.
+
+### When the driver calls back with a new price
+
+After a fresh comparison and a confirmed pickup offer, ask **“How much can I pay the truck driver?”** Then try **“What if the driver asks for ₹2,200?”** Switch to **“కిరాయి ౧౪౦౦ అయితే?”** or **“अगर सिर्फ ३०० किलो हो तो?”** to change one assumption. **“Plan B”** compares the next market if pickup falls through. **“Reset estimate”** restores the original inputs. The operator keeps hypothetical changes separate from the agreed alert.
+
+Ask for **“Farm plan now with weather”** or **“Morning brief tomorrow at 8 AM with weather”**. Add a six-digit public truck bulletin number to include open listings. The scheduled version asks for confirmation and tries once. Each source can fail independently. The operator only ranks comparable same-day prices and leaves bookings and payments to people.
+
+[Try the free calculation](https://13-234-200-110.sslip.io/#decision) · [Plan a call](docs/farm-plan.md) · [Coordinate with a group](docs/cooperative.md) · [Check participant outcomes](https://13-234-200-110.sslip.io/report.html#field)
 
 [Try a call](#try-a-call) · [Market example](#when-the-higher-price-pays-less) · [Architecture](#how-it-works) · [Evidence](#report-card) · [Run locally](#quickstart) · [Phone setup](#connect-a-phone)
 

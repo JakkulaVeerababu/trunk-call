@@ -3,11 +3,36 @@ import { test } from "node:test";
 import type { TaskResult } from "../src/operator/navigator.ts";
 import { conditionMet, inSameUnit, Keeper, politeHour, type Watch } from "../src/watch.ts";
 import { inIndia, isoDay, nextAtTime } from "../src/when.ts";
+import { currentMeter } from "../src/meter.ts";
 
 const me = { kind: "browser", id: "a".repeat(36) } as const;
 const other = { kind: "browser", id: "b".repeat(36) } as const;
 const done = (answer: string): TaskResult => ({ status: "done", answer, quotes: ["q"], url: "https://x.example/a", site: "Yr", official: false, support: 0.9, steps: 1 });
 const task = { goal: "price of onion in Gondal", siteId: "mandis" };
+
+test("a scheduled search gets a fresh spending meter, aborts on its own cap and backs off",async()=>{
+  const now=Date.parse("2026-12-27T06:00:00Z");
+  let calls=0,rings=0;
+  const keeper=new Keeper({file:null,now:()=>now,afford:()=>true,
+    answer:async(_task,hooks)=>{
+      const meter=currentMeter.getStore()!;
+      assert.ok(meter);
+      meter.add("test",3);
+      assert.ok(hooks.signal.aborted);
+      calls++;
+      return done("Should not be delivered");
+    },
+    ring:async()=>{rings++;return true;}
+  });
+  await keeper.loaded;
+  const job=keeper.add({owner:me,language:"en",kind:"answer",task,about:"local test"})!;
+  await turn(keeper); await turn(keeper);
+  assert.equal(calls,1);
+  assert.equal(job.nextAt,now+300000);
+  assert.equal(job.state,"waiting");
+  assert.equal(rings,0);
+  assert.equal(currentMeter.getStore(),undefined);
+});
 
 function setup(answers: TaskResult[], met = false) {
   let now = Date.parse("2026-12-25T06:00:00Z");

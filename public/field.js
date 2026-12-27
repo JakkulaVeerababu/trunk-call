@@ -21,6 +21,7 @@ function render(){
     $("detail").textContent+=" · "+count("ring","Scheduled only")+" scheduled only · "+acknowledged+" acknowledged · "+count("ring","Failed")+" failed callbacks";
   }
   $("download").disabled=$("undo").disabled=!rows.length;
+  $("review-export").disabled=!rows.some(row=>row.publicConsent);
 }
 $("trial").onsubmit=e=>{
   e.preventDefault();
@@ -30,12 +31,27 @@ $("trial").onsubmit=e=>{
     $("message").textContent="Check the conflicting answer before counting a success.";return;
   }
   observations.push(row);
+  row.publicConsent=$("public-consent").checked && row.channel!=="Free practice";
+  $("public-consent").checked=false;
   $("filter").value=row.channel;
   $("message").textContent="Recorded "+row.channel+" · "+row.task+" · "+row.result+".";
   $("consent").checked=false;$("result").value="";$("checked").selectedIndex=0;$("ring").selectedIndex=0;$("seconds").value="";
   render();
 };
 $("filter").onchange=render;
+$("channel").onchange=()=>{
+  $("public-consent").checked=false;
+  $("public-consent").disabled=$("channel").value==="Free practice";
+};
+$("review-export").onclick=()=>{
+  const rows=filtered().filter(row=>row.publicConsent);
+  if(!rows.length)return;
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(rows)],{type:"application/json"}));
+  a.download="private-trial-review.json";
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
 $("undo").onclick=()=>{
   const last=filtered().at(-1); if(!last)return;
   observations.splice(observations.indexOf(last),1);$("message").textContent="Last observation removed for "+last.channel+".";render();

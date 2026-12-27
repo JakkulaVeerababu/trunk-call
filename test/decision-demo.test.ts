@@ -28,6 +28,9 @@ test("no stale price from a previous run or invented numbers on failed checks", 
   assert.equal(prior.steps[1]?.net,null);
   const missing = demo("minimum=1&unavailable=1")!;
   assert.equal(missing.outcome,"unavailable");
+  assert.deepEqual(missing.alternatives,[]);
+  assert.deepEqual(prior.alternatives.map(a=>[a.gain,a.maximumFare]),[[760,1660],[-40,1660],[-104,796]]);
+  assert.equal(demo("minimum=99999")!.alternatives[0]?.maximumFare,null);
   assert.equal(missing.steps.at(-1)?.time,"09:45");
   assert.ok(missing.steps.every(s=>s.price===null && s.gain===null && s.net===null));
   assert.deepEqual(demo(""),prior);

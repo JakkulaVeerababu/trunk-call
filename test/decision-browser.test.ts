@@ -76,6 +76,11 @@ test("the farmer demo uses isolated decisions, rings once, explains outcomes and
   assert.equal(await page.getAttribute("body","data-voice"), "en-IN");
   await page.click("#decision-math summary");
   assert.match(await page.innerText("#decision-equation"), /₹15,260 − ₹14,500/);
+  assert.match(await page.innerText("#decision-bid"),/at most ₹1,660/);
+  await page.getByRole("button",{ name:"₹2,200 fare" }).click();
+  assert.match(await page.innerText("#decision-bid"),/Farm pickup pays ₹40 more/);
+  await page.getByRole("button",{ name:"Only 300 kg" }).click();
+  assert.match(await page.innerText("#decision-bid"),/Farm pickup pays ₹104 more/);
   await fits();
   await next.click();
   assert.equal(await page.getAttribute("body","data-voice"), null);

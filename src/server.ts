@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
 import { demoFilm, streamMedia } from "./demo-film.ts";
 import { decisionDemo } from "./decision-demo.ts";
+import { fieldOutcomes } from "./outcomes.ts";
 import { Invitations } from "./invitations.ts";
 import { dayLimits } from "./day-limits.ts";
 import { budget } from "./budget.ts";
@@ -24,7 +25,8 @@ import { loadReplay } from "./replay.ts";
 import { readable } from "./sarvam/document.ts";
 import { hasApiKey } from "./sarvam/http.ts";
 import { watchOver } from "./viewing.ts";
-import { cooperativeRoute, cooperativeVoice } from "./cooperative.ts";
+import { cooperativeRoute, cooperativeVoice, deskTurn, truckCount } from "./cooperative.ts";
+import { isDeskMessage } from "./cooperative-calls.ts";
 
 const PUBLIC = fileURLToPath(new URL("../public", import.meta.url));
 const TYPES: Record<string, string> = {
@@ -91,18 +93,6 @@ async function takeLetter(request: IncomingMessage, response: ServerResponse): P
   }
 }
 
-/** Helps with the setup, and never shows the value itself. */
-function wrongness(given: unknown): string {
-  if (typeof given !== "string" || !given) return "missing";
-  const right = process.env.PHONE_SECRET;
-  if (right && given.includes(right)) return `the right value with ${given.length - right.length} extra letters around it`;
-  const name = ["x-phone-secret", "phone_secret", "phone-secret", "PHONE_SECRET"].find((known) => known === given.trim());
-  if (name) return `the word "${name}", not the value`;
-  if (/[{}<>]/.test(given)) return `a placeholder that was never filled in, ${given.length} letters long`;
-  if (/phone[_-]?secret/i.test(given)) return `text with the secret's name in it, ${given.length} letters long`;
-  if (given.includes(",")) return "sent twice";
-  return `another value, ${given.length} letters long instead of ${process.env.PHONE_SECRET?.length ?? 0}`;
-}
 
 const NOT_SHOWN = {
   wrong: [404, "No call has this code now. Please check it with the caller."],
@@ -165,21 +155,22 @@ async function fromPhone(path: string, request: IncomingMessage, response: Serve
     } catch {}
   }
   if (!known && !ourCall(body)) {
-    console.log(`${new Date().toISOString()} ${path.slice(0, 40)} refused: the secret is ${wrongness(request.headers["x-phone-secret"])}`);
+    console.log("Phone request refused");
     return json(response, 404, {});
   }
   if (!body) return json(response, 400, { problem: "Not JSON" });
+  if (!exchange.keeper.healthy() && path !== "/phone/ended")
+    return json(response, 503, { say:"Please call again later.", status:"ended" });
   if (path === "/phone/turn" || path === "/phone/wait") {
+    if (!known) return json(response,404,{});
     const began = Date.now();
     const reply = await (path === "/phone/turn" ? phones.turn(body) : phones.wait(body));
     // Enough to see where a call went wrong, without what was said or who called.
-    console.log(`${new Date().toISOString()} ${path} call ${String(body.interaction_id ?? "none").slice(-6)} language "${String(body.language ?? "").slice(0, 20)}" heard ${String(body.words ?? "").length} letters, caller ${body.caller ? "known" : "missing"} -> ${reply.status}, ${reply.say.length} letters, ${Date.now() - began} ms`);
+    console.log(new Date().toISOString(), path, "call", reply.status, Date.now()-began, "ms");
     return json(response, 200, reply);
   }
   if (path === "/phone/ended") {
-    // The reason a call failed can hold the number, so digits are left out.
-    const outcome = body.status ? `, ${String(body.status).slice(0, 20)}${body.failure_reason ? `: ${String(body.failure_reason).replace(/\d/g, "#").slice(0, 120)}` : ""}` : "";
-    console.log(`${new Date().toISOString()} /phone/ended ${ourCall(body) ? "our" : "their"} call ${String(body.interaction_id ?? "none").slice(-6)} after ${Number(body.duration) || 0} s${outcome}`);
+    console.log(new Date().toISOString(), "/phone/ended", ourCall(body) ? "outbound" : "inbound", Number(body.duration) || 0, "s");
     json(response, 200, { ok: true });
     return phones.ended(body).catch((error: unknown) => console.error("Phone:", error instanceof Error ? error.name : "unknown"));
   }
@@ -196,13 +187,35 @@ const server = createServer((request, response) => {
 
 async function answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
   const { pathname, searchParams } = new URL(request.url ?? "/", "http://localhost");
+  if (pathname === "/api/health") {
+    const ready=exchange.keeper.healthy();
+    return json(response,ready ? 200 : 503,{ready});
+  }
   if (pathname === "/api/decision-demo") {
     if (request.method !== "GET") return json(response, 405, {});
     const decision = decisionDemo(searchParams);
     return decision ? json(response, 200, decision) : json(response, 400, {problem:"Choose a target between 1 and 99,999 rupees."});
   }
+  if (pathname === "/api/field-outcomes") {
+    if (request.method!=="GET") return json(response,405,{});
+    try { return json(response,200,await fieldOutcomes()); }
+    catch { return json(response,503,{published:false}); }
+  }
   if (pathname === "/api/cooperative")
     return cooperativeRoute(request, response, callerAddress(request), sameOrigin(request));
+  if (pathname === "/internal/desk" || pathname === "/internal/trucks") {
+    if (request.method !== "POST" || "x-forwarded-for" in request.headers || "origin" in request.headers ||
+        request.headers["content-type"] !== "application/json" ||
+        !["127.0.0.1","::1","::ffff:127.0.0.1"].includes(request.socket.remoteAddress ?? "")) return json(response,404,{});
+    let message;
+    try { message = JSON.parse(String(await bodyOf(request, 1536))); } catch { return json(response,400,{}); }
+    if (pathname === "/internal/trucks") {
+      if (typeof message?.pin!=="string" || !/^\d{6}$/.test(message.pin)) return json(response,400,{});
+      return json(response,200,{count:truckCount(message.pin,Date.now())});
+    }
+    if (!isDeskMessage(message)) return json(response,400,{});
+    return json(response, 200, deskTurn(message));
+  }
   if (pathname === "/internal/bulletin") {
     // The phone service and the public web service run as separate OS users.
     // Allow only a direct loopback lookup of a six-digit public notice.
@@ -244,7 +257,7 @@ async function answer(request: IncomingMessage, response: ServerResponse): Promi
     response.setHeader("cache-control", "no-store");
     response.setHeader("content-type", "application/json").end(
       JSON.stringify({
-        ready: accessible && hasApiKey(),
+        ready: accessible && hasApiKey() && exchange.keeper.healthy(),
         inviteRequired: !accessible, invited: invitations.restricted && accessible, webCallRupees,
         dailyLimitReached: accessible && hasApiKey() && budget.reached(),
         languages: LANGUAGES.map(({ id, english, native }) => ({ id, english, native })),
@@ -314,7 +327,7 @@ function sameOrigin(request: IncomingMessage): boolean {
 const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 server.on("upgrade", (request, socket, head) => {
   const { pathname } = new URL(request.url ?? "/", "http://localhost");
-  if ((pathname !== "/call" && pathname !== "/line") || !sameOrigin(request)) return void socket.destroy();
+  if ((pathname !== "/call" && pathname !== "/line") || !sameOrigin(request) || !exchange.keeper.healthy()) return void socket.destroy();
   sockets.handleUpgrade(request, socket, head, (client) => (pathname === "/line" ? standBy(client, request) : connect(client, request)));
 });
 
@@ -344,6 +357,7 @@ function standBy(client: WebSocket, request: IncomingMessage): void {
       recent.push(Date.now());
       void exchange.keeper.loaded.then(() => {
         if (client.readyState !== client.OPEN) return;
+        if (!exchange.keeper.healthy()) return client.close(1011,"Task storage unavailable");
         if (!invitations.access(request) && !["demo_reminder","daily_routine","answer_demo","cancel","complete","forget","pause","resume"].includes(message.type ?? "")) {
           const ownDemo = message.type === "snooze" && exchange.keeper.history(user).some(w => w.id === message.id && w.demo && w.state === "delivered");
           if (!ownDemo) return client.send(JSON.stringify({ type:"task_status", ok:false, message:INVITE }));
@@ -379,7 +393,7 @@ function extrasFor(hello: Hello): { extras: CallExtras; language?: string; expec
     return {
       expected: true,
       language: watch.language,
-      extras: { ...extras, deliveryId: watch.kind === "daily" ? undefined : watch.id, opening: { spoken, proof: watch.news.proof, background: newsNote(english), ...(url ? { url, answer: english } : {}), ...(site ? { site } : {}), ...(quotes ? { quotes } : {}) } },
+      extras: { ...extras, deliveryId: watch.kind === "daily" ? undefined : watch.id, opening: { spoken, proof: watch.news.proof, trade: watch.news.trade, background: newsNote(english), ...(url ? { url, answer: english } : {}), ...(site ? { site } : {}), ...(quotes ? { quotes } : {}) } },
     };
   }
   const letter = typeof hello.letter === "string" ? letters.get(hello.letter) : undefined;
@@ -436,6 +450,10 @@ function begin(client: WebSocket, request: IncomingMessage, hello: Hello, lang: 
   const { owner } = extras;
   const call = new Call(languageById(chosen ?? lang), (event) => {
     send(event);
+    if (event.type==="operator" && !event.passing) {
+      const prompt=call.keypadPrompt();
+      if (prompt && prompt.question===event.text) send({type:"keypad",...prompt});
+    }
     if (event.type === "ended") {
       if (owner) exchange.callEnded(owner);
       active.delete(call);
@@ -451,7 +469,7 @@ function begin(client: WebSocket, request: IncomingMessage, hello: Hello, lang: 
   client.on("message", (data, isBinary) => {
     if (!invitations.access(request)) return call.end("Your invitation session expired.", false);
     if (isBinary) return call.hear(data as Buffer);
-    let message: { type?: string; text?: string; playing?: boolean };
+    let message: { type?: string; text?: string; playing?: boolean; id?:unknown; digit?:unknown };
     try {
       message = JSON.parse(data.toString());
     } catch {
@@ -459,6 +477,9 @@ function begin(client: WebSocket, request: IncomingMessage, hello: Hello, lang: 
     }
     if (!message || typeof message !== "object") return;
     if (message.type === "interrupt") call.interrupt();
+    else if (message.type === "keypad") {
+      if (!call.keypadAnswer(message.id,message.digit)) send({type:"problem",code:"keypad",message:"That question has closed. Please ask again."});
+    }
     else if (message.type === "text" && typeof message.text === "string") call.heard(message.text, false);
     else if (message.type === "playback") call.playback(message.playing === true);
     else if (message.type === "save_replay") void call.saveReplay().catch(() => {
@@ -471,6 +492,7 @@ function begin(client: WebSocket, request: IncomingMessage, hello: Hello, lang: 
   call.start();
 }
 
+await exchange.keeper.loaded;
 exchange.keeper.start();
 server.listen({ port: PORT, host: process.env.TRUNK_BIND_HOST || undefined }, () => {
   const address = server.address();

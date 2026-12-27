@@ -24,6 +24,20 @@ npm run test:callback
 
 No paid handset test was performed for this release. The earlier connected handset test in the film predates these changes. A live pilot should measure the time from the end of speech to the first **audible** reply, the accuracy of spoken code recognition and the percentage of callbacks actually acknowledged.
 
+## Publish reviewed participant outcomes
+
+[The field recorder](https://13-234-200-110.sslip.io/field.html) keeps observations in memory. Obtain consent for measurement, then separate consent to include an observation in public totals. Log one attempt per volunteer, including failures. Export the private JSON for each live channel before closing the tab. Practice runs are ineligible.
+
+Review the files offline. Check that the attempts came from different people and that none are synthetic or repeated. The software can validate fields and consent flags but cannot independently verify identity or consent. As the web service account, run the following on a private server with the reviewed files.
+
+```sh
+node scripts/field-cohort.ts --reviewed /private/handset.json /private/web.json
+```
+
+This replaces the complete cohort. Supply at least five consented attempts. Keep the private files outside the public directory. Correct or withdraw results by replacing the cohort, or remove the private `data/field-cohort.json` file to stop publication. No automatic upload or public write endpoint exists.
+
+[The outcomes panel](https://13-234-200-110.sslip.io/report.html#field) reports aggregate independence, assistance, unsuccessful attempts, answered calls, acknowledgements, checked source matches and median wait. Five measured replies are required for timing. A blank cohort has no implied accuracy or user count. The archived synthetic tests remain separate.
+
 ## Three minutes at the keypad
 
 Use the [local setup](../README.md#quickstart) for the current build. Start with a fresh browser profile and select **Open keypad** on the home page. The callback and recorded call review work without a Sarvam key. Live conversation, web lookups and document reading use credits.

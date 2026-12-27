@@ -547,6 +547,33 @@ async function startCall(firstQuestion, hello = {}) {
     else firstQuestion = text;
   };
   call.keep = () => send({ type: "save_replay" });
+  const digits=$("digit-answer");
+  let clearDigits;
+  const hideDigits=()=>{
+    clearTimeout(clearDigits);
+    digits.hidden=true;
+    digits.onclick=null;
+    $("digit-question").textContent="";
+  };
+  function showDigits(prompt) {
+    hideDigits();
+    digits.hidden=false;
+    $("digit-question").textContent=prompt.question;
+    clearDigits=setTimeout(hideDigits,45000);
+    digits.onclick=e=>{
+      const digit=e.target.dataset.key;
+      if (!digit || line!==call || digits.hidden) return;
+      if (digit==="3") {
+        lcd("Confirm",prompt.question);
+        $("lcd-text").focus();
+        return;
+      }
+      hideDigits();
+      voice.stop();
+      send({type:"keypad",id:prompt.id,digit});
+      print("caller",digit==="1"?"You · Yes":"You · No");
+    };
+  }
   call.hangUp = () => {
     send({ type: "hangup" });
     voice.stop();
@@ -560,6 +587,7 @@ async function startCall(firstQuestion, hello = {}) {
 
   const finish = (reason) => {
     if (line !== call) return;
+    hideDigits();
     line = null;
     $("later-offer").hidden=true;
     if(call.turn && !call.turn.checked)$("signal-state").textContent="Call ended";
@@ -587,7 +615,9 @@ async function startCall(firstQuestion, hello = {}) {
   socket.onmessage = ({ data }) => {
     if (line !== call) return;
     const event = JSON.parse(data);
+    if (event.type==="caller" || (event.type==="operator" && !event.passing)) hideDigits();
     switch (event.type) {
+      case "keypad": showDigits(event); break;
       case "ready": {
         call.open = true;
         recordState("Connected");
@@ -741,6 +771,14 @@ function draft(question, selectAmount = false) {
 }
 $("revise-load").onclick = () => draft("Change my load to 800 kilograms.", true);
 $("net-alert").onclick = () => draft("Call me when the best net proceeds for this load exceed 15000 rupees.", true);
+$("morning-form").onsubmit = event => {
+  event.preventDefault();
+  const weather = $("morning-weather").checked;
+  const bulletin = $("morning-trucks").value;
+  draft((event.submitter?.id==="plan-now" ? "Farm plan now" : "Morning brief tomorrow at " + $("morning-time").value + " AM") +
+    (weather ? " with weather" : "") + (bulletin ? (weather ? " and" : " with") + " trucks " + bulletin : ""));
+  $("morning-options").open = false;
+};
 $("call").onclick = () => startCall();
 $("end").onclick = () => (line ? line.hangUp() : stopRinging());
 $("keep").onclick = () => line?.keep();

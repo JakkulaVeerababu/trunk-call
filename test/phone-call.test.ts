@@ -115,6 +115,22 @@ test("a tool that does not exist gets a second try before the caller has to repe
   }
 });
 
+test("a new question is never answered from memory, and a question about the last answer is", async () => {
+  let asked = 0;
+  stub = {
+    judge: (_said, state): Record<string, number> => (/about to reply/.test(state) ? { asks: /tomorrow/.test(state) ? 0.92 : 0.5, fact: 0.9 } : {}),
+    operator: (last) => { asked += 1; return /was not looked up/.test(last) ? lookUp("Checking tomorrow.", "First train from Guntur to Tenali tomorrow morning") : /tomorrow/.test(last) ? say("Tomorrow it leaves at 23:55.") : say("It is per kilo."); },
+  };
+  const line = phone();
+  await line.turn("is that per kilo?");
+  assert.deepEqual(line.heard, ["It is per kilo."]);
+  await line.turn("and tomorrow morning?");
+  await until(() => line.searches.length > 0);
+  assert.equal(line.heard.at(-1), "Checking tomorrow.");
+  assert.equal(asked, 3);
+  await line.hangUp();
+});
+
 test("two sentences in a row are both answered before the caller is told to speak", async () => {
   stub = { operator: (last) => (/this week/.test(last) ? say("For this week, which market?") : say("Which market?")) };
   const line = phone();

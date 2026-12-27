@@ -15,7 +15,7 @@ import { suggestedReminder } from "./letter.ts";
 import { MAX_CALL_MS, type Language } from "./config.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { currentMeter, Meter, recordSpeechSeconds } from "./meter.ts";
-import { callerAgreed } from "./operator/gate.ts";
+import { callerAgreed, fromMemory } from "./operator/gate.ts";
 import { answerTask, type AnswerDeps } from "./operator/answer.ts";
 import { type NavigatorDeps, type Task, type TaskEvent } from "./operator/navigator.ts";
 import { clearly } from "./clearly.ts";
@@ -301,7 +301,8 @@ Rules:
 - On a callback use follow_up only if the person explicitly asks you to mark it done or to snooze the reminder. A greeting or a thank you is not confirmation.
 - For who is first, who is in the top positions, or the place of a person or team in the Sarvam hackathon, use hackathon_board. For its prizes, tracks, dates or rules, use look_up with site_id hackathon.
 - Never answer a question of fact from memory. Use look_up, then say only what it returned.
-- If the request is missing something you must know, such as which market or which train, ask for it first. Ask one thing at a time.
+- For trains from one city to another use look_up at once with from and to. No train name is needed, and without a day they mean today.
+- If the request is missing something you must know, such as which market, ask for it first. Ask one thing at a time.
 - You can fill in a public form for them, such as a contact, complaint or feedback form, if it needs no sign-in. Use fill_form at once, without asking for their name, place or any other detail first. The form asks for each one itself, and nothing is sent until they say yes.
 - If they ask for something you cannot do, such as paying, booking, signing in or anything with a one-time code, say so kindly and offer what you can do.
 - Never ask for a password, one-time code, bank detail or Aadhaar number. If the caller starts to say one, stop them.
@@ -1238,6 +1239,14 @@ export class Call {
     // Saying okay to a callback without saving one leaves them waiting for a call that never comes.
     if (!this.ended && !this.extras.letter && !this.task && this.canRing() && !reply.calls[0] && asksForCall(words) && !/[?？]/.test(reply.text)) {
       reply = await plan([note("No callback is saved. If they want one, use a callback tool now, or ask for the missing time or subject. Do not say that you will call without a tool.")]);
+    }
+    // Nothing is told from memory. Only what was looked up counts, and only for what it was looked up for.
+    const recalled = async () => !this.ended && !signal.aborted && !this.extras.letter && !this.task && !reply.calls[0] && !!reply.text &&
+      fromMemory(this.history.slice(-9, -1).map((one) => `${one.role === "assistant" ? "Operator" : "Caller"}: ${typeof one.content === "string" ? one.content : ""}`).join("\n").slice(-2500), meaning ? `${words} (${meaning})` : words, reply.text).catch(() => false);
+    if (await recalled()) {
+      reply = await plan([note("That reply would tell something that was not looked up for this question. Use look_up now. If they only changed the day, the place or the thing, keep the rest of their question before. If nothing has to be looked up, reply without any such fact.")]);
+      if (await recalled()) reply = { ...reply, text: "", calls: [] };
+      if (!reply.calls[0] && !reply.text) return this.respond("I have to look that up. Please say the whole question once more.");
     }
     if (this.ended || signal.aborted) return;
     const call = reply.calls[0];

@@ -114,3 +114,24 @@ export async function callerAgreed(question: string, reply: string, judge: Judge
   });
   return { agreed: agreed >= 0.7 && agreed <= 1, score: agreed };
 }
+
+/**
+ * A reply without a lookup may only repeat what was checked before. "And tomorrow morning?" is a new
+ * question, and the model likes to bend the last answer until it fits.
+ */
+export async function fromMemory(before: string, words: string, reply: string, judge: Judge = yesNo): Promise<boolean> {
+  const { asks, fact } = await judge(`What was said on this call so far. The operator's answers in it were checked:\n${before || "(nothing yet)"}\n\nThe caller now says: ${words}\nThe operator is about to reply: ${reply}`, {
+    asks: {
+      ask: "Does the caller now ask for information that the checked answers above do not give?",
+      yes: "It is their first question, or about another day, time of day, place, person or thing than the checked answers, such as the same price in another town",
+      no: "They ask to repeat or explain a checked answer, greet, thank, agree, ask what the service can do, ask for a call or a reminder, or tell something",
+    },
+    fact: {
+      ask: "Does the reply state a concrete fact about the world as the answer?",
+      yes: "It gives a time, price, number, name, place, weather or rule",
+      no: "It only asks back, says that it will look, says that it cannot or does not know, or talks about the service itself",
+    },
+  });
+  // A question about the same answer came out near 0.55, and every new question above 0.9.
+  return asks >= 0.75 && fact >= 0.5;
+}

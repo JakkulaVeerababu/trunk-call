@@ -15,6 +15,10 @@ const ENGLISH_IN = {
 /** The model sometimes reads an English page aloud as it stands. The caller asked in their own language. */
 export function otherTongue(spoken: string, language: Language): string | null {
   if (language.id === "en") return null;
+  // One word in the letters of another Indian language is read out as nonsense, or not at all.
+  const letters = spoken.match(/[\u0900-\u0963\u0966-\u0d7f]/gu) ?? [];
+  const foreign = letters.filter((letter) => shareIn(letter, language.id) === 0 && /\p{L}/u.test(letter));
+  if (foreign.length) return `A word was written in the letters of another language: ${foreign.slice(0, 3).join(" ")}. Write every word in the script of ${language.english}.`;
   const small = language.id === "te" || language.id === "hi" ? new Set(tokens(spoken).filter((word) => ENGLISH_IN[language.id as "te" | "hi"].has(word))).size : 0;
   return shareIn(spoken, language.id) < 0.35 || small >= 3 ? `That was English and not ${language.english}. Say it in simple everyday ${language.english}, in its own script.` : null;
 }

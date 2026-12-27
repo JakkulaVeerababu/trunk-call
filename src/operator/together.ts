@@ -4,7 +4,7 @@ import type { OperatorBrowser } from "./browser.ts";
 import { excerpt } from "./excerpt.ts";
 import type { Judge } from "./gate.ts";
 import { sourceOf } from "./sites.ts";
-import { turnsRobotsAway } from "./web.ts";
+import { turnsRobotsAway, wasTurnedAway } from "./web.ts";
 
 /** How many websites are opened side by side. More would need more memory than a small server has. */
 export const SIDE_BY_SIDE = 4;
@@ -87,7 +87,7 @@ export class SideBySide {
   another(count = 1): void {
     while (!this.closed && count > 0 && this.more.length && this.open.size + this.launching < SIDE_BY_SIDE) {
       const lead = this.more.shift()!;
-      if (this.visits.has(lead.url)) continue;
+      if (this.visits.has(lead.url) || wasTurnedAway(lead.url)) continue;
       count -= 1;
       this.add(lead);
     }

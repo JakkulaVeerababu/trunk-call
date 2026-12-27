@@ -56,5 +56,34 @@ export function cleanAddress(raw: string): string | null {
 
 /** A short page that turns visitors away. We respect it and use another website. */
 export function turnsRobotsAway(text: string): boolean {
-  return text.length < 900 && /captcha|not a (ro)?bot|unusual traffic|automated (queries|access)|access denied|403 forbidden|^\s*forbidden\s*$|verify (that )?you are human|checking your browser/i.test(text);
+  return text.length < 900 && /captcha|not a (ro)?bot|unusual traffic|automated (queries|access)|access denied|403 forbidden|^\s*forbidden\s*$|verify (that )?you are human|checking your browser|web page blocked|request (was |has been )?blocked|security verification|pardon our interruption/i.test(text);
 }
+
+/** All addresses of one organisation: www.uidai.gov.in and myaadhaar.uidai.gov.in are the same website. */
+export function siteOf(address: string): string {
+  const parts = new URL(address).hostname.toLowerCase().split(".");
+  return parts.slice(/^(?:gov|nic|co|org|net|ac|edu|res|com)$/.test(parts.at(-2) ?? "") && (parts.at(-1)?.length ?? 0) === 2 ? -3 : -2).join(".");
+}
+
+/** Websites that turned us away in the last hours. Asking them again only costs the caller time. */
+const away = new Map<string, number>();
+const AWAY_MS = 6 * 3_600_000;
+export function turnedAway(address: string): void {
+  if (away.size > 500) away.clear();
+  away.set(siteOf(address), Date.now() + AWAY_MS);
+}
+export const wasTurnedAway = (address: string): boolean => (away.get(siteOf(address)) ?? 0) > Date.now();
+
+/** The best pages first, but not more than two of one website before another one had its turn, and those that refuse us last. */
+export function mixed<Page extends { url: string }>(pages: Page[]): Page[] {
+  const often = new Map<string, number>();
+  const rank = new Map(pages.map((page) => {
+    const site = siteOf(page.url);
+    often.set(site, (often.get(site) ?? 0) + 1);
+    return [page, wasTurnedAway(page.url) ? 2 : often.get(site)! > 2 ? 1 : 0] as const;
+  }));
+  const sorted = pages.toSorted((a, b) => rank.get(a)! - rank.get(b)!);
+  const open = sorted.filter((page) => rank.get(page)! < 2);
+  return open.length ? open : sorted;
+}
+

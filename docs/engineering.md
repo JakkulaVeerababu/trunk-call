@@ -122,6 +122,16 @@ Direct submissions and filled personal fields trigger a readback even if the ris
 
 </details>
 
+## Why an answer takes seconds
+
+A caller hears silence while we look, so every step of a lookup was timed on real questions.
+
+- The search agent has its first results after about two seconds and then thinks about their order for five more. [The first results](../src/sarvam/scout.ts) are used at once, and its own choice comes later if they do not help.
+- The search also returns parts of each page. The model picks the answer from them while the pages still open. Then [the open page](../src/operator/navigator.ts) has to show the same words, or the answer is dropped. Something that changes, such as a price or a latest post, is only read from the open page.
+- A page we chose ourselves is read as text. The picture of the page with all its buttons is only used when the text does not answer.
+- Plain code reads what has a fixed form: a [forecast](../src/operator/forecast.ts), a [train between two cities](../src/operator/between.ts), a [vegetable price](../src/operator/prices.ts). It answers only questions that it fully understands and leaves every other one to the model.
+- Websites that refuse automated visitors are left alone, and their place goes to another website.
+
 ## Connect a phone
 
 The web keypad works on its own. To answer calls from a telephone, follow the [phone setup guide](phone.md) and configure a number in Sarvam Voice Agents.

@@ -257,3 +257,16 @@ test("a train that runs both ways is asked about", async () => {
   });
   assert.match(first, /ask_caller/, "the model that can ask looks at it first");
 });
+
+test("when every website refuses robots, the search is asked once for others", async () => {
+  const lead = (name: string) => ({ url: `https://${name}.example.com/`, title: name, shows: "" });
+  const sites = page({ "https://one-refuses.example.com/": "Access Denied. You don't have permission to access this page.", "https://two-refuses.example.net/": "Web Page Blocked! The page cannot be displayed. Contact the administrator.", "https://explains.example.org/": "You can change the address online or at a centre. The fee is ₹75." });
+  const asked: string[] = [];
+  const result = await runTask({ goal: "How can I change the address?", siteId: "web", readOnlyWeb: true, light: true, leads: [lead("one-refuses"), { ...lead("two-refuses"), url: "https://two-refuses.example.net/" }] }, hooks(), {
+    open: sites.open, judge: agree, think: (async () => reply("finish", { page: 1, answer: "You can change it online or at a centre for ₹75.", quotes: ["You can change the address online or at a centre.", "The fee is ₹75."] })) as never,
+    search: (async (question: string) => { asked.push(question); return [{ ...lead("explains"), url: "https://explains.example.org/" }]; }) as never,
+  });
+  assert.equal(result.status, "done");
+  assert.equal(asked.length, 1);
+  assert.match(asked[0]!, /Not from example.com, example.net/);
+});

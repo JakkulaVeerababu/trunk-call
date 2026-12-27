@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { findSite, placeName, sourceOf } from "../src/operator/sites.ts";
-import { cleanAddress, isPrivateAddress, isPublicHost, isWebAddress, turnsRobotsAway } from "../src/operator/web.ts";
+import { cleanAddress, isPrivateAddress, isPublicHost, isWebAddress, mixed, siteOf, turnedAway, turnsRobotsAway, wasTurnedAway } from "../src/operator/web.ts";
 
 test("any secure public website may be opened", () => {
   for (const url of ["https://etrain.info/in", "https://villageinfo.in/andhra-pradesh/", "https://www.tirumala.org/", "https://fcainfoweb.nic.in/x"]) assert.equal(isWebAddress(url), true, url);
@@ -38,4 +38,19 @@ test("searches for the place itself, not the whole question", () => {
   for (const [words, name] of [["Angallu village, Annamayya district", "Angallu"], ["Bhawanipatna", "Bhawanipatna"], ["Karimpur in Nadia district", "Karimpur"], ["weather in Sri Kalahasti tomorrow", "Sri Kalahasti"], ["PIN code of Kalugumalai", "Kalugumalai"]] as const) assert.equal(placeName(words), name);
   assert.equal(findSite("pincodes")!.search!("Angallu village"), "https://api.postalpincode.in/postoffice/Angallu");
   assert.equal(sourceOf("https://api.postalpincode.in/postoffice/Angallu").name, "Postal PIN Code");
+});
+
+test("one website cannot fill the whole list, and one that refused us goes last", () => {
+  const page = (url: string) => ({ url });
+  assert.equal(siteOf("https://myaadhaar.uidai.gov.in/x"), "uidai.gov.in");
+  assert.equal(siteOf("https://www.example.co.in/"), "example.co.in");
+  assert.equal(siteOf("https://news.example.org/"), "example.org");
+  const many = ["https://a.gov.in/1", "https://b.a.gov.in/2", "https://a.gov.in/3", "https://a.gov.in/4", "https://news.example.org/5"].map(page);
+  assert.deepEqual(mixed(many).map(({ url }) => url.at(-1)), ["1", "2", "5", "3", "4"]);
+  assert.equal(wasTurnedAway("https://blocked.example.net/"), false);
+  turnedAway("https://www.blocked.example.net/page");
+  assert.equal(wasTurnedAway("https://blocked.example.net/other"), true);
+  assert.deepEqual(mixed([page("https://blocked.example.net/a"), page("https://open.example.org/b")]).map(({ url }) => url), ["https://open.example.org/b"]);
+  assert.equal(mixed([page("https://blocked.example.net/a")]).length, 1, "it is tried again when there is nothing else");
+  assert.ok(turnsRobotsAway("block\nWeb Page Blocked!\n\nThe page cannot be displayed. Please contact the administrator."));
 });

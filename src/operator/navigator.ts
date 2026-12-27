@@ -16,7 +16,7 @@ import { forecastAnswer } from "./forecast.ts";
 import { departureProblem, timetableAnswer } from "./journey.ts";
 import { excerpt } from "./excerpt.ts";
 import { type OpenPage, readPages, SIDE_BY_SIDE, SideBySide, unfitFor } from "./together.ts";
-import { cleanAddress, turnsRobotsAway } from "./web.ts";
+import { cleanAddress, mixed, siteOf, turnedAway, turnsRobotsAway, wasTurnedAway } from "./web.ts";
 
 export type TaskResult =
   | { status: "done"; answer: string; quotes: string[]; url: string; site: string; official: boolean | null; support: number | null; steps: number }
@@ -306,12 +306,13 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
 
   /** Opens the pages a search found side by side and answers from the first ones that show it. */
   const readFound = async (list: Lead[] = leads): Promise<{ result: TaskResult } | { page?: OpenPage }> => {
-    const usable = list.filter((lead) => cleanAddress(lead.url));
+    const usable = mixed(list.filter((lead) => cleanAddress(lead.url)));
     const together = usable.slice(0, SIDE_BY_SIDE);
     const nameOf = (address: string) => new URL(address).hostname.replace(/^www\./, "");
     const pages = new SideBySide(together, deps.open, deps.judge, (lead, problem) => {
       const host = new URL(lead.url).hostname;
       if (/automated|suitable/.test(problem)) refused.add(host);
+      if (/automated/.test(problem)) turnedAway(lead.url);
       log(`${nameOf(lead.url)} ${problem}. Using the other pages.`);
     }, usable.slice(SIDE_BY_SIDE));
     const stop = () => void pages.close();
@@ -410,6 +411,19 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
         }
         if (read.page) {
           await kept?.browser.close();
+          kept = read.page;
+        }
+      }
+      // Every website turned us away, so the search is asked once for others.
+      const closed = [...new Set([...tried].filter(wasTurnedAway).map(siteOf))];
+      if (!kept && closed.length && searches < 2 && deadline - Date.now() > 9000) {
+        searches += 1;
+        const other = await during(deps.search(`${task.goal} Not from ${closed.slice(0, 4).join(", ")}, because these websites refuse automated visitors. Find other websites that explain it.`, until()).catch((): Leads => []));
+        const fresh = other.filter((lead) => !tried.has(lead.url) && !wasTurnedAway(lead.url));
+        if (fresh.length) {
+          leads = [...leads, ...fresh];
+          read = await readFound(fresh);
+          if ("result" in read) return read.result;
           kept = read.page;
         }
       }

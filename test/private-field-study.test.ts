@@ -121,6 +121,9 @@ test("observer can log a failed attempt, complete three trials, save, resume and
   await page.goto("http://localhost:8825/field.html");
   await page.click("#study-setup summary");
   await page.click("#new-study");
+  await page.waitForSelector("#study-code:visible");
+  assert.match(await page.innerText("#study-code"),/^Trial ID · [a-f0-9]{8}$/);
+  assert.ok(await page.evaluate(()=>document.querySelector("#protocol-task")!.getBoundingClientRect().width>200));
   await page.waitForSelector("#study-active");
   assert.equal(await page.locator("#person option").count(),10);
   assert.equal(await page.locator("#protocol-task option").count(),3);

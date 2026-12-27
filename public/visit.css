@@ -88,6 +88,9 @@ details p{margin-block:8px}
 .check{display:flex;align-items:start;gap:11px}
 .check input{width:19px;min-height:19px;accent-color:var(--ink);margin:2px 0;flex:none}
 #trial .pair{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+#study-setup .pair,#study-active .pair{grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr))}
+#study-active select{padding-inline:8px}
+#study-setup input[type=file]{min-width:0;max-width:100%}
 
 /* Keep the decision in view as fares and commission change. */
 .demo{grid-template-areas:"settings outcome" "settings receipt";grid-template-rows:auto 1fr;gap:12px 24px}

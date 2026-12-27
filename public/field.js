@@ -156,9 +156,10 @@ const person=()=>study.people[$("person").selectedIndex];
 const slot=()=>person().trials[$("protocol-task").selectedIndex];
 function selectTrial(index){
   const p=person();
-  $("protocol-task").replaceChildren(...p.trials.map(t=>new Option(t.task+" · "+t.id.slice(0,8)+(t.observation?" · saved":""),t.id)));
+  $("protocol-task").replaceChildren(...p.trials.map(t=>new Option(t.task+(t.observation?" · saved":""),t.id)));
   $("protocol-task").selectedIndex=index??Math.max(0,p.trials.findIndex(t=>!t.observation));
   const trial=slot(), callback=trial.task===studyTools.tasks[2], locked=p.withdrawn||!!trial.observation;
+  $("study-code").textContent="Trial ID · "+trial.id.slice(0,8);
   $("study-goal").textContent=p.withdrawn?"Participant withdrawn. All three observations were removed.":
     locked?"Observation already recorded. Choose another task.":goals[$("protocol-task").selectedIndex];
   $("trial").hidden=locked;

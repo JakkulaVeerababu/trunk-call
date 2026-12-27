@@ -27,13 +27,13 @@ function desk(asking: () => boolean = () => false) {
   const heard: string[] = [], spoken: string[] = [];
   let emit: (event: CallEvent) => void = () => {}, retracted = 0, reassured = 0;
   /** Whether the operator can use the whole sentence as the answer to its question. */
-  const taken = { whole: "", yes: false, stopped: true, deciding: false };
+  const taken = { whole: "", yes: false, stopped: true, deciding: false, offer: false };
   const exchange = new Exchange(null, async () => assert.fail("nobody is rung during a test"));
   const phone = new PhoneDesk(exchange, 1, ((_language: unknown, send: typeof emit) => {
     emit = send;
     return {
       heard: (words: string) => { heard.push(words); }, retract: (words: string) => { retracted += 1; if (taken.yes) taken.whole = words; return { took: taken.yes, stopped: !taken.yes && taken.stopped }; }, reassure: () => { reassured += 1; emit(say("Still checking.", { passing: true })); },
-      deciding: () => taken.deciding, waitingForCaller: asking, working: () => false, watchCommand: () => null, useFarmDefaults() {}, delivered() {}, speakIn: (language: { id: string }) => { spoken.push(language.id); },
+      deciding: () => taken.deciding || taken.offer, offerOpen: (words: string) => taken.offer && words === "okay", waitingForCaller: asking, working: () => false, watchCommand: () => null, useFarmDefaults() {}, delivered() {}, speakIn: (language: { id: string }) => { spoken.push(language.id); },
       end: () => send({ type: "ended", reason: "" }),
     };
   }) as never, 0);
@@ -327,6 +327,28 @@ test("words that decide something wait for the rest of the sentence", async () =
   assert.deepEqual(line.heard, ["no, not yet"]);
   line.emit(say("I will ring again."));
   await later;
+});
+
+test("okay from before the callback question was heard does not answer it", async () => {
+  const line = desk();
+  const first = line.turn("who is the mayor of Hyderabad", "English");
+  line.emit(task("started"));
+  line.emit(say("Checking."));
+  await first;
+  const poll = line.wait();
+  line.emit(task("failed"));
+  line.taken.offer = true;
+  line.emit(say("Shall I keep looking and call you back?"));
+  assert.equal((await poll).say, "Shall I keep looking and call you back?");
+  await pause(20);
+  assert.deepEqual(await line.turn("okay", "English"), { say: "Shall I keep looking and call you back?", status: "listening" });
+  assert.deepEqual(line.heard, ["who is the mayor of Hyderabad"]);
+  await pause(700);
+  const yes = line.turn("okay", "English");
+  await pause(330);
+  line.emit(say("Saved."));
+  await yes;
+  assert.equal(line.heard.at(-1), "okay", "now they have heard the question");
 });
 
 test("a farm command in two parts is carried out as a whole", async () => {

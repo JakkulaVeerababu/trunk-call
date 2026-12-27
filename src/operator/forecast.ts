@@ -2,6 +2,7 @@ import { OperatorBrowser } from "./browser.ts";
 import { centreOf } from "./hospitals.ts";
 import type { Place } from "./placenames.ts";
 import { sound } from "./sound.ts";
+import type { Town } from "./towns.ts";
 
 /** Opens the forecast of one Indian place on Yr, and reads the row of one day from it. */
 const YR = "https://www.yr.no";
@@ -47,13 +48,15 @@ export async function forecastPage(place: Place, signal?: AbortSignal, launch = 
   };
   signal?.throwIfAborted();
   const name = place.name.replace(/\(.*?\)/g, "").trim();
-  const position = find({ ...place, name });
-  const browser = await launch();
+  // A page is quicker to open by position than to find by name.
+  const town = "lat" in place && "lon" in place ? (place as Town) : null;
   const quoting = "Each day has its own rows. Quote the day's line, and that day's temperature and precipitation lines, each as a separate quote";
   const read = (url: string) => browser.openUntil(url, (text) => /Weather forecast for/.test(text) && /\nUpdated \d/.test(text), 12_000);
+  const position = town ? Promise.resolve({ lat: town.lat, lon: town.lon, district: "" }) : find({ ...place, name });
+  const browser = await launch();
   try {
-    await browser.openUntil(`${YR}/en/search?q=${encodeURIComponent(name)}`, (text) => /elevation \d/.test(text), 9000).catch(() => {});
-    const href = choosePlace(await browser.linksTo("/forecast/daily-table/").catch(() => []), name, place);
+    if (!town) await browser.openUntil(`${YR}/en/search?q=${encodeURIComponent(name)}`, (text) => /elevation \d/.test(text), 9000).catch(() => {});
+    const href = town ? null : choosePlace(await browser.linksTo("/forecast/daily-table/").catch(() => []), name, place);
     const point = href ? null : await position;
     if (!href && !point) throw new Error("No such place");
     signal?.throwIfAborted();
@@ -62,7 +65,7 @@ export async function forecastPage(place: Place, signal?: AbortSignal, launch = 
     if (href) return { url, browser, note: `This is the forecast for ${name}. ${quoting}, and the line with the district and state.` };
     const village = { name, district: point!.district, state: place.state };
     const where = [name, village.district && `${village.district} district`, place.state].filter(Boolean).join(", ");
-    return { url, browser, note: `This is the forecast for ${where}. ${quoting}.`, reading: `This page was opened for the map position of ${where}, so it is the forecast for that village, although the page does not name it.`, village };
+    return { url, browser, note: `This is the forecast for ${where}. ${quoting}.`, reading: `This page was opened for the map position of ${where}, so it is the forecast for that place, although the page does not name it.`, village };
   } catch {
     await browser.close();
     return null;

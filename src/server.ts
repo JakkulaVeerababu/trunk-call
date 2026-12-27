@@ -20,7 +20,7 @@ import { currentMeter, Meter } from "./meter.ts";
 import { priceColumnProblem } from "./operator/market-data.ts";
 import { closeSharedBrowser } from "./operator/browser.ts";
 import { SITES } from "./operator/sites.ts";
-import { allowed, canRingPhones, mobile, ourCall, PhoneDesk } from "./phone.ts";
+import { allowed, canRingPhones, mobile, ourCall, PhoneDesk, warmUp } from "./phone.ts";
 import { publishPhoneLatency } from "./phone-latency.ts";
 import { loadReplay } from "./replay.ts";
 import { readable } from "./sarvam/document.ts";
@@ -511,6 +511,7 @@ server.listen({ port: PORT, host: process.env.TRUNK_BIND_HOST || undefined }, ()
   const address = server.address();
   const bound = address && typeof address === "object" ? address.port : PORT;
   console.log(`Trunk Call is on http://localhost:${bound}`);
+  warmUp();
   if (!hasApiKey()) console.log("No SARVAM_API_KEY yet: the page opens, but calls cannot connect. See .env.example.");
 });
 

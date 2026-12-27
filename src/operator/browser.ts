@@ -51,6 +51,9 @@ function sharedBrowser(strict: boolean): Promise<Browser> {
   return shared;
 }
 
+/** Starting the browser takes a second, which a caller should not wait for. */
+export const warmBrowser = (): Promise<unknown> => sharedBrowser(true);
+
 export async function closeSharedBrowser(): Promise<void> {
   const browser = await shared?.catch(() => undefined);
   shared = undefined;
@@ -75,8 +78,8 @@ export class OperatorBrowser {
     this.page = page;
   }
 
-  /** `allow` exists so tests can use a local fixture page. */
-  static async open(allow?: (url: string) => boolean): Promise<OperatorBrowser> {
+  /** `allow` exists so tests can use a local fixture page. A `light` page loads no pictures or fonts, for a caller whom nobody watches. */
+  static async open(allow?: (url: string) => boolean, light = false): Promise<OperatorBrowser> {
     const browser = await sharedBrowser(!allow);
     const context = await browser.newContext({
       viewport: VIEWPORT,
@@ -91,7 +94,7 @@ export class OperatorBrowser {
     // The page may close while a request is waiting, so failures here are normal.
     await context.route("**/*", async (route) => {
       const request = route.request();
-      if (TRACKER.test(request.url())) {
+      if (TRACKER.test(request.url()) || (light && /^(image|media|font)$/.test(request.resourceType()))) {
         await route.abort("blockedbyclient").catch(() => {});
         return;
       }
@@ -136,20 +139,39 @@ export class OperatorBrowser {
     });
   }
 
-  async goto(url: string, patienceMs = 20_000): Promise<void> {
+  /** A `brief` visit only reads. It goes on as soon as the text of the page stays the same for a moment. */
+  async goto(url: string, patienceMs = 20_000, brief = false): Promise<void> {
     await this.page.goto(url, { waitUntil: "commit", timeout: patienceMs });
-    await this.settle();
+    if (brief) await this.textReady(Math.min(patienceMs, 6000));
+    else await this.settle();
     await this.page.evaluate(() => {
       // Some lists come as raw data. The same words, one to a line, are easier to read and to quote.
       const raw = document.querySelector("pre");
       if (document.contentType === "application/json" && raw) raw.textContent = (raw.textContent ?? "").replace(/","|",(?=")|,"(?=\w+":)/g, "\n").replace(/[{}[\]]+/g, "\n").replace(/": *"?/g, ": ").replace(/"/g, "").replace(/\n[\s,]*\n/g, "\n");
     }).catch(() => {});
+    if (brief) return;
     // Nearly empty so far: search results are probably still on their way.
     const size = () => this.page.evaluate(() => document.body?.innerText.length ?? 0).catch(() => 0);
     const first = await size();
     for (let turn = 0; first < 500 && turn < 20 && (await size()) < first + 40; turn += 1) await this.page.waitForTimeout(150);
     const covered = await this.page.evaluate(() => [...document.querySelectorAll("dialog[open], [role=dialog], [aria-modal=true]")].some((box) => box.getBoundingClientRect().height > 100 && getComputedStyle(box).visibility !== "hidden")).catch(() => false);
     if (covered) await this.clearView();
+  }
+
+  private async textReady(limitMs: number): Promise<void> {
+    const until = Date.now() + limitMs;
+    let loaded = false;
+    this.page.waitForLoadState("domcontentloaded", { timeout: limitMs }).then(() => (loaded = true), () => {});
+    for (let last = -1, calm = 0; Date.now() < until && !this.page.isClosed(); ) {
+      // A page with a heavy script may not answer at all for a while.
+      const size = await Promise.race([this.page.evaluate(() => document.body?.innerText.trim().length ?? 0).catch(() => -1), new Promise<number>((resolve) => setTimeout(resolve, 1500, -1).unref())]);
+      // Nothing to read yet, so there is nothing that could stay the same.
+      calm = size === last && size >= 40 ? calm + 1 : 0;
+      last = size;
+      // A short text is often only the frame of a page that is still filling in.
+      if (loaded && calm >= (size > 600 ? 2 : 10)) return;
+      await this.page.waitForTimeout(120).catch(() => {});
+    }
   }
 
   /** Opens a page and returns its text as soon as it shows what we came for, or once it has settled. */

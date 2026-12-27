@@ -70,6 +70,8 @@ export function schemeAnswer(words: string, language: string, previousAnswer?: s
   }
   const book = load(), item = book[key], guide = item[lang];
   const personal = /(?:\p{N}[\s.-]*){6}|\b(?:otp|status|beneficiary|install?ment|apply for me|submit my|my payment|claim number)\b|ओटीपी|स्थिति|किस्त|स्टेटस|ఓటీపీ|స్థితి|స్టేటస్|విడత/iu.test(query);
+  // The saved guides say who can get it, with which papers and where. How much and when is looked up fresh.
+  if (!personal && /\b(?:how much|how many|amount|money|rupees|when)\b|ఎంత|ఎన్ని|ఎప్పుడు|డబ్బు|రూపాయ|कितन|कब|पैस|रुपय|रुपए/iu.test(query)) return null;
   const current = /\b(?:payment date|deadline|last date|latest|today)\b|अंतिम तारीख|ताजा|తాజా|గడువు/iu.test(query);
   const docs = /\b(?:documents?|papers?|proofs?|aadhaar|aadhar|kyc)\b|दस्तावेज|कागज|कागज़|आधार|పత్రా|ఆధార్|డాక్యుమెంట్/iu.test(query);
   const answer = personal ? [text.private, guide.where] : [current ? guide.note : docs ? guide.docs : guide.intro, guide.where, text.notice];

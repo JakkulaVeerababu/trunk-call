@@ -100,6 +100,7 @@ interface Mark {
   /** Its number on the phone line. */
   turn?: number;
   deliveryId?: string;
+  offering: number;
   /** Starts the lookup from before again. */
   rerun?: () => void;
   /** It allowed a step that cannot be taken back. */
@@ -227,7 +228,7 @@ const TOOLS: Tool[] = [
         required: ["say", "goal", "topic", "search", "state", "local", "site_id", "item", "train", "from", "to"],
         properties: {
           say: { type: "string", description: "One short sentence to say now, in the caller's language, repeating what you will check" },
-          goal: { type: "string", description: "The full request, always translated into plain English. Write names of places, crops, trains and medicines in English letters. Keep what they ask for: when something leaves, opens or arrives is a question about the time, never about the fare. Add no question of your own" },
+          goal: { type: "string", description: "The full request, always translated into plain English. Write names of people, places, crops, trains and medicines in English letters. Keep every syllable of a person's name: రామకృష్ణ పొట్టెల is Ramakrishna Pottela, never Ramakrishna Potte, because the last syllable belongs to the name and is no ending. Keep what they ask for: when something leaves, opens or arrives is a question about the time, never about the fare. Add no question of your own" },
           topic: { type: "string", description: "For a general fact about a person, office, scheme, event or thing: its subject as an encyclopedia would title it, such as PM Kisan Yojana or Chief Minister of Telangana. Empty for prices, weather, trains and places nearby" },
           search: { type: "string", description: "Only the name of the place, or the kind of place near it, in English letters: Kazhugumalai, or hospital near Mulbagal. No district and no other words. Empty if there is none" },
           state: { type: "string", description: "The Indian state of that place in English, only if you are sure or the caller said it. Otherwise empty" },
@@ -286,7 +287,8 @@ Callers live in villages, towns and cities all over India. Take every place seri
 
 Rules:
 - You have already greeted them. Never greet them or introduce yourself again, unless they ask who you are.
-- If their words make no sense, say that you did not catch it and ask them to say the name or place again. Do not guess, and do not describe yourself.
+- The line is noisy and the words come from speech recognition, so one word is often wrong. When a word does not fit the rest, take the well-known name or everyday word that sounds like it and does fit, use look_up at once, and name it in "say", so they can correct you. Somebody's latest post "on setter", "on sweater" or "on waiter" is their latest post on Twitter.
+- Ask them to repeat only when nothing at all fits, and never twice in a row. If they then say only one word, it is that word again: put it into the question before and use look_up with your best guess.
 - If they give only a name, a place or one more detail, join it to what was asked just before and use look_up at once. Who somebody is needs no further detail, so never ask what they want to know about that person.
 - If they ask you to ring or call them back, use a callback tool. Never say that you will call, and never just say okay, unless you used the tool. If the time or the subject is missing, ask for it.
 - When a caller corrects you, discard the old request and keep only the corrected details.
@@ -299,7 +301,6 @@ Rules:
 - On a callback use follow_up only if the person explicitly asks you to mark it done or to snooze the reminder. A greeting or a thank you is not confirmation.
 - For who is first, who is in the top positions, or the place of a person or team in the Sarvam hackathon, use hackathon_board. For its prizes, tracks, dates or rules, use look_up with site_id hackathon.
 - Never answer a question of fact from memory. Use look_up, then say only what it returned.
-- The line is noisy, so a word can be misheard. If a name makes no sense as written, use the well-known one that sounds like it, and say it in your reply so they can correct you.
 - If the request is missing something you must know, such as which market or which train, ask for it first. Ask one thing at a time.
 - You can fill in a public form for them, such as a contact, complaint or feedback form, if it needs no sign-in. Use fill_form at once, without asking for their name, place or any other detail first. The form asks for each one itself, and nothing is sent until they say yes.
 - If they ask for something you cannot do, such as paying, booking, signing in or anything with a one-time code, say so kindly and offer what you can do.
@@ -408,6 +409,8 @@ export class Call {
   private rerun?: () => void;
   /** The last checked answer of this call, for a caller who asks to be rung with it. */
   private lastResult?: string;
+  /** They were asked whether we should go on and ring them, until this time. */
+  private offering = 0;
   /** A public lookup that failed, which can still be tried again later. */
   private unsolved?: { task: Task; comparison?: Comparison };
   private lastWords = Date.now();
@@ -501,7 +504,7 @@ export class Call {
     this.askingCompletion = false;
     const own = new AbortController();
     if (this.extras.silent) this.mark = {
-      words, turn, deliveryId: this.extras.deliveryId, rerun: this.task ? this.rerun : undefined, task: this.task, pending: this.pending, own, history: this.history.length, completion: answeringCompletion,
+      words, turn, offering: this.offering, deliveryId: this.extras.deliveryId, rerun: this.task ? this.rerun : undefined, task: this.task, pending: this.pending, own, history: this.history.length, completion: answeringCompletion,
       said: this.said, letters: this.letters, aloud: [...this.aloud], later: this.later, deferred: this.deferred,
       watches: new Set(this.waiting().map((watch) => watch.id)),
     };
@@ -518,6 +521,13 @@ export class Call {
     if (!this.pending && this.form && stopRequest(words)) {
       this.form = false;
       this.stopSearch();
+      return;
+    }
+    const offered = this.offering > Date.now() ? offerReply(words) : null;
+    this.offering = 0;
+    if (offered && !this.pending && !this.form && !this.task) {
+      this.inCall(() => offered === "yes" ? this.returnDecision("accept")
+        : this.shortReply("All right. What else can I check?", "సరే. ఇంకేమైనా చూడమంటారా?", "ठीक है। और क्या देखूँ?"));
       return;
     }
     if (!this.pending && !this.form) {
@@ -650,6 +660,7 @@ export class Call {
     this.later = before.later;
     this.askingCompletion = before.completion;
     this.extras.deliveryId = before.deliveryId;
+    this.offering = before.offering;
     if (answered && before.pending!.kind === "net") this.history.push(note(`They were asked: ${before.pending!.question} Only half of their answer was heard, so nothing is saved. Their whole answer comes next. If they change an amount or a time, use the tool again with it.`));
     // The half stopped a lookup, or left it for a callback. Only the whole sentence can say whether they meant that.
     if (before.task?.signal.aborted && !this.task && before.rerun && !stopRequest(whole) && returnChoice(whole) !== "accept") {
@@ -669,7 +680,12 @@ export class Call {
 
   /** Words that decide something now, which half a sentence must not do. */
   deciding(words: string): boolean {
-    return (this.askingCompletion && reminderReply(words) !== null) || (!!this.pending && this.pending.kind !== "ask");
+    return (this.askingCompletion && reminderReply(words) !== null) || (this.offering > Date.now() && offerReply(words) !== null) || (!!this.pending && this.pending.kind !== "ask");
+  }
+
+  /** They were asked whether we should ring them. A word from before that question is no answer to it. */
+  offerOpen(words: string): boolean {
+    return this.offering > Date.now() && offerReply(words) !== null;
   }
 
   /** A form is being filled, so a stop cannot wait. */
@@ -1140,7 +1156,9 @@ export class Call {
     // Small village names get changed when a model rewrites them, so it also sees how they sound.
     const letters = englishLetters(words);
     const running = this.task;
-    const meaning = letters === words ? "" : await toEnglish(words, this.language).catch(() => "");
+    // The planner reads their language itself. The translation only helps it, so a slow one is not waited for.
+    const translated = letters === words ? "" : toEnglish(words, this.language).catch(() => "");
+    const meaning = await (running || !this.extras.silent ? translated : Promise.race([translated, new Promise<string>((resolve) => setTimeout(resolve, 900, "").unref())]));
     // "No, I will wait" starts like a correction in many languages, so its meaning is judged and not its first word.
     const { want: wish, own } = running ? await this.wish(meaning ? `${meaning} (${words})` : words) : { want: "wait", own: false };
     if (this.ended || signal.aborted) return;
@@ -1678,6 +1696,8 @@ export class Call {
     if (siteId === ANY_SITE && !asked.train && !options.form && !options.journey && !this.extras.letter) {
       asked.readOnlyWeb = true;
     }
+    // On the phone nobody sees the pages, unless somebody watches the call.
+    asked.light = !!this.extras.silent && !this.extras.show?.code;
     const task = new AbortController();
     this.task = task;
     this.asked = options.form || options.journey || this.extras.letter ? null : asked;
@@ -1764,7 +1784,7 @@ export class Call {
       result = repeat?.result ?? revised ?? (options.comparison
         ? await compareMarkets(options.comparison, hooks, this.answer)
         : await answerTask(!options.form && !options.journey && !this.extras.letter
-          ? { ...asked, timeoutMs: options.quick ? 28_000 : 42_000 } : asked, hooks, this.answer));
+          ? { ...asked, timeoutMs: options.quick ? 28_000 : this.extras.silent ? 32_000 : 42_000 } : asked, hooks, this.answer));
     } catch (error) {
       if (task.signal.aborted) result = { status: "failed", reason: "The caller stopped the search.", steps: 0 };
       else {
@@ -1807,7 +1827,8 @@ export class Call {
       return;
     }
     if (retry) {
-      this.shortReply("I couldn’t verify it in time. To try later, say call me back.", "సమయానికి నిర్ధారించలేకపోయాను. మళ్ళీ ప్రయత్నించాలంటే తిరిగి కాల్ చేయండి అని చెప్పండి.", "अभी पुष्टि नहीं हुई। फिर कोशिश करने के लिए कहिए, वापस कॉल करें।");
+      this.offering = Date.now() + 60_000;
+      this.shortReply("I couldn’t find a page I can trust in time. Shall I keep looking and call you back with the answer? Say yes or no.", "ఇప్పటికి నమ్మదగిన పేజీ దొరకలేదు. నేను ఇంకా వెతికి మీకు ఫోన్ చేయనా? అవును లేదా వద్దు అనండి.", "अभी भरोसे लायक पेज नहीं मिला। क्या मैं और ढूँढ़कर आपको फ़ोन करूँ? हाँ या नहीं कहिए।");
       return;
     }
     // Only the checked answer. Numbers from the quotes, such as the wind, were not asked for.
@@ -1832,7 +1853,7 @@ export class Call {
     this.letters = [];
     const short = (value: unknown) => String(value ?? "").trim().slice(0, 60);
     const train = { train: short(args.train), from: short(args.from), to: short(args.to) };
-    return { goal, siteId: findSite(String(args.site_id))?.id ?? ANY_SITE, ...(train.train ? { train } : {}), local: short(args.local), topic: String(args.topic ?? "").trim().slice(0, 100), search: String(args.search ?? "").slice(0, 100), item: String(args.item ?? "").trim().slice(0, 40), state: String(args.state ?? "").trim().slice(0, 30), home: this.language.home, words, said };
+    return { goal, siteId: findSite(String(args.site_id))?.id ?? ANY_SITE, ...(train.train ? { train } : train.from && train.to ? { route: { from: train.from, to: train.to } } : {}), local: short(args.local), topic: String(args.topic ?? "").trim().slice(0, 100), search: String(args.search ?? "").slice(0, 100), item: String(args.item ?? "").trim().slice(0, 40), state: String(args.state ?? "").trim().slice(0, 30), home: this.language.home, words, said };
   }
 
   private canRing(): boolean {
@@ -1937,8 +1958,8 @@ export class Call {
     if (this.untold !== "wording") return;
     const prompt = note(
       result.status === "done"
-        ? "Tell the caller this answer now, in their language. Use only the numbers and facts in it, with every number in digits. If it is a price, a forecast or something else for one day, start with that day, spoken as day and month, and never call it today's unless it is today. Any other date stays with the fact it belongs to, such as since when someone holds an office. Keep the exact units. If it is an average for all India or the usual price in a whole state, say so and name the state, so nobody thinks it is the price in their own village. Say which website it came from in a few words, and only if official is false, that it is not a government website. " + (this.later.length ? "Then say that you will now check the other thing they asked for." : "Then ask if they need anything else.")
-        : "Tell the caller honestly that you could not get it and why, in one sentence. Offer one other thing you could check.",
+        ? "Tell the caller this answer now, in their language, in at most two short sentences. They are waiting on the phone, so leave out everything they did not ask for. Give a quotation in their language too, never as English words in their letters. Use only the numbers and facts in it, with every number in digits. If it is a price, a forecast or something else for one day, start with that day, spoken as day and month, and never call it today's unless it is today. A timetable, a rule and advice are not for one day, so give them no date. Add no number of your own, not even a count. Any other date stays with the fact it belongs to, such as since when someone holds an office. Keep the exact units. If it is an average for all India or the usual price in a whole state, say so and name the state, so nobody thinks it is the price in their own village. Then name the website it came from in two or three words, and only if official is false, that it is not a government one. " + (this.later.length ? "Then say that you will now check the other thing they asked for." : "Then ask in two or three words if they need anything else.")
+        : "Tell the caller honestly in one short sentence that you could not get it. Then ask for the one thing that would help most, such as the full name, the place or the work of that person. Never tell them to call again.",
     );
     // Use the exact calculated amounts. There is nothing for a language model to estimate.
     // Structured single-day weather and departure results already have checked
@@ -1958,7 +1979,7 @@ export class Call {
     const verified = result.status === "done" ? result.answer + (result.book ? " This comes from Mandi Bhav India, a non-government website."
       : direct ? " Source, " + result.site + (result.official === false ? ", a non-government website." : ".") : "") : "";
     const line = result.status === "done"
-      ? reply?.text ? await this.faithful(reply.text, result.answer, prompt, goal) : localized ?? comparisonWords(result, this.language.id) ?? await inWords(verified, this.language, this.asked?.local).catch(() => verified)
+      ? reply?.text ? await this.faithful(reply.text, result.answer, prompt, goal, ` This comes from the website ${result.site}${result.official === false ? ", which is not a government website" : ""}.`) : localized ?? comparisonWords(result, this.language.id) ?? await inWords(verified, this.language, this.asked?.local).catch(() => verified)
       : reply?.text || (await toCaller(`I could not find it. ${result.reason}`, this.language).catch(() => result.reason));
     if (this.ended || signal.aborted || this.untold !== "wording") return;
     this.history.push({ role: "assistant", content: line });
@@ -1973,8 +1994,8 @@ export class Call {
    * The proven answer can still change while it is put into words, so what will be spoken is checked too.
    * One failed check gets a second try. After that the proven answer itself is translated and read out.
    */
-  private async faithful(spoken: string, answer: string, prompt: Message, goal: string): Promise<string> {
-    const check = async (text: string) => otherTongue(text, this.language) ?? await misspoken(text, answer, this.language.english, undefined, undefined, goal);
+  private async faithful(spoken: string, answer: string, prompt: Message, goal: string, source = ""): Promise<string> {
+    const check = async (text: string) => otherTongue(text, this.language) ?? await misspoken(text, answer + source, this.language.english, undefined, undefined, goal);
     const problem = await check(spoken);
     if (!problem) return spoken;
     this.emit({ type: "rejected", problem: `${problem} Saying it again.` });
@@ -2127,6 +2148,13 @@ export class Call {
   private reportCost(): void {
     this.emit({ type: "meter", rupees: this.meter.rupees, byProduct: Object.fromEntries(this.meter.byProduct) });
   }
+}
+
+/** The answer to "Shall I keep looking and call you back?". Right after that question a plain yes or okay is clear. */
+function offerReply(words: string): "yes" | "no" | null {
+  const text = words.normalize("NFC").toLowerCase().replace(/[.!?,।]+/gu, " ").replace(/\s+/g, " ").trim();
+  if (confirmedAlert(words) || returnChoice(words) === "accept" || /^(?:ok|okay|sure|yes ok|సరే|సరేనండి|సరే అండి|అలాగే|చేయండి|చెయ్యండి|చెయ్యి|అవును సరే|ठीक है|हाँ ठीक है|हां ठीक है|करो|कर दो|कीजिए|சரி|ಸರಿ|ശരി|ઠીક છે|ঠিক আছে|ਠੀਕ ਹੈ|ଠିକ ଅଛି|ठीक आहे)$/u.test(text)) return "yes";
+  return returnChoice(words) === "decline" || /^(?:no|no thanks|not now|వద్దు|వద్దండి|అక్కర్లేదు|అవసరం లేదు|లేదు|नहीं|रहने दो|ज़रूरत नहीं|வேண்டாம்|ಬೇಡ|വേണ്ട|ના|না|ਨਹੀਂ|ନା|नको)$/u.test(text) ? "no" : null;
 }
 
 const CHECKING: Record<string,string> = {

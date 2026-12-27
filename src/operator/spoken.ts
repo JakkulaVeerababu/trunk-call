@@ -8,8 +8,8 @@ import { shareIn, tokens } from "../turn-taking.ts";
 
 /** Small English words written in the letters of Telugu or Hindi. One can be a loan word, but three make an English sentence. */
 const ENGLISH_IN = {
-  te: new Set("ద అండ్ ఆఫ్ ఈజ్ ఆర్ వాజ్ వర్ హ్యాస్ హ్యావ్ హ్యాడ్ విల్ సేస్ సెడ్ బిఫోర్ ఆఫ్టర్ బీన్ ఫ్రమ్ విత్ ఫర్ దట్ దిస్ ఆన్ ఇన్ టు ఇట్ హిస్ హర్ దేర్ బై ఆల్సో విచ్".split(" ")),
-  hi: new Set("द एंड ऑफ इज आर वाज वर हैज हैव हैड विल सेज सेड बिफोर आफ्टर बीन फ्रॉम विद फॉर दैट दिस ऑन इट हिज हर देयर बाय ऑल्सो विच".split(" ")),
+  te: new Set("ద అండ్ ఆఫ్ ఈజ్ ఆర్ వాజ్ వర్ హ్యాస్ హ్యావ్ హ్యాడ్ విల్ సేస్ సెడ్ బిఫోర్ ఆఫ్టర్ బీన్ ఫ్రమ్ విత్ ఫర్ దట్ దిస్ ఆన్ ఇన్ టు ఇట్ హిస్ హర్ దేర్ బై ఆల్సో విచ్ ది అవర్ యువర్ యూ హావ్ సో మచ్ డిడంట్ డోంట్ నాట్ బట్ దే వి అబౌట్ గెట్ నౌ".split(" ")),
+  hi: new Set("द एंड ऑफ इज आर वाज वर हैज हैव हैड विल सेज सेड बिफोर आफ्टर बीन फ्रॉम विद फॉर दैट दिस ऑन इट हिज हर देयर बाय ऑल्सो विच अवर योर यू हैव सो मच डिडंट डोंट नॉट बट दे वी अबाउट गेट नाउ".split(" ")),
 };
 
 /** The model sometimes reads an English page aloud as it stands. The caller asked in their own language. */
@@ -92,7 +92,7 @@ export async function misspoken(spoken: string, answer: string, language: string
     number: {
       ask: "Is any price, time or other number in the spoken version different from the checked answer?",
       yes: "A number was changed",
-      no: "The numbers are the same, even if written as words, rounded to whole rupees and paise, or if some are left out",
+      no: "Every number that is spoken is also in the checked answer, even if written as words or rounded to whole rupees and paise. Leaving numbers out is fine, such as a time, a year or how many hours ago",
     },
     unit: {
       ask: "Does the spoken version attach a number to a different unit from the checked answer, such as maund or kilo instead of quintal?",
@@ -127,7 +127,7 @@ export async function misspoken(spoken: string, answer: string, language: string
     added: {
       ask: "Does the spoken version claim a fact that the checked answer does not contain?",
       yes: "It adds a condition, cause, detail or promise that is not in the checked answer, or turns one thing into another, such as approved hospitals into ambulances",
-      no: "Everything it claims about the subject is in the checked answer. Naming the website, saying whether it belongs to the government, today's date, politeness and offering more help are not such claims",
+      no: "Everything it claims about the subject is in the checked answer. A quotation given in the caller's language, in free words, is the same quotation. Naming the website, saying whether it belongs to the government, today's date, politeness and offering more help are not such claims",
     },
   };
   if (MAUND.test(spoken) && !/maund/i.test(answer)) return "A number was given with the wrong unit.";

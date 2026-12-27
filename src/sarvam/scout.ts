@@ -1,6 +1,8 @@
 import { currentMeter, spend } from "../meter.ts";
 import { setTimeout as wait } from "node:timers/promises";
 import { JsonFile } from "../store.ts";
+import { englishLetters } from "../operator/letters.ts";
+import { sound } from "../operator/sound.ts";
 import { apiKey } from "./http.ts";
 
 /**
@@ -12,7 +14,12 @@ export interface Lead {
   url: string;
   title: string;
   shows: string;
+  /** The parts of the page that the search showed. Only a hint for where to look, and never kept for another day. */
+  text?: string;
 }
+
+/** The pages of the first search. The agent may still be looking for better ones, which come as `rest`. */
+export type Leads = Lead[] & { rest?: Promise<Lead[]> };
 
 const BASE = "https://chat.sarvamclaw.sarvam.ai";
 const NAME = "trunk-call-scout";
@@ -82,12 +89,16 @@ async function join<T>(pending: Map<string, Pending<T>>, key: string, run: (sign
 }
 
 const starting = new Map<string, Pending<string>>();
-const searches = new Map<string, Pending<Lead[]>>();
+const searches = new Map<string, Pending<Leads>>();
 let agent: string | undefined;
+/** Asked once for each server, because that list can take seconds. */
+const rememberedAgent = new JsonFile<string>(process.env.NODE_TEST_CONTEXT ? null : "scout.json");
 
 /** Uses the search agent in this Sarvam account, or makes it the first time. */
 async function scoutId(signal: AbortSignal): Promise<string> {
   if (agent) return agent;
+  const known = await rememberedAgent.load("");
+  if (known) return (agent = known);
   agent = await join(starting, NAME, async active => {
     const { data } = await api<{ data: { id: string; name: string; versionState?: string }[] }>("GET", "/v2/agents", undefined, active);
     const known = data.find((item) => item.name === NAME);
@@ -99,6 +110,7 @@ async function scoutId(signal: AbortSignal): Promise<string> {
     await api("POST", `/v2/agents/${id}/deploy`, { version: 1 });
     return id;
   }, signal);
+  void rememberedAgent.save(agent);
   return agent;
 }
 
@@ -129,6 +141,40 @@ export function leadsFrom(parts: Part[]): Lead[] {
   return [...new Set([...chosen, ...found.keys()])].map((url) => found.get(url)!).slice(0, 5);
 }
 
+/** They show nothing without signing in, or they ask robots to stay away. */
+const CLOSED = /(^|\.)(linkedin|facebook|instagram|twitter|x|threads|tiktok|youtube|quora|pinterest|scribd|glassdoor)\.(com|net)$/i;
+
+const bones = (name: string) => sound(name).replace(/[aeiouy]/g, "");
+/** "Who is Ravi Kumar?" asks about one person by name, and "Who is the collector of Chittoor?" does not. */
+export function personIn(question: string): string[] {
+  const name = /^[Ww]ho (?:is|was) ((?:[A-Z][A-Za-z.]*\s?){1,5})(?=[?.,(]|and\b|$)/.exec(question.trim())?.[1];
+  return (name ?? "").split(/[\s.]+/).filter((part) => part.length > 2);
+}
+/** Vowels are often misheard on a phone. The consonants of a name hardly ever are. */
+export const isAbout = (lead: Lead, person: string[]): boolean => {
+  const words = new Set(englishLetters(`${lead.title} ${lead.text ?? lead.shows} ${lead.url}`).split(/[^A-Za-z]+/).filter((word) => word.length > 2).map(bones));
+  const joined = bones(englishLetters(`${lead.title}${lead.url}`));
+  return person.every((part) => words.has(bones(part)) || joined.includes(bones(part)));
+};
+
+/** The best pages of what a search returned so far, or none if it did not find the person they asked for. */
+export function firstLeads(parts: Part[], question: string): Lead[] {
+  const found = new Map<string, Lead>();
+  for (const result of parts.flatMap((part) => part.output?.results ?? [])) {
+    if (!result.url || !isPage(result.url) || found.has(result.url)) continue;
+    const text = (result.highlights ?? []).join("\n").replace(/[|#*_]+|-{3,}/g, " ").replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
+    found.set(result.url, { url: result.url, title: String(result.title ?? "").slice(0, 120), shows: text.replace(/\s+/g, " ").slice(0, 200), text: text.slice(0, 1500) });
+  }
+  const person = personIn(question);
+  const host = (lead: Lead) => new URL(lead.url).hostname.replace(/^www\./, "");
+  const worth = (lead: Lead) => (CLOSED.test(host(lead)) ? 2 : /\.(gov|nic)\.in$/.test(host(lead)) ? 0 : 1);
+  const good = [...found.values()].filter((lead) => URL.canParse(lead.url) && (!person.length || isAbout(lead, person)));
+  const often = new Map<string, number>();
+  // Not more than two pages of one website before the others.
+  const again = new Map(good.map((lead) => [lead, often.set(host(lead), (often.get(host(lead)) ?? 0) + 1).get(host(lead))! > 2 ? 1 : 0]));
+  return good.toSorted((a, b) => worth(a) + 2 * again.get(a)! - worth(b) - 2 * again.get(b)!).slice(0, 8);
+}
+
 /** What one search cost on average on 25 December 2026: ₹52.51 for 30. */
 const SEARCH_RUPEES = 1.75;
 const KEEP_MS = 7 * 86_400_000;
@@ -136,7 +182,7 @@ const saved = new JsonFile<[string, { at: number; leads: Lead[] }][]>(process.en
 const loaded = saved.load([]).then((list) => new Map(list));
 
 /** The same question within a week uses the pages found before. They are still opened fresh. */
-export async function searchWeb(question: string, search = searchNow, signal?: AbortSignal): Promise<Lead[]> {
+export async function searchWeb(question: string, search: (question: string, signal: AbortSignal) => Promise<Leads> = searchNow, signal?: AbortSignal): Promise<Leads> {
   const known = await loaded;
   signal?.throwIfAborted();
   const key = question.toLowerCase().replace(/\s+/g, " ").trim();
@@ -148,18 +194,39 @@ export async function searchWeb(question: string, search = searchNow, signal?: A
     spend("Managed Agents", SEARCH_RUPEES);
     const leads = await search(question, active);
     active.throwIfAborted();
-    if (leads.length) {
+    const keep = (pages: Lead[]) => {
+      if (!pages.length) return;
       known.delete(key);
-      known.set(key, { at: Date.now(), leads });
+      known.set(key, { at: Date.now(), leads: pages.map(({ url, title, shows }) => ({ url, title, shows })) });
       void saved.save([...known].slice(-500));
-    }
+    };
+    keep(leads);
+    void leads.rest?.then((pages) => keep([...pages, ...leads.filter((lead) => !pages.some((page) => page.url === lead.url))].slice(0, 8)), () => {});
     return leads;
   }, signal);
 }
 
-async function searchNow(question: string, signal: AbortSignal): Promise<Lead[]> {
-  const agentId = await scoutId(signal);
-  const { id } = await api<{ id: string }>("POST", "/v1/conversations", { agentId }, signal);
+/** Finds the search agent before the first caller needs it. */
+export const warmSearch = (): Promise<unknown> => scoutId(AbortSignal.timeout(15_000));
+
+/**
+ * The agent has the results of its first search after about two seconds, and then thinks about their
+ * order for five more. A caller is waiting, so the first results are used at once.
+ */
+async function searchNow(question: string, signal: AbortSignal): Promise<Leads> {
+  let agentId = await scoutId(signal);
+  // A connection that hangs is tried once more, because the caller is waiting.
+  const begin = (limit: number) => api<{ id: string }>("POST", "/v1/conversations", { agentId }, AbortSignal.any([signal, AbortSignal.timeout(limit)]));
+  const { id } = await begin(3000).catch(async (error: Error) => {
+    signal.throwIfAborted();
+    // The agent may have been removed since we remembered it.
+    if (/returned 4/.test(error.message)) {
+      agent = undefined;
+      await rememberedAgent.save("");
+      agentId = await scoutId(signal);
+    }
+    return begin(8000);
+  });
   const { responseId } = await api<{ responseId: string }>("POST", "/v1/responses", {
     id,
     agentId,
@@ -167,12 +234,24 @@ async function searchNow(question: string, signal: AbortSignal): Promise<Lead[]>
     message: { id: crypto.randomUUID(), role: "user", parts: [{ type: "text", text: question.slice(0, 500) }] },
   }, signal);
   const path = `/v1/conversations/${id}/responses/${responseId}`;
-  const deadline = Date.now() + 25_000;
-  while (Date.now() < deadline) {
-    await wait(800, undefined, { signal });
-    const { status } = await api<{ status: string }>("GET", `${path}/status`, undefined, signal);
-    if (status !== "in_progress") break;
-  }
-  const { output } = await api<{ output: { role: string; parts: Part[] }[] }>("GET", path, undefined, signal);
-  return leadsFrom(output.filter((message) => message.role === "assistant").flatMap((message) => message.parts));
+  const first = Promise.withResolvers<Leads>();
+  const rest = Promise.withResolvers<Lead[]>();
+  let early = false;
+  const all = (async () => {
+    let parts: Part[] = [];
+    for (const deadline = Date.now() + 25_000; Date.now() < deadline; ) {
+      await wait(300, undefined, early ? {} : { signal });
+      const reply = await api<{ status?: string; output?: { role: string; parts: Part[] }[] }>("GET", path, undefined, early ? undefined : signal);
+      parts = (reply.output ?? []).filter((message) => message.role === "assistant").flatMap((message) => message.parts);
+      if (reply.status !== "in_progress") break;
+      const leads = early ? [] : firstLeads(parts, question);
+      if (leads.length >= 2) {
+        early = true;
+        first.resolve(Object.assign(leads, { rest: rest.promise }));
+      }
+    }
+    return leadsFrom(parts);
+  })();
+  all.then(rest.resolve, () => rest.resolve([]));
+  return Promise.race([first.promise, all]);
 }

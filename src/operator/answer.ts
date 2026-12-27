@@ -1,9 +1,11 @@
-import { searchWeb } from "../sarvam/scout.ts";
+import { isAbout, personIn, searchWeb, type Leads } from "../sarvam/scout.ts";
 import { bounded, runTask, WEB_LOOKUP_MS, type NavigatorDeps, type Task, type TaskHooks, type TaskResult } from "./navigator.ts";
 import { findArticle } from "./encyclopedia.ts";
 import { distance, englishLetters } from "./letters.ts";
 import { closestPlace, placesNamed, sound, type Place } from "./placenames.ts";
-import { currentPricePage, statePage } from "./prices.ts";
+import { BETWEEN_READING, betweenAnswer, betweenPage } from "./between.ts";
+import { currentPricePage, statePage, statePriceAnswer } from "./prices.ts";
+import { townNamed } from "./towns.ts";
 import { Routes, worthKeeping } from "./routes.ts";
 import { forecastPage } from "./forecast.ts";
 import { asksForHospital, hospitalPage, placeOnMap, townCalled } from "./hospitals.ts";
@@ -81,6 +83,24 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
     ready.siteId = "etrain";
     if (page) return { ...ready, start: page.url, hint: page.note };
   }
+  // "The morning train to Delhi" names no train, but one page lists them all.
+  if (task.route && !task.train?.train && /\btrains?\b/i.test(task.goal) && !asksWhereNow(task.goal)) {
+    const page = betweenPage(task.route);
+    if (page) {
+      const { route } = task;
+      return { ...ready, siteId: "etrain", start: page.url, hint: page.note, reading: BETWEEN_READING, read: (text) => betweenAnswer(route, task.goal, text) };
+    }
+  }
+  // Everybody means the town, not a village with its name. Its position is known, so its forecast opens at once.
+  const town = task.siteId === "villageweather" && task.search ? townNamed(placeName(task.search), task.state, `${task.goal} ${task.words ?? ""}`, task.home) : null;
+  if (town) {
+    const page = await deps.findForecast(town, signal).catch(() => null);
+    if (signal?.aborted) {
+      await page?.browser.close();
+      signal.throwIfAborted();
+    }
+    if (page) return { ...ready, places: [town], start: page.url, hint: page.note, page: page.browser, ...(page.village ? { reading: page.reading, village: page.village } : {}) };
+  }
   const hospital = asksForHospital(task.goal) && (task.siteId === "places" || (task.siteId === ANY_SITE && /\bnear/i.test(`${task.goal} ${task.search}`)));
   // The local-script town name and English postal lookup use independent sources.
   const localTown = hospital && task.state && task.local && /[^\u0000-\u024f\s]/.test(task.local)
@@ -153,7 +173,8 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
       ready.places = [other, ...ready.places.filter((one) => one !== other)];
       ready.goal = `${task.goal} The caller means ${other.name} in ${other.district} district, ${other.state}, so name the state.`;
     } else void market?.browser?.close();
-    return page ? { ...ready, start: page.url, hint: page.note, ...(page.browser ? { page: page.browser } : {}) } : ready;
+    const { item } = task;
+    return page ? { ...ready, start: page.url, hint: page.note, ...(page.browser ? { page: page.browser } : {}), ...(page.url.startsWith("https://vegetablemarketprice.com/") ? { read: (text: string) => statePriceAnswer(item, text) } : {}) } : ready;
   }
   // Two villages of one name in a state: only the caller can say which. A town that gives its district its name is the one meant.
   const [best, ...rest] = ready.places ?? [];
@@ -197,11 +218,14 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
     if (found) return { ...ready, start: found.url, hint: `Wikipedia's own search chose this article for "${task.topic}". If it is about something else, search again.` };
   }
   if (ready.siteId === ANY_SITE && !ready.leads) {
-    ready.leads = await deps.findPages(task.goal, undefined, task.readOnlyWeb ? signal : undefined).catch(() => []);
+    // A model may change a name when it writes it in English letters, so the search also gets it as it sounded.
+    const name = personIn(task.goal).length && task.said ? ` The caller said the name like this: "${task.said.slice(-120)}". On the web its vowels, doubled letters or word order may differ, so try the usual spellings too.` : "";
+    const found: Leads = await deps.findPages(task.goal + name, undefined, task.readOnlyWeb ? signal : undefined).catch(() => []);
+    ready.leads = found;
     signal?.throwIfAborted();
     // Official pages come first. The encyclopedia is there for when none of them can be read.
-    const extra = task.readOnlyWeb ? await article : null;
-    if (extra && !ready.leads.some((lead) => lead.url === extra.url)) ready.leads = [...ready.leads.slice(0, SIDE_BY_SIDE - 1), extra, ...ready.leads.slice(SIDE_BY_SIDE - 1)];
+    const extra = task.readOnlyWeb ? await Promise.race([article, new Promise<null>((resolve) => setTimeout(resolve, 400, null).unref())]) : null;
+    if (extra && !ready.leads.some((lead) => lead.url === extra.url)) ready.leads = Object.assign([...found.slice(0, SIDE_BY_SIDE - 1), extra, ...found.slice(SIDE_BY_SIDE - 1)], found.rest ? { rest: found.rest } : {});
   }
   return ready;
 }
@@ -214,6 +238,13 @@ export async function answerTask(task: Task, hooks: TaskHooks, overrides: Partia
     hooks.signal.throwIfAborted();
   }
   const began = Date.now();
+  if (task.siteId === "wikipedia" && !task.start) {
+    // Without an article there is nothing to click on that website, so the whole web is searched at once.
+    const person = personIn(task.goal);
+    const article = await bounded(deps.findArticle(task.topic || person.join(" "), hooks.signal).catch(() => null), hooks.signal);
+    if (article && (!person.length || isAbout({ ...article, shows: "" }, person))) deps.findArticle = async () => article;
+    else task = { ...task, siteId: ANY_SITE, readOnlyWeb: true };
+  }
   const specialized = task.train || asksForHospital(task.goal);
   const web = !!task.readOnlyWeb && task.siteId === ANY_SITE && !specialized;
   if (task.readOnlyWeb && !web) task = { ...task, readOnlyWeb: false };

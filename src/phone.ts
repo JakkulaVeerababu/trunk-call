@@ -15,6 +15,9 @@ import { cooperativeVoice } from "./cooperative.ts";
 import { MemberLines } from "./cooperative-line.ts";
 import { PrivateTasks, startsPrivate, taskRequest } from "./private-tasks.ts";
 import { PhoneLatency, type HandsetTurn, type PhoneLookup } from "./phone-latency.ts";
+import { warmBrowser } from "./operator/browser.ts";
+import { hasApiKey } from "./sarvam/http.ts";
+import { warmSearch } from "./sarvam/scout.ts";
 import { returnChoice, stopRequest } from "./operator/quick-turn.ts";
 import { clearlySpeaks, continues, isHello, isListening, PACE, type Pace, sameSentence, type Spoken, tooSoon } from "./turn-taking.ts";
 
@@ -319,7 +322,7 @@ export class PhoneDesk {
     const waiting = line.lines.splice(0).filter((one) => !one.passing);
     const unread = waiting.map((one) => one.text).join(" ");
     // A question they have not heard yet cannot have been answered.
-    const unheard = unread !== "" && line.call.waitingForCaller();
+    const unheard = unread !== "" && (line.call.waitingForCaller() || !!line.call.offerOpen?.(words));
     if (unread) this.latency.response(line.timing, unheard ? "question" : line.busy ? "progress" : "answer", false);
     const command = unheard ? line.call.watchCommand(words) : null;
     if (undone?.took) {
@@ -419,7 +422,7 @@ export class PhoneDesk {
   private settle(line: Line, words: string, again: boolean, now: number, restore = true): Retracted | null {
     const { told, held } = line;
     line.told = line.held = undefined;
-    const question = line.call.waitingForCaller();
+    const question = line.call.waitingForCaller() || !!line.call.offerOpen?.(words);
     const older = question && line.busy && line.taskTurn < line.turn;
     const undone = again && line.given === line.turn ? line.call.retract?.(words) ?? { took: false, stopped: true } : null;
     if (restore && told && (undone?.took || told.lost || tooSoon(told.at, words, now, this.pace)))
@@ -693,7 +696,14 @@ export class PhoneDesk {
   }
 }
 
+/** Starts what the first question needs while the greeting is still being spoken. */
+export function warmUp(): void {
+  if (process.env.NODE_TEST_CONTEXT || !hasApiKey()) return;
+  void Promise.allSettled([warmBrowser(), warmSearch()]);
+}
+
 function newCall(language: Language, emit: (event: CallEvent) => void, exchange: Exchange, owner: Owner, show?: Show): Call {
+  warmUp();
   const known = owner.id !== "unknown";
   const deliveryId = known ? exchange.currentDelivery(owner) : undefined;
   // Without a way to ring people, the operator must not offer it.

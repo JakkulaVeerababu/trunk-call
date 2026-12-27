@@ -1,5 +1,5 @@
 import { OperatorBrowser } from "./browser.ts";
-import { marketSpelling } from "./market-data.ts";
+import { marketSpelling, rupees, VEGETABLE_HEADING, vegetableRow } from "./market-data.ts";
 import type { Place } from "./placenames.ts";
 import { ageInDays } from "./spoken.ts";
 
@@ -138,6 +138,25 @@ export async function currentPricePage(place: Place, item: string, open: Open = 
   if (found < 0) return null;
   const { browser } = await pages[found]!;
   return { url: choices[found]!.url, note: choices[found]!.note, ...(browser ? { browser } : {}) };
+}
+
+/** The state's usual price of one vegetable, word for word from its row. No model has to copy the columns. */
+export function statePriceAnswer(item: string, text: string): { answer: string; quotes: string[] } | null {
+  const lines = text.split("\n").map((line) => line.replace(/\s+/g, " ").trim());
+  const title = lines.find((line) => /^[A-Z][A-Za-z ]{2,44} today['’]s vegetable price$/i.test(line));
+  const heading = lines.find((line) => VEGETABLE_HEADING.test(line) && line.length < 80);
+  const date = /\b(\d{1,2})[/ -]([A-Z][a-z]{2})[a-z]*[/ -,]+(20\d{2})\b|\b([A-Z][a-z]+) (\d{1,2}), (20\d{2})\b/;
+  const day = lines.map((line) => date.exec(line)).find(Boolean);
+  const names = namesOf(item);
+  const rows = lines.map(vegetableRow).filter((row) => row !== null).filter((row) => names.includes(stem(row.item.replace(/\(.*?\)/g, ""))));
+  const [row] = rows;
+  if (!title || !heading || !day || !row || rows.length !== 1) return null;
+  const state = title.replace(/ today['’]s vegetable price$/i, "");
+  const when = day[1] ? `${Number(day[1])} ${day[2]} ${day[3]}` : `${day[5]} ${day[4]} ${day[6]}`;
+  return {
+    answer: `On ${when}, the usual market price of ${item} in ${state} state is ${rupees(row.market)} per kg, and shops charge ${rupees(row.low)} to ${rupees(row.high)} per kg retail.`.replace(/, and shops charge (.*) per kg retail\.$/, ". The retail price in shops is $1 per kg."),
+    quotes: [title, day[0], heading, row.row],
+  };
 }
 
 /** Callers think in kilos. The conversion is done here, not by a model. */

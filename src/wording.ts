@@ -1,9 +1,10 @@
 import type { Language } from "./config.ts";
 import { distance, englishLetters } from "./operator/letters.ts";
 import { sound } from "./operator/sound.ts";
-import { misspoken } from "./operator/spoken.ts";
+import { misspoken, otherTongue } from "./operator/spoken.ts";
 import { chat } from "./sarvam/chat.ts";
 import { yesNo } from "./sarvam/prism.ts";
+import { shareIn } from "./turn-taking.ts";
 import { toCaller } from "./sarvam/text.ts";
 
 const CALENDAR = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun)[a-z]*$/i;
@@ -48,12 +49,18 @@ export async function inWords(plain: string, language: Language, local?: string)
   if (language.id === "en") return plain;
   const english = withLocalName(plain, local);
   const ways = [() => spokenBy105B(english, language), ...(["classic-colloquial", "formal"] as const).map((mode) => () => toCaller(english, language, mode))];
+  let mixed: { words: string; share: number } | undefined;
   for (const way of ways) {
     const words = await way().catch(() => null);
-    if (!words || (english !== plain && !keepsName(words, local!))) continue;
+    if (!words || otherTongue(words, language) || (english !== plain && !keepsName(words, local!))) continue;
     const [problem, wrong] = await Promise.all([misspoken(words, english, language.english), changed(words, english)]);
-    if (!problem && !wrong) return words;
+    if (problem || wrong) continue;
+    // Half of it in English letters is hard to follow by ear. It is only used if nothing better comes.
+    const share = shareIn(words, language.id);
+    if (share >= 0.7) return words;
+    if (!mixed || share > mixed.share) mixed = { words, share };
   }
+  if (mixed) return mixed.words;
   // The proven English words are better than wrong ones.
   return plain;
 }

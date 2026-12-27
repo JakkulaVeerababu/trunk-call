@@ -1,6 +1,6 @@
 import { currentMeter } from "../meter.ts";
 import { see } from "../sarvam/see.ts";
-import { searchWeb, type Lead } from "../sarvam/scout.ts";
+import { searchWeb, type Lead, type Leads } from "../sarvam/scout.ts";
 import { type ChatReply, type ChatRequest, type Tool } from "../sarvam/chat.ts";
 import { yesNo } from "../sarvam/prism.ts";
 import { OperatorBrowser, type Observation, type PageElement } from "./browser.ts";
@@ -72,7 +72,13 @@ export interface Task {
   /** That village. */
   village?: Place;
   /** Pages a web search found. */
-  leads?: Lead[];
+  leads?: Leads;
+  /** They named where they get on and off, but no train. */
+  route?: { from: string; to: string };
+  /** Reads the answer from the text of the start page with plain code. Null leaves it to the model. */
+  read?: (text: string) => { answer: string; quotes: string[] } | null;
+  /** Nobody watches this lookup, so pages need no pictures. */
+  light?: boolean;
 }
 
 export interface TaskHooks {
@@ -90,6 +96,9 @@ export interface NavigatorDeps {
   open: () => Promise<OperatorBrowser>;
   search: (question: string, signal?: AbortSignal) => Promise<Lead[]>;
 }
+
+/** Their answer can be another one an hour later. */
+const CHANGES = /\b(latest|newest|recent|now|today|tonight|tomorrow|yesterday|current(ly)?|live|prices?|rates?|scores?|weather|forecast|running|status|delay)\b/i;
 
 /** Government pages often need ten seconds each, so a caller's question gets this long. */
 export const WEB_LOOKUP_MS = 80_000;
@@ -224,7 +233,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
   const deps: NavigatorDeps = {
     think: see,
     judge: yesNo,
-    open: () => OperatorBrowser.open(),
+    open: () => OperatorBrowser.open(undefined, task.light),
     search: (query, signal) => searchWeb(query, undefined, signal),
     ...overrides,
   };
@@ -243,7 +252,7 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
     return bounded(deps.think({ ...request, signal }), signal);
   };
   const timeout = () => ({ status: "failed" as const, reason: "It took too long to find.", steps });
-  let leads = task.leads ?? [];
+  let leads: Leads = task.leads ?? [];
   /** The short path gets one attempt. The ordinary operator gets at most two. */
   let searches = (leads.length > 0 || (web && task.leads !== undefined)) ? 1 : 0;
   /** Time spent waiting for the caller to speak does not count against the search. */
@@ -296,66 +305,202 @@ export async function runTask(task: Task, hooks: TaskHooks, overrides: Partial<N
   };
 
   /** Opens the pages a search found side by side and answers from the first ones that show it. */
-  const readFound = async (): Promise<{ result: TaskResult } | { page?: OpenPage }> => {
-    const together = leads.slice(0, SIDE_BY_SIDE).flatMap((lead) => (cleanAddress(lead.url) ? [lead] : []));
-    together.forEach((lead) => tried.add(lead.url));
+  const readFound = async (list: Lead[] = leads): Promise<{ result: TaskResult } | { page?: OpenPage }> => {
+    const usable = list.filter((lead) => cleanAddress(lead.url));
+    const together = usable.slice(0, SIDE_BY_SIDE);
     const nameOf = (address: string) => new URL(address).hostname.replace(/^www\./, "");
     const pages = new SideBySide(together, deps.open, deps.judge, (lead, problem) => {
       const host = new URL(lead.url).hostname;
       if (/automated|suitable/.test(problem)) refused.add(host);
       log(`${nameOf(lead.url)} ${problem}. Using the other pages.`);
-    });
+    }, usable.slice(SIDE_BY_SIDE));
     const stop = () => void pages.close();
     hooks.signal.addEventListener("abort", stop, { once: true });
     let best: OpenPage | undefined;
     let keep: OperatorBrowser | undefined;
+    let found = false;
+    const flat = (text: string) => text.replace(/\s+/g, " ");
+    /** Nothing counts before the open page itself shows it. */
+    const prove = async (answer: string, quotes: string[], page: OpenPage) => {
+      const checked = await verify(answer, quotes, page.url, page.text);
+      if ("result" in checked) found = true;
+      if (found && !task.light) {
+        const image = await during(page.browser.pictureOf(quotes[0]!.split("\n")[0]!.slice(0, 80)).catch(() => ""));
+        if (image) hooks.emit({ type: "screen", image, url: page.url, title: page.lead.title });
+      }
+      return checked;
+    };
+    const show = (page: OpenPage) => {
+      if (!task.light) void page.browser.screenshot().then((image) => image && hooks.emit({ type: "screen", image, url: page.url, title: page.lead.title })).catch(() => {});
+    };
     try {
+      // The search already showed parts of the pages. They tell which page has the answer while all of them still load.
+      // Not for something that changes, because the page may be newer than the search.
+      const parts = usable.flatMap((lead) => (lead.text ? [{ lead, url: lead.url, text: lead.text }] : []));
+      if (parts.length && !CHANGES.test(task.goal)) {
+        const draft = await during(readPages(task.goal, task.words ?? "", parts, think, FINISH, session).catch(() => null));
+        const page = draft?.answer && draft.quotes.length ? await during(pages.when(draft.page.lead, 4500)) : null;
+        if (page && draft?.answer) {
+          log(`Opened ${nameOf(page.url)}`);
+          show(page);
+          const checked = await prove(draft.answer, draft.quotes, page);
+          if ("result" in checked) return checked;
+          best = page;
+        }
+      }
       for (let seen = await during(pages.next()); seen.length; seen = await during(pages.next())) {
         log(`Opened ${seen.map((page) => nameOf(page.url)).join(", ")}`);
-        const [first] = seen;
-        void first!.browser.screenshot().then((image) => image && hooks.emit({ type: "screen", image, url: first!.url, title: first!.lead.title })).catch(() => {});
+        show(seen[0]!);
         let problem = "";
+        let grown = false;
         for (let turn = 0; turn < 2; turn += 1) {
           const read = await readPages(task.goal, task.words ?? "", seen, think, FINISH, session, problem);
           best ??= read.page;
-          if (read.answer === null) break;
+          if (read.answer === null) {
+            // Some pages fill in their numbers late.
+            if (grown || turn) break;
+            const before = seen.reduce((sum, page) => sum + page.text.length, 0);
+            await during(Promise.all(seen.map(async (page) => { page.text = await SideBySide.again(page); })));
+            grown = seen.reduce((sum, page) => sum + page.text.length, 0) > before * 1.1 + 100;
+            if (!grown) break;
+            continue;
+          }
           // The quote decides which page it was, if the number given with it is wrong.
-          const flat = (text: string) => text.replace(/\s+/g, " ");
           const page = [read.page, ...seen].find((one) => read.quotes.length && read.quotes.every((quote) => flat(one.text).includes(flat(quote).trim()))) ?? read.page;
           best = page;
-          const checked = await verify(read.answer, read.quotes, page.url, page.text);
-          if ("result" in checked) {
-            const image = await during(page.browser.pictureOf(read.quotes[0]!.split("\n")[0]!.slice(0, 80)).catch(() => ""));
-            if (image) hooks.emit({ type: "screen", image, url: page.url, title: page.lead.title });
-            return checked;
-          }
+          const checked = await prove(read.answer, read.quotes, page);
+          if ("result" in checked) return checked;
           problem = checked.problem;
           hooks.emit({ type: "rejected", problem });
           log(`Answer rejected: ${problem}`);
         }
+        await pages.read(seen, best);
       }
       keep = best?.browser;
       return best ? { page: best } : {};
     } finally {
       hooks.signal.removeEventListener("abort", stop);
       if (hooks.signal.aborted || Date.now() >= deadline) keep = undefined;
-      void pages.close(keep);
+      pages.visited().forEach((address) => tried.add(address));
+      // An answer goes out at once. Otherwise more pages follow, and these must be gone before.
+      const closing = pages.close(keep);
+      if (!found) await Promise.race([closing, new Promise((resolve) => setTimeout(resolve, 1500).unref())]);
     }
   };
 
+  /** The first page came from a search, and all of its text was read already. */
+  let wasRead = false;
   if (web && !task.start && !task.page) {
+    let kept: OpenPage | undefined;
+    const drop = () => void kept?.browser.close();
+    hooks.signal.addEventListener("abort", drop, { once: true });
     try {
-      const read = await readFound();
+      let read = await readFound();
       if ("result" in read) return read.result;
+      kept = read.page;
+      // The search agent looked further in the meantime. Its own choice comes next, and then what was left over.
+      const rest = leads.rest ? await during(leads.rest) : [];
+      const next = [...rest, ...leads].filter((lead, index, all) => !tried.has(lead.url) && cleanAddress(lead.url) && all.findIndex((one) => one.url === lead.url) === index);
+      if (rest.length && next.length) {
+        leads = [...leads, ...rest.filter((lead) => !leads.some((one) => one.url === lead.url))];
+        read = await readFound(next.map(({ text: _shown, ...lead }) => lead));
+        if ("result" in read) {
+          await kept?.browser.close();
+          return read.result;
+        }
+        if (read.page) {
+          await kept?.browser.close();
+          kept = read.page;
+        }
+      }
       // Not on these pages. One of their links may lead to it, so the operator goes on from there.
-      if (read.page) task = { ...task, page: read.page.browser, start: read.page.url, hint: "The first screen of this page and the other pages found did not show the answer. A link here may lead to it." };
+      if (kept) task = { ...task, page: kept.browser, start: kept.url, hint: "The first screen of this page and the other pages found did not show the answer. A link here may lead to it." };
+      wasRead = true;
     } catch (error) {
+      await kept?.browser.close();
+      hooks.signal.throwIfAborted();
+      if (error instanceof Error && error.name === "TimeoutError") return timeout();
+      throw error;
+    } finally {
+      hooks.signal.removeEventListener("abort", drop);
+    }
+  }
+  /**
+   * A page that we chose ourselves mostly shows the answer in its text. That takes a second to read,
+   * while a picture of the page with all its buttons takes five.
+   */
+  let spare: OperatorBrowser | undefined;
+  const readStart = async (): Promise<TaskResult | null> => {
+    const start = task.start!;
+    if (!cleanAddress(start)) return null;
+    const opened = task.page ?? (await bounded(deps.open(), until(), (page) => void page.close()));
+    const stop = () => void opened.close();
+    hooks.signal.addEventListener("abort", stop, { once: true });
+    try {
+      if (!task.page) await during(opened.goto(start, 12_000, true));
+      let { url, text } = await during(opened.visibleDocument());
+      const problem = /^https:/.test(url) && text.trim().length >= 40 ? await during(unfitFor(url, "", text, deps.judge)) : "did not open";
+      const name = task.places?.[0]?.name.toLowerCase();
+      if (problem || /page not found|404 error|no data (found|available)/i.test(text.slice(0, 1500)) || (name && !task.hint && !text.toLowerCase().includes(name))) {
+        if (!task.page) spare = opened;
+        return null;
+      }
+      const site = new URL(url).hostname.replace(/^www\./, "");
+      log(`Went straight to the page on ${site}`);
+      const plainDeparture = departure && !/\b(platform|arriv\w*|reach\w*|fare|date|tomorrow|today|yesterday)\b/i.test(task.goal);
+      let given = plainDeparture ? timetableAnswer(departure, text, url) : task.siteId === "villageweather" && !task.goal.includes("No place is called") ? forecastAnswer(task.goal, text, undefined, task.village) : task.read?.(text) ?? null;
+      if (task.asides?.().length) given = null;
+      let wrong = "";
+      for (let turn = 0; turn < 2; turn += 1) {
+        if (!given) {
+          const lead = { url: start, title: site, shows: "" };
+          const read = await readPages(task.goal, [task.words ?? "", task.hint ? `About this page: ${task.hint}` : ""].filter(Boolean).join("\n\n"), [{ lead, url, text }], think, FINISH, session, wrong);
+          if (read.answer === null) break;
+          given = { answer: read.answer, quotes: read.quotes };
+        }
+        const mismatch = departure && departureProblem(departure, given, text);
+        const checked = mismatch ? { problem: mismatch, old: null } : await verify(given.answer, given.quotes, url, text);
+        if ("result" in checked) {
+          if (!task.light) {
+            const image = await during(opened.pictureOf(given.quotes[0]!.split("\n")[0]!.slice(0, 80)).catch(() => ""));
+            if (image) hooks.emit({ type: "screen", image, url, title: site });
+          }
+          await opened.close();
+          return checked.result;
+        }
+        wrong = checked.problem;
+        given = null;
+        hooks.emit({ type: "rejected", problem: wrong });
+      }
+      // The page itself may still help, with its buttons.
+      if (!hooks.signal.aborted) task = { ...task, page: opened };
+      return null;
+    } catch (error) {
+      hooks.signal.throwIfAborted();
+      if (error instanceof Error && error.name === "TimeoutError" && Date.now() >= deadline) {
+        if (!task.page) await opened.close();
+        throw error;
+      }
+      if (!task.page) spare = opened;
+      return null;
+    } finally {
+      hooks.signal.removeEventListener("abort", stop);
+      if (hooks.signal.aborted) await opened.close();
+    }
+  };
+  // Only the clicking operator can ask the caller which way a train goes.
+  if (task.start && !wasRead && !task.hint?.includes("ask_caller") && !asksWhereNow(task.goal) && !task.start.startsWith("file:")) {
+    try {
+      const result = await readStart();
+      if (result) return result;
+    } catch (error) {
+      if (task.page) await task.page.close();
       hooks.signal.throwIfAborted();
       if (error instanceof Error && error.name === "TimeoutError") return timeout();
       throw error;
     }
   }
-  const browser = task.page ?? (await bounded(deps.open(), until(), (page) => void page.close()).catch((e: Error) => {
+  const browser = task.page ?? spare ?? (await bounded(deps.open(), until(), (page) => void page.close()).catch((e: Error) => {
     hooks.signal.throwIfAborted();
     if (e.name === "TimeoutError") return null;
     throw e;

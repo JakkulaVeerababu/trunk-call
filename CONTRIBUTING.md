@@ -35,7 +35,7 @@ These are promises to the people who call. A change that breaks one is not accep
 
 - Write comments and documents in short, plain English. Say why, not what.
 - Prefer a small function in the file that needs it to a new dependency. The app has two.
-- Keep one topic in each commit, and describe the result for the caller in its first line.
+- Keep one topic in each commit. Say what it changes in a title of at most 70 characters, such as `Explain a port that is already in use`. Details go below it.
 
 ## Report a problem
 

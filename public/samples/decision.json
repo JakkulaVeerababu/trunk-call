@@ -1,0 +1,20 @@
+{
+  "te": {
+    "met": "ఖర్చులు పోగా చిత్తూరులో సుమారు ఏడు వందల అరవై రూపాయలు ఎక్కువ వస్తాయి. బయలుదేరే ముందు ధరను మళ్లీ నిర్ధారించుకోండి.",
+    "early": "ఖర్చులు పోగా చిత్తూరులో సుమారు రెండు వందల డెబ్బై రూపాయలు ఎక్కువ వస్తాయి. బయలుదేరే ముందు ధరను మళ్లీ నిర్ధారించుకోండి.",
+    "short": "చిత్తూరులో సుమారు ఏడు వందల అరవై రూపాయలు ఎక్కువ వస్తాయి. ఇది మీరు కోరుకున్న మొత్తానికి తక్కువ.",
+    "unavailable": "ఈ రోజు ధరను నిర్ధారించలేకపోయాను. దయచేసి బయలుదేరే ముందు మార్కెట్‌లో ధర కనుక్కోండి."
+  },
+  "hi": {
+    "met": "खर्च काटकर चित्तूर में करीब सात सौ साठ रुपये ज़्यादा मिलेंगे। निकलने से पहले फिर से भाव पता कर लें।",
+    "early": "खर्च काटकर चित्तूर में करीब दो सौ सत्तर रुपये ज़्यादा मिलेंगे। निकलने से पहले फिर से भाव पता कर लें।",
+    "short": "चित्तूर में करीब सात सौ साठ रुपये ज़्यादा मिलेंगे। ये आपके लक्ष्य से कम है।",
+    "unavailable": "आज का भाव पक्का नहीं हो पाया। कृपया निकलने से पहले मंडी से भाव पता कर लें।"
+  },
+  "en": {
+    "met": "After costs, Chittoor pays an estimated 760 rupees more. Check the price again before you travel.",
+    "early": "After costs, Chittoor pays an estimated 270 rupees more. Check the price again before you travel.",
+    "short": "The estimated gain is 760 rupees. That falls short of your target.",
+    "unavailable": "I could not verify today’s price. Please check with the market before travelling."
+  }
+}

@@ -85,6 +85,12 @@ function timing(text: string, now: number) {
   return { ...when, invalid, rest: remaining.trim().replace(/\s+/gu, " ") };
 }
 
+/** Use the same strict, complete day and time rules for changing a reminder. */
+export function reminderTime(text: string, now: number): number | null {
+  const parsed = timing(normalize(text), now);
+  return parsed.date && parsed.time && !parsed.invalid && !parsed.rest ? inIndia(parsed.date, parsed.time) : null;
+}
+
 function subject(text: string): Draft["action"] | undefined {
   // Only explicit requests to remind the caller. Never interpret an application
   // request, personal identifier or a request to contact someone else as consent.

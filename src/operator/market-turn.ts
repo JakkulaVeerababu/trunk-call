@@ -96,10 +96,15 @@ const locationName = (s: string) => /^(pickup|పికప్|पिकअप)$/
   Object.hasOwn(farmPlaces, s) ? farmPlaces[s]![0] : s;
 
 export function advantageDraft(words: string, now = Date.now()) {
-  const line = utterance(words);
+  const raw = utterance(words);
+  // Parse a complete affirmative suffix only. A qualifier such as "don't call
+  // me either way" must never grant permission for an extra outcome.
+  const line = raw.replace(/[.,।]? (?:call me either way|(?:otherwise|if not)[,]? (?:still )?(?:call me|let me know)|లేకపోయినా (?:చెప్పండి|చెప్పు|కాల్ చేయండి|ఫోన్ చేయండి)|नहीं हुआ तो भी (?:बताइए|बताएं|कॉल करें))$/iu, "");
+  const eitherWay = line !== raw;
+  if (eitherWay && /\bonly if\b/i.test(line)) return null;
   const request = /^(today|tomorrow),? before (\d{1,2}(?::[0-5]\d)?\s*(?:am|pm)),? call me (?:only )?if (?:travel(?:l)?ing|going) to ([a-z][a-z .'-]{0,62}?) (?:will |would )?(?:earn|pay) me at least ₹?\s*([\d,.]+)(?: rupees)? more than (?:selling locally|the local offer|pickup)$/i.exec(line);
   if (request) {
-    return advantageDraft("Call me " + request[1] + " before " + request[2] + " if " + request[3] + " beats pickup by at least ₹" + request[4], now);
+    return advantageDraft("Call me " + request[1] + " before " + request[2] + " if " + request[3] + " beats pickup by at least ₹" + request[4] + (eitherWay ? ". Call me either way" : ""), now);
   }
   const en = /^call me (today|tomorrow) before (\d{1,2})(?::([0-5]\d))?\s*(am|pm) if ([a-z][a-z .'-]{0,62}) beats ([a-z][a-z .'-]{0,62}) by at least ₹?\s*([\d,.]+)(?: rupees)?$/i.exec(line);
   const local = /^(రేపు|ఈ రోజు|repu|reepu|tomorrow|today) (?:ఉదయం|morning) (\d{1,2}) (?:గంటల ముందు|lopu|loope|lopala|లోపు) (\S+) (?:కంటే|kante) (\S+?)(?:లో| లో| lo) (?:కనీసం|at least|kaneesam) ₹?([\d,.]+)(?: రూపాయలు| rupees)? (?:ఎక్కువ వస్తే|ekkuva vaste|ekkuva vasthe) (?:కాల్|ఫోన్|call) (?:చేయండి|చేయి|cheyandi|cheyi)$/iu.exec(line)
@@ -111,7 +116,7 @@ export function advantageDraft(words: string, now = Date.now()) {
   const date = isoDay(now + (/^(?:tomorrow|రేపు|repu|reepu|कल)$/iu.test(match[1]!) ? 86_400_000 : 0));
   const before = String(hour % 12 + (en?.[4]?.toLowerCase() === "pm" ? 12 : 0)).padStart(2, "0") + ":" + (en?.[3] ?? "00");
   return { date, before, target: locationName(match[en ? 5 : 4]!), baseline: locationName(match[en ? 6 : 3]!),
-    minimum: rupeeValue(match[en ? 7 : 5]!) };
+    minimum: rupeeValue(match[en ? 7 : 5]!), ...(eitherWay ? { eitherWay: true } : {}) };
 }
 
 /** Explicit corrections are local. Every clause must be understood before we apply any of them. */
@@ -154,7 +159,7 @@ export function requestedThreshold(text: string): number | null {
 
 /** A yes with corrections, hesitation, or a negation is never enough to start a watcher. */
 export function confirmedAlert(text: string): boolean {
-  return /^(?:yes(?: please)?|అవును(?:,? (?:కాల్|ఫోన్) చేయండి)?|avunu(?:,? call cheyandi)?|(?:हाँ|हां)(?:,? (?:जी|कॉल करें|फोन करें))?|जी (?:हाँ|हां)|haan|हो|ஆம்|ಹೌದು|അതെ|হ্যাঁ|હા|ਹਾਂ|ହଁ)$/iu.test(utterance(text));
+  return /^(?:(?:yes|yeah)(?: please)?|(?:అవును(?: అండి)?|అవునండి)(?:,? (?:కాల్|ఫోన్) చేయండి)?|avunu(?:,? call cheyandi)?|(?:हाँ|हां)(?:,? (?:जी|कॉल करें|फोन करें))?|जी (?:हाँ|हां)|haan|हो|ஆம்|ಹೌದು|അതെ|হ্যাঁ|હા|ਹਾਂ|ହଁ)$/iu.test(utterance(text));
 }
 
 export function thresholdSummary(request: Comparison, condition: NetCondition, language = "en") {

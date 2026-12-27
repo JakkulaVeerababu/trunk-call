@@ -5,6 +5,7 @@ import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
 import { demoFilm, streamMedia } from "./demo-film.ts";
+import { decisionDemo } from "./decision-demo.ts";
 import { Invitations } from "./invitations.ts";
 import { dayLimits } from "./day-limits.ts";
 import { budget } from "./budget.ts";
@@ -194,7 +195,12 @@ const server = createServer((request, response) => {
 });
 
 async function answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
-  const { pathname } = new URL(request.url ?? "/", "http://localhost");
+  const { pathname, searchParams } = new URL(request.url ?? "/", "http://localhost");
+  if (pathname === "/api/decision-demo") {
+    if (request.method !== "GET") return json(response, 405, {});
+    const decision = decisionDemo(searchParams);
+    return decision ? json(response, 200, decision) : json(response, 400, {problem:"Choose a target between 1 and 99,999 rupees."});
+  }
   if (pathname === "/api/cooperative")
     return cooperativeRoute(request, response, callerAddress(request), sameOrigin(request));
   if (pathname === "/internal/bulletin") {

@@ -31,9 +31,50 @@ const CACHE = new URL("../../data/voice/", import.meta.url);
 /** Anything smaller is not a spoken sentence, so it is never kept or played from the cache. */
 const SMALLEST_VOICE = 4000;
 
-/** For lines that never change, such as the greeting: made once, then played from disk at once. */
-export async function speakFixed(text: string, language: Language, signal?: AbortSignal): Promise<string> {
-  const file = new URL(`${createHash("sha256").update(`${language.voice}|${text}`).digest("hex").slice(0, 24)}.mp3`, CACHE);
+/** Only share operator-authored constants, never a search, free text or a personal answer.
+ * The initiating call keeps its own spending limit. A cancelled waiter cannot interrupt it. */
+export class FixedLines {
+  private pending = new Map<string,Promise<string>>();
+  private recent = new Map<string,string>();
+  async play(key: string, load: () => Promise<string>, signal?: AbortSignal): Promise<string> {
+    signal?.throwIfAborted();
+    const cached = this.recent.get(key);
+    if (cached) return cached;
+    let work = this.pending.get(key);
+    const joined = !!work;
+    if (!work) {
+      work = load().then(mp3 => {
+        if (mp3.length > 5400 && mp3.length <= 192000) {
+          if (this.recent.size >= 48) this.recent.delete(this.recent.keys().next().value!);
+          this.recent.set(key,mp3);
+        }
+        return mp3;
+      }).finally(() => this.pending.delete(key));
+      this.pending.set(key, work);
+    }
+    // The first caller may hang up almost immediately. In that case only
+    // the remaining callers can own a new synthesis, still under one meter.
+    if (joined) work = work.catch(error => {
+      if (error?.name !== "AbortError" || signal?.aborted) throw error;
+      return this.play(key, load, signal);
+    });
+    if (!signal) return work;
+    return new Promise<string>((resolve,reject) => {
+      const stop = () => reject(signal.reason);
+      signal.addEventListener("abort",stop,{once:true});
+      work.then(resolve,reject).finally(() => signal.removeEventListener("abort",stop));
+    });
+  }
+}
+const fixed = new FixedLines();
+export function speakFixed(text: string, language: Language, signal?: AbortSignal): Promise<string> {
+  // Retain the already-paid voice clips. Odia shares a speaker with Hindi.
+  const speaker = language.id === "od" ? language.voice + "|" + language.tts : language.voice;
+  const key = createHash("sha256").update(`${speaker}|${text}`).digest("hex").slice(0,24);
+  return fixed.play(key, () => readLine(new URL(key + ".mp3",CACHE),text,language,signal),signal);
+}
+
+async function readLine(file: URL, text: string, language: Language, signal?: AbortSignal) {
   const saved = await readFile(file).catch(() => null);
   if (saved && saved.length > SMALLEST_VOICE) return saved.toString("base64");
   signal?.throwIfAborted();

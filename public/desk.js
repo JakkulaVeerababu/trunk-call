@@ -304,7 +304,16 @@ function taskRow(watch, send, opened) {
       li.append(remaining);
     }
   }
-  if (watch.deadline) li.append(el("small","Deadline · " + localDayText(watch.deadline)));
+  if (watch.finalAt && watch.state === "waiting")
+    li.append(el("small","Final check if needed · " + stamp(watch.finalAt)));
+  if (watch.deadline) li.append(el("small","Deadline · " + (watch.finalAt ? stamp(watch.deadline) : localDayText(watch.deadline))));
+  if (watch.decision) {
+    const last = watch.checks?.at(-1);
+    const status = el("div",null,"check-result");
+    status.append(el("small",["Latest check",stamp(last?.at)].filter(Boolean).join(" · ")),
+      el("strong",watch.decision));
+    li.append(status);
+  }
   if (watch.proof) {
     const p = watch.proof, link = el("a","Open source");
     sourceLink(link,p.url);

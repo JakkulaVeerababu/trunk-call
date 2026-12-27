@@ -2,6 +2,28 @@
 
 A useful demo starts with a task the caller can finish. Show the source, leave the line, and let the return call demonstrate the outcome.
 
+## December 27 release checks
+
+Try the [market decision demo](https://13-234-200-110.sslip.io/#decision) first. Choose ₹500, confirm and answer the browser ring. Open the arithmetic. Repeat with ₹800, then with unavailable prices. The demo uses sample prices, a fast clock and device speech where available. A disabled voice still leaves a readable answer.
+
+| Test | Observed locally | What it establishes |
+| --- | --- | --- |
+| 500 kg of tomatoes, ₹29/kg pickup, 2% commission and ₹1,400 freight | At ₹33/kg the market leads by ₹270. At ₹34/kg it leads by ₹760. | The ₹500 target rings early. A ₹800 target produces a ₹40 shortfall at the final check. |
+| Unavailable final quote | No price, no comparison and one unknown-result update | The earlier price is withheld. |
+| Private phone scenario using simulated provider events | Created a PM-KISAN reminder, missed the callback and accessed the saved result on the same number using its code | The initial greeting hides the task. A different mobile or a different group code cannot read it. |
+| Delayed timetable lookup, three simulated lines | Operator text dispatched after 682 ms in English, 666 ms in Telugu and 664 ms in Hindi in one run | Time from supplying the text to the first progress event. This excludes speech recognition, synthesis, telephone delivery and time to the final answer. |
+| Thirty simultaneous requests for the same fixed phrase | One simulated synthesis operation | A shared greeting can be reused. Personal replies are excluded. |
+| Isolated browser timer with a real clock | Rang after 64.4 s in one run. Played the saved Telugu answer. Completion survived reload. | Server scheduling, browser playback and task history work together. |
+
+Run the focused tests from the repository root with Node.js and Chromium installed.
+
+```bash
+node --test test/decision-demo.test.ts test/decision-browser.test.ts test/offer.test.ts test/private-tasks.test.ts test/responsiveness.test.ts test/farm-pickup.test.ts test/desk.test.ts
+npm run test:callback
+```
+
+No paid handset test was performed for this release. The earlier connected handset test in the film predates these changes. A live pilot should measure the time from the end of speech to the first **audible** reply, the accuracy of spoken code recognition and the percentage of callbacks actually acknowledged.
+
 ## Three minutes at the keypad
 
 Use the [local setup](../README.md#quickstart) for the current build. Start with a fresh browser profile and select **Open keypad** on the home page. The callback and recorded call review work without a Sarvam key. Live conversation, web lookups and document reading use credits.

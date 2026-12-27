@@ -13,7 +13,7 @@ import { languageById } from "../src/config.ts";
 import { isoDay, inIndia } from "../src/when.ts";
 import type { OperatorBrowser } from "../src/operator/browser.ts";
 import { compareMarkets, QUOTE_LIFE_MS } from "../src/operator/markets.ts";
-import { comparisonDraft, pickupDraft, advantageDraft } from "../src/operator/market-turn.ts";
+import { comparisonDraft, pickupDraft, advantageDraft, confirmedAlert } from "../src/operator/market-turn.ts";
 import { validPickup, pickupValue, advantageCondition, advantageAlert, evaluateOffer } from "../src/operator/offer.ts";
 import { offerQuestion, offerAnswer } from "../src/operator/offer-words.ts";
 
@@ -269,4 +269,265 @@ test("a saved reservation survives a restart while the dial request is in flight
     response.resolve(true);
     await started;
   }
+});
+
+test("the final check needs an affirmative suffix and a valid IST slot in all three languages", async () => {
+  const phrases = [
+    watch + " Call me either way.",
+    "రేపు ఉదయం 10 గంటల ముందు పికప్ కంటే చిత్తూరులో కనీసం ₹500 ఎక్కువ వస్తే కాల్ చేయండి. లేకపోయినా చెప్పండి.",
+    "कल सुबह 10 बजे से पहले पिकअप से चित्तूर में कम से कम ₹500 ज़्यादा मिले तो कॉल करें। नहीं हुआ तो भी बताइए।",
+    "Tomorrow, before 10 AM, call me if travelling to Chittoor will earn me at least ₹500 more than selling locally. Otherwise, let me know.",
+  ];
+  for (const phrase of phrases) assert.deepEqual(advantageDraft(phrase, now), {...options,eitherWay:true});
+  assert.equal(advantageDraft(watch + " Don't call me either way.", now),null);
+  assert.equal(advantageDraft(watch + " Call me either way, or don't.", now),null);
+  assert.equal(advantageDraft(watch + " Call me either way?", now),null);
+  for (const yes of ["అవునండి", "అవును అండి", "Yeah please", "हाँ जी"]) assert.ok(confirmedAlert(yes));
+  for (const vague of ["అవునండి కానీ వద్దు", "Yes, if needed", "Yeah?", "Okay maybe", "हाँ जी नहीं"]) assert.equal(confirmedAlert(vague),false);
+  assert.equal(advantageDraft(phrases[3]!.replace("call me if", "call me only if"), now),null);
+  const book = (await source().load()).book!;
+  for (const eitherWay of [1, "false", "yes", null, {}]) assert.equal(advantageCondition(book,{...options,eitherWay},buyer,now),null);
+  assert.equal(advantageCondition(book,{...options,eitherWay:false},buyer,now)?.finalAt,undefined);
+  assert.equal(advantageCondition(book,{...options,eitherWay:true,before:"07:14"},buyer,now),null);
+  assert.equal(advantageCondition(book,{...options,eitherWay:true,before:"09:20",date:today},buyer,now),null);
+  const c = advantageCondition(book,{...options,eitherWay:true},buyer,now)!;
+  assert.equal(c.finalAt, inIndia(tomorrow, "09:45"));
+  const question = offerQuestion(book,buyer,c,false);
+  for (const phrase of [question.en,question.te,question.hi]) assert.match(phrase,/09:45.*10:00/);
+  assert.match(question.en,/one call.*target is missed or prices are unavailable/);
+});
+
+test("a caller must accept the expanded terms before the operator can schedule a final check", async t => {
+  const keeper = new Keeper({ file:null });
+  await keeper.loaded;
+  const events: CallEvent[] = [];
+  const call = new Call(languageById("en"), e=>events.push(e), {open:source(Date.now()).open}, undefined, {silent:true,owner,keeper});
+  t.after(()=>call.end("done",false));
+  t.mock.method(globalThis,"fetch",async()=>assert.fail("Unexpected network access"));
+  const send = async (words:string) => { call.delivered(); call.heard(words,false); await tick(); };
+  const said = () => events.filter(e=>e.type==="operator").at(-1)!.text;
+  await send(draft);
+  await send(prompt);
+  await send("Yes");
+  const request = watch + " Call me either way.";
+  await send(request);
+  assert.match(said(),/one call.*09:45 IST.*unavailable/);
+  await send("No");
+  assert.equal(keeper.of(owner).length,0);
+  await send(request);
+  await send("Yes");
+  const alert = keeper.of(owner)[0]?.condition;
+  assert.ok(alert?.test === "advantage");
+  assert.equal(alert.finalAt,alert.deadline-15*60_000);
+  assert.equal(call.meter.rupees,0);
+});
+
+const finalAt = inIndia(tomorrow, "09:45")!;
+const deadline = inIndia(tomorrow, "10:00")!;
+async function eitherCase({language = "en", eitherWay = true, minimum = 500, recipient = owner, file = null as null|string} = {}) {
+  let at = now;
+  const calls: string[] = [];
+  const optionsForTest = { busy:false, afford:true, accept:true,
+    load:(time:number) => source(time).load(),
+    observed:[] as number[] };
+  const openKeeper = async () => {
+    const k = new Keeper({file, now:()=>at, afford:()=>optionsForTest.afford, busy:()=>optionsForTest.busy,
+      compare: async () => { optionsForTest.observed.push(at); return optionsForTest.load(at); },
+      met: async () => assert.fail("must not judge monetary evidence by model"),
+      words: async () => assert.fail("must preserve prices locally"),
+      ring: async (w:Watch) => { calls.push(w.news!.spoken); return optionsForTest.accept; }});
+    await k.loaded;
+    return k;
+  };
+  let keeper = await openKeeper();
+  const condition = advantageCondition((await source().load()).book!, {...options,eitherWay,minimum}, buyer, now)!;
+  const job = keeper.add({owner:recipient, kind:"condition", language, about:"margin", comparison, condition,
+    task:{goal:"margin",siteId:"mandis"}})!;
+  assert.ok(job);
+  const advance = async (time:number) => { at=time;await keeper.tick();await keeper.settled(); };
+  const restart = async () => { assert.ok(file); await keeper.flush(); keeper = await openKeeper(); };
+  return { advance, restart, keeper, job, calls, control:optionsForTest };
+}
+
+test("a verified final shortfall interrupts the 30 minute cadence and keeps the same one-dial limit",async()=>{
+  const {job,advance,calls,control} = await eitherCase();
+  await advance(finalAt - 15*60_000);
+  assert.equal(job.nextAt,finalAt);
+  await advance(finalAt - 1);
+  assert.equal(calls.length,0);
+  await advance(finalAt);
+  assert.equal(job.rings,1);
+  assert.equal(job.nextAt,deadline);
+  assert.match(calls[0]!,/₹14,770.*₹14,500.*₹270 more.*₹230 short.*₹500/);
+  assert.equal(job.news?.proof?.checkedAt,finalAt);
+  await advance(finalAt + 60_000);
+  await advance(deadline);
+  assert.equal(calls.length,1);
+  assert.deepEqual(control.observed,[finalAt-15*60_000,finalAt]);
+});
+
+test("an early win replaces the final report, including a delayed or unconfirmed dial",async()=>{
+  for(const accept of [true,false]){
+    const {job,advance,calls,control} = await eitherCase({language:"te"});
+    control.accept = accept;
+    control.load = time => source(time,"3,400").load();
+    await advance(opening);
+    await advance(finalAt);
+    await advance(deadline);
+    assert.equal(calls.length,1);
+    assert.match(calls[0]!,/760 రూపాయలు/);
+    assert.equal(job.rings,1);
+    assert.deepEqual(control.observed,[opening]);
+  }
+});
+
+test("the final quote can itself reach the target and trigger one win",async()=>{
+  const {advance,calls,control} = await eitherCase({language:"hi",minimum:760});
+  await advance(opening);
+  control.load = time => source(time,"3,400").load();
+  await advance(finalAt);
+  assert.equal(calls.length,1);
+  assert.match(calls[0]!,/760 रुपये/);
+  assert.doesNotMatch(calls[0]!,/कम हैं/);
+});
+
+test("a negative margin remains a loss, and the shortfall includes the full gap",async()=>{
+  const {advance,calls,control} = await eitherCase();
+  control.load = time => source(time,"3,200").load();
+  await advance(finalAt);
+  assert.match(calls[0]!,/₹220 less.*₹720 short/);
+});
+
+test("a last failed, old, wrong-grade or pre-final quote cannot be reported as an observed shortfall",async()=>{
+  for (const load of [
+    async () => { throw new Error("service unavailable"); },
+    (time:number) => source(time,"3,400","Green").load(),
+    (time:number) => source(time,"3,400","Red",today).load(),
+    (time:number) => source(time-1,"3,400").load(),
+    (time:number) => source(time-QUOTE_LIFE_MS-1,"3,300").load(),
+  ]) {
+    const {job,advance,calls,control} = await eitherCase();
+    await advance(opening);
+    assert.ok(job.proof);
+    control.load = load;
+    await advance(finalAt);
+    assert.equal(job.proof,undefined);
+    assert.equal(job.news?.unavailable,true);
+    assert.match(calls[0]!,/could not verify/);
+    assert.doesNotMatch(calls[0]!,/₹|270|760|service unavailable/);
+    await advance(deadline-1);
+    assert.equal(calls.length,1);
+  }
+});
+
+test("final failure text is spoken in Telugu or Hindi without a translation request",async()=>{
+  for(const language of ["te","hi"]){
+    const {advance,calls,control} = await eitherCase({language});
+    control.load = async () => { throw new Error(); };
+    await advance(finalAt);
+    assert.match(calls[0]!,language==="te"?/నిర్ధారించలేకపోయాను/:/पुष्टि नहीं/);
+  }
+});
+
+test("ordinary target-only alerts remain quiet when the target is missed or the last quote is unavailable",async()=>{
+  const {advance,calls,control} = await eitherCase({eitherWay:false});
+  await advance(opening);
+  await advance(finalAt);
+  control.load = async () => { throw new Error(); };
+  await advance(deadline);
+  assert.equal(calls.length,0);
+});
+
+test("no late, over-budget or cancelled final dial",async()=>{
+  for (const reason of ["busy","afford","cancel","late"]) {
+    const {job,keeper,advance,calls,control} = await eitherCase();
+    if (reason==="busy") control.busy=true;
+    if (reason==="afford") control.afford=false;
+    if (reason==="cancel") keeper.cancel(job.id,owner);
+    await advance(reason==="late"?deadline:finalAt);
+    control.afford=true;
+    control.busy=false;
+    await advance(deadline+1);
+    assert.equal(calls.length,0);
+    assert.ok(job.state==="cancelled" || job.state==="ended");
+  }
+});
+
+test("if cancelled during the final price check, a late result cannot cause a dial",async()=>{
+  const {job,keeper,advance,calls,control} = await eitherCase();
+  const started = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+  control.load = async time => { started.resolve(); await release.promise; return source(time).load(); };
+  const checking = advance(finalAt);
+  await started.promise;
+  assert.equal(keeper.cancel(job.id,owner),true);
+  release.resolve();
+  await checking;
+  assert.equal(calls.length,0);
+  assert.equal(job.state,"cancelled");
+});
+
+test("a final report survives a restart and never dials twice",async t=>{
+  const folder = await mkdtemp(join(tmpdir(),"trunk-call-final-"));
+  t.after(async()=>rm(folder,{recursive:true,force:true}));
+  const file = pathToFileURL(join(folder,"queue.json")).href;
+  const {advance,restart,calls} = await eitherCase({file,language:"te"});
+  await advance(finalAt-10*60_000);
+  await restart();
+  await advance(finalAt);
+  await restart();
+  await advance(finalAt+60_000);
+  assert.equal(calls.length,1);
+  assert.match(calls[0]!,/270 రూపాయలు.*230 రూపాయలు/);
+});
+
+test("an answered browser final update plays in the chosen language and a second pickup is refused",async()=>{
+  const recipient: Owner = {kind:"browser",id:"browser-test"};
+  const {advance,keeper,job,calls} = await eitherCase({recipient,language:"hi",minimum:800});
+  await advance(finalAt);
+  await advance(finalAt+60_000);
+  assert.equal(calls.length,1);
+  const result = keeper.pickUp(job.id,recipient);
+  assert.match(result!.news!.spoken,/270 रुपये.*530 रुपये/);
+  assert.equal(keeper.pickUp(job.id,recipient),null);
+});
+
+test("the owner's timeline distinguishes a missed target, a source failure and a later win",async()=>{
+  const recipient: Owner = {kind:"browser",id:"owner"};
+  const {advance,keeper,control} = await eitherCase({recipient});
+  const current = () => keeper.history(recipient)[0]!;
+  assert.equal(current().finalAt,finalAt);
+  assert.equal(current().decision,undefined);
+  await advance(opening);
+  assert.equal(current().decision,"Chittoor +₹270 vs pickup. ₹230 short of ₹500. Waiting.");
+  assert.ok(current().proof);
+  control.load = async () => { throw new Error("private provider text"); };
+  await advance(opening+30*60_000);
+  assert.equal(current().decision,"No verified, comparable prices. Waiting for a fresh check.");
+  assert.equal(current().proof,undefined);
+  control.load = time => source(time,"3,400").load();
+  await advance(opening+60*60_000);
+  assert.equal(current().decision,"Chittoor +₹760 vs pickup. Target of ₹500 reached.");
+  assert.equal(current().checks.length,3);
+  assert.deepEqual(keeper.history({...recipient,id:"other"}),[]);
+});
+
+test("a closed or busy browser cannot deliver a stale early result in place of a fresh final check", async()=>{
+  const recipient: Owner = {kind:"browser",id:"owner"};
+  const {advance,keeper,control,calls,job} = await eitherCase({recipient});
+  control.busy = true;
+  control.load = time => source(time,"3,400").load();
+  await advance(finalAt-60_000);
+  assert.equal(job.state, "ringing");
+  control.busy = false;
+  control.load = time => source(time,"3,300").load();
+  await advance(finalAt);
+  await advance(finalAt+5000);
+  assert.equal(calls.length,1);
+  assert.match(calls[0]!,/₹230 short/);
+  assert.match(keeper.history(recipient)[0]!.decision!,/Final check/);
+  await advance(finalAt+QUOTE_LIFE_MS+10_000);
+  assert.equal(keeper.pickUp(job.id,recipient),null);
+  assert.equal(job.state,"ended");
+  await advance(deadline-1);
+  assert.equal(calls.length,1);
 });

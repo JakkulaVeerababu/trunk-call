@@ -11,7 +11,9 @@
   <link rel="stylesheet" href="/type.css">
   <link rel="stylesheet" href="/home.css">
   <link rel="stylesheet" href="/listen.css">
+  <link rel="stylesheet" href="/decision.css">
   <script src="/home.js" type="module"></script>
+  <script src="/decision.js" type="module"></script>
 </head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -80,10 +82,85 @@
  <p id="offline" role="status" hidden>Sample audio is unavailable. <a href="/tour.html">Try the price comparison</a> or <a href="/story.html">watch the film</a>.</p>
  <div class="demo-strip"><div class="wrap">
    <a href="/keypad.html" id="go-live"><span class="dot"></span><strong id="line-copy">Open keypad</strong> <span>↗</span></a>
-   <a href="/showcase.html"><b>01</b> Guided demo <span>→</span></a>
+   <a href="#decision"><b>01</b> Try a task · 30s <span>→</span></a>
    <a href="/schemes.html"><b>02</b> Check a scheme <span>→</span></a>
    <a href="/showcase.html#handset"><b>03</b> Track a callback <span>→</span></a>
  </div></div>
+ <section id="decision" class="wrap" aria-labelledby="decision-title">
+  <div class="section-title">
+   <div>
+    <p class="eyebrow"><svg aria-hidden="true"><use href="#waves"/></svg>30-second demo <i></i> Sample prices</p>
+    <h2 id="decision-title">Call me <em>either way.</em></h2>
+   </div>
+   <label class="decision-voice">Callback voice
+    <select id="decision-language">
+     <option value="te" lang="te">తెలుగు · Telugu</option>
+     <option value="hi" lang="hi">हिन्दी · Hindi</option>
+     <option value="en">English</option>
+    </select>
+   </label>
+  </div>
+  <div class="decision-ticket">
+   <div class="decision-paper">
+    <form id="decision-form">
+     <img src="/illustrations/crate.svg" width="130" height="115" alt="">
+     <h3>Is Chittoor worth the trip?</h3>
+     <p>A buyer offers ₹29/kg to collect all 500 kg of tomatoes from your farm.</p>
+     <label for="decision-minimum">How much more should the mandi pay after costs?</label>
+     <div class="decision-target">
+      <button type="button" data-minimum="500" aria-pressed="true">₹500</button>
+      <button type="button" data-minimum="800" aria-pressed="false">₹800</button>
+      <div>₹<input id="decision-minimum" type="number" inputmode="numeric" min="1" max="99999" step="1" placeholder="Custom" aria-label="Custom minimum extra earnings in rupees"></div>
+     </div>
+     <label class="decision-outage"><input id="decision-unavailable" type="checkbox"> Try a day with no verified prices</label>
+     <button type="submit" class="pill" disabled><svg aria-hidden="true"><use href="#handset"/></svg>Confirm &amp; hang up</button>
+     <noscript><p>This demo needs JavaScript.</p></noscript>
+    </form>
+    <div id="decision-history" hidden>
+     <div class="decision-label">Chittoor · Sample market checks</div>
+     <h3 id="decision-goal"></h3>
+     <ol id="decision-log" aria-label="Market checks in India time" aria-live="polite"></ol>
+     <details id="decision-math" hidden>
+      <summary>How the numbers add up</summary>
+      <p>These tomato prices are examples for the same grade. Farm pickup earns ₹29 × 500 kg = ₹14,500.</p>
+      <div id="decision-equation"></div>
+     </details>
+    </div>
+   </div>
+   <div class="decision-line">
+    <div id="decision-preview">
+     <div class="decision-label">Your instructions</div>
+     <p>“Call if I can take home <strong id="decision-amount">₹15,000</strong> or more. Otherwise, update me at <strong>9:45 AM</strong> before I book the truck.”</p>
+     <dl>
+      <div><dt>Farm pickup</dt><dd>₹14,500</dd></div>
+      <div><dt>Truck to Chittoor</dt><dd>₹1,400</dd></div>
+      <div><dt>Mandi commission</dt><dd>2%</dd></div>
+     </dl>
+    </div>
+    <div id="decision-run" hidden>
+     <div class="decision-bar">
+      <span class="decision-label"><svg aria-hidden="true"><use href="#handset"/></svg>Browser call</span>
+      <span id="decision-clock"></span>
+     </div>
+     <h3 id="decision-state" role="status"></h3>
+     <p id="decision-explain"></p>
+     <div id="decision-reply" hidden>
+      <p id="decision-caption"></p>
+      <p id="decision-english"></p>
+      <p id="decision-audio-status" role="status"></p>
+     </div>
+     <div class="decision-controls">
+      <button class="pill" id="decision-next" type="button">Skip to call</button>
+      <button class="quiet" id="decision-reset" type="button">Cancel demo</button>
+     </div>
+    </div>
+   </div>
+  </div>
+  <div class="decision-foot">
+   <p>Fast clock · Sample quotes · Browser ring and device voice where supported. No microphone, phone number or credits needed.</p>
+   <a class="quiet" href="/tour.html#pickup">Compare your own offer <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+  </div>
+ </section>
  <section class="wrap examples" id="examples">
    <div class="section-title"><h2>What would you like to ask?</h2><button class="quiet" id="all" type="button"><svg><use href="#globe"/></svg>All 11 languages<svg><use href="#arrow"/></svg></button></div>
    <div class="collection">

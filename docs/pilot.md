@@ -29,6 +29,12 @@ Review the readback. Confirm only if the same buyer accepts the entire load at t
 
 This requires separate confirmation. The scheduler checks from 7 am IST or the current time, whichever is later, every 30 minutes under normal conditions. The deadline must be today or tomorrow, after 7 am and no later than 9 pm. For an alert, the market quotes must match the day and grade. The local offer is a caller-supplied assumption. Confirm it again with the buyer before travelling. A phone alert reserves one dial attempt. A browser alert requires an open tab. No qualifying verified quote means no alert.
 
+**Optional final update.** Add “Call me either way.” to the request before confirming, or select that option in the [market worksheet](https://13-234-200-110.sslip.io/tour.html#pickup) to edit the draft. Telugu callers can add “లేకపోయినా చెప్పండి.” and Hindi callers “नहीं हुआ तो भी बताइए।” The operator reads back the final check time. This must be at or after 7 am IST and still in the future.
+
+For a 10 am deadline, a qualifying price can trigger an early attempt. Otherwise the operator makes a fresh check at 9:45 am and tries to report the outcome before 10 am. A verified smaller gain produces a shortfall. An unavailable or mismatched quote produces an explicit unknown result. The operator never substitutes an earlier price for this final check. A busy line, missing consent, a paused task, a closed tab, exhausted funds or a missed call can prevent delivery. There is no second dial if the first attempt is missed.
+
+The [30-second exercise](https://13-234-200-110.sslip.io/#decision) uses a separate sample timeline. It cannot create a real monitoring job.
+
 ## Voice shortcuts for a personal mobile
 
 Say **“remember farm Kalikiri tomato 1400”**, **“నా పొలం కలికిరి టమాటా 1400”** or **“मेरा खेत कलिकिरी टमाटर 1400”**. The operator reads back the village, crop and whole-trip charge. To save, say **“save farm”**, **“పొలం సేవ్”** or **“खेत सहेजें”** on the next turn within a minute. Otherwise the draft expires.

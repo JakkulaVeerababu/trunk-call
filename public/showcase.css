@@ -58,6 +58,9 @@ em{font-weight:490}
 .hand h2{margin-bottom:20px}.hand .over,.hand em{color:var(--sun)}
 .hand ol{padding-left:22px;margin-top:10px}
 .hand li+li{margin-top:10px}
+.private-tasks{margin-top:20px;border-top:1px solid #ffffff45;padding-top:14px}
+.private-tasks summary{cursor:pointer;color:var(--sun);font-weight:650}
+.private-tasks p{margin:12px 0 0;font-size:15px}
 #handset li::marker{font-weight:750}
 #line{margin-bottom:20px;color:#d4e8d1}
 .receipt{background:var(--ivory);color:var(--pine)}

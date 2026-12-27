@@ -309,12 +309,17 @@ function showPractice(){
   const english="Call me tomorrow before "+time+" if "+best.name+" beats pickup by at least "+amount+".";
   const nativeTime=hour<12 && !minute;
   $("watch-words").lang=nativeTime?$("lang").value:"en";
-  $("watch-words").textContent=nativeTime?translated(english,
+  const finalMinutes=hour*60+minute-15;
+  $("final-check").textContent=String(Math.floor(finalMinutes/60)).padStart(2,"0")+":"+String(finalMinutes%60).padStart(2,"0")+" IST";
+  const suffix=$("either-way").checked ?
+    (nativeTime?translated(" Call me either way."," లేకపోయినా చెప్పండి."," नहीं हुआ तो भी बताइए।"):" Call me either way.") : "";
+  $("watch-words").textContent=(nativeTime?translated(english,
     "రేపు ఉదయం "+hour+" గంటల ముందు పికప్ కంటే "+best.te+"లో కనీసం "+amount+" ఎక్కువ వస్తే కాల్ చేయండి.",
-    "कल सुबह "+hour+" बजे से पहले पिकअप से "+best.hi+" में कम से कम "+amount+" ज़्यादा मिले तो कॉल करें।"):english;
+    "कल सुबह "+hour+" बजे से पहले पिकअप से "+best.hi+" में कम से कम "+amount+" ज़्यादा मिले तो कॉल करें।"):english)+suffix;
   $("watch-status").textContent="";
   $("watch-draft").hidden=false;
 }
+$("either-way").onchange=()=>{if(practice?.at)showPractice();};
 $("preview").oninput=e=>{
   if(e.target===$("before") || e.target===$("minimum"))resetPractice();
   else if(practice){practice.at="";$("preview-result").hidden=$("watch-draft").hidden=true;}

@@ -75,6 +75,26 @@ async function desk(ready = true, lateAnswer = false) {
     async close(){await page.close();assert.deepEqual(failures,[]);} };
 }
 
+test("a live market card distinguishes the final check from the deadline and updates safely", async t => {
+  const view = await desk(false);
+  t.after(()=>view.close());
+  const when = Date.parse("2026-12-27T09:45:00+05:30");
+  const update = (note:string) => view.standby({ type:"watches",watches:[{
+    id:"farmer", about:"Compare pickup", kind:"condition", state:"waiting", finalAt:when, deadline:when+900000,
+    nextAt:when, checks:[{at:when-60000,note}], decision:note,
+  }]});
+  update("₹230 short of ₹500");
+  const card = view.page.locator('[data-id="farmer"]');
+  await card.locator(".check-result").waitFor();
+  assert.match(await card.innerText(),/Final check if needed.*9:45.*IST/i);
+  assert.match(await card.innerText(),/Deadline.*10:00.*IST/i);
+  assert.match(await card.innerText(),/₹230 short/);
+  update("<img> Price unavailable");
+  await card.getByText("<img> Price unavailable",{exact:true}).first().waitFor();
+  assert.equal(await card.locator(".check-result img").count(),0);
+  assert.doesNotMatch(await card.innerText(),/₹230 short/);
+});
+
 test("a delayed answer confirmation cannot pull a completed task back out of History", async () => {
   const {page,ring,standby,close}=await desk(false, true);
   try {

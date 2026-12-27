@@ -98,6 +98,32 @@ curl -X POST localhost:8787/phone/turn -H "x-phone-secret: $PHONE_SECRET" -H "co
   -d '{"interaction_id":"1","caller":"+919000000000","language":"Hindi","words":"गोंडल में प्याज का भाव क्या है?"}'
 ```
 
+## Private tasks on a shared phone
+
+Say **“Start private tasks”** as your first request on a new call. Listen privately and keep the eight digits. Then ask for a reminder, a background answer or a market alert as usual. Confirm the task when asked. This code covers the tasks you create **during this call** and expires after 31 days. Earlier tasks and ordinary calls keep their existing behavior.
+
+A private callback opens with a generic greeting. When you are alone, say **“Task code”** followed by the eight digits. If you miss the call, dial from the same mobile and say **“I missed your call.”** The operator asks for the code and can read the latest available result with its time. A stored comparison older than five minutes requires a fresh lookup. Replaying a result does not request another call.
+
+| Request | English | తెలుగు | हिन्दी |
+| --- | --- | --- | --- |
+| Begin a new group | Start private tasks | ప్రైవేట్ పనులు | निजी काम |
+| Open saved tasks | My tasks | నా పనులు | मेरे काम |
+| Recover a result | I missed your call | మీ కాల్ మిస్ అయ్యాను | आपका कॉल छूट गया |
+| Check a task | Status 1 | స్థితి 1 | स्थिति 1 |
+| Hear it again | Replay 1 | మళ్ళీ 1 | दोहराओ 1 |
+| Move a reminder | Move 1 tomorrow at 9 AM | మార్చు 1 రేపు ఉదయం 9 గంటలకు | बदलो 1 कल सुबह 9 बजे |
+| Change the minimum net advantage in rupees | Target 1 800 | లక్ష్యం 1 800 | लक्ष्य 1 800 |
+| Cancel an active task | Cancel 1 | రద్దు 1 | रद्द 1 |
+| Confirm completion after delivery | Done 1 | పూర్తి 1 | पूरा 1 |
+| Remove a closed task from the scheduler | Forget 1 | తొలగించు 1 | हटाओ 1 |
+| Leave the menu | Exit | ఆపు | बंद करो |
+
+Use the number read out in the menu. Changes require confirmation on the next turn within 30 seconds. Say **“Confirm”**, **“అవును”** or **“हाँ”** after checking the details. Moving applies to pending one-time reminders today or tomorrow in India time, before any attempt or deadline. Changing a target applies to a waiting market comparison and leaves its costs, deadline and final update choice unchanged. The operator can decline a change while a check is running.
+
+Keep this code out of the browser receipt box. The phone service stores a keyed digest alongside the task and mobile number. It checks both the code and caller ID, limits failed attempts to five per mobile in 15 minutes, and ends menu access after two minutes or hang-up. Attempt counts are held in memory. Restarting the service clears those counts. Changing `PHONE_SECRET` invalidates previous codes. A code expires even if the caller loses it. Tasks and saved results can expire sooner, including the previous result when a daily task rolls over.
+
+Speak only the Trunk Call task code. Never give a bank PIN or one-time password. Anyone with the phone and code may hear these tasks. Voice Agents handles the audio and may retain transcripts. A task code cannot protect against someone listening in or reviewing provider records. Use this feature only where you can speak privately.
+
 ## One-time callback demonstration
 
 Ask the voice agent to forward each utterance verbatim with the provider's caller ID and stable interaction ID. If the caller interrupts while a lookup is working, send the new words to `/phone/turn`. Do not answer consent questions for the caller.

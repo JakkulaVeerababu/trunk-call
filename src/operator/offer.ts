@@ -9,7 +9,10 @@ export type Advantage = {
   test: "advantage"; grade: string; number: number;
   target: string; baseline: string; pickup?: Pickup;
   starts: number; deadline: number;
+  /** Only present when the caller has requested and confirmed a final check. */
+  finalAt?: number;
 };
+const FINAL_CHECK_LEAD = 15 * 60_000;
 
 const cash = (n: unknown, max: number): n is number =>
   typeof n === "number" && n >= 0 && n <= max && Math.round(n * 100) / 100 === n;
@@ -64,6 +67,7 @@ export function validAdvantage(request: Comparison, c: Advantage) {
     typeof c.grade === "string" && !!label(c.grade) &&
     Number.isSafeInteger(c.starts) && Number.isSafeInteger(c.deadline) && c.starts < c.deadline &&
     c.deadline - c.starts <= 14 * 3600_000 && c.starts === inIndia(isoDay(c.starts), "07:00") &&
+    (c.finalAt === undefined || (c.finalAt === c.deadline - FINAL_CHECK_LEAD && c.finalAt >= c.starts)) &&
     c.deadline % 60_000 === 0 && market(request, c.target) === c.target && !!c.target &&
     (c.baseline === "pickup" ? validPickup(c.pickup) && !!pickupValue(request.quantityKg, c.pickup, 0)
       : !c.pickup && !!c.baseline && c.target !== c.baseline && market(request, c.baseline) === c.baseline);
@@ -72,15 +76,18 @@ export function validAdvantage(request: Comparison, c: Advantage) {
 /** Watch one requested day only. A tomorrow request must never trigger on today's quote. */
 export function advantageCondition(book: QuoteBook, args: Record<string, unknown>, buyer?: Pickup, now = Date.now()): Advantage | null {
   if (!current(book, now) || validateBenchmarks(book)) return null;
-  const { date, before, minimum } = args;
+  const { date, before, minimum, eitherWay = false } = args;
+  if (typeof eitherWay !== "boolean") return null;
   if (typeof date !== "string" || typeof before !== "string" || typeof minimum !== "number") return null;
   const starts = inIndia(date, "07:00"), deadline = inIndia(date, before);
   if (!starts || !deadline || deadline <= now + 15_000 || ![isoDay(now), isoDay(now + 86_400_000)].includes(date)) return null;
+  if (eitherWay && deadline - FINAL_CHECK_LEAD <= now + 15_000) return null;
   const target = market(book.request, args.target);
   const baseline = args.baseline === "pickup" ? "pickup" : market(book.request, args.baseline);
   if (!target || !baseline || (baseline === "pickup" && !buyer)) return null;
   const c: Advantage = {
     test: "advantage", number: minimum, grade: book.offers[0]!.grade, target, baseline, starts, deadline,
+    ...(eitherWay ? { finalAt: deadline - FINAL_CHECK_LEAD } : {}),
     ...(baseline === "pickup" && buyer ? { pickup: { ...buyer } } : {}),
   };
   return validAdvantage(book.request, c) ? c : null;
@@ -91,11 +98,18 @@ export function advantageKey(request: Comparison, c: Advantage): string {
     c.target, c.baseline, c.pickup?.perKg, c.pickup?.deductions, c.starts]);
 }
 
-export function advantageAlert(request: Comparison | undefined, c: Advantage, result: ComparisonResult, now: number) {
+type Difference = { margin: number; target: number; baseline: number };
+export type AdvantageDecision =
+  | { met: false; note: string }
+  | ({ met: false; note: string; shortfall: number } & Difference)
+  | ({ met: true; note: string; answer: string } & Difference);
+
+export function advantageAlert(request: Comparison | undefined, c: Advantage, result: ComparisonResult, now: number): AdvantageDecision {
   const book = result.book;
-  const hold = { met: false, note: "Waiting for comparable quotes from the requested day." };
+  const hold = { met: false as const, note: "Waiting for comparable quotes from the requested day." };
   if (!request || !validAdvantage(request, c) || now < c.starts || now >= c.deadline ||
       result.status !== "done" || !book || !usable(book, now) || book.checkedAt < c.starts ||
+      (c.finalAt !== undefined && now >= c.finalAt && book.checkedAt < c.finalAt) ||
       advantageKey(request, c) !== advantageKey(book.request, c) ||
       book.offers.some(o => label(o.grade) !== label(c.grade))) return hold;
   const ranked = estimates(book);
@@ -104,11 +118,12 @@ export function advantageAlert(request: Comparison | undefined, c: Advantage, re
   if (target === undefined || baseline === undefined) return hold;
   const margin = target - baseline;
   const note = c.target + " " + rupees(target) + ", " + c.baseline + " " + rupees(baseline) + ". Difference " + rupees(margin) + ".";
-  if (margin < paisa(c.number)) return { met: false, note };
+  const shortfall = paisa(c.number) - margin;
+  if (shortfall > 0) return { met: false as const, note, margin, target, baseline, shortfall };
   const answer = "For " + request.quantityKg + " kg of " + request.item + ", grade " + c.grade +
     ", on " + isoDay(now) + ", " + c.target + " is estimated at " + rupees(target) + " after stated costs, " +
     rupees(margin) + " more than " + c.baseline + " at " + rupees(baseline) + ". " +
     (c.pickup ? "Confirm the buyer still offers " + rupees(paisa(c.pickup.perKg)) + " per kg before deciding. " : "") +
     "Actual sales can differ.";
-  return { met: true, note, answer, target, baseline, margin };
+  return { met: true as const, note, answer, target, baseline, margin };
 }

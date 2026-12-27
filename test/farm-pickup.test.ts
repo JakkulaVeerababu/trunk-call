@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {fileURLToPath} from "node:url";
 import {chromium} from "playwright";
+import { advantageDraft } from "../src/operator/market-turn.ts";
 
 test("pickup worksheet compares, simulates a deadline, drafts and records anonymously without a server",async()=>{
   const browser=await chromium.launch({executablePath:process.env.BROWSER_PATH});
@@ -58,6 +59,14 @@ test("pickup worksheet compares, simulates a deadline, drafts and records anonym
       assert.match(await page.innerText("#follow-up"),/₹29.*₹0/);
       assert.equal(await page.getAttribute("#watch-words","lang"),lang);
       assert.match(await page.innerText("#watch-words"),/10.*₹270/);
+      const template = await page.innerText("#watch-words");
+      assert.equal(await page.innerText("#final-check"),"09:45 IST");
+      await page.check("#either-way");
+      const action = advantageDraft(await page.innerText("#watch-words"));
+      assert.equal(action?.eitherWay,true);
+      assert.equal(action?.minimum,270);
+      await page.uncheck("#either-way");
+      assert.equal(await page.innerText("#watch-words"),template);
       assert.match(await page.innerText("#negotiation"),/₹29.54/);
     }
     await page.click("#settlement summary");

@@ -342,6 +342,9 @@ export class Call {
   /** Goes up when the caller interrupts, so audio that is still being made is dropped. */
   private speechRound = 0;
   private speechAbort = new AbortController();
+  private progressTimer?: NodeJS.Timeout;
+  private progressVoice?: AbortController;
+  private lastProgress = -Infinity;
   private voiceJobs = 0;
   private planAbort = new AbortController();
   private stoppedAt = 0;
@@ -427,6 +430,7 @@ export class Call {
     if (!words || this.ended) return;
     // Noise and the operator's own voice in the room can come back as our name or a single sound.
     if (spoken && isNoise(words)) return;
+    this.clearProgress();
     const answeringCompletion = this.askingCompletion;
     this.askingCompletion = false;
     if (this.playing || this.voiceJobs) this.interrupt();
@@ -489,6 +493,7 @@ export class Call {
       if (this.pending) void this.answerPending(words, audio, watching).catch(error => this.trouble(error));
       else {
         this.unanswered += 1;
+        this.onSlowTurn();
         const generation = this.stoppedAt;
         this.turns = this.turns
           .then(() => generation === this.stoppedAt ? this.turn(words, watching) : undefined)
@@ -596,6 +601,7 @@ export class Call {
 
   end(reason: string, finishLater = true): void {
     if (this.ended) return;
+    this.clearProgress();
     clearTimeout(this.limit);
     clearTimeout(this.deferredExpiry);
     if (finishLater && !this.extras.requireCallbackConsent) this.finishLater();
@@ -629,6 +635,7 @@ export class Call {
   }
 
   interrupt(): void {
+    this.clearProgress();
     this.speechRound += 1;
     this.speechAbort.abort();
     this.speechAbort = new AbortController();
@@ -638,8 +645,37 @@ export class Call {
     this.emit({ type: "stop_audio" });
   }
 
+  private clearProgress(): void {
+    clearTimeout(this.progressTimer);
+    this.progressVoice?.abort();
+    this.progressVoice = undefined;
+  }
+
+  /** A short acknowledgment for a turn that would otherwise leave the line silent.
+   * Never put it ahead of the actual result in the speech queue. */
+  private onSlowTurn(): void {
+    if (this.extras.letter || this.form || this.secret || this.pending || this.playing ||
+        this.voiceJobs || this.unanswered !== 1 || this.task || Date.now() - this.lastProgress < 8_000) return;
+    this.progressTimer = setTimeout(() => {
+      if (this.ended || this.playing || this.voiceJobs || this.pending || this.secret ||
+          this.form || !this.working() || this.meter.signal.aborted) return;
+      const text = CHECKING[this.language.id];
+      if (!text) return;
+      this.lastProgress = Date.now();
+      this.emit({type:"operator", text, passing:true});
+      if (this.extras.silent) return;
+      const voice = this.progressVoice = new AbortController();
+      const signal = AbortSignal.any([voice.signal, this.meter.signal, AbortSignal.timeout(1700)]);
+      void speakFixed(text, this.language, signal).then(mp3 => {
+        if (!signal.aborted && !this.ended && this.working() && !this.playing && !this.voiceJobs)
+          this.emit({type:"audio", mp3});
+      }).catch(() => { /* A missing cue never interrupts the answer. */ });
+    }, 650).unref();
+  }
+
   private say(text: string, fixed = false, passing = false): Promise<void> {
     if (!text || this.ended) return this.speech;
+    this.clearProgress();
     this.emit({ type: "operator", text, ...(passing ? { passing } : {}) });
     if (this.extras.silent) return this.speech;
     const round = this.speechRound;
@@ -1115,7 +1151,8 @@ export class Call {
     void this.lookUp({ goal, siteId: "mandis", item: comparison.item }, { comparison, reuse: revise });
     if (this.task && !(revise && this.quotes)) {
       const lang = this.language.id;
-      if (lang === "te" || lang === "hi") void this.say(lang === "te" ? "ఆ మార్కెట్లలో మీకు ఎంత మిగులుతుందో చూస్తాను." : "देखती हूँ कि इन मंडियों में आपको कितना मिलेगा।", false, true);
+      if (lang === "te" || lang === "hi") void this.say(lang === "te" ? "ఆ మార్కెట్లలో మీకు ఎంత మిగులుతుందో చూస్తాను." : "देखती हूँ कि इन मंडियों में आपको कितना मिलेगा।", true, true);
+      else if (lang === "en") void this.say("Let me compare those markets.", true, true);
       else this.begin("Let me compare those markets.");
     }
   }
@@ -1138,7 +1175,8 @@ export class Call {
     if (monitor && (!keeper || !owner || owner.id === "unknown" || keeper.of(owner).length >= MOST_PER_OWNER))
       return this.respond("The callback list is full or this line cannot receive a callback.");
     const condition = monitor ? advantageCondition(book, args, this.pickup) : null;
-    if (monitor && !condition) return this.respond("Use the exact market names, a positive whole-load difference and a deadline today or tomorrow after 7 AM and by 9 PM India time. For pickup, confirm today's buyer offer first.");
+    if (monitor && !condition) return this.respond("Use the exact market names, a positive whole-load difference and a deadline today or tomorrow after 7 AM and by 9 PM India time. For pickup, confirm today's buyer offer first." +
+      (args.eitherWay === true ? " The final check is 15 minutes before the cutoff. It must be at or after 7 AM and still in the future." : ""));
     const buyer = monitor ? condition?.pickup : validPickup(args) ? args : undefined;
     if (!monitor && (!buyer || !evaluateOffer(book, buyer)))
       return this.respond("I need matching quotes from today checked in the last five minutes, a buyer price per kilogram and total deductions no greater than the payment.");
@@ -1239,7 +1277,8 @@ export class Call {
       const answer = boardWords(standing, "en");
       if (standing.status === "found") {
         if (standing.image) this.emit({ type: "screen", image: standing.image, url: contestPage, title: contestName });
-        this.emitProof({ answer, quotes: standing.quotes, url: contestPage, site: contestName, checkedAt: Date.now(), official: true, support: null }, 1, { quality: "verified", reason: `Ranks and points read from Sarvam’s public leaderboard. ${standing.updated} IST.` });
+        const checkedAt = "checkedAt" in standing && typeof standing.checkedAt === "number" ? standing.checkedAt : Date.now();
+        this.emitProof({ answer, quotes: standing.quotes, url: contestPage, site: contestName, checkedAt, official: true, support: null }, 1, { quality: "verified", reason: `Ranks and points read from Sarvam’s public leaderboard. ${standing.updated} IST.` });
       }
       const line = ["en", "te", "hi"].includes(this.language.id) ? boardWords(standing, this.language.id) : await inWords(answer, this.language);
       if (task.signal.aborted || this.ended) return;
@@ -1300,7 +1339,7 @@ export class Call {
       void (ready ? Promise.resolve(ready) : toCaller(english, this.language)).then(line => {
         if (this.task !== task || task.signal.aborted || this.ended || this.pending || this.playing || (offer && (!canReturn() || offered))) return;
         if (offer) { offered = true; if (prompted) this.emit({ type: "callback_offer", state: "available" }); }
-        return this.say(line, false, true);
+        return this.say(line, !!ready || lang === "en", true);
       }).catch(() => {});
     };
     const earlyOffer = setTimeout(() => update(true), 5500);
@@ -1348,7 +1387,7 @@ export class Call {
       else {
         console.error("Search failed:", error instanceof Error ? error.name : "unknown");
         this.emit({ type: "problem", code: "lookup", message: "The operator could not use the website just now." });
-        result = { status: "failed", reason: "Something went wrong while using the website.", steps: 0 };
+        result = { status: "failed", reason: "The website was temporarily unavailable.", steps: 0 };
       }
     } finally {
       clearTimeout(earlyOffer);
@@ -1683,6 +1722,13 @@ export class Call {
     this.emit({ type: "meter", rupees: this.meter.rupees, byProduct: Object.fromEntries(this.meter.byProduct) });
   }
 }
+
+const CHECKING: Record<string,string> = {
+  en:"One moment, please.", te:"ఒక్క క్షణం, చూస్తున్నాను.", hi:"एक पल, मैं देख रही हूँ।",
+  ta:"ஒரு நிமிடம், பார்க்கிறேன்.", kn:"ಒಂದು ಕ್ಷಣ, ನೋಡುತ್ತಿದ್ದೇನೆ.", ml:"ഒരു നിമിഷം, നോക്കുകയാണ്.",
+  mr:"एक क्षण, मी पाहत आहे.", gu:"એક ક્ષણ, હું તપાસી રહી છું.", bn:"একটু অপেক্ষা করুন, দেখছি।",
+  pa:"ਇੱਕ ਪਲ, ਮੈਂ ਵੇਖ ਰਿਹਾ ਹਾਂ।", od:"ଟିକେ ଅପେକ୍ଷା କରନ୍ତୁ, ଦେଖୁଛି।",
+};
 
 const TRY_AGAIN: Record<string, string> = {
   en: "Sorry, I had trouble answering. Could you say that again?",

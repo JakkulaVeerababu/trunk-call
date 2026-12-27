@@ -11,6 +11,7 @@ import { dailyDials } from "./dial-limit.ts";
 import { acknowledged, demoWords, HandsetTrials, isDemo } from "./handset.ts";
 import { FarmMemory, isFarmCommand } from "./farm-memory.ts";
 import { cooperativeVoice } from "./cooperative.ts";
+import { PrivateTasks, startsPrivate, taskRequest } from "./private-tasks.ts";
 
 async function bulletin(words:string, lang:string):Promise<string|null> {
   if (!/^(?:co-?operative|సహకార(?: సంఘం|ి)?|सहकारी(?: समिति)?)\s+(?:offers?|trucks?|ధరలు|లారీలు|भाव|ट्रक)[ 0-9०-९౦-౯.,?!।-]{0,30}$/iu.test(words)) return null;
@@ -103,6 +104,7 @@ const signature = (to: string, watch: string): string => createHmac("sha256", pr
 
 export class PhoneDesk {
   private farms = new FarmMemory(process.env.PHONE_SECRET ?? "");
+  private privateTasks = new PrivateTasks(process.env.PHONE_SECRET ?? "");
   readonly trials = new HandsetTrials();
   private finishes = new Map<string, number>();
   readonly viewings = new Viewings();
@@ -132,9 +134,16 @@ export class PhoneDesk {
     let line = this.open.get(id);
     const number = mobile(body.caller);
     const trialLanguage = languageOf(body.language, words, line?.language).id;
-    if (number && acknowledged(words) && this.trials.noteReply(id, number, this.exchange.keeper))
+    const returning = number && !line ? this.exchange.privateDelivery({ kind:"phone", id:number }) : undefined;
+    const taskMode = !!returning || this.privateTasks.active(id) || taskRequest(words);
+    if (line && ((number && line.owner.id !== number) || (!number && (taskMode || line.owner.taskKey)))) {
+      this.privateTasks.close(id);
+      line.call.end("Caller identity changed.", false);
+      return { say: "Please call again from the same mobile.", status: "ended" };
+    }
+    if (!taskMode && !line?.owner.taskKey && number && acknowledged(words) && this.trials.noteReply(id, number, this.exchange.keeper))
       return { say: demoWords(trialLanguage)[4], status: "ended" };
-    if (this.trials.handles(id) || isDemo(words)) {
+    if (!taskMode && !line?.owner.taskKey && (this.trials.handles(id) || isDemo(words))) {
       const reply = this.trials.turn(id, number, trialLanguage, words,
         this.passes.accepts(number) && canRingPhones() && !budget.reached() && (!!line || this.open.size < this.most),
         this.exchange.keeper);
@@ -147,12 +156,30 @@ export class PhoneDesk {
         return {say: "This is a private demo line. Please activate your invitation on the project page.", status:"ended"};
       if (budget.reached()) return { say: "The operator has reached the limit for today. Please call again tomorrow.", status: "ended" };
       if (this.open.size >= this.most) return { say: "All lines are busy. Please try again in a few minutes.", status: "ended" };
+      if (!returning && startsPrivate(words)) {
+        const issued = caller && canRingPhones() && this.privateTasks.issue(id, caller, trialLanguage, this.exchange.keeper);
+        if (!issued) return { say: "Private tasks are unavailable on this line.", status: "ended" };
+        line = this.connect(id, body, words, issued.owner);
+        line.show.close(true);
+        return { say: issued.say, status: "listening" };
+      }
       line = this.connect(id, body, words);
     } else {
       const language = languageOf(body.language, words, line.language);
       if (language.id !== line.language.id) line.call.speakIn((line.language = language));
     }
     if (line.owner.id !== "unknown") this.spoke.set(line.owner.id, line.language);
+    if (taskMode) {
+      line.show.close(true);
+      line.usedAt = Date.now();
+      this.farms.forgetTurn(id);
+      if (startsPrivate(words)) return { say: "Say start private tasks at the beginning of a new call.", status: "listening" };
+      if (line.busy || line.lines.length || line.call.working() || line.call.waitingForCaller())
+        return { say: "Please finish your current question first.", status: "listening" };
+      const response = await this.privateTasks.turn(id, number ?? "", words, line.language.id, this.exchange.keeper, returning);
+      if (response.status === "ended") line.call.end("Private task access ended.", false);
+      return response;
+    }
     // An answer they have not heard yet is read out first. The reply to these words follows.
     const unread = line.lines.splice(0).filter((one) => !one.passing).map((one) => one.text).join(" ");
     // A question they have not heard yet cannot have been answered.
@@ -244,7 +271,7 @@ export class PhoneDesk {
       return;
     }
     const spoke = Array.isArray(body.interaction_transcript) && body.interaction_transcript.some((turn: { role?: string }) => turn?.role === "user");
-    if (!line && number && this.passes.accepts(number) && !spoke && !this.trials.handles(id)
+    if (!line && number && this.passes.accepts(number) && !spoke && !this.trials.handles(id) && !this.privateTasks.handled(id)
       && !this.trials.hasDemo(number) && seconds < MISSED_CALL_SECONDS) await this.returnMissedCall(number);
   }
 
@@ -259,8 +286,8 @@ export class PhoneDesk {
     console.log(`${new Date().toISOString()} A missed call was ${rang ? "rung back" : "not rung back"}`);
   }
 
-  private connect(id: string, body: { caller?: unknown; language?: unknown }, words: string): Line {
-    const owner: Owner = { kind: "phone", id: mobile(body.caller) ?? "unknown" };
+  private connect(id: string, body: { caller?: unknown; language?: unknown }, words: string, privateOwner?: Owner): Line {
+    const owner: Owner = privateOwner ?? { kind: "phone", id: mobile(body.caller) ?? "unknown" };
     const line: Line = { call: null as unknown as Call, show: this.viewings.start(), language: languageOf(body.language, words), owner, lines: [], busy: false, ended: false, wake: null, giveUp: null, usedAt: Date.now() };
     line.call = this.makeCall(line.language, (event) => this.note(id, line, event), this.exchange, owner, line.show);
     const news = this.exchange.newsToldTo(owner);
@@ -280,6 +307,7 @@ export class PhoneDesk {
     else if (event.type === "task") line.busy = event.state === "started";
     else if (event.type === "ended") {
       this.farms.forgetTurn(id);
+      this.privateTasks.close(id);
       line.ended = true;
       this.open.delete(id);
       this.exchange.callEnded(line.owner);
@@ -317,6 +345,7 @@ export class PhoneDesk {
   }
 
   private sweep(): void {
+    this.privateTasks.sweep();
     try { this.farms.sweep(); } catch { console.error("Farm profile cleanup unavailable"); }
     for (const line of this.open.values()) if (Date.now() - line.usedAt > 120_000) line.call.end("The line went quiet.");
   }
@@ -326,7 +355,7 @@ function newCall(language: Language, emit: (event: CallEvent) => void, exchange:
   const known = owner.id !== "unknown";
   const deliveryId = known ? exchange.currentDelivery(owner) : undefined;
   // Without a way to ring people, the operator must not offer it.
-  return new Call(language, emit, {}, undefined, { silent: true, show, requireCallbackConsent: true, ...(known && canRingPhones() ? { owner, keeper: exchange.keeper, deliveryId } : {}) });
+  return new Call(language, emit, {}, undefined, { silent: true, show: owner.taskKey ? undefined : show, requireCallbackConsent: true, ...(known && canRingPhones() ? { owner, keeper: exchange.keeper, deliveryId } : {}) });
 }
 
 const VOICE_AGENTS = "https://apps.sarvam.ai/api/outbounds/v1";

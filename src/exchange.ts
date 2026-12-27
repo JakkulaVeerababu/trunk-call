@@ -1,5 +1,6 @@
 import type { WebSocket } from "ws";
 import { ringPhone } from "./phone.ts";
+import { privateGreeting } from "./private-tasks.ts";
 import { Keeper, type Owner, type Watch } from "./watch.ts";
 
 const DEVICE = /^[a-f0-9-]{32,40}$/;
@@ -17,7 +18,7 @@ export class Exchange {
   private open = new Map<string, Set<WebSocket>>();
   private talking = new Map<string, number>();
   /** The brief window in which an outbound call can receive a spoken follow-up. */
-  private dialled = new Map<string, { at: number; watchId?: string; news?: Watch["news"] }>();
+  private dialled = new Map<string, { at: number; watchId?: string; news?: Watch["news"]; locked?: boolean }>();
   readonly keeper: Keeper;
   private place: typeof ringPhone;
 
@@ -30,7 +31,11 @@ export class Exchange {
   async dial(owner: Owner, language: string, words: string, watch?: Watch): Promise<boolean> {
     if (this.dialling(owner)) return false;
     for (const [key, call] of this.dialled) if (Date.now() - call.at >= DIALLING_MS) this.dialled.delete(key);
-    const call = { at: Date.now(), ...(watch?.news ? { news: watch.news, watchId: watch.id } : {}) };
+    // A shared handset may be picked up by anyone. Reserve the physical line,
+    // but never cache an unprotected opening or send private news to the dialer.
+    const locked = !!watch?.owner.taskKey;
+    if (locked) words = privateGreeting(language);
+    const call = { at: Date.now(), locked, ...(watch?.news ? { watchId: watch.id, ...(locked ? {} : { news: watch.news }) } : {}) };
     this.dialled.set(name(owner), call);
     const rang = await (watch?.handsetTrial
       ? this.place(owner.id, language, words, watch.id, attempt => { watch.trialAttempt = attempt; })
@@ -42,6 +47,11 @@ export class Exchange {
   private dialling(owner: Owner): boolean {
     const call = this.dialled.get(name(owner));
     return Boolean(call && Date.now() - call.at < DIALLING_MS);
+  }
+
+  privateDelivery(owner: Owner): string | undefined {
+    const call = this.dialled.get(name(owner));
+    return call?.locked && this.dialling(owner) ? call.watchId : undefined;
   }
 
   /** A call that we placed is over, or nobody picked up. */

@@ -2,7 +2,7 @@
 
 <p align="center">
   <strong>A voice operator for anyone with a phone signal.</strong><br>
-  <a href="https://13-234-200-110.sslip.io/showcase.html"><strong>Try the guided demo</strong></a> &nbsp;·&nbsp;
+  <a href="https://13-234-200-110.sslip.io/#decision"><strong>Give the operator a task · 30 s</strong></a> &nbsp;·&nbsp;
   <a href="https://13-234-200-110.sslip.io/story.html">Watch the 60-second film</a> &nbsp;·&nbsp;
   <a href="https://13-234-200-110.sslip.io/keypad.html">Open the keypad</a> &nbsp;·&nbsp;
   <a href="https://13-234-200-110.sslip.io/report.html">Inspect the results</a>
@@ -15,7 +15,19 @@
   <sub>TypeScript &nbsp; · &nbsp; Node.js &nbsp; · &nbsp; Playwright &nbsp; · &nbsp; Sarvam Voice Agents</sub>
 </p>
 
-**Ask once. Confirm a callback. Get on with your day.** When a search takes time, Trunk Call can keep working after you hang up and ring back with the result. That’s our entry for **Stop Procrastinating**.
+**“Call me if the trip earns me ₹500 more. If it doesn’t, tell me before I book the truck.”**
+
+Trunk Call is our **Stop Procrastinating** entry. A caller can delegate a market check, confirm a deadline and hang up. The operator checks the prices again, subtracts expenses and attempts a callback. It can also report that the target was missed or that it could not verify a price.
+
+### [Try it in 30 seconds](https://13-234-200-110.sslip.io/#decision)
+
+Choose a target and press **Confirm & hang up**. Change the target and try again. The demo runs the operator’s [comparison logic](src/operator/offer.ts) on [sample quotes](src/decision-demo.ts) with an accelerated clock. No microphone, sign-in, phone call or Sarvam credits. Captions are available in Telugu, Hindi and English. Speech uses the available device voices.
+
+| Your instruction | What the operator does in the sample |
+| --- | --- |
+| Call if the trip earns at least ₹500 more | Rings at 8:30 AM when the estimated gain reaches ₹760. |
+| Raise the target to ₹800 | Reports a ₹40 shortfall at the 9:45 AM final check. |
+| Try a day with no verified prices | Reports that the outcome is unknown and leaves out the price. |
 
 [Hear both sides of a Telugu call](https://13-234-200-110.sslip.io/) or [try a one-minute callback](https://13-234-200-110.sslip.io/keypad.html?lang=te&sample=train#tasks). Choose **Ring me in 1 min**, keep the tab open and answer. The server runs the timer. The browser plays a saved train answer without a microphone, phone number or API credits.
 
@@ -36,6 +48,7 @@ The server does the browsing. The caller needs a voice connection. No smartphone
 | Try it without credits | What you can verify |
 | --- | --- |
 | [Hear a question in your language](https://13-234-200-110.sslip.io/) | Choose a keypad language and press the green phone key. Inspect the saved answer and source. |
+| [Change the callback decision](https://13-234-200-110.sslip.io/#decision) | Choose ₹500, ₹800 or a custom target. Open the calculation and compare the two outcomes. |
 | [Compare two markets](https://13-234-200-110.sslip.io/tour.html) | Change the freight charge. Watch the estimated proceeds and the winning market change. |
 | [Check a buyer’s offer](https://13-234-200-110.sslip.io/tour.html#pickup) | Confirm the pickup terms, find the price that matches a trip to the mandi and simulate a deadline. |
 | [Share a truck](https://13-234-200-110.sslip.io/cooperative.html) | Split a fare between three loads by weight. The example works without a member account. |
@@ -80,6 +93,16 @@ Now suppose a buyer will collect all 500 kg at ₹29/kg with no deductions. That
 For a fresh lookup, select **Try two Annamayya markets**. The [market calculator](src/operator/markets.ts) checks for a common grade and date. Live pickup comparisons require today's quotes. The caller can then set a deadline, for example “Call me tomorrow before 10 AM if Madanapalle beats pickup by at least ₹500.” The operator reads back the terms and asks for separate permission to monitor the difference.
 
 [Watch the narrated pilot · 62 s](https://13-234-200-110.sslip.io/pilot.mp4) · [Try the pilot](docs/pilot.md) · [Set up a cooperative or family desk](docs/cooperative.md) · [Review price checks](docs/pilot.md#independent-price-checks)
+
+### Call me either way
+
+After confirming the buyer’s offer, say **“Call me tomorrow before 10 AM if Madanapalle beats pickup by at least ₹500. Call me either way.”** Check the readback and confirm. The additional sentence opts into a final check 15 minutes before the deadline. Without it, the operator only calls when the condition is met.
+
+One attempt covers all three outcomes. Phone availability, permission and spending limits still apply. On the web, keep the keypad open and check **My tasks** for the latest comparison, source and decision. [See the monitoring rules](docs/pilot.md#try-a-fresh-comparison).
+
+### Missed a call on a shared phone?
+
+Say **“Start private tasks”** at the start of a phone call. Keep the eight-digit code for the tasks you create on that call. Private callbacks begin with a generic message. To recover a result, call from the same mobile, say **“I missed your call”** and give the code in private. Say **“My tasks”** to review, reschedule or cancel work. The code expires after 31 days and individual tasks can expire earlier. [Read the commands and privacy limits](docs/phone.md).
 
 ## What can the operator finish?
 
@@ -140,6 +163,8 @@ flowchart LR
 [Engineering guide](docs/engineering.md) · [Source catalogue](src/operator/sites.ts) · [Call permissions](docs/engineering.md#when-the-operator-asks-permission)
 
 ## Report card
+
+**December 27 · [Callback and privacy checks](docs/field-tests.md#december-27-release-checks)** cover missed calls, consent, delivery failures and the time to the first operator response. These are controlled tests. The December 25 speech results below remain a separate historical measurement.
 
 <!-- numbers -->
 **95 graded correct · 11 unanswered · 4 wrong** in 110 synthetic calls on an earlier build, 25 December 2026. Estimated Sarvam usage was **₹38.08**, excluding web searches.

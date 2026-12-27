@@ -49,6 +49,7 @@ export const advantageTool = task("advantage_alert",
     baseline: text("The word pickup for a confirmed buyer offer, otherwise the exact other market name"),
     date: text("Specific monitoring date YYYY-MM-DD in India"),
     before: text("Exclusive cutoff HH:MM in 24 hour India time"),
+    eitherWay: { type: "boolean", description: "True only when the caller explicitly requests an update even if the target is missed. Final check is 15 minutes before the cutoff. Otherwise false." },
     minimum: { type: "number", description: "Minimum advantage in rupees across the whole load" } });
 
 export const netAlertTool = task("net_alert",

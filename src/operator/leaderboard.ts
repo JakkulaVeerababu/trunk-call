@@ -210,8 +210,34 @@ export function prove(ask: BoardAsk, page: { url: string; text: string }, feed: 
   return { rows, updated, old: now - at > 3 * 3_600_000, quotes: [...quotes, updated] };
 }
 
+/** Share only short-lived, verified public podium answers. Never retain name
+ * searches, screenshots, user questions, failures or an old snapshot. */
+export class Podium {
+  private saved = new Map<string, Extract<Standing,{status:"found"}> & {checkedAt:number}>();
+  async read(ask:BoardAsk, signal:AbortSignal, lookup:()=>Promise<Standing>, now = Date.now) {
+    signal.throwIfAborted();
+    const key = ask.kind === "person" ? "" : ask.kind === "place" && [1,2,3].includes(ask.place)
+      ? "place" + ask.place : ask.kind === "top" && [1,2,3].includes(ask.count) ? "top" + ask.count : "";
+    const previous = this.saved.get(key);
+    const at = now();
+    if (previous && at >= previous.checkedAt && at - previous.checkedAt < 15_000 &&
+        isoDay(at) === isoDay(previous.checkedAt)) return structuredClone(previous);
+    const result = await lookup();
+    signal.throwIfAborted();
+    if (key && result.status === "found" && !result.old && result.ask.kind !== "person") {
+      this.saved.set(key, structuredClone({...result, image:"", checkedAt:now()}));
+    }
+    return result;
+  }
+}
+const podium = new Podium();
+export function readBoard(ask: BoardAsk, signal: AbortSignal, open?: () => Promise<OperatorBrowser>, limit = 14_000) {
+  if (open) return inspectBoard(ask, signal, open, limit);
+  return podium.read(ask, signal, () => inspectBoard(ask,signal,() => OperatorBrowser.open(),limit));
+}
+
 /** Opens the public page, reads the board and closes the page again. */
-export async function readBoard(ask: BoardAsk, signal: AbortSignal, open: () => Promise<OperatorBrowser> = () => OperatorBrowser.open(), limit = 14_000): Promise<Standing> {
+async function inspectBoard(ask: BoardAsk, signal: AbortSignal, open: () => Promise<OperatorBrowser>, limit:number): Promise<Standing> {
   signal.throwIfAborted();
   const until = AbortSignal.any([signal, AbortSignal.timeout(limit)]);
   const step = <T>(work: Promise<T>) => bounded(work, until);
@@ -220,8 +246,11 @@ export async function readBoard(ask: BoardAsk, signal: AbortSignal, open: () => 
   try {
     browser = await bounded(open(), until, (late) => void late.close());
     await step(browser.openUntil(contestPage, drawn, limit));
-    await step(browser.clearView());
-    const everyone = feedRows(await step(browser.rowsFrom(FEED, ["rank", "name", "team", "total"], 6000).catch(() => [])));
+    const [, records] = await Promise.all([
+      step(browser.clearView()),
+      step(browser.rowsFrom(FEED, ["rank", "name", "team", "total"], 6000).catch(() => [])),
+    ]);
+    const everyone = feedRows(records);
     const feed = everyone.filter((row) => row.rank > 0);
     let found: Row | null = null;
     let namesakes = 1;

@@ -15,11 +15,15 @@ import { demoWords } from "./handset.ts";
 import { CHECK_AGAIN_MINUTES, MAX_CHECK_BACKS, reminderQuestion } from "./reminder-reply.ts";
 import { schemeReminderMessage } from "./operator/scheme-reminder.ts";
 import { advantageAlert, advantageKey, validAdvantage, type Advantage } from "./operator/offer.ts";
+import { decisionSummary, finalReport } from "./operator/offer-words.ts";
 
 /** Who gets the call: a browser that is open on our page, or a phone number. */
 export interface Owner {
   kind: "browser" | "phone";
   id: string;
+  /** Only for an opt-in group of private phone tasks. Never a spoken code. */
+  taskKey?: string;
+  accessUntil?: number;
 }
 
 export type Condition = NetCondition | Advantage | { test: "above" | "below"; number: number; per: Per } | { test: "happens"; what: string };
@@ -31,6 +35,8 @@ export type Per = "kg" | "quintal" | "tonne" | "other";
 export interface News {
   english: string;
   spoken: string;
+  /** A final report with no verified quote contains no price to refresh. */
+  unavailable?: boolean;
   url?: string;
   site?: string;
   quotes?: string[];
@@ -224,7 +230,10 @@ export class Keeper {
 
   add(request: Pick<Watch, "owner" | "language" | "about" | "kind"> & Partial<Pick<Watch, "task" | "condition" | "nextAt" | "everyMs" | "endsAt" | "time" | "demo" | "sample" | "deadline" | "delay" | "proof" | "comparison" | "handsetTrial" | "routine">>): Watch | null {
     const now = this.deps.now();
-    const active = this.of(request.owner);
+    const active = this.activeLine(request.owner);
+    if (request.owner.taskKey && (request.owner.kind !== "phone" || request.handsetTrial ||
+        !(request.owner.accessUntil && request.owner.accessUntil > now) ||
+        (request.nextAt ?? now) >= request.owner.accessUntil)) return null;
     if (request.routine && (request.kind !== "daily" || request.owner.kind !== "browser" || request.task ||
       active.some(w=>w.routine && w.time===request.time && w.about===request.about))) return null;
     if (request.handsetTrial && (request.kind!=="reminder" || request.owner.kind!=="phone" || active.some(w=>w.handsetTrial))) return null;
@@ -238,7 +247,7 @@ export class Keeper {
     } else if (request.condition?.test === "advantage") {
       const { condition, comparison } = request;
       if (request.kind !== "condition" || !request.task || !comparison || !validAdvantage(comparison, condition) ||
-          condition.deadline <= now + 8000 || ![isoDay(now), isoDay(now + DAY)].includes(isoDay(condition.starts))) return null;
+          (condition.finalAt ?? condition.deadline) <= now + 8000 || ![isoDay(now), isoDay(now + DAY)].includes(isoDay(condition.starts))) return null;
       const key = advantageKey(comparison, condition);
       if (active.some(w => w.condition?.test === "advantage" && w.comparison && advantageKey(w.comparison, w.condition) === key)) return null;
     } else if (request.comparison && request.kind !== "answer") return null;
@@ -270,15 +279,73 @@ export class Keeper {
       ...(due ? { due, missed: 0, nextAt: request.task ? due - HEAD_START_MS : due, endsAt: request.routine ? due + 6*DAY + TOO_LATE_MS : now + DAILY_FOR_MS } : {}),
       id: crypto.randomUUID(),
     };
+    if (watch.owner.taskKey && watch.owner.accessUntil) {
+      watch.deadline = Math.min(watch.deadline ?? Infinity, watch.owner.accessUntil);
+      watch.endsAt = Math.min(watch.endsAt, watch.owner.accessUntil);
+    }
     this.watches.set(watch.id, watch);
-    this.record(watch, "Scheduled");
+    this.record(watch, watch.condition?.test === "advantage" && watch.condition.finalAt !== undefined
+      ? "Scheduled with one final update if the target is missed or prices are unavailable" : "Scheduled");
     void this.save();
     return watch;
   }
 
-  /** What this owner is still waiting for. */
-  of(owner: Owner): Watch[] {
+  /** Limits apply to the physical line across all of its task codes. */
+  private activeLine(owner: Owner): Watch[] {
     return [...this.watches.values()].filter((watch) => watch.owner.kind === owner.kind && watch.owner.id === owner.id && (watch.state === "waiting" || watch.state === "ringing"));
+  }
+
+  private belongs(w: Watch, owner: Owner): boolean {
+    return w.owner.kind === owner.kind && w.owner.id === owner.id && w.owner.taskKey === owner.taskKey &&
+      (!w.owner.taskKey || (w.owner.accessUntil ?? 0) > this.deps.now());
+  }
+
+  /** A shared number alone does not identify the owner of a private task. */
+  of(owner: Owner): Watch[] {
+    return this.activeLine(owner).filter(w => this.belongs(w, owner));
+  }
+
+  privateTasks(owner: Owner): readonly Readonly<Watch>[] {
+    if (owner.kind !== "phone" || !owner.taskKey) return [];
+    return [...this.watches.values()].filter(w => this.belongs(w, owner) && !w.handsetTrial && !w.demo);
+  }
+
+  movePrivateReminder(id: string, owner: Owner, at: number): boolean {
+    const w = this.owned(id, owner), now = this.deps.now();
+    if (!w || owner.kind !== "phone" || !owner.taskKey || w.kind !== "reminder" || w.state !== "waiting" ||
+      w.rings || w.news || w.checkBacks || w.demo || w.handsetTrial || this.checking.has(id) ||
+      !Number.isSafeInteger(at) || at < now + MINUTE || at > now + 2 * DAY ||
+      at >= (w.deadline ?? w.endsAt) || this.of(owner).some(other => other !== w &&
+        other.kind === "reminder" && other.nextAt === at && other.about === w.about)) return false;
+    w.nextAt = at;
+    w.endsAt = Math.min(at + 2 * DAY, w.deadline ?? Infinity);
+    this.record(w, "Rescheduled by the caller");
+    void this.save();
+    return true;
+  }
+
+  retargetPrivateAlert(id: string, owner: Owner, amount: number): boolean {
+    const w = this.owned(id, owner), now = this.deps.now();
+    if (!w || owner.kind !== "phone" || !owner.taskKey || w.kind !== "condition" || w.state !== "waiting" ||
+      w.condition?.test !== "advantage" || !w.comparison || !w.task || this.checking.has(id) ||
+      w.news || w.rings || (w.condition.finalAt ?? w.condition.deadline) <= now + 15_000) return false;
+    const updated = { ...w.condition, number: amount };
+    if (!validAdvantage(w.comparison, updated) || amount === w.condition.number) return false;
+    const key = advantageKey(w.comparison, updated);
+    if (this.activeLine(owner).some(other => other !== w && other.comparison && other.condition?.test === "advantage" &&
+      advantageKey(other.comparison, other.condition) === key)) return false;
+    const phrase = "by at least ₹" + w.condition.number + " net";
+    if (!w.about.includes(phrase)) return false;
+    const previous = w.condition.number;
+    w.about = w.about.replace(phrase, "by at least ₹" + amount + " net");
+    w.task.goal = w.about;
+    w.condition = updated;
+    // Earlier checks used the previous threshold. The next lookup must supply new evidence.
+    w.proof = undefined;
+    w.checks = [];
+    this.record(w, "Caller changed the comparison target from ₹" + previous + " to ₹" + amount);
+    void this.save();
+    return true;
   }
 
   private record(watch: Watch, note: string): void {
@@ -289,11 +356,12 @@ export class Keeper {
   /** Only the owning device sees its tasks. Never send phone numbers, lookup internals or full documents. */
   history(owner: Owner) {
     return [...this.watches.values()]
-      .filter(w => w.owner.kind === owner.kind && w.owner.id === owner.id)
+      .filter(w => this.belongs(w, owner))
       .sort((a,b) => Number(this.active(b)) - Number(this.active(a)) || (b.createdAt ?? 0) - (a.createdAt ?? 0))
       .slice(0, 25).map(w => ({
         id: w.id, kind: w.kind, state: w.state, about: w.about, createdAt: w.createdAt ?? w.nextAt,
         rings: w.rings, events: w.events ?? [], nextAt: w.nextAt, checks: w.checks, time: w.time,
+        ...(w.condition?.test === "advantage" ? { finalAt: w.condition.finalAt, decision: w.checks.at(-1)?.note } : {}),
         demo: w.demo, sample: w.sample, checkBacks: w.checkBacks, routine: w.routine, deadline: w.deadline, due: w.due, pausedUntil: w.pausedUntil,
         proof: w.proof && { ...w.proof, ...assessEvidence(w.proof) },
       }));
@@ -305,7 +373,7 @@ export class Keeper {
 
   private owned(id: string, owner: Owner): Watch | undefined {
     const w = this.watches.get(id);
-    return w && w.owner.kind === owner.kind && w.owner.id === owner.id ? w : undefined;
+    return w && this.belongs(w, owner) ? w : undefined;
   }
 
   /** A connected call is not evidence that the caller completed their task. */
@@ -323,7 +391,7 @@ export class Keeper {
    * 25-row dashboard window. A current callback can disambiguate completion. */
   changeNamedReminder(owner: Owner, matches: (about: string) => boolean, change: "cancel" | "complete", deliveryId?: string) {
     const options = [...this.watches.values()].filter(w =>
-      w.owner.kind === owner.kind && w.owner.id === owner.id && w.kind === "reminder" &&
+      this.belongs(w, owner) && w.kind === "reminder" &&
       !w.handsetTrial && !w.demo && !w.routine && !w.task && !w.condition &&
       (this.active(w) || (change === "complete" && w.state === "delivered")) && matches(w.about));
     if (!options.length) return "missing";
@@ -372,7 +440,7 @@ export class Keeper {
 
   snooze(id: string, owner: Owner, minutes: number): boolean {
     const w = this.owned(id, owner);
-    if (!w || w.handsetTrial || w.state !== "delivered" || w.kind !== "reminder" || !Number.isInteger(minutes) || minutes < 5 || minutes > 1440 || this.of(owner).length >= MOST_PER_OWNER) return false;
+    if (!w || w.handsetTrial || w.state !== "delivered" || w.kind !== "reminder" || !Number.isInteger(minutes) || minutes < 5 || minutes > 1440 || this.activeLine(owner).length >= MOST_PER_OWNER) return false;
     const next = this.deps.now() + minutes * MINUTE;
     if ((w.checkBacks ?? 0) >= MAX_CHECK_BACKS || (w.deadline && next >= w.deadline)) return false;
     if (w.demo && this.of(owner).some(other => other.demo)) return false;
@@ -474,7 +542,11 @@ export class Keeper {
       for (const watch of due.filter((item) => item.state === "ringing" && !this.checking.has(item.id))) await this.ring(watch);
       const waiting = due.filter((item) => item.state === "waiting" && !this.checking.has(item.id));
       for (const watch of waiting.filter((item) => !item.task)) await this.check(watch);
-      for (const watch of waiting.filter((item) => item.task && this.deps.afford()).slice(0, Math.max(0, MOST_CHECKS - this.checking.size))) this.started.push(this.checkAside(watch));
+      // Due final checks have a short window. Put them ahead of routine polling.
+      const urgent = (w: Watch) => w.condition?.test === "advantage" && w.condition.finalAt !== undefined && w.condition.finalAt <= now;
+      const searches = waiting.filter(item => item.task && this.deps.afford())
+        .sort((a, b) => Number(urgent(b)) - Number(urgent(a)));
+      for (const watch of searches.slice(0, Math.max(0, MOST_CHECKS - this.checking.size))) this.started.push(this.checkAside(watch));
       for (const watch of this.watches.values()) {
         if (!this.active(watch) && watch.endsAt < now) {
           this.watches.delete(watch.id);
@@ -500,13 +572,17 @@ export class Keeper {
   private async checkAside(watch: Watch): Promise<void> {
     const active = new AbortController();
     this.checking.set(watch.id, active);
+    const finalAt = watch.condition?.test === "advantage" ? watch.condition.finalAt : undefined;
+    const nextLimit = finalAt !== undefined && this.deps.now() < finalAt ? finalAt : Infinity;
     try {
       await this.check(watch, active.signal);
+      // A slow lookup or retry must never push the last check past its slot.
+      if (watch.state === "waiting") watch.nextAt = Math.min(watch.nextAt, nextLimit);
       this.deps.changed(watch.owner);
       await this.save();
     } catch (error) {
       if (active.signal.aborted) return;
-      watch.nextAt = this.deps.now() + 5 * MINUTE;
+      if (watch.state === "waiting") watch.nextAt = Math.min(this.deps.now() + 5 * MINUTE, nextLimit);
       console.error("Callbacks:", (error as Error).message);
     } finally {
       this.checking.delete(watch.id);
@@ -542,12 +618,36 @@ export class Keeper {
       ask: async () => "(the caller is away, do not guess missing details)", confirm: async () => false,
     };
     const grade = byMarket(watch.condition) ? watch.condition.grade : undefined;
-    const job = watch.comparison ? this.deps.compare(watch.comparison, hooks, {}, new Date(now), grade) : this.deps.answer(watch.task!, hooks);
-    const result: ComparisonResult = await job.catch((): TaskResult => ({ status: "failed", reason: "The source was unavailable.", steps: 0 }));
+    const lookup = async () => watch.comparison
+      ? this.deps.compare(watch.comparison, hooks, {}, new Date(now), grade)
+      : this.deps.answer(watch.task!, hooks);
+    const result: ComparisonResult = await lookup().catch((): TaskResult => ({ status: "failed", reason: "The source was unavailable.", steps: 0 }));
     // Cancelled while we were looking.
     if (!this.active(watch) || this.expired(watch, this.deps.now())) return;
     const after = this.deps.now();
     const note = (text: string) => (watch.checks = [...watch.checks, { at: after, note: text.slice(0, 300) }].slice(-20));
+    const condition = watch.condition?.test === "advantage" ? watch.condition : undefined;
+    const advantage = condition && advantageAlert(watch.comparison, condition, result, after);
+    const final = condition?.finalAt !== undefined && now >= condition.finalAt;
+    if (condition && advantage) {
+      note(decisionSummary(condition, advantage, final));
+      if (!("margin" in advantage)) watch.proof = undefined;
+    }
+    if (condition && final && advantage && !advantage.met) {
+      // Demand a fresh, same-grade quote from the final check itself. Never
+      // recycle yesterday's price, or even an earlier successful check.
+      const verified = "shortfall" in advantage ? advantage : undefined;
+      const report = finalReport(condition, verified);
+      const spoken = watch.language === "te" ? report.te : watch.language === "hi" ? report.hi : watch.language === "en" ? report.en : undefined;
+      if (verified && result.status === "done" && result.book) {
+        watch.proof = { answer: report.en, url: result.url, site: result.site, quotes: result.quotes.slice(0, 12),
+          checkedAt: result.book.checkedAt, official: result.official, support: result.support, sources: result.sources };
+        this.record(watch, "Final check completed below target");
+        return this.tell(watch, report.en, { url: result.url, site: result.site, quotes: result.quotes, proof: watch.proof }, spoken);
+      }
+      this.record(watch, "Final check could not verify comparable prices");
+      return this.tell(watch, report.en, { unavailable: true }, spoken);
+    }
 
     if (result.status === "failed" && watch.kind === "daily") {
       note(`Could not check: ${result.reason}`);
@@ -556,12 +656,11 @@ export class Keeper {
       return;
     }
     if (result.status === "failed") {
-      note(`Could not check: ${result.reason}`);
+      if (!advantage) note(`Could not check: ${result.reason}`);
       watch.nextAt = after + (watch.kind === "answer" ? MINUTE : Math.min(watch.everyMs, watch.checks.length < 3 ? 2 * MINUTE : 30 * MINUTE));
       if (watch.kind === "answer" && watch.checks.length >= 2) await this.tell(watch, `You asked: ${watch.about}. I looked twice but could not find an answer I can prove, so I will not guess.`);
       return;
     }
-    const advantage = watch.condition?.test === "advantage" && advantageAlert(watch.comparison, watch.condition, result, after);
     const checked: { met: boolean; note: string; answer?: string } = advantage || (watch.condition?.test === "net_above"
       ? netAlert(watch.comparison, watch.condition, result, after)
       : await this.deps.met(watch, result.answer, result, after)
@@ -569,16 +668,24 @@ export class Keeper {
     const { met, note: seen } = checked;
     if (!this.active(watch) || this.expired(watch, this.deps.now())) return;
     const answer = checked.answer ?? result.answer;
-    watch.proof = { answer, url: result.url, site: result.site, quotes: result.quotes.slice(0, 12), checkedAt: result.book?.checkedAt ?? after, official: result.official, support: result.support, sources: result.sources };
-    note(seen);
+    if (!advantage || "margin" in advantage) {
+      watch.proof = { answer, url: result.url, site: result.site, quotes: result.quotes.slice(0, 12), checkedAt: result.book?.checkedAt ?? after, official: result.official, support: result.support, sources: result.sources };
+    }
+    if (!advantage) note(seen);
     if (!met) {
       watch.nextAt = after + watch.everyMs;
       return;
     }
     const source = `This is from ${result.site}${result.official === false ? ", which is not a government website" : ""}.`;
-    const opening = watch.kind === "daily" ? "This is your daily call." : watch.kind === "answer" ? `You asked: ${watch.about}.` : `You asked me to ring you when ${watch.about}.`;
-    const localized = advantage && "margin" in advantage && watch.condition?.test === "advantage" && watch.language === "te"
-      ? `మీరు అడిగిన ధరల సమాచారం. ${watch.comparison!.quantityKg} కిలోల ${watch.comparison!.item}, గ్రేడ్ ${watch.condition.grade}. ఈరోజు ఖర్చుల తర్వాత ${watch.condition.target}లో అంచనా ${advantage.target / 100} రూపాయలు. ${watch.condition.pickup ? "పికప్" : watch.condition.baseline} అంచనా ${advantage.baseline / 100} రూపాయలు. తేడా ${advantage.margin / 100} రూపాయలు. మండీ భావ్ ఇండియా ప్రైవేట్ వెబ్‌సైట్ నుంచి ధరలు. అమ్మే ముందు ధరను నిర్ధారించుకోండి.` : undefined;
+    const opening = advantage?.met ? "Your target was reached." : watch.kind === "daily" ? "This is your daily call." : watch.kind === "answer" ? `You asked: ${watch.about}.` : `You asked me to ring you when ${watch.about}.`;
+    let localized: string | undefined;
+    if (advantage?.met && condition && watch.comparison) {
+      const { item, quantityKg } = watch.comparison;
+      const { target, baseline, margin } = advantage;
+      if (watch.language === "te") localized = `మీరు అడిగిన ధరల సమాచారం. ${quantityKg} కిలోల ${item}, గ్రేడ్ ${condition.grade}. ఈరోజు ఖర్చుల తర్వాత ${condition.target}లో అంచనా ${target / 100} రూపాయలు. ${condition.pickup ? "పికప్" : condition.baseline} అంచనా ${baseline / 100} రూపాయలు. తేడా ${margin / 100} రూపాయలు. మండీ భావ్ ఇండియా ప్రైవేట్ వెబ్‌సైట్ నుంచి ధరలు. అమ్మే ముందు ధరను నిర్ధారించుకోండి.`;
+      if (watch.language === "hi") localized = `आज ${quantityKg} किलो ${item}, ग्रेड ${condition.grade} के लिए खर्च के बाद ${condition.target} का अनुमान ${target / 100} रुपये है। ${condition.pickup ? "पिकअप" : condition.baseline} का अनुमान ${baseline / 100} रुपये है। अंतर ${margin / 100} रुपये है। भाव मंडी भाव इंडिया की निजी वेबसाइट से हैं। बेचने से पहले पुष्टि करें।`;
+      if (watch.language === "en") localized = `${opening} ${answer} ${source}`;
+    }
     await this.tell(watch, `${opening} ${answer} ${source}`, { url: result.url, site: result.site, quotes: result.quotes, proof: watch.proof }, localized);
   }
 
@@ -623,8 +730,17 @@ export class Keeper {
   /** A busy caller or missed call must not turn yesterday's quote into today's advice. */
   private refreshIfStale(watch: Watch, now: number): boolean {
     if (!byMarket(watch.condition)) return false;
+    if (watch.condition.test === "advantage" && watch.condition.finalAt !== undefined && watch.news?.unavailable) return false;
     const at = watch.proof?.checkedAt;
-    if (at !== undefined && now >= at && now - at <= QUOTE_LIFE_MS && isoDay(at) === isoDay(now)) return false;
+    const finalAt = watch.condition.test === "advantage" ? watch.condition.finalAt : undefined;
+    if (at !== undefined && now >= at && now - at <= QUOTE_LIFE_MS && isoDay(at) === isoDay(now) &&
+        (finalAt === undefined || now < finalAt || at >= finalAt || watch.rings > 0)) return false;
+    if (finalAt !== undefined && watch.rings) {
+      watch.state = "ended";
+      watch.news = undefined;
+      this.record(watch, "The quoted result expired after the one allowed attempt");
+      return true;
+    }
     watch.state = "waiting";
     watch.news = undefined;
     watch.nextAt = now;
@@ -636,6 +752,11 @@ export class Keeper {
   private async ring(watch: Watch): Promise<void> {
     const now = this.deps.now();
     if (!this.active(watch) || watch.state !== "ringing" || this.expired(watch, now)) return;
+    const eitherWay = watch.condition?.test === "advantage" && watch.condition.finalAt !== undefined;
+    if (eitherWay && watch.rings) {
+      watch.nextAt = watch.deadline!;
+      return;
+    }
     if (this.deps.busy(watch.owner)) {
       watch.nextAt = now + 5000;
       return;
@@ -695,6 +816,10 @@ export class Keeper {
         this.record(watch, "Could not confirm dial request");
         if (oneShot) watch.state = "ended";
       }
+      return;
+    }
+    if (eitherWay && rang) {
+      watch.nextAt = watch.deadline!;
       return;
     }
     // Three rings, then a rest. A closed page is tried again as soon as it opens.

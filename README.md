@@ -237,6 +237,8 @@ npm run test:callback   # a real one-minute callback in a browser
 
 **Want to help?** Read [how to contribute](CONTRIBUTING.md). Report a weakness [in private](SECURITY.md).
 
+**License.** The code is free to use under the [MIT license](LICENSE). The fonts keep [their own licenses](public/fonts).
+
 <p align="center">
   <a href="https://13-234-200-110.sslip.io/"><strong>Open Trunk Call</strong></a>
   &nbsp; · &nbsp; <a href="https://13-234-200-110.sslip.io/story.html">Watch the video</a>

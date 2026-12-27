@@ -41,4 +41,4 @@ These are promises to the people who call. A change that breaks one is not accep
 
 [Open an issue](https://github.com/JakkulaVeerababu/trunk-call/issues/new/choose) with an invented example. For anything that could expose a caller, follow the [security policy](SECURITY.md) instead.
 
-By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md).
+By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md). What you contribute is shared under the [MIT license](LICENSE).

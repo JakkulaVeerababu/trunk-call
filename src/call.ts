@@ -83,6 +83,7 @@ import { SchemeReminders } from "./operator/scheme-reminder.ts";
 import { asksMore, mayAskMore, schemeAnswer } from "./operator/schemes.ts";
 import { ANY_SITE, findSite, SITES } from "./operator/sites.ts";
 import { misspoken, otherTongue } from "./operator/spoken.ts";
+import { twoQuestions } from "./operator/two-questions.ts";
 import { CHECK_AGAIN_MINUTES, reminderReply } from "./reminder-reply.ts";
 import { type Replay, saveReplay, Tape } from "./replay.ts";
 import { chat, type Message, type Tool } from "./sarvam/chat.ts";
@@ -2064,21 +2065,35 @@ export class Call {
     const request = String(call.args.goal ?? words).slice(0, 500);
     // People ask two things in one breath. The second one gets its turn after the first answer.
     const also = call.name === "look_up" && !waited?.alone ? String(call.args.also ?? "").trim() : "";
-    const second = also.slice(0, 300);
+    let second = also.slice(0, 300);
+    const isNew = (known: string[]) =>
+      Promise.all(known.map((first) => anotherQuestion(both, first, second).catch(() => false)));
     const queued = this.later.map((one) => one.words);
-    const [goal, ...isNew] = await Promise.all([
+    let args = call.args;
+    let [goal, apart, two] = await Promise.all([
       toEnglish(request, this.language).catch(() => request),
-      ...(second ? [request, ...queued] : []).map((first) => anotherQuestion(both, first, second).catch(() => false)),
+      second ? isNew([request, ...queued]) : [],
+      call.name === "look_up" && !second && !waited?.alone ? twoQuestions(words) : null,
     ]);
+    if (two && !this.ended && !signal.aborted) {
+      // The model took both for one question. Its goal stays if that is only about the first one.
+      second = two[1].slice(0, 300);
+      const [own, ...rest] = await isNew([goal, ...queued]);
+      apart = rest;
+      if (!own) {
+        goal = await toEnglish(two[0], this.language).catch(() => two![0]);
+        args = { ...args, topic: "" };
+      }
+    }
     this.starting = false;
     if (this.ended || signal.aborted) return;
-    if (second && isNew.every(Boolean)) this.wait(second, true);
+    if (second && apart.every(Boolean)) this.wait(second, true);
     const standingAsked = call.name === "look_up" ? boardAsk(goal) : null;
     if (standingAsked) {
       void this.leaderboard(standingAsked).catch((error) => this.trouble(error));
       return;
     }
-    void this.lookUp(this.taskFrom(call.args, goal), { form: call.name === "fill_form" });
+    void this.lookUp(this.taskFrom(args, goal), { form: call.name === "fill_form" });
   }
 
   private async respond(english: string): Promise<void> {

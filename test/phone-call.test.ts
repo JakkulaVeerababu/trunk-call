@@ -417,6 +417,41 @@ test("one question is answered as fast as before, and so is a second one that ne
   await line.hangUp();
 });
 
+test("a second question that the planner forgets is found in the caller's words", async () => {
+  const [RAIN, SCHOOL] = ["will it rain in Gaya tomorrow", "when does the school in Gaya open"];
+  for (const goal of ["Will it rain in Gaya tomorrow", "Will it rain in Gaya tomorrow and when does the school open"]) {
+    const answers = ["No forecast.", "No opening time."];
+    stub = {
+      judge: (_said, state) => ({
+        own: 0.97,
+        asks: 0.9,
+        // The goal that holds both questions already covers the second one.
+        apart: /looked up: .*and when does.*\n/.test(state) ? 0.05 : 0.95,
+      }),
+      operator: (last) =>
+        /could not get it/.test(last)
+          ? say(answers.shift()!)
+          : /rain/.test(last)
+            ? tool("look_up", { say: "Checking the rain.", goal, site_id: "any", also: "" })
+            : lookUp("Checking the school.", "When does the school in Gaya open"),
+    };
+    const line = phone("English", undefined, { ...WHOLE, cue: 60_000, both: 20_000 });
+    const reply = await line.turn(`${RAIN} and ${SCHOOL}`);
+    await until(() => line.searches.length > 0);
+    const all = line.listen(reply);
+    line.searches.shift()!();
+    await until(() => line.searches.length > 0);
+    line.searches.shift()!();
+    await all;
+    const goals = line.events.flatMap((e) =>
+      e.type === "task" && e.state === "started" ? [e.goal.toLowerCase()] : [],
+    );
+    assert.deepEqual(goals, [RAIN.toLowerCase(), SCHOOL.toLowerCase()]);
+    assert.equal(line.heard.at(-1), "No forecast. No opening time.");
+    await line.hangUp();
+  }
+});
+
 test("a question back to the caller goes out with the first answer, also when it must be translated first", async () => {
   const page = { url: "https://example.in/", title: "School", text: "School", elements: [], image: "", scroll: "" };
   const browser = new Proxy(

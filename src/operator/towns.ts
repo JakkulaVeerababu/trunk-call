@@ -13,7 +13,7 @@ const TOWNS: Record<string, string> = {
   Karnataka:
     "Bengaluru 12.97 77.59, Mysuru 12.30 76.64, Hubballi 15.36 75.12, Mangaluru 12.91 74.86, Belagavi 15.85 74.50, Kalaburagi 17.33 76.83, Davanagere 14.46 75.92, Ballari 15.14 76.92, Shivamogga 13.93 75.57, Vijayapura 16.83 75.71, Tumakuru 13.34 77.10, Raichur 16.21 77.36, Bidar 17.91 77.52, Hassan 13.00 76.10, Udupi 13.34 74.75, Kolar 13.14 78.13",
   "Tamil Nadu":
-    "Chennai 13.08 80.27, Coimbatore 11.02 76.96, Madurai 9.93 78.12, Tiruchirappalli 10.79 78.70, Salem 11.66 78.15, Tirunelveli 8.73 77.70, Vellore 12.92 79.13, Erode 11.34 77.72, Thoothukudi 8.76 78.13, Thanjavur 10.79 79.14, Dindigul 10.37 77.98, Kanchipuram 12.83 79.70, Nagercoil 8.18 77.43, Karur 10.96 78.08",
+    "Chennai 13.08 80.27, Coimbatore 11.02 76.96, Madurai 9.93 78.12, Tiruchirappalli 10.79 78.70, Salem 11.66 78.15, Tirunelveli 8.73 77.70, Vellore 12.92 79.13, Erode 11.34 77.72, Thoothukudi 8.76 78.13, Thanjavur 10.79 79.14, Dindigul 10.37 77.98, Kanchipuram 12.83 79.70, Nagercoil 8.18 77.43, Karur 10.96 78.08, Udhagamandalam 11.41 76.70",
   Kerala:
     "Thiruvananthapuram 8.52 76.94, Kochi 9.97 76.28, Kozhikode 11.25 75.78, Thrissur 10.53 76.21, Kollam 8.89 76.61, Palakkad 10.79 76.65, Alappuzha 9.50 76.34, Kottayam 9.59 76.52, Kannur 11.87 75.37",
   Maharashtra:
@@ -23,7 +23,7 @@ const TOWNS: Record<string, string> = {
   Rajasthan:
     "Jaipur 26.91 75.79, Jodhpur 26.24 73.02, Udaipur 24.58 73.71, Kota 25.21 75.86, Ajmer 26.45 74.64, Bikaner 28.02 73.31, Alwar 27.55 76.63, Jaisalmer 26.92 70.91, Bharatpur 27.22 77.49",
   "Uttar Pradesh":
-    "Lucknow 26.85 80.95, Kanpur 26.45 80.33, Varanasi 25.32 82.97, Agra 27.18 78.01, Prayagraj 25.44 81.85, Meerut 28.98 77.71, Ghaziabad 28.67 77.45, Noida 28.54 77.39, Gorakhpur 26.76 83.37, Bareilly 28.37 79.43, Aligarh 27.90 78.09, Moradabad 28.84 78.77, Jhansi 25.45 78.57, Ayodhya 26.79 82.19, Mathura 27.49 77.67",
+    "Lucknow 26.85 80.95, Kanpur 26.45 80.33, Varanasi 25.32 82.97, Agra 27.18 78.01, Prayagraj 25.44 81.85, Meerut 28.98 77.71, Ghaziabad 28.67 77.45, Noida 28.54 77.39, Gorakhpur 26.76 83.37, Bareilly 28.37 79.43, Aligarh 27.90 78.09, Moradabad 28.84 78.77, Jhansi 25.45 78.57, Ayodhya 26.79 82.19, Mathura 27.49 77.67, Rampur 28.80 79.03",
   Bihar:
     "Patna 25.59 85.14, Gaya 24.79 85.00, Muzaffarpur 26.12 85.36, Bhagalpur 25.24 86.97, Darbhanga 26.15 85.90, Purnia 25.78 87.48",
   "Madhya Pradesh":
@@ -50,6 +50,8 @@ const TOWNS: Record<string, string> = {
 
 /** Old names and other ways to write them. */
 const ALSO: Record<string, string> = {
+  ooty: "Udhagamandalam",
+  udagamandalam: "Udhagamandalam",
   bangalore: "Bengaluru",
   mysore: "Mysuru",
   mangalore: "Mangaluru",
@@ -124,6 +126,7 @@ const SHARED = new Set(
     "Durg",
     "Rewa",
     "Puri",
+    "Rampur",
   ].map(sound),
 );
 

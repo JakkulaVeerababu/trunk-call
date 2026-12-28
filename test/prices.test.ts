@@ -70,6 +70,14 @@ test("a quintal price is also given per kilo, worked out in code", () => {
     ["On 25 December the usual rate in Mumbai was 1,500 per quintal.", 15],
     ["Tomato sold at ₹1,400 to ₹1,600 per quintal, modal price ₹1,500, on 25 December.", 15],
     ["Onion was Rs. 850 a quintal on 25 December.", 8.5],
+    ["Tomato is ₹1,000 to ₹2,000 per quintal (modal ₹1,500) on 25 December 2026.", 15],
+    ["Onion is ₹600–₹2,052 per quintal (average ₹1,700).", 17],
+    ["Tomato is ₹1,000–₹2,000 per quintal (modal price: ₹1,500).", 15],
+    ["₹1,700 per quintal (modal), with a range of ₹600 to ₹2,052.", 17],
+    [
+      "Brinjal: ₹2,500 minimum, ₹3,000 maximum and ₹2,800 modal per quintal. Another market had ₹2,000 per quintal.",
+      28,
+    ],
   ] as const)
     assert.ok(withKilos(answer).endsWith(` That is about ₹${kilo} per kg.`), withKilos(answer));
   const bare = "The modal price of 25 December is not known per quintal.";

@@ -147,7 +147,10 @@ const SEARCHING = wordSet("వెతికి వెతికిన వెతి
 const LINKS = wordSet("back బ్యాక్ మళ్ళీ మళ్లీ తిరిగి నాకు बैक वापस वापिस फिर से मुझे कर");
 /** "Hang up and call me back": the first half is not the request. */
 const HANGING_UP =
-  /(?:కాల్|ఫోన్|ఫోను|call|phone) (?:కట్|cut) (?:చే|చెయ్|che)[\p{L}\p{M}]*|(?:ఫోన్|ఫోను) పెట్టే[\p{L}\p{M}]*|\bcut the (?:call|phone)\b|(?:फोन|फ़ोन|कॉल) (?:(?:रख|काट|कट) (?:कर|दो|दे|दीजिए|दीजिये|देना|करो|करिए|कीजिए)|रखकर|काटकर|रखो|काटो|रखिए|काटिए)(?![\p{L}\p{M}])/gu;
+  /(?:కాల్|ఫోన్|ఫోను|call|phone) (?:కట్|ఎండ్|ఆఫ్|cut) (?:చే|చెయ్|che)[\p{L}\p{M}]*|(?:ఫోన్|ఫోను) పెట్టే[\p{L}\p{M}]*|\bcut the (?:call|phone)\b|(?:फोन|फ़ोन|कॉल) (?:को )?(?:(?:रख|काट|कट|बंद|बन्द) (?:कर )?(?:कर|दो|दे|दीजिए|दीजिये|देना|करो|करिए|कीजिए)|रखकर|काटकर|रखो|काटो|रखिए|काटिए)(?![\p{L}\p{M}])/gu;
+
+/** "Do not call me back." */
+export const refusesCall = (text: string): boolean => tokens(text).some((word) => DO_NOT.has(word));
 
 /** They speak of being rung, whatever else they say with it. */
 export function asksForCall(text: string): boolean {

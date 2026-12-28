@@ -171,7 +171,8 @@ export async function wantsMoreThanGoodbye(said: string, judge: Judge = yesNo): 
     },
     { timeoutMs: 1200, retries: 0 },
   );
-  return more >= 0.7;
+  // Of 20 such sentences every goodbye came out at 0.06 or less, and every wish at 0.57 or more.
+  return more >= 0.4;
 }
 
 /** "Will it rain in Patna, and how do I apply for the scheme?" One lookup cannot answer both. In doubt it is one question. */

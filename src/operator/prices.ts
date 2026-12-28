@@ -296,9 +296,12 @@ export function statePriceAnswer(item: string, text: string): { answer: string; 
 const QUINTAL = "\\s*(?:rupees\\s*)?(?:per|a|/)\\s*quintal";
 const AMOUNT = "(\\d+(?:\\.\\d+)?)";
 const USUAL = "(?:modal|average|usual)[^₹\\d.]{0,30}";
+/** "₹1,000 to ₹2,000 per quintal (modal ₹1,500)": there the word belongs to the number after it. */
+const NO_OWN = "(?!(?: price| rate)?[\\s:]*(?:is |of |at |was )?(?:₹|rs\\.?)?\\s?\\d)";
 /** Where the usual price stands. A bare number counts only with its unit, because "modal price on 25 December" is a day. */
 const USUAL_PRICE = [
-  new RegExp(`(?:₹|\\brs\\.?)\\s?${AMOUNT}${QUINTAL}\\s*\\(?(?:the )?(?:modal|average|usual)`, "i"),
+  new RegExp(`(?:₹|\\brs\\.?)\\s?${AMOUNT}${QUINTAL}\\s*\\(?(?:the )?(?:modal|average|usual)\\b${NO_OWN}`, "i"),
+  new RegExp(`(?:₹|\\brs\\.?)\\s?${AMOUNT}\\s*\\(?(?:modal|average|usual)\\b${NO_OWN}`, "i"),
   new RegExp(`${USUAL}(?:₹|\\brs\\.?)\\s?${AMOUNT}`, "i"),
   new RegExp(`${USUAL}${AMOUNT}(?:\\s*rupees\\b|${QUINTAL})`, "i"),
   new RegExp(`(?:₹|\\brs\\.?)\\s?${AMOUNT}${QUINTAL}`, "i"),

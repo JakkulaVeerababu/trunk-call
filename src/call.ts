@@ -81,6 +81,7 @@ import {
   namedLanguage,
   quickTask,
   quickWords,
+  refusesCall,
   returnChoice,
   stopRequest,
   wantsRepeat,
@@ -89,6 +90,7 @@ import {
 import { SchemeReminders } from "./operator/scheme-reminder.ts";
 import { asksMore, mayAskMore, schemeAnswer } from "./operator/schemes.ts";
 import { ANY_SITE, findSite, SITES } from "./operator/sites.ts";
+import { sound } from "./operator/sound.ts";
 import { misspoken, otherTongue } from "./operator/spoken.ts";
 import { twoQuestions } from "./operator/two-questions.ts";
 import { CHECK_AGAIN_MINUTES, reminderReply } from "./reminder-reply.ts";
@@ -531,7 +533,7 @@ You can look things up on any public website. You know these best:
 ${SITES.map((site) => `- ${site.id}: ${site.goodFor}`).join("\n")}
 - ${ANY_SITE}: anything else, on any other public website
 
-Callers live in villages, towns and cities all over India. Take every place seriously, however small, and never say you only cover big cities. Names of places must sound like what follows "as it sounds". Fix only the spelling, and never swap in another place. If it is another name for a well-known town, use the official one: Rajamahendri is Rajahmundry. If they name a small place without its district, use look_up at once and never ask for the district yourself: the lookup knows the villages of India, and asks if two of them could be meant. If they do not name a place and the answer depends on it, ask where they are.
+Callers live in villages, towns and cities all over India. Take every place seriously, however small, and never say you only cover big cities. Names of places must sound like what follows "as it sounds". Fix only the spelling, and never swap in another place. If it is another name for a well-known town, use the official one: Rajamahendri is Rajahmundry. Many villages share a name. For weather and prices use look_up at once, also for a small place without its district, because the lookup knows the villages of India. Only for a hospital or another place nearby ask for the district of a small place first. If they do not name a place and the answer depends on it, ask where they are.
 
 Rules:
 - You have already greeted them. Never greet them or introduce yourself again, unless they ask who you are.
@@ -560,6 +562,9 @@ Rules:
 - For an emergency, tell them to call 112 now.
 
 You have already greeted the caller with: "${language.greeting}"`;
+
+/** A callback without a subject, such as "call back at 9". */
+const JUST_CALL = /^(?:please )?(?:call|ring|phone)(?: ?back| again| me\b| you\b| the caller\b| them\b|$)/i;
 
 /** Chat templates differ on system messages in mid-conversation, so notes go in as labelled user turns. */
 const note = (text: string): Message => ({
@@ -608,6 +613,8 @@ export class Call {
   private untold: "no" | "wording" | "worded" = "no";
   /** Other things they asked for while a website was open. `apart` ones were asked after everybody was sent away. */
   private later: Later[] = [];
+  /** How many callbacks were agreed on this call. */
+  private promised = 0;
   private apart = false;
   /** Questions whose results have not reached the caller. */
   private unheard: { task: Task; comparison?: Comparison; worded: boolean }[] = [];
@@ -1869,7 +1876,7 @@ export class Call {
     const callbacks = this.canRing()
       ? [
           note(
-            `It is ${clock()} in India (${isoDay()}). ${waiting.length ? `Callbacks they are waiting for:\n${waiting.map((watch, index) => `${index + 1}. ${watch.time ? `every day at ${watch.time}: ` : ""}${watch.about}`).join("\n")}` : "They have no callbacks yet."}`,
+            `It is ${clock()} in India (${isoDay()}). ${waiting.length ? `Callbacks they are waiting for:\n${waiting.map((watch, index) => `${index + 1}. ${watch.time ? `every day at ${watch.time}: ` : watch.kind === "reminder" ? `${clock(watch.nextAt)}: ` : ""}${watch.about}`).join("\n")}` : "They have no callbacks yet."}`,
           ),
         ]
       : [];
@@ -1966,11 +1973,11 @@ export class Call {
       leaving &&
       !this.ended &&
       !this.extras.letter &&
-      ((this.canRing() && asksForCall(words)) || (await wantsMoreThanGoodbye(words).catch(() => false)))
+      (await wantsMoreThanGoodbye(words).catch(() => this.canRing() && asksForCall(words) && !refusesCall(words)))
     )
       reply = await plan([
         note(
-          `They do not only say goodbye. They also want something else, such as a call at a time. Do that first with the right tool, and do not end the call.${this.canRing() ? " For a call at a time or after some minutes that is remind_me, also without a subject." : ""}`,
+          `They do not only say goodbye. If they also want something that is not done yet, do that first with the right tool instead of ending the call.${this.canRing() ? " For a call at a time or after some minutes that is remind_me, also without a subject. If that call is in the list of callbacks already, end the call." : ""}`,
         ),
       ]);
     // Saying okay to a callback without saving one leaves them waiting for a call that never comes.
@@ -2044,11 +2051,10 @@ export class Call {
       );
     if (!this.extras.letter && !offered(call.name)) return this.respond("Please repeat what you want me to look up.");
     if (["call_me_when", "remind_me", "call_me_daily", "stop_waiting"].includes(call.name)) {
-      const saved = () => (this.extras.owner && this.extras.keeper?.of(this.extras.owner).length) || 0;
-      const before = saved();
+      const before = this.promised;
       await this.promise(call.name, call.args, signal);
       // Now the call can end, as they wished.
-      if (leaving && saved() > before && !this.pending && !this.stale()) {
+      if (leaving && this.promised > before && !this.pending && !this.stale()) {
         await this.speech;
         this.end("The caller finished.");
       }
@@ -2110,8 +2116,15 @@ export class Call {
       const [own, ...rest] = await isNew([goal, ...queued]);
       apart = rest;
       if (!own) {
-        goal = await toEnglish(two[0], this.language).catch(() => two![0]);
-        args = { ...args, topic: "" };
+        // The train, the item and the website it chose may belong to the other question.
+        const only = await plan([
+          note(`They asked two different things. Use look_up now for this one alone, the other one follows: ${two[0]}`),
+        ]).catch(() => null);
+        const next = only?.calls[0]?.name === "look_up" ? only.calls[0].args : { site_id: ANY_SITE, goal: two[0] };
+        args = { ...next, also: "" };
+        const wanted = String(next.goal ?? two[0]).slice(0, 500);
+        const alone = wanted === two[0] || (await isNew([wanted]))[0] ? wanted : two[0];
+        goal = await toEnglish(alone, this.language).catch(() => alone);
       }
     }
     this.starting = false;
@@ -3134,15 +3147,28 @@ export class Call {
       } else if (!about || !at || at < Date.now() || at > Date.now() + 370 * 86_400_000)
         english = "I did not catch the day and time. When should I ring you?";
       else {
-        saved = keeper.add({
-          ...base,
-          kind: "reminder",
-          nextAt: at,
-          endsAt: at + 2 * 86_400_000,
-          ...(letter?.deadline
-            ? { about: "Review your letter and finish its required steps", deadline: letter.deadline }
-            : {}),
-        });
+        // "Okay then, call me at nine, bye" is not a second call.
+        const same = letter
+          ? undefined
+          : keeper
+              .of(owner)
+              .find(
+                (one) =>
+                  one.kind === "reminder" &&
+                  Math.abs(one.nextAt - at) < 120_000 &&
+                  (sound(one.about) === sound(about) || JUST_CALL.test(about) || JUST_CALL.test(one.about)),
+              );
+        saved =
+          same ??
+          keeper.add({
+            ...base,
+            kind: "reminder",
+            nextAt: at,
+            endsAt: at + 2 * 86_400_000,
+            ...(letter?.deadline
+              ? { about: "Review your letter and finish its required steps", deadline: letter.deadline }
+              : {}),
+          });
         if (letter && saved) letter.scheduled = saved.id;
         english = saved
           ? `I will ring you on ${clock(at)} to remind you: ${saved.about}.`
@@ -3194,6 +3220,7 @@ export class Call {
         : "I cannot take more callbacks just now.";
     }
     if (this.ended) return;
+    if (saved) this.promised += 1;
     this.said = [];
     // The model's own sentence is used only if it promises exactly what was saved.
     const line = this.extras.letter ? "" : String(args.say ?? "").trim();

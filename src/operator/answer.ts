@@ -87,11 +87,23 @@ const meant = (place: Place, task: Task): boolean =>
     (part) => !!part && sound(`${task.goal} ${task.words ?? ""}`).includes(sound(part)),
   );
 
+/** What people call a state in one breath. */
+const SHORT_STATES: Record<string, RegExp> = {
+  "Andhra Pradesh": /\bandhra\b|\bA\.?P\b/,
+  Odisha: /\borissa\b/i,
+  "Uttar Pradesh": /\bU\.?P\b/,
+  "Madhya Pradesh": /\bM\.?P\b/,
+  "Tamil Nadu": /\btamil ?nadu\b|\bT\.?N\b/i,
+  "West Bengal": /\bbengal\b/i,
+  Uttarakhand: /\buttaranchal\b/i,
+  Chhattisgarh: /\bchh?att?isgarh\b/i,
+};
 /** The model may guess a state for a name that it does not know. That counts only if the caller could mean it. */
 const likelyState = (state: string, heard: string, task: Task): boolean =>
   !task.home?.length ||
   task.home.includes(state) ||
   sound(task.words ?? "").includes(sound(state)) ||
+  !!SHORT_STATES[state]?.test((task.words ?? "").replace(/\bandhra\b/gi, "andhra")) ||
   !!townNamed(heard, state, task.words, task.home);
 
 /** Works out where to start: the real spelling of the place, a page that worked before, or a web search. */
@@ -255,6 +267,16 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
       ready.goal = `${task.goal} The caller means ${other.name} in ${other.district} district, ${other.state}, so name the state.`;
     } else void market?.browser?.close();
     const { item } = task;
+    // The usual price of a state is the same for all its villages. A market is not.
+    const [chosen] = ready.places;
+    const twin =
+      page &&
+      page.url !== statePage(chosen!.state) &&
+      ready.places.some((one) => one.state === chosen!.state && one.district !== chosen!.district) &&
+      !sound(`${task.goal} ${task.words ?? ""}`).includes(sound(chosen!.district)) &&
+      !townNamed(chosen!.name, chosen!.state, task.words, task.home);
+    if (twin)
+      ready.goal = `${ready.goal} Several places are called ${chosen!.name}. This price is for the one in ${chosen!.district} district, so name that district.`;
     return page
       ? {
           ...ready,

@@ -454,12 +454,12 @@ test("a second question that the planner forgets is found in the caller's words"
 
 test("a caller who wants to hang up and be rung later gets the call saved first", async () => {
   for (const [language, words, more] of [
-    ["English", "nothing else, cut the call and call me at 9", 0.03],
-    // In the other languages Prism tells that there is more than a goodbye.
-    ["Tamil", "வேற ஒண்ணும் வேண்டாம், ஒன்பது மணிக்கு கூப்பிடுங்க", 0.95],
+    ["Tamil", "வேற ஒண்ணும் வேண்டாம், ஒன்பது மணிக்கு கூப்பிடுங்க", 0.57],
+    // Without Prism the words themselves decide.
+    ["English", "nothing else, cut the call and call me at 9", null],
   ] as const) {
     stub = {
-      judge: () => ({ more }),
+      judge: () => (more === null ? Promise.reject(new Error("Prism is down")) : { more }),
       operator: (last) =>
         /do not only say goodbye/.test(last)
           ? tool("remind_me", { say: "", about: "call back", in_minutes: 90 })
@@ -471,10 +471,56 @@ test("a caller who wants to hang up and be rung later gets the call saved first"
     assert.equal(reply.status, "ended", "and then it hangs up");
     assert.ok(line.heard.length > 0 && !line.heard.some((said) => /Goodbye/.test(said)));
   }
-  stub = { judge: () => ({ more: 0.05 }), operator: () => tool("end_call", { say: "Goodbye." }) };
+  // A plain goodbye, also one that speaks of calls, ends at once.
+  for (const words of ["thank you, nothing else", "no, do not call me back, goodbye", "फोन को बंद कर दो"]) {
+    stub = { judge: () => ({ more: 0.05 }), operator: () => tool("end_call", { say: "Goodbye." }) };
+    const line = phone();
+    const reply = await line.turn(words);
+    assert.deepEqual([reply.say, reply.status, line.promised()], ["Goodbye.", "ended", []], words);
+  }
+});
+
+test("a callback that is agreed already is not saved a second time at goodbye", async () => {
+  const remind = tool("remind_me", { say: "", about: "call back", in_minutes: 90 });
+  stub = {
+    judge: () => ({ more: 0.9 }),
+    operator: (last) =>
+      /do not only say goodbye|call me in ninety/.test(last) ? remind : tool("end_call", { say: "Goodbye." }),
+  };
   const line = phone();
-  const reply = await line.turn("thank you, nothing else");
-  assert.deepEqual([reply.say, reply.status, line.promised()], ["Goodbye.", "ended", []]);
+  await line.listen(await line.turn("call me in ninety minutes"));
+  assert.deepEqual(line.promised(), ["call back"]);
+  const reply = await line.listen(await line.turn("okay then, call me at that time, bye"));
+  assert.deepEqual([reply.status, line.promised()], ["ended", ["call back"]]);
+});
+
+test("the first of two questions gets a lookup of its own, not the site and train of the second", async () => {
+  stub = {
+    judge: (_said, state) => ({
+      own: 0.97,
+      asks: 0.9,
+      apart: /looked up: When does the Simhadri/.test(state) ? 0.05 : 0.95,
+    }),
+    operator: (last) =>
+      /for this one alone/.test(last)
+        ? lookUp("", "What does tomato cost in Guntur market")
+        : tool("look_up", {
+            say: "Checking.",
+            goal: "When does the Simhadri Express leave Guntur",
+            site_id: "etrain",
+            train: "Simhadri Express",
+            also: "",
+          }),
+  };
+  const line = phone();
+  await line.turn("what does tomato cost in Guntur market and when does the Simhadri Express leave Guntur");
+  await until(() => line.events.some((event) => event.type === "task"));
+  const [task] = line.events.filter((event) => event.type === "task");
+  assert.deepEqual(task?.type === "task" && [task.goal, /etrain/.test(task.site ?? "")], [
+    "What does tomato cost in Guntur market",
+    false,
+  ]);
+  await line.hangUp();
 });
 
 test("a question back to the caller goes out with the first answer, also when it must be translated first", async () => {

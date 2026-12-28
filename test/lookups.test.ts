@@ -217,7 +217,32 @@ test("a state that the model only guessed never gives the price", async () => {
   await ask("Zommira", "Telangana");
   await ask("Zommira", "Odisha", "brinjal in Zommira in Odisha");
   await ask("Mumbai", "Maharashtra");
-  assert.deepEqual(opened, ["Telangana", "Odisha", "Maharashtra"]);
+  await ask("Ooty", "Tamil Nadu");
+  await ask("Zommira", "Odisha", "brinjal in Zommira in Orissa");
+  await ask("Zommira", "Uttar Pradesh", "brinjal in Zommira, UP");
+  assert.deepEqual(opened, ["Telangana", "Odisha", "Maharashtra", "Tamil Nadu", "Odisha", "Uttar Pradesh"]);
+});
+test("a market price for one of two villages with the same name says which one it is for", async () => {
+  const at = (district: string) => ({ name: "Kothapalli", district, state: "Andhra Pradesh" });
+  const ask = async (goal: string, url: string) =>
+    (
+      await prepare(
+        { goal, siteId: "prices", item: "Brinjal", search: "Kothapalli", home: ["Andhra Pradesh"] },
+        {
+          ...answerDeps({ routes: new Routes(null) }),
+          findPlaces: async () => [at("Kurnool"), at("Krishna")],
+          findPrice: async () => ({ url, note: "" }),
+        },
+      )
+    ).goal;
+  const market = "https://mandibhavindia.in/en/mandi/andhra-pradesh/kurnool/kurnool";
+  assert.match(
+    await ask("Price of brinjal in Kothapalli", market),
+    /the one in Kurnool district, so name that district/,
+  );
+  assert.doesNotMatch(await ask("Price of brinjal in Kothapalli, Kurnool district", market), /Several places/);
+  const state = "https://vegetablemarketprice.com/market/andhrapradesh/today";
+  assert.doesNotMatch(await ask("Price of brinjal in Kothapalli", state), /Several places/);
 });
 test("a silent post office list never turns a village into a town of another district", async () => {
   const at = (district: string, lat: number, importance: number) => ({

@@ -1,0 +1,355 @@
+/* Relative font paths also work when the practice page opens directly from disk. */
+@font-face {
+  font-family: DM Sans;
+  src: url("fonts/dm-sans.woff2") format("woff2");
+  font-weight: 100 1000;
+  font-display: swap;
+}
+@font-face {
+  font-family: Fraunces;
+  src: url("fonts/fraunces.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: Fraunces;
+  src: url("fonts/fraunces-i.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
+:root {
+  --ink: #17243e;
+  --paper: #fffbf5;
+  --rust: #a53c1b;
+  --muted: #4d586a;
+  --sun: #ffba62;
+  --display: Fraunces, Georgia, "Nirmala UI", serif;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: var(--ink);
+  background: radial-gradient(#8a662410 0.9px, transparent 1px) 0 0 / 5px 5px var(--paper);
+  font:
+    16px / 1.55 "DM Sans",
+    "Nirmala UI",
+    system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+h1,
+h2,
+p,
+blockquote,
+ol {
+  margin: 0;
+}
+.wrap {
+  max-width: 1184px;
+  padding-inline: clamp(16px, 4vw, 48px);
+  margin: auto;
+}
+header {
+  border-bottom: 1px solid var(--ink);
+  background: var(--paper);
+}
+header .wrap,
+.logo,
+#languages,
+#actions,
+.caption {
+  display: flex;
+  align-items: center;
+}
+header .wrap,
+.caption {
+  justify-content: space-between;
+  gap: 10px;
+}
+header .wrap {
+  min-height: 74px;
+}
+.logo {
+  text-decoration: none;
+  gap: 9px;
+  color: inherit;
+  font-size: 30px;
+  font-weight: 750;
+  letter-spacing: -0.055em;
+  min-height: 44px;
+}
+.logo:hover {
+  color: var(--rust);
+}
+#languages {
+  gap: 4px;
+}
+button {
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.4;
+  min-height: 46px;
+  border-radius: 9px;
+  padding: 10px 17px;
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  color: inherit;
+}
+button:hover {
+  background: #ffe9c7;
+}
+:is(button, a):focus-visible {
+  outline: 3px solid #167095;
+  outline-offset: 3px;
+}
+#languages button {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 24px;
+  font-size: 15px;
+  min-height: 44px;
+}
+#languages [aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+main.wrap {
+  padding-block: clamp(24px, 3vw, 40px) 60px;
+}
+.eyebrow,
+.caption {
+  font:
+    700 13px / 1.45 Consolas,
+    "Nirmala UI",
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+.eyebrow {
+  color: var(--rust);
+}
+.eyebrow::before {
+  content: "";
+  display: inline-block;
+  width: 28px;
+  height: 3px;
+  background: #e85b2a;
+  margin-right: 10px;
+  vertical-align: middle;
+}
+h1,
+h2 {
+  font-family: var(--display);
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+h1 {
+  font-size: clamp(38px, 5vw, 68px);
+  margin: 7px 0 10px;
+}
+em {
+  color: var(--rust);
+}
+#intro {
+  font-size: clamp(16px, 1.6vw, 19px);
+}
+#intro,
+#hint,
+li {
+  color: var(--muted);
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(315px, 1fr);
+  gap: clamp(28px, 4.7vw, 64px);
+  align-items: start;
+  margin-top: clamp(22px, 2.5vw, 32px);
+}
+#practice {
+  background: #fffdf7;
+  border: 1.5px solid var(--ink);
+  border-radius: 17px;
+  box-shadow: 0 5px var(--ink);
+  overflow: hidden;
+  scroll-margin-block: 14px;
+}
+.landscape {
+  display: block;
+  width: 100%;
+}
+#letter {
+  transform: translate(342px, 21px) rotate(-4deg);
+}
+[data-role="mom"] #letter {
+  transform: translate(481px, 38px) rotate(9deg);
+}
+[data-role="history"] #letter,
+[data-role="inbox"] #letter {
+  transform: translate(205px, 44px) rotate(-13deg);
+}
+.caption {
+  background: var(--ink);
+  color: var(--paper);
+  padding: 13px clamp(16px, 2.2vw, 30px);
+}
+#mode {
+  color: var(--sun);
+}
+#panel {
+  padding: clamp(17px, 2.4vw, 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  min-height: 270px;
+  scroll-margin-block: 54px 14px;
+}
+h2 {
+  font-size: clamp(27px, 2.55vw, 36px);
+}
+#scene:focus {
+  outline: none;
+}
+blockquote {
+  font: 600 clamp(20px, 1.8vw, 25px) / 1.35 var(--display);
+  letter-spacing: -0.016em;
+  color: var(--rust);
+  border-left: 3px solid var(--sun);
+  padding-left: 16px;
+}
+#actions {
+  margin-top: auto;
+  flex-wrap: wrap;
+  gap: 11px;
+  padding-top: 6px;
+}
+#actions button:first-child {
+  background: var(--sun);
+  box-shadow: 0 2px var(--ink);
+}
+#actions button:first-child:hover {
+  background: #ffcf73;
+}
+#actions button:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+aside {
+  padding-top: 8px;
+}
+aside h2 {
+  font-size: clamp(27px, 2.3vw, 32px);
+}
+#locked {
+  margin: 15px 0 22px;
+  padding: 11px 15px;
+  border-radius: 9px;
+  color: #81330f;
+  background: #ffebce;
+  font-size: 15px;
+  font-weight: 650;
+}
+ol {
+  display: grid;
+  padding: 0;
+  gap: 16px;
+  list-style: none;
+  counter-reset: guide;
+}
+li {
+  display: grid;
+  counter-increment: guide;
+  grid-template-columns: 32px 1fr;
+  gap: 12px;
+}
+li::before {
+  content: counter(guide, decimal-leading-zero);
+  font:
+    700 14px / 30px Consolas,
+    monospace;
+  text-align: center;
+  border: 1px solid #c1b6a3;
+  border-radius: 50%;
+  height: 30px;
+  color: var(--rust);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #letter {
+    transition: transform 0.55s ease-in-out;
+  }
+}
+html:not(:lang(en)) :is(h1, h2, blockquote, .eyebrow, .caption) {
+  font-family: "DM Sans", "Nirmala UI", system-ui, sans-serif;
+  letter-spacing: normal;
+  line-height: 1.45;
+}
+html:not(:lang(en)) em {
+  font-style: normal;
+}
+@media (max-width: 840px) {
+  .wrap {
+    max-width: 690px;
+  }
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 35px;
+  }
+  #panel {
+    min-height: 265px;
+  }
+  .logo {
+    font-size: 24px;
+  }
+}
+@media (max-width: 540px) {
+  h1 {
+    font-size: clamp(33px, 9.6vw, 46px);
+  }
+  .logo {
+    font-size: 20px;
+    gap: 5px;
+  }
+  .logo img {
+    width: 24px;
+    height: 24px;
+  }
+  header .wrap {
+    min-height: 64px;
+  }
+  #languages button {
+    padding-inline: 8px;
+    font-size: 14px;
+  }
+  #languages {
+    gap: 1px;
+  }
+  .eyebrow,
+  .caption {
+    font-size: 12px;
+  }
+  #panel {
+    gap: 12px;
+  }
+  #actions button {
+    width: 100%;
+  }
+  #locked {
+    margin-bottom: 16px;
+  }
+}
+@media (max-width: 374px) {
+  .logo img {
+    display: none;
+  }
+  #languages button {
+    padding-inline: 6px;
+  }
+  .caption {
+    letter-spacing: 0.02em;
+  }
+}

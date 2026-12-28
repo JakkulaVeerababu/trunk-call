@@ -118,6 +118,8 @@ Both calls must be identifiable on the same deployment. The [inbound report](htt
 
 ## Private tasks on a shared phone
 
+For family messages, use the separate [Connect pilot](connect.md). Its one-use member code and inbox are independent of the task code below. A normal callback cannot deliver a message to another number.
+
 Say **“Start private tasks”** as your first request on a new call. Listen privately and keep the eight digits. Then ask for a reminder, a background answer or a market alert as usual. Confirm the task when asked. This code covers the tasks you create **during this call** and expires after 31 days. Earlier tasks and ordinary calls keep their existing behavior.
 
 A private callback opens with a generic greeting. When you are alone, say **“Task code”** followed by the eight digits. If you miss the call, dial from the same mobile and say **“I missed your call.”** The operator asks for the code and can read the latest available result with its time. A stored comparison older than five minutes requires a fresh lookup. Replaying a result does not request another call.

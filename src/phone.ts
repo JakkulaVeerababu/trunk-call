@@ -2,6 +2,9 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { budget } from "./budget.ts";
 import { Call, type CallEvent, type Retracted } from "./call.ts";
 import { LANGUAGES, type Language, languageById, MAX_RINGS_PER_DAY } from "./config.ts";
+import type { ConnectEngine } from "./connect-engine.ts";
+import { type ConnectLine, isConnect, optsOut, unavailable } from "./connect-line.ts";
+import { parseMessage } from "./connect-voice.ts";
 import { cooperativeVoice } from "./cooperative.ts";
 import { MemberLines } from "./cooperative-line.ts";
 import { dailyDials } from "./dial-limit.ts";
@@ -231,6 +234,7 @@ export class PhoneDesk {
   readonly passes = new PhonePasses();
   private open = new Map<string, Line>();
   private readonly sponsored: SponsoredReturns;
+  private readonly messenger?: { line: ConnectLine; engine: ConnectEngine };
   private exchange: Exchange;
   private most: number;
   private makeCall: typeof newCall;
@@ -248,7 +252,9 @@ export class PhoneDesk {
     ringBackAfterMs = RING_BACK_AFTER_MS,
     latency = new PhoneLatency(),
     sponsored = new SponsoredReturns(() => canRingPhones() && dailyDials.available(MAX_RINGS_PER_DAY)),
+    messenger?: { line: ConnectLine; engine: ConnectEngine },
   ) {
+    this.messenger = messenger;
     this.latency = latency;
     this.sponsored = sponsored;
     this.exchange = exchange;
@@ -260,7 +266,7 @@ export class PhoneDesk {
 
   /** A slot for another inbound conversation. Reveals no call counts. */
   get available(): boolean {
-    return this.open.size + this.members.size + this.sponsored.active < this.most;
+    return this.open.size + this.members.size + this.sponsored.active + (this.messenger?.line.size ?? 0) < this.most;
   }
 
   /** The caller said something. */
@@ -282,6 +288,11 @@ export class PhoneDesk {
   private async runTurn(body: Asked): Promise<PhoneReply> {
     const reply = await this.answer(body);
     const id = String(body.interaction_id ?? "");
+    // Do not cache or replay a private readback through the general operator.
+    if (this.messenger?.line.owns(id)) {
+      this.plain.delete(id);
+      return reply;
+    }
     if (reply.status === "ended") this.plain.delete(id);
     if (reply.status !== "listening" || !reply.say || !body.words) return reply;
     // Some replies never pass through the operator. They can be missed as well.
@@ -324,6 +335,37 @@ export class PhoneDesk {
     let line = this.open.get(id);
     const number = mobile(body.caller);
     const trialLanguage = languageOf(body.language, words, line?.language).id;
+    const connect = this.messenger?.line;
+    const session = connect?.owns(id);
+    const direct =
+      !session &&
+      !line &&
+      words.length <= 600 &&
+      /(?:\b(?:call|ring|phone|wish)\s|కాల్|ఫోన్|कॉल|फ़ोन|फोन)/iu.test(words) &&
+      !!parseMessage(words, Date.now());
+    if (session || isConnect(words) || direct) {
+      if (!connect) return unavailable(trialLanguage);
+      const ok =
+        !!number &&
+        !line &&
+        !this.members.handles(id) &&
+        !this.trials.handles(id) &&
+        !this.privateTasks.handled(id) &&
+        !this.exchange.privateDelivery({ kind: "phone", id: number }) &&
+        !this.exchange.currentDelivery({ kind: "phone", id: number }) &&
+        this.passes.accepts(number) &&
+        !budget.reached() &&
+        !this.finishes.has("in:" + id) &&
+        typeof body.interaction_id === "string" &&
+        (!!session || this.available);
+      const halt =
+        optsOut(words) &&
+        !!number &&
+        !line &&
+        typeof body.interaction_id === "string" &&
+        !this.finishes.has("in:" + id);
+      return connect.turn(id, number, words, trialLanguage, ok || halt, direct);
+    }
     if (this.sponsored.handles(id, number, words)) {
       const allowed =
         !!number &&
@@ -766,6 +808,8 @@ export class PhoneDesk {
   /** Sent by Voice Agents when a phone call is over. */
   async ended(body: PhoneEnd): Promise<void> {
     const id = String(body.interaction_id ?? "");
+    const privateMessage = this.messenger?.line.owns(id);
+    if (privateMessage) this.messenger?.line.close(id);
     const ours = ourCall(body);
     const attempt = typeof body.attempt_id === "string" ? body.attempt_id : "";
     const trial = ours && this.exchange.keeper.trial(ours.watch, { kind: "phone", id: ours.to });
@@ -785,10 +829,16 @@ export class PhoneDesk {
       this.finishes.set(finishKey, Date.now());
     }
     const number = ours?.to ?? mobile(body.user_phone_number);
-    const seconds = Number(body.duration) || 0;
+    const seconds =
+      typeof body.duration === "number" && Number.isFinite(body.duration) && body.duration > 0 ? body.duration : 0;
     // ₹3.50 for each minute begun, and ₹0.20 for each half minute on the phone network.
     spend("Voice Agents", Math.ceil(seconds / 60) * 3.5 + Math.ceil(seconds / 30) * 0.2);
     this.plain.delete(id);
+    if (ours?.watch.startsWith("connect-")) {
+      this.messenger?.engine.finish(ours.watch, ours.to, attempt, String(body.status ?? ""));
+      return;
+    }
+    if (privateMessage) return;
     const line = this.open.get(id);
     line?.call.end("You hung up.");
     if (this.members.handles(id)) {
@@ -1061,6 +1111,7 @@ export class PhoneDesk {
   }
 
   private sweep(): void {
+    this.messenger?.line.sweep();
     this.sponsored.sweep();
     this.recovery.sweep();
     for (const [id, last] of this.plain) if (Date.now() - last.at > 1_800_000) this.plain.delete(id);

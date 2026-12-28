@@ -48,9 +48,17 @@ export class Budget {
 
   /** No new call, letter or price check starts after this. A call that is already open may finish. */
   reached(): boolean {
+    return !this.canStart(0);
+  }
+
+  /** Allow for estimated pending charges before starting a background task. */
+  canStart(estimatedRupees: number): boolean {
     const day = this.today();
     const limit = typeof this.limit === "number" ? this.limit : this.limit(day);
-    return limit > 0 && this.spent(day) >= limit;
+    if (!Number.isFinite(estimatedRupees) || estimatedRupees < 0) return false;
+    if (!limit) return true;
+    const spent = this.spent(day);
+    return spent < limit && spent + estimatedRupees <= limit;
   }
 }
 

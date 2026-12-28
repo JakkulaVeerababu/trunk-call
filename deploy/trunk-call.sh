@@ -147,7 +147,7 @@ case "${1:-}" in
     secret=$(ask "Phone secret (the one saved in Sarvam)" '^[A-Za-z0-9]{40,64}$' "40 to 64 letters and digits")
     name=$(public_name)
     voice=$(grep '^VOICE_' "$ENV_FILE" 2>/dev/null || true)
-    kept=$(grep -E '^(TRUNK_BULLETIN_WEB|MAX_RINGS_PER_DAY|TRUNK_WEB_DAY_LIMITS|SPONSORED_MISSED_CALLS|SPONSORED_DAILY_LIMIT|SPONSORED_CALLER_LIMIT)=' "$ENV_FILE" 2>/dev/null || true)
+    kept=$(grep -E '^(TRUNK_BULLETIN_WEB|MAX_RINGS_PER_DAY|TRUNK_WEB_DAY_LIMITS|SPONSORED_MISSED_CALLS|SPONSORED_DAILY_LIMIT|SPONSORED_CALLER_LIMIT|CONNECT_ENABLED|CONNECT_KEY)=' "$ENV_FILE" 2>/dev/null || true)
     language=$(setting PHONE_LANGUAGE || true)
     hashes=$(setting WEB_INVITE_HASHES || true)
     callers=$(setting PHONE_INVITE_HASHES || true)

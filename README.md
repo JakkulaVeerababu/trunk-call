@@ -157,6 +157,20 @@ Market proceeds are estimates. A human still confirms the offer, arranges the tr
 
 ### For households and shared phones
 
+**“Call Mom and tell her I’ll come home late.”** [Try both sides of Trunk Call Connect](https://13-234-200-110.sslip.io/connect.html) in English, Telugu or Hindi. This illustrated practice call stays in the browser. It never uses your microphone, stores a contact or dials a number.
+
+In the **private phone pilot**, both people enrol first. The recipient allows a named sender. The sender confirms the recipient, message, language and timing. The AI announces itself and waits for the recipient to unlock their inbox before reading anything personal. A connected call, an acknowledged message and a reply are three different outcomes.
+
+| Say this after opening Connect | What happens |
+| --- | --- |
+| “Remember Sita as Mom.” | Creates a private nickname for an enrolled family member after confirmation. |
+| “అమ్మకి కాల్ చేసి నేను ఈరోజు ఇంటికి కొంచెం లేట్‌గా వస్తానని చెప్పు.” | Reads back the message before queueing it. Add “Ask for a reply” to request a return call. |
+| “Call Dad tomorrow at 7 AM and remind him about the appointment.” | Schedules a notice subject to the recipient’s quiet hours. |
+| “If it rains in Hyderabad tomorrow, inform my father before 6 AM.” | Checks a dated forecast and the delivery window. An unavailable source cannot trigger a message. |
+| “History” or “Inbox” | Checks delivery progress or reads a private message. “Stop Connect” opts out. |
+
+[Private enrolment, consent, delivery limits and examples](docs/connect.md) · [Free Telugu practice](https://13-234-200-110.sslip.io/connect.html?lang=te) · [Free Hindi practice](https://13-234-200-110.sslip.io/connect.html?lang=hi)
+
 <details>
 <summary><strong>Manage reminders, missed calls and private tasks</strong></summary>
 

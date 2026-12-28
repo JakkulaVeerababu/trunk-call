@@ -15,6 +15,7 @@ import {
   numberSetting,
   PORT,
 } from "./config.ts";
+import { startConnect } from "./connect-runtime.ts";
 import { cooperativeRoute, cooperativeVoice, deskTurn, truckCount } from "./cooperative.ts";
 import { isDeskMessage } from "./cooperative-calls.ts";
 import { dayLimits } from "./day-limits.ts";
@@ -60,7 +61,7 @@ const configuredLimit = Number(process.env.WEB_CALL_RUPEES ?? (invitations.restr
 const webCallRupees = Number.isFinite(configuredLimit) && configuredLimit >= 0 ? configuredLimit : 3;
 const INVITE = "Live access requires an invitation. Open /invite.html or try the free demo.";
 const exchange = new Exchange(process.env.NODE_TEST_CONTEXT ? null : "watches.json");
-const phones = new PhoneDesk(exchange, MAX_ACTIVE_CALLS);
+const phones = new PhoneDesk(exchange, MAX_ACTIVE_CALLS, undefined, undefined, undefined, undefined, startConnect());
 /** Letters stay in memory for a quarter of an hour and are never written down. */
 const letters = new Map<string, Upload>();
 const LIMIT_WORDS = "The operator has reached the limit for today. Please try again tomorrow.";

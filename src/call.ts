@@ -116,7 +116,8 @@ export type CallEvent =
   /** `passing` words fill a wait. They need not be said once something newer is ready. */
   /** `result` words are what a lookup found, so they are never dropped before the caller heard them. `turn` is the sentence they answer. */
   /** `soon` ones fill a wait too, but are worth saying at once. */
-  | { type: "operator"; text: string; passing?: true; soon?: true; result?: true; turn?: number }
+  /** `ahead` ones only announce a lookup. */
+  | { type: "operator"; text: string; passing?: true; soon?: true; result?: true; ahead?: true; turn?: number }
   | { type: "audio"; mp3: string; passing?: true }
   | { type: "stop_audio" }
   /** `private` ones are about the caller, `checked` ones surely are not, and `costs` ones hold what the caller pays. `stopped` ones were ended by the caller. */
@@ -1303,6 +1304,11 @@ export class Call {
     );
   }
 
+  /** True while something else they asked for still waits for its turn. */
+  moreAsked(): boolean {
+    return this.later.length > 0;
+  }
+
   /** The words so far have been read out, for a call where something else speaks them. */
   delivered(): void {
     if (this.untold === "worded") this.untold = "no";
@@ -1427,7 +1433,14 @@ export class Call {
     this.progressTimer = setTimeout(cue, 650).unref();
   }
 
-  private say(text: string, fixed = false, passing = false, result = false, soon = false): Promise<void> {
+  private say(
+    text: string,
+    fixed = false,
+    passing = false,
+    result = false,
+    soon = false,
+    ahead = false,
+  ): Promise<void> {
     if (!text || this.stale()) return this.speech;
     this.clearProgress();
     if (!passing) this.lastWords = Date.now();
@@ -1438,6 +1451,7 @@ export class Call {
       ...(passing ? { passing } : {}),
       ...(soon ? { soon } : {}),
       ...(result ? { result } : {}),
+      ...(ahead ? { ahead } : {}),
       ...(turn === undefined ? {} : { turn }),
     });
     if (this.extras.silent) return this.speech;
@@ -2038,7 +2052,10 @@ export class Call {
     const line = String(call.args.say ?? "").trim();
     // The words may be fetched before the lookup itself has begun.
     this.starting = call.name !== "end_call";
-    if (line) void this.say(this.wrongTongue(line) ? (CHECKING[this.language.id] ?? line) : line);
+    if (line) {
+      const words = this.wrongTongue(line) ? (CHECKING[this.language.id] ?? line) : line;
+      void this.say(words, false, false, false, false, call.name === "look_up");
+    }
     if (call.name === "end_call") {
       await this.speech;
       this.end("The caller finished.");

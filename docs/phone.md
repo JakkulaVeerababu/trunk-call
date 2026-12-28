@@ -36,6 +36,7 @@ Name: `Trunk Call`. Allow all the languages you want to serve. First message: th
 > 3. If `status` is `working`, call `wait_for_operator` at once, and repeat until it is not `working`. If `say` is empty, stay silent.
 > 4. If `status` is `listening`, let the caller speak.
 > 5. If `status` is `ended`, say goodbye and hang up.
+> Speak every `say` text in full before you do anything else, also when `status` is `working`, because an answer can come while the operator still works on another question. If `say` is empty, say nothing and never make up an answer.
 > Never ask for a password, PIN, OTP, card or Aadhaar number.
 
 ## 3. Add two API tools
@@ -89,6 +90,9 @@ The server prints one line for each request from the phone, without what was sai
 | --- | --- |
 | The call connects, but there is silence | Check the agent's text to speech model. Voice Agents stopped supporting Bulbul v3 on 30 November 2026, so choose v4. |
 | The agent speaks, but knows nothing | The secret is wrong. The server prints `refused:` and what kind of wrong value came. |
+| The agent says that it does not know, and the server prints `/phone/turn call listening 0 ms` | The call ID is empty. In both tools, `interaction_id` must be the built-in **Interaction ID**. Delete any agent variable with the name `interaction_id`, because it hides the built-in one, then choose the value again and save both tools. |
+| The call ends right after the first words | Only `ask_operator` sends the real call ID. Do the same in `wait_for_operator`. |
+| The server never prints `/phone/ended` | The webhook is not attached to the inbound deployment of the number. |
 | "The number does not exist" | Dial a landline number with its 0 or +91 in front. |
 
 ## Limits
@@ -169,6 +173,7 @@ People stop to think. The voice agent then sends the first half of the sentence,
 - A longer reading of the same sentence replaces the first one. A lookup or a callback that began with the half is undone, and an older lookup goes on.
 - An answer that nobody can have heard yet is given again. An answer that the voice agent did not read out is repeated once.
 - While a website is open or a question waits, words wait two seconds for the rest of their sentence. A yes, a no, a stop or “call me back” waits three, because 20 of the 21 cut sentences in our calls came whole within 2.6 seconds. If the rest still comes too late, the operator says that it has already gone ahead.
+- When a caller asks two things at once, the first answer waits up to 12 seconds for the second, and both come in one reply. The voice agent often leaves out what it gets while the operator is still working.
 - “I am still checking” is rare, because each of these lines costs one more request.
 - “Okay” and “hello?” do not start a new question. “Call me back when you have the answer” is understood in the caller’s own words, and a callback is never promised unless it is saved.
 - One misheard word does not change the language of the call. A full sentence, or the name of the language, does.

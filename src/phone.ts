@@ -83,6 +83,10 @@ interface Said {
   soon?: boolean;
   /** What a lookup found. */
   result?: boolean;
+  /** That lookup did find something. */
+  found?: boolean;
+  /** Only announces a lookup. */
+  ahead?: boolean;
   /** Not from the operator, so the same words from the caller bring it again. */
   outside?: boolean;
   turn: number;
@@ -100,6 +104,9 @@ interface Line {
   lines: Said[];
   /** An answer that waits for the reply to what the caller said meanwhile. */
   kept: Said[];
+  /** Until when the first of several answers waits for the next one, and when we saw that no other one is coming. */
+  bothBy: number;
+  quietAt: number;
   /** Counts the caller's sentences. */
   turn: number;
   /** The sentence that the running lookup came from. */
@@ -127,6 +134,8 @@ interface Line {
 
 const FIRST_WAIT_MS = 12_000;
 const WAIT_MS = 22_000;
+/** Translated words can come a moment after the operator is done. */
+const LAST_WORDS_MS = 1500;
 const MISSED_CALL_SECONDS = 12;
 /** Their phone needs a moment to be free again. */
 const RING_BACK_AFTER_MS = 5000;
@@ -458,6 +467,8 @@ export class PhoneDesk {
     if (line.ended) return this.next(line, 0);
     // An answer they have not heard yet is read out first, together with the reply to these words.
     const waiting = line.lines.splice(0).filter((one) => !one.passing);
+    const held = line.bothBy > Date.now();
+    line.bothBy = 0;
     const unread = waiting.map((one) => one.text).join(" ");
     // A question they have not heard yet cannot have been answered.
     const unheard = unread !== "" && (line.call.waitingForCaller() || !!line.call.offerOpen?.(words));
@@ -512,7 +523,10 @@ export class PhoneDesk {
     if (!command && !line.call.waitingForCaller()) {
       // "Okay", "hello?" or "call me back with it", while the answer is already here.
       const more = line.call.working();
-      if (unread && !line.busy && (isListening(words) || (!undone && !more && returnChoice(words) === "accept")))
+      if (
+        unread &&
+        (isListening(words) ? held || !line.busy : !line.busy && !undone && !more && returnChoice(words) === "accept")
+      )
         return this.tell(line, waiting, more ? "working" : "listening");
       // They only wait. A reply to that would come between them and the answer.
       if (!unread && line.busy && isListening(words)) {
@@ -824,6 +838,8 @@ export class PhoneDesk {
       given: 0,
       spokeAt: 0,
       cues: 0,
+      bothBy: 0,
+      quietAt: 0,
       busy: false,
       ended: false,
       wake: null,
@@ -863,11 +879,17 @@ export class PhoneDesk {
     }
     if (event.type === "operator") {
       if (event.text && !event.passing) this.latency.readyReply(line.timing);
+      // The voice agent often leaves out what it gets while the operator is still working.
+      if (event.result) line.bothBy = line.call.moreAsked() ? line.bothBy || Date.now() + this.pace.both : 0;
+      // A question to the caller cannot wait. It goes out together with the answer before it.
+      else if (!event.passing && line.call.waitingForCaller()) line.bothBy = 0;
+      line.quietAt = 0;
       line.lines.push({
         text: event.text,
         passing: !!event.passing,
         ...(event.soon ? { soon: true } : {}),
-        ...(event.result ? { result: true } : {}),
+        ...(event.result ? { result: true, found: !line.timing?.failed } : {}),
+        ...(event.ahead ? { ahead: true } : {}),
         turn: event.turn ?? (event.result ? line.taskTurn : line.turn),
       });
     } else if (event.type === "task") {
@@ -909,17 +931,37 @@ export class PhoneDesk {
 
   /** Words that only fill a wait are said when they are the first, and then seldom. Each one costs a round trip. */
   private cueAt(line: Line, soon: boolean): number {
-    if (!line.lines.length) return Number.POSITIVE_INFINITY;
+    if (!line.lines.some((one) => one.passing)) return Number.POSITIVE_INFINITY;
     if (line.lines.some((one) => one.soon)) return 0;
     return soon || !line.spokeAt ? 0 : line.spokeAt + (line.cues ? this.pace.laterCue : this.pace.cue);
+  }
+
+  /** The first answer is here, and the one to their other question is on its way. */
+  private holding(line: Line): boolean {
+    const now = Date.now();
+    const at = line.lines.findLastIndex((one) => one.result);
+    // Once the caller has spoken again, the first answer goes out with the reply to that.
+    if (at < 0 || line.ended || line.kept.length) return false;
+    // A question to the caller is on its way from the translator, and has to go out with this answer.
+    const asking = line.call.waitingForCaller() && line.bothBy > 0;
+    if (line.bothBy + (asking ? LAST_WORDS_MS : 0) <= now) return false;
+    if (line.call.working()) return true;
+    // The other question ended without a lookup. Its words may still be on their way from the translator.
+    if (line.lines.slice(at + 1).some((one) => !one.passing && !one.ahead)) return false;
+    line.quietAt ||= now;
+    return now < line.quietAt + LAST_WORDS_MS;
   }
 
   private async next(line: Line, limitMs: number, wait = false, soon = false): Promise<PhoneReply> {
     line.usedAt = Date.now();
     const end = line.usedAt + limitMs;
-    while (!line.ended && !line.lines.some((one) => !one.passing)) {
-      const until = Math.min(end, this.cueAt(line, soon)) - Date.now();
-      if (until <= 0) break;
+    while (!line.ended && (!line.lines.some((one) => !one.passing) || this.holding(line))) {
+      const holding = this.holding(line);
+      const by = holding ? line.bothBy : Number.POSITIVE_INFINITY;
+      const left = Math.min(end, by, this.cueAt(line, soon)) - Date.now();
+      if (left <= 0) break;
+      // The other question can also end without a word, and then nothing wakes the phone.
+      const until = holding ? Math.min(left, 400) : left;
       // Only the newest request gets the words. An older one was given up by the phone network.
       line.giveUp?.();
       const current = await new Promise<boolean>((resolve) => {
@@ -937,13 +979,19 @@ export class PhoneDesk {
       if (!current) return { say: "", status: "working" };
       line.wake = line.giveUp = null;
     }
-    const ready = line.lines.splice(0);
-    const lasting = ready.filter((one) => !one.passing);
+    // The request ends before the second answer comes. The first one stays for the next request.
+    const kept = this.holding(line) ? line.lines.filter((one) => !one.passing) : [];
+    const ready = line.lines.splice(0).filter((one) => !kept.includes(one));
+    line.lines.unshift(...kept);
+    if (!kept.length) line.bothBy = 0;
+    // "I am checking the other thing" is old news once the answer to it is here.
+    const last = ready.findLastIndex((one) => one.result);
+    const lasting = ready.filter((one, at) => !one.passing && !(one.ahead && at < last));
     // Of several words that only fill a wait, the first is enough.
     const lines = lasting.length ? lasting : [ready.find((one) => one.soon) ?? ready[0]].filter((one) => !!one);
     const say = lines.map((one) => one.text).join(" ");
     if (say) {
-      line.call.delivered();
+      if (!kept.length) line.call.delivered();
       line.usedAt = line.spokeAt = Date.now();
       if (!lasting.length) line.cues += 1;
     }
@@ -952,8 +1000,9 @@ export class PhoneDesk {
       prompt && !line.owner.taskKey && lasting.some((item) => item.text === prompt.question)
         ? { keypad_id: prompt.id }
         : {};
-    const question = !line.ended && line.call.waitingForCaller();
-    const status = line.ended ? "ended" : question || (!line.busy && !line.call.working()) ? "listening" : "working";
+    const question = !line.ended && !kept.length && line.call.waitingForCaller();
+    const more = kept.length > 0 || line.busy || line.call.working();
+    const status = line.ended ? "ended" : question || !more ? "listening" : "working";
     // Some planner acknowledgements precede a task without a passing flag.
     // A lookup in progress is never the final answer to the caller.
     const result = !say
@@ -962,9 +1011,11 @@ export class PhoneDesk {
         ? "progress"
         : question
           ? "question"
-          : status === "working" && !line.timing?.settled
+          : status === "working" && !line.timing?.settled && !lasting.some((one) => one.result)
             ? "progress"
             : "answer";
+    // Another lookup may have failed since this answer was found.
+    if (line.timing && lasting.some((one) => one.found)) line.timing.failed = false;
     this.latency.response(line.timing, result, wait);
     const reply: PhoneReply = { say, ...keypad, status };
     if (say) line.told = { at: Date.now(), lines, reply };

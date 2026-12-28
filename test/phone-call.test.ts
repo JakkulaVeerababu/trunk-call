@@ -27,6 +27,8 @@ type Body = {
 type Stub = {
   operator: (last: string) => object | Promise<object>;
   judge?: (said: string, state: string) => Record<string, number> | Promise<Record<string, number>>;
+  /** How long a translation takes. */
+  translating?: number;
 };
 let stub: Stub;
 const realFetch = globalThis.fetch;
@@ -35,8 +37,10 @@ before(() => {
   globalThis.fetch = (async (url: string, init: RequestInit) => {
     const path = String(url).replace("https://api.sarvam.ai", "");
     const body = JSON.parse(String(init.body)) as Body;
-    if (path === "/translate")
+    if (path === "/translate") {
+      if (stub.translating) await pause(stub.translating);
       return Response.json({ translated_text: `[${body.target_language_code}] ${body.input}` });
+    }
     if (path === "/v2/systemone") {
       // As long as it can take in real life, so that nothing depends on a quick answer.
       await pause(100);
@@ -71,6 +75,7 @@ function phone(
       throw new Error("no browser in this test");
     },
   },
+  pace = WHOLE,
 ) {
   const exchange = new Exchange(null, async () => assert.fail("nobody is rung during a test"));
   const events: CallEvent[] = [];
@@ -108,7 +113,7 @@ function phone(
     return call;
   }) as never;
   const desk = new PhoneDesk(exchange, 1, make, 0);
-  desk.pace = WHOLE;
+  desk.pace = pace;
   const heard: string[] = [];
   const kept = (reply: PhoneReply) => {
     if (reply.say) heard.push(reply.say);
@@ -314,6 +319,180 @@ test("two questions in one sentence are both looked up, one after the other", as
   );
   assert.deepEqual(goals, ["Will it rain in Gaya tomorrow", "When does the school in Gaya open"]);
   assert.equal(line.calls[0]!.working(), false);
+  await line.hangUp();
+});
+
+/** Both lookups find nothing, and the caller is told so in different words. */
+function twoAnswers(school: object = lookUp("Checking the school.", "When does the school in Gaya open")): Stub {
+  const two = twoAtOnce("when does the school in Gaya open");
+  const answers = ["No forecast.", "No opening time."];
+  return {
+    judge: () => ({ apart: 0.95 }),
+    operator: (last) =>
+      /could not get it/.test(last)
+        ? say(answers.shift()!)
+        : /school/.test(last) && !/rain/.test(last)
+          ? school
+          : two.operator(last),
+  };
+}
+
+/** Both questions are asked, and the lookup of the first one is over. */
+async function firstAnswered(both: number) {
+  stub = twoAnswers();
+  const line = phone("English", undefined, { ...WHOLE, cue: 60_000, both });
+  const reply = await line.turn("will it rain in Gaya tomorrow and when does the school in Gaya open");
+  assert.deepEqual([reply.say, reply.status], ["Checking the rain.", "working"]);
+  await until(() => line.searches.length > 0);
+  line.searches.shift()!();
+  await until(() => line.events.some((event) => event.type === "operator" && !!event.result));
+  return { ...line, reply };
+}
+
+test("two answers come in one reply, because the voice agent may leave out what it gets while we work", async () => {
+  const line = await firstAnswered(20_000);
+  const both = line.listen(line.reply);
+  await until(() => line.searches.length > 0);
+  await pause(300);
+  assert.deepEqual(line.heard, ["Checking the rain."], "the first answer waits");
+  line.searches.shift()!();
+  assert.equal((await both).status, "listening");
+  assert.deepEqual(line.heard, ["Checking the rain.", "No forecast. No opening time."]);
+  await line.hangUp();
+});
+
+test("the first answer does not wait for ever for a slow second one", async () => {
+  const line = await firstAnswered(700);
+  const began = Date.now();
+  const all = line.listen(line.reply);
+  await until(() => line.heard.length === 2);
+  assert.ok(Date.now() - began < 2500);
+  assert.match(line.heard[1]!, /^No forecast\./);
+  await until(() => line.searches.length > 0);
+  line.searches.shift()!();
+  await all;
+  assert.equal(line.heard.filter((words) => /No forecast/.test(words)).length, 1, "it is not said twice");
+  assert.match(line.heard.at(-1)!, /No opening time\.$/);
+  await line.hangUp();
+});
+
+test("a caller who says something small meanwhile gets the first answer at once", async () => {
+  const line = await firstAnswered(20_000);
+  await until(() => line.searches.length > 0);
+  const reply = await line.turn("okay");
+  assert.match(reply.say, /^No forecast\./);
+  assert.equal(reply.status, "working");
+  line.searches.shift()!();
+  await line.listen(reply);
+  assert.equal(line.heard.filter((words) => /No forecast/.test(words)).length, 1);
+  assert.match(line.heard.at(-1)!, /No opening time\.$/);
+  await line.hangUp();
+});
+
+test("one question is answered as fast as before, and so is a second one that needs no website", async () => {
+  const pace = { ...WHOLE, both: 20_000 };
+  stub = {
+    operator: (last) =>
+      /could not get it/.test(last) ? say("I could not find it.") : lookUp("Checking.", "Who is it"),
+  };
+  const one = phone("English", undefined, pace);
+  const reply = await one.turn("who is the collector of Chittoor");
+  await until(() => one.searches.length > 0);
+  one.searches.shift()!();
+  const began = Date.now();
+  await one.listen(reply);
+  assert.ok(Date.now() - began < 1500);
+  assert.deepEqual(one.heard, ["Checking.", "I could not find it."]);
+  await one.hangUp();
+
+  stub = twoAnswers(say("Schools open at nine."));
+  const line = phone("English", undefined, pace);
+  const first = await line.turn("will it rain in Gaya tomorrow and when does the school in Gaya open");
+  await until(() => line.searches.length > 0);
+  line.searches.shift()!();
+  const from = Date.now();
+  await line.listen(first);
+  assert.ok(Date.now() - from < 3000, "nothing is left to wait for");
+  assert.deepEqual(line.heard, ["Checking the rain.", "No forecast. Schools open at nine."]);
+  await line.hangUp();
+});
+
+test("a question back to the caller goes out with the first answer, also when it must be translated first", async () => {
+  const page = { url: "https://example.in/", title: "School", text: "School", elements: [], image: "", scroll: "" };
+  const browser = new Proxy(
+    {},
+    {
+      get: (_target, name) =>
+        name === "then" ? undefined : async () => (name === "observe" ? page : name === "fullText" ? page.text : ""),
+    },
+  );
+  const ask = { id: "1", name: "ask_caller", args: { question: "Which school do you mean?" } };
+  const line = phone(
+    "Telugu",
+    {
+      open: async () => browser,
+      think: async () => ({ text: "", calls: [ask], raw: { role: "assistant", content: null } }),
+    },
+    { ...WHOLE, cue: 60_000, both: 20_000 },
+  );
+  const look = (words: string, goal: string, site_id: string, also = "") =>
+    tool("look_up", { say: words, goal, site_id, also });
+  stub = {
+    translating: 300,
+    judge: () => ({ apart: 0.95 }),
+    operator: (last) =>
+      /could not get it/.test(last)
+        ? say("వర్షం సమాచారం దొరకలేదు.")
+        : /when does the school/.test(last)
+          ? look("స్కూల్ చూస్తున్నాను.", "When does the school in Gaya open", "prices")
+          : look("వర్షం చూస్తున్నాను.", "Will it rain in Gaya tomorrow", "any", "when does the school in Gaya open"),
+  };
+  const reply = await line.turn("రేపు గయలో వర్షం పడుతుందా, గయ స్కూల్ ఎప్పుడు తెరుస్తారు");
+  await until(() => line.searches.length > 0);
+  line.searches.shift()!();
+  assert.equal((await line.listen(reply)).status, "listening");
+  assert.match(line.heard.at(-1)!, /^వర్షం సమాచారం దొరకలేదు\..*Which school do you mean\?$/);
+  await line.hangUp();
+});
+
+test("with three requests nothing between the two answers gets lost", async () => {
+  const answers = ["No forecast.", "No opening time."];
+  stub = {
+    judge: second(/remind|school/),
+    operator: (last) =>
+      /right after this/.test(last)
+        ? say("Right after this.")
+        : /could not get it/.test(last)
+          ? say(answers.shift()!)
+          : /remind/.test(last)
+            ? say("At what time should I remind you?")
+            : /school/.test(last)
+              ? lookUp("Checking the school.", "When does the school open")
+              : lookUp("Checking the rain.", "Will it rain in Gaya tomorrow"),
+  };
+  const line = phone("English", undefined, { ...WHOLE, cue: 60_000, both: 20_000 });
+  await line.turn("will it rain in Gaya tomorrow");
+  await until(() => line.searches.length > 0);
+  await line.turn("and remind me to take the medicine");
+  const reply = await line.turn("and when does the school open");
+  const all = line.listen(reply);
+  line.searches.shift()!();
+  await until(() => line.searches.length > 0);
+  line.searches.shift()!();
+  await all;
+  assert.equal(line.heard.at(-1), "No forecast. At what time should I remind you? No opening time.");
+  await line.hangUp();
+});
+
+test("a third question while the first answer waits brings that answer at once", async () => {
+  const line = await firstAnswered(20_000);
+  await until(() => line.searches.length > 0);
+  stub = { operator: () => say("I will check the bus after that."), judge: second(/bus/) };
+  const began = Date.now();
+  const reply = await line.turn("and when does the bus leave");
+  assert.ok(Date.now() - began < 2000);
+  assert.match(reply.say, /^No forecast\./);
+  assert.equal(reply.status, "working");
   await line.hangUp();
 });
 

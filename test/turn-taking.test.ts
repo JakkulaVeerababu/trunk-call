@@ -27,7 +27,16 @@ process.env.PHONE_SECRET ??= "a-long-shared-secret-for-tests";
 const NUMBER = "9876543210";
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 /** The same rules as on a real call, ten times as fast. */
-const FAST: Pace = { merge: 300, hold: 200, decide: 300, unheard: 300, cue: 900, laterCue: 2000, together: 500 };
+const FAST: Pace = {
+  merge: 300,
+  hold: 200,
+  decide: 300,
+  unheard: 300,
+  cue: 900,
+  laterCue: 2000,
+  together: 500,
+  both: 0,
+};
 const say = (text: string, more: object = {}) => ({ type: "operator", text, ...more }) as CallEvent;
 const task = (state: string) => ({ type: "task", state, goal: "g" }) as CallEvent;
 
@@ -61,6 +70,7 @@ function desk(asking: () => boolean = () => false) {
         deciding: () => taken.deciding || taken.offer,
         offerOpen: (words: string) => taken.offer && words === "okay",
         waitingForCaller: asking,
+        moreAsked: () => false,
         working: () => false,
         watchCommand: () => null,
         useFarmDefaults() {},

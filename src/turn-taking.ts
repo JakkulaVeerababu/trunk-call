@@ -20,6 +20,8 @@ export interface Pace {
   laterCue: number;
   /** An answer that is ready waits this long for the reply to what the caller just said. */
   together: number;
+  /** The first of two answers waits this long for the second one, so the caller hears both in one reply. */
+  both: number;
 }
 
 export const PACE: Pace = {
@@ -30,6 +32,7 @@ export const PACE: Pace = {
   cue: 9000,
   laterCue: 20_000,
   together: 5000,
+  both: 12_000,
 };
 
 const letters = (words: string): string =>

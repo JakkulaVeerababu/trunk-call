@@ -129,6 +129,157 @@ test("NTES checks the requested run and requires both measured and destination d
   assert.deepEqual((await read({ ...train, station: "Vijayawada", minutes: 15 }, bza)).result, waiting);
 });
 
+// Shortened NTES mobile tables. The first Start Date is a menu, the second
+// identifies the run. The same movement appears in the header and the table.
+const trunk = `NTES
+Spot Your Train
+Train Instances
+Journey Station Basis
+Train No./Name
+12615 GRAND TRUNK EXP
+Start Date :
+29-Dec-2026
+28-Dec-2026
+27-Dec-2026
+26-Dec-2026
+Start Date : 27-Dec-2026   Current Position
+Departed from NARKHER(NRKR) at 13:24 28-Dec (Delay: 00:50)
+Last Updates On
+28-Dec-2026 13:27  Refresh
+54%
+PURATCHI THALAIVAR DR. MGR CTL CHENNAI - NEW DELHI
+Arrival
+Station
+Departure
+12:33 28-Dec
+13:22 28-Dec
+49 Min
+NARKHER
+NRKR PF 1   Coach Position
+1173 KMs   ⇓ Non-Stopping Stations
+ Departed from NARKHER (NRKR) on 28-Dec-2026 13:24 (Delay 00:50)
+Upcoming Station
+DARIMETA (DDMT)
+12:34 28-Dec
+13:24 28-Dec
+50 Min
+12:49 28-Dec
+13:38 28-Dec*
+49 Min
+PANDHURNA
+PAR PF 3*   Coach Position
+1192 KMs   ⇓ Non-Stopping Stations
+12:50 28-Dec
+13:39 28-Dec*
+49 Min
+14:08 28-Dec
+14:56 28-Dec*
+48 Min
+BETUL
+BZU PF 2*   Coach Position
+1278 KMs   ⇓ Non-Stopping Stations
+14:10 28-Dec
+14:57 28-Dec*
+47 Min
+DSTN
+DSTN`;
+
+const telangana = `NTES
+Spot Your Train
+Train Instances
+Journey Station Basis
+Train No./Name
+12723 TELANGANA SF EXP
+Start Date :
+29-Dec-2026
+28-Dec-2026
+27-Dec-2026
+Start Date : 28-Dec-2026   Current Position
+Departed from TADALI(TAE) at 13:22 28-Dec
+Last Updates On
+28-Dec-2026 13:24  Refresh
+24%
+HYDERABAD - NEW DELHI
+Arrival
+Station
+Departure
+12:15 28-Dec
+13:07 28-Dec
+52 Min
+CHANDRAPUR
+CD PF 2   Coach Position
+395 KMs   ⇓ Non-Stopping Stations
+12:17 28-Dec
+13:10 28-Dec
+53 Min
+Updated on
+28-Dec-2026 13:24
+TADALI - TAE
+410 KMs
+ Departed from TADALI (TAE) on 28-Dec-2026 13:22
+Upcoming Station
+BHANDAK (BUX)
+Non-Stopping
+15:20 28-Dec
+15:20 28-Dec*
+On Time
+NAGPUR JN
+NGP PF 1*   Coach Position
+590 KMs   ⇓ Non-Stopping Stations
+15:25 28-Dec
+15:25 28-Dec*
+On Time
+DSTN
+DSTN`;
+
+test("NTES mobile distinguishes the active run, repeated event, departure and destination arrival", async () => {
+  const request = { ...train, train: "12615", originDay: "2026-12-27", station: "Betul", minutes: 47 };
+  const lookup = async (text: string, minutes = 47) =>
+    (
+      await read({ ...request, minutes }, text, "en", statusUrl, inIndia("2026-12-28", "13:28")!, [
+        "28-Dec-2026",
+        "27-Dec-2026",
+      ])
+    ).result;
+  const result = await lookup(trunk);
+  assert.equal(result.state, "met");
+  assert.match(result.detail, /50 minutes late at NARKHER/i);
+  assert.match(result.detail, /Betul.*14:56.*48 minutes late/i);
+  assert.deepEqual(await lookup(trunk, 48), waiting);
+  for (const bad of [
+    trunk.replace("Start Date : 27-Dec", "Start Date : 28-Dec"),
+    trunk.replace("13:24 (Delay", "13:25 (Delay"),
+    trunk.replace("(Delay 00:50)", "(Delay 00:49)"),
+    trunk.replace("48 Min", "49 Min"),
+    trunk.replace("14:56 28-Dec*", "14:56 28-Dec"),
+  ])
+    assert.notEqual((await lookup(bad)).state, "met", bad);
+});
+
+test("NTES non-stop position uses the last fresh measured departure and never assigns its delay to the pass-through", async () => {
+  const request = { ...train, train: "12723", originDay: "2026-12-28", station: "Nagpur", minutes: 30 };
+  const lookup = async (text: string, time: string) =>
+    (await read(request, text, "en", statusUrl, inIndia("2026-12-28", time)!, ["28-Dec-2026", "27-Dec-2026"])).result;
+  assert.deepEqual(await lookup(telangana, "13:27"), waiting);
+  const late = telangana
+    .replace("15:20 28-Dec*\nOn Time", "16:00 28-Dec*\n40 Min")
+    .replace("15:25 28-Dec*\nOn Time", "16:05 28-Dec*\n40 Min");
+  const result = await lookup(late, "13:24");
+  assert.equal(result.state, "met");
+  assert.match(result.detail, /53 minutes late at CHANDRAPUR/i);
+  assert.match(result.detail, /Nagpur.*16:00.*40 minutes late/i);
+  assert.notEqual((await lookup(late, "13:27")).state, "met");
+  for (const bad of [
+    late.replace("53 Min", "54 Min"),
+    late.replace("13:10 28-Dec", "13:10 28-Dec*"),
+    late.replace("13:10 28-Dec", "--"),
+    late.replace("13:22 28-Dec", "13:21 28-Dec"),
+    late.replace("TADALI(TAE)", "TADALI(XYZ)"),
+    late.replace("40 Min", "41 Min"),
+  ])
+    assert.notEqual((await lookup(bad, "13:24")).state, "met", bad);
+});
+
 test("native-script station names and exact station codes use the same evidence", async () => {
   const bza = status.replace("C SHIVAJI MAH T CSMT", "VIJAYAWADA JN BZA");
   for (const name of ["విజయవాడ జంక్షన్", "विजयवाड़ा जंक्शन", "విజయవాడ రైల్వే స్టేషన్", "BZA"]) {
@@ -210,4 +361,39 @@ test("an overnight run can cross New Year and a disconnected reader cannot fire"
       }),
       absent,
     );
+});
+
+test("NTES waits for the requested tab and complete route before checking a destination", async () => {
+  const request = { ...train, train: "12615", originDay: "2026-12-27", station: "Betul", minutes: 47 };
+  const selected: number[] = [];
+  let first = true;
+  let reads = 0;
+  const browser = {
+    goto: async () => {},
+    observe: async () => {
+      if (first) {
+        first = false;
+        return { url: ntes, elements: [{ ref: 4, role: "textbox", label: "Train No./Name" }] };
+      }
+      return {
+        url: statusUrl,
+        text: trunk.replace("Start Date : 27-Dec", "Start Date : 28-Dec"),
+        elements: [
+          { ref: 19, role: "tab", label: "28-Dec-2026" },
+          { ref: 20, role: "tab", label: "27-Dec-2026" },
+        ],
+      };
+    },
+    type: async () => {},
+    click: async (ref: number) => selected.push(ref),
+    visibleDocument: async () => ({
+      url: statusUrl,
+      text: ++reads === 1 ? trunk.slice(0, trunk.indexOf("DSTN")) : trunk,
+    }),
+    close: async () => {},
+  } as unknown as OperatorBrowser;
+  const result = await checkCondition(request, inIndia("2026-12-28", "13:28")!, "en", async () => browser);
+  assert.equal(result.state, "met");
+  assert.deepEqual(selected, [20]);
+  assert.equal(reads, 2);
 });

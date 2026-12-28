@@ -1,3 +1,4 @@
+import { setTimeout as wait } from "node:timers/promises";
 import type { Condition, Lang } from "./connect-voice.ts";
 import { stationCode } from "./operator/between.ts";
 import { OperatorBrowser } from "./operator/browser.ts";
@@ -170,14 +171,23 @@ async function livePage(browser: OperatorBrowser, train: string, date: string) {
   );
   if (!first.url.startsWith(ntes) || fields.length !== 1) return;
   await browser.type(fields[0]!.ref, train, true);
-  const runs = await browser.observe();
+  let runs = await browser.observe();
+  // NTES can return an empty shell before inserting the service-day tabs.
+  for (
+    let retry = 0;
+    retry < 4 && runs.url.startsWith(ntes) && typeof runs.text === "string" && !/Start Date\s*:/i.test(runs.text);
+    retry++
+  ) {
+    await wait(350);
+    runs = await browser.observe();
+  }
   if (!runs.url.startsWith(ntes)) return;
   const exact = calendar(date);
   const matches = (s: string) => s.includes(exact.full) || s === exact.short || s === date;
   const choices = runs.elements.filter(
     (el) =>
       !el.forbidden &&
-      (el.options?.some(matches) || (/^(?:button|link|span|div|td|option)$/.test(el.role) && matches(el.label))),
+      (el.options?.some(matches) || (/^(?:button|link|tab|span|div|td|option)$/.test(el.role) && matches(el.label))),
   );
   if (choices.length > 1) return;
   const choice = choices[0];
@@ -185,8 +195,20 @@ async function livePage(browser: OperatorBrowser, train: string, date: string) {
     const options = choice.options.filter(matches);
     if (options.length !== 1) return;
     await browser.select(choice.ref, options[0]!);
-  } else if (choice) await browser.click(choice.ref);
-  return browser.visibleDocument();
+  } else if (choice && !compact(runs.text ?? "").includes("Start Date : " + exact.full + " Current Position")) {
+    await browser.click(choice.ref);
+  }
+  // NTES appends the route in batches. Even a matching position can precede
+  // the final rows by a second or two. Never act on a partial route table.
+  for (let retry = 0; retry <= 12; retry++) {
+    const doc = await browser.visibleDocument();
+    if (!doc.url.startsWith(ntes)) return;
+    const page = compact(doc.text);
+    if (!/Train Instances/.test(page) && !/Train Instances/.test(runs.text ?? "")) return doc;
+    if (page.includes("Start Date : " + exact.full + " Yet to start")) return;
+    if (page.includes("Start Date : " + exact.full + " Current Position") && /\bDSTN\b/.test(page)) return doc;
+    if (retry < 12) await wait(350);
+  }
 }
 
 // NTES prints times as "17:33 25-Dec". Resolve the omitted year only within
@@ -199,34 +221,148 @@ function instant(origin: number, time: string, label: string) {
   return null;
 }
 
+function delayLabel(value: string): number | null {
+  if (value === "On Time") return 0;
+  const short = /^([1-9]\d?) Min$/.exec(value);
+  if (short) return Number(short[1]) < 60 ? Number(short[1]) : null;
+  const long = /^(?:Delay: )?(\d{1,2}):([0-5]\d)(?: Hr)?$/.exec(value);
+  if (!long) return null;
+  const total = Number(long[1]) * 60 + Number(long[2]);
+  return total <= 1440 ? total : null;
+}
+
+type Position = { previous: string; code: string; late: number | null; ahead: string };
+
+// The mobile results page repeats the movement in the route table. Match both
+// reports before trusting either. The date list is a menu, not evidence of a run.
+function routePosition(page: string, origin: number, now: number): Position | null {
+  const start = calendar(isoDay(origin)).full;
+  const header =
+    /\bStart Date : ((?:\d\d-[A-Z][a-z]{2}-\d{4} ){1,12})Start Date : (\d\d-[A-Z][a-z]{2}-\d{4}) Current Position (Departed from|Arrived at|Crossed) ([A-Z .'-]{2,65}?)\s*\(([A-Z]{1,5})\) at (\d\d:\d\d) (\d\d-[A-Z][a-z]{2})(?: \((Delay: \d{1,2}:[0-5]\d|On Time)\))? Last Updates On (\d\d-[A-Z][a-z]{2}-\d{4}) (\d\d:\d\d) Refresh\b/.exec(
+      page,
+    );
+  if (
+    !header ||
+    header[2] !== start ||
+    header[1]!.split(" ").filter((d) => d === start).length !== 1 ||
+    page.match(/Start Date\s*:/gi)?.length !== 2 ||
+    page.match(/\bCurrent Position\b/gi)?.length !== 1 ||
+    page.match(/\bLast Updates On\b/gi)?.length !== 1 ||
+    page.match(/\b(?:Departed from|Arrived at|Crossed)\b/gi)?.length !== 2
+  )
+    return null;
+  const [, , , event, location, code, time, dayLabel, reported, updatedDay, updatedTime] = header;
+  const measured = instant(origin, time!, dayLabel!);
+  const updated = instant(origin, updatedTime!, updatedDay!.slice(0, 6));
+  if (
+    measured === null ||
+    updated === null ||
+    calendar(isoDay(updated)).full !== updatedDay ||
+    measured > updated ||
+    updated > now ||
+    now - measured > 15 * minute
+  )
+    return null;
+  const route = page.slice(header.index + header[0].length);
+  const repeat =
+    /\b(Departed from|Arrived at|Crossed) ([A-Z .'-]{2,65}?)\s*\(([A-Z]{1,5})\) on (\d\d-[A-Z][a-z]{2}-\d{4}) (\d\d:\d\d)(?: \((Delay:? \d{1,2}:[0-5]\d|On Time)\))? Upcoming Station\b/.exec(
+      route,
+    );
+  if (
+    !repeat ||
+    repeat[1] !== event ||
+    repeat[2] !== location ||
+    repeat[3] !== code ||
+    repeat[4] !== calendar(isoDay(measured)).full ||
+    repeat[5] !== time ||
+    repeat[6]?.replace("Delay ", "Delay: ") !== reported
+  )
+    return null;
+  const ahead = route.slice(repeat.index + repeat[0].length);
+  const before = route.slice(0, repeat.index).trim();
+  if (reported) {
+    const late = delayLabel(reported);
+    if (late === null || /\bUpdated on\b/i.test(route)) return null;
+    return { previous: location!, code: code!, late, ahead };
+  }
+  // Passing a non-stopping station gives a position, but no measured delay.
+  // Only use the last actual departure immediately before that position.
+  const marker = / Updated on (\d\d-[A-Z][a-z]{2}-\d{4}) (\d\d:\d\d) ([A-Z .'-]{2,65}) - ([A-Z]{1,5}) \d+ KMs$/.exec(
+    before,
+  );
+  if (
+    !marker ||
+    marker[1] !== updatedDay ||
+    marker[2] !== updatedTime ||
+    marker[3] !== location ||
+    marker[4] !== code ||
+    route.match(/\bUpdated on\b/gi)?.length !== 1
+  )
+    return null;
+  const last =
+    / ([A-Z][A-Z .'-]{1,62}?) ([A-Z]{1,5}) PF \d+(?: Coach Position)? (?:\d+ KMs|SRC) ⇓ Non-Stopping Stations (\d\d:\d\d) (\d\d-[A-Z][a-z]{2}) (\d\d:\d\d) (\d\d-[A-Z][a-z]{2}) (On Time|\d{1,2} Min|\d{1,2}:\d\d Hr)$/.exec(
+      before.slice(0, marker.index),
+    );
+  if (!last) return null;
+  const planned = instant(origin, last[3]!, last[4]!);
+  const actual = instant(origin, last[5]!, last[6]!);
+  const late = delayLabel(last[7]!);
+  if (
+    late === null ||
+    planned === null ||
+    actual === null ||
+    actual > measured ||
+    actual - planned !== late * minute ||
+    last[2] === code
+  )
+    return null;
+  return { previous: last[1]!, code: code!, late: now - actual <= 15 * minute ? late : null, ahead };
+}
+
+function singlePosition(page: string, train: string, origin: number, now: number): Position | null {
+  const starts = [...page.matchAll(/\bStart Date\s*:\s*(\d\d-[A-Za-z]{3}-\d{4})\b/g)];
+  const date = isoDay(origin);
+  if (starts.length !== 1 || page.match(/\bStart Date\s*:/gi)?.length !== 1 || starts[0]![1] !== calendar(date).full)
+    return null;
+  const motion =
+    /\b(?:Departed from|Arrived at|Crossed) ([A-Za-z .'-]{2,65})\s*\(([A-Z]{1,5})\) at (\d\d:\d\d) (\d\d-[A-Z][a-z]{2}) \((Delay:\s*\d{1,2}:[0-5]\d|On Time)\)/.exec(
+      page,
+    );
+  if (!motion || page.match(/\b(?:Departed from|Arrived at|Crossed)\b/gi)?.length !== 1) return null;
+  const observed = instant(origin, motion[3]!, motion[4]!);
+  const late = delayLabel(motion[5]!);
+  if (observed === null || observed > now || now - observed > 15 * minute || late === null) return null;
+  if (
+    late > 0 &&
+    !delayAlert(
+      { train, from: "", to: "" },
+      { answer: "Train " + train + " is " + late + " minutes late.", quotes: [train, starts[0]![0], motion[0]] },
+      0,
+      date,
+    ).met
+  )
+    return null;
+  return { previous: motion[1]!.trim(), code: motion[2]!, late, ahead: page.slice(motion.index + motion[0].length) };
+}
+
 function trainResult(condition: Train, now: number, language: Lang, origin: number, text: string): Result {
   const { train, minutes } = condition;
-  const date = isoDay(origin);
   const ids = new Set(text.match(/\b\d{5}\b/g));
   const page = compact(text);
-  const starts = [...page.matchAll(/\bStart Date\s*:\s*(\d\d-[A-Za-z]{3}-\d{4})\b/g)];
   if (
     ids.size !== 1 ||
     !ids.has(train) ||
     !/^(?:Train\s*(?:No\.?|Number)?\s*:?\s*)?\d{5}\b|\(\d{5}\)/im.test(text) ||
-    starts.length !== 1 ||
-    page.match(/\bStart Date\s*:/gi)?.length !== 1 ||
-    starts[0]![1] !== calendar(date).full ||
     /\b(?:cancelled|canceled|diverted|terminated|rescheduled|not running|not yet started|not departed|not arrived)\b/i.test(
       page,
     )
   )
     return unavailable();
-  const movements = [
-    ...page.matchAll(
-      /\b(?:Departed from|Arrived at|Crossed) ([A-Za-z .'-]{2,65})\s*\(([A-Z]{1,5})\) at (\d\d:\d\d) (\d\d-[A-Z][a-z]{2}) \((Delay:\s*(\d{1,2}):([0-5]\d)|On Time)\)/gi,
-    ),
-  ];
-  const motion = movements[0];
-  if (!motion || movements.length !== 1 || page.match(/\b(?:Departed from|Arrived at|Crossed)\b/gi)?.length !== 1)
-    return unavailable();
-  const observed = instant(origin, motion[3]!, motion[4]!);
-  if (observed === null || observed > now || now - observed > 15 * minute) return unavailable();
+  const position = /\bCurrent Position\b/i.test(page)
+    ? routePosition(page, origin, now)
+    : singlePosition(page, train, origin, now);
+  if (!position) return unavailable();
+  const { late, previous, ahead } = position;
 
   // Only a starred arrival in the scheduled / expected pair, immediately
   // before the requested station. A departure or a timetable alone cannot trigger.
@@ -234,41 +370,35 @@ function trainResult(condition: Train, now: number, language: Lang, origin: numb
   const code = stationCode(station);
   const byCode = /^[A-Z]{2,5}$/.test(station) && !code;
   const rows = [
-    ...page.matchAll(
-      /\b(\d\d:\d\d) (\d\d-[A-Z][a-z]{2}) (\d\d:\d\d) (\d\d-[A-Z][a-z]{2})\* (On Time|(?:Delay: )?\d{1,2}:[0-5]\d) ([A-Z][A-Z .'-]{1,62}?) \(?([A-Z]{1,5})\)? PF\b/g,
+    ...ahead.matchAll(
+      /\b(\d\d:\d\d) (\d\d-[A-Z][a-z]{2}) (\d\d:\d\d) (\d\d-[A-Z][a-z]{2})\* (On Time|\d{1,2} Min|(?:Delay: )?\d{1,2}:[0-5]\d(?: Hr)?) ([A-Z][A-Z .'-]{1,62}?) \(?([A-Z]{1,5})\)? PF\b/g,
     ),
   ];
   const candidates = rows.filter((row) =>
     byCode ? row[7] === station : row[7] === code || isStation(row[6]!, station),
   );
   const row = candidates[0];
-  if (!row || candidates.length !== 1 || motion[2] === row[7]) return unavailable();
+  if (!row || candidates.length !== 1 || position.code === row[7]) return unavailable();
   const plain = (s: string) => sound(s.replace(/\b(?:jn|junction|railway|station)\b/gi, ""));
   if (!byCode && ((code && code !== row[7]) || plain(row[6]!) !== plain(station))) return unavailable();
   const knownCode = stationCode(row[6]!);
   if (knownCode && knownCode !== row[7]) return unavailable();
   const scheduled = instant(origin, row[1]!, row[2]!);
   const eta = instant(origin, row[3]!, row[4]!);
-  const offset = /(\d{1,2}):(\d\d)$/.exec(row[5]!);
-  const expectedDelay = offset ? Number(offset[1]) * 60 + Number(offset[2]) : 0;
-  if (scheduled === null || eta === null || eta <= now || eta - scheduled !== expectedDelay * minute)
+  const expectedDelay = delayLabel(row[5]!);
+  if (
+    scheduled === null ||
+    eta === null ||
+    eta <= now ||
+    expectedDelay === null ||
+    eta - scheduled !== expectedDelay * minute
+  )
     return unavailable();
-  if (expectedDelay > 1440) return unavailable();
-  if (/^On Time$/i.test(motion[5]!)) return waiting();
-  const late = Number(motion[6]) * 60 + Number(motion[7]);
-  if (late > 1440) return unavailable();
-  const verified = delayAlert(
-    { train, from: "", to: "" },
-    { answer: "Train " + train + " is " + late + " minutes late.", quotes: [train, starts[0]![0], motion[0]] },
-    minutes,
-    date,
-  );
-  if (!verified.met) return late <= minutes ? waiting() : unavailable();
-  // A train may recover time. A delay earlier on the route cannot prove
-  // that the train is also expected to be late at the requested station.
+  // A train may recover time. An old departure alone cannot trigger the alert.
   if (expectedDelay <= minutes) return waiting();
+  if (late === null) return unavailable();
+  if (late <= minutes) return waiting();
   const destination = townNamed(station)?.name ?? station;
-  const previous = motion[1]!.trim();
   const arrival = local(eta, language) + " " + row[3];
   return {
     state: "met",

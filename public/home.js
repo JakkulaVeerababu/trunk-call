@@ -68,6 +68,7 @@ function choose(index, explicit = true) {
   }
   const target = "/keypad.html?lang=" + encodeURIComponent(item.id);
   byId("go-live").href = target;
+  byId("catalog-keypad").href = target;
   byId("use-language").href = target;
   document.querySelector(".headrow .open").href = target;
   document.querySelector(".try-row a").href = target + "#tasks";

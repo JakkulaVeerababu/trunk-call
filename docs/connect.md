@@ -1,6 +1,6 @@
 # Trunk Call Connect
 
-[Play both sides of a family message](https://13-234-200-110.sslip.io/connect.html) · [తెలుగు](https://13-234-200-110.sslip.io/connect.html?lang=te) · [हिन्दी](https://13-234-200-110.sslip.io/connect.html?lang=hi)
+[Play both sides of a family message](https://13-234-200-110.sslip.io/#connect) · [తెలుగు](https://13-234-200-110.sslip.io/#connect/te) · [हिन्दी](https://13-234-200-110.sslip.io/#connect/hi)
 
 The practice page is a scripted, text-only simulation. The telephone pilot has a separate private directory, delivery queue and inbox. There is no public dial form. Use it for ordinary family updates. Delivery depends on the carrier, consent, current evidence and available credits. For urgent news, contact the person directly.
 

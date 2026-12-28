@@ -1,7 +1,10 @@
 import { OperatorBrowser } from "./browser.ts";
+import { englishLetters } from "./letters.ts";
 import { label, mandiRow, marketSpelling, rupees, stateDate, VEGETABLE_HEADING, vegetableRow } from "./market-data.ts";
+import type { Task, TaskResult } from "./navigator.ts";
 import type { Place } from "./placenames.ts";
-import { slug } from "./sites.ts";
+import { placeName, slug } from "./sites.ts";
+import { sound } from "./sound.ts";
 import { ageInDays } from "./spoken.ts";
 
 /**
@@ -161,6 +164,95 @@ export const asksAboutPast = (goal: string): boolean =>
 export const statePage = (state: string): string =>
   `https://vegetablemarketprice.com/market/${state.toLowerCase().replace(/[^a-z]/g, "")}/today`;
 
+type Checked = Extract<TaskResult, { status: "done" }>;
+
+/** Add our own lookup limitation after verifying the source. Do not make the
+ * village name part of a statewide price claim, or a quote from the page. */
+export function scopedStatePrice(result: Checked, task: Task): Checked | null {
+  const first = task.places?.[0];
+  const state = first?.state || task.state;
+  const place = (first?.name || placeName(task.search ?? "")).trim();
+  if (
+    !task.item ||
+    !state ||
+    !place ||
+    result.url !== statePage(state) ||
+    !/^[a-z][a-z .'-]{1,59}$/i.test(place) ||
+    hasWords(label(state), label(place)) ||
+    label(place) === "india" ||
+    isPriceQuestion(place) ||
+    isCrop(place, task.item)
+  )
+    return null;
+  // Preserve the caller's script when it independently matches the resolved
+  // spelling. A wrong guess by the language model should not rename the place.
+  const local = [task.local, ...(task.words ?? "").split(/\s+/u)].find(
+    (word) => word && /^[\p{L}\p{M} ]{2,60}$/u.test(word) && sound(englishLetters(word)) === sound(place),
+  );
+  const specific = task.assumed ? `I understood the place as ${task.assumed}. ` : "";
+  return {
+    ...result,
+    ...(task.assumed ? { assumed: task.assumed } : {}),
+    priceGap: { place, state, item: task.item, ...(local ? { local } : {}) },
+    answer: `${specific}I couldn't verify a local price for ${place}. ${result.answer}`,
+  };
+}
+
+const vegetables = new Map([
+  ["brinjal", ["వంకాయ", "बैंगन"]],
+  ["tomato", ["టమాటా", "टमाटर"]],
+  ["onion", ["ఉల్లిపాయ", "प्याज़"]],
+  ["potato", ["బంగాళాదుంప", "आलू"]],
+  ["bhindi", ["బెండకాయ", "भिंडी"]],
+  ["cabbage", ["క్యాబేజీ", "पत्तागोभी"]],
+  ["carrot", ["క్యారెట్", "गाजर"]],
+  ["ginger", ["అల్లం", "अदरक"]],
+  ["garlic", ["వెల్లుల్లి", "लहसुन"]],
+]);
+
+/** Read common verified rows directly, so a short spoken paraphrase cannot
+ * silently erase the missing village price or turn retail into a mandi rate. */
+export function statePriceWords(result: Checked, lang: string): string | null {
+  const gap = result.priceGap;
+  if (!gap || result.url !== statePage(gap.state)) return null;
+  if (lang === "en") return result.answer + " Source, " + result.site + ".";
+  if ((lang !== "te" && lang !== "hi") || result.assumed) return null;
+  const te = lang === "te";
+  const crop = namesOf(gap.item)
+    .map((name) => vegetables.get(name)?.[te ? 0 : 1])
+    .find(Boolean);
+  const body = result.quotes.join("\n");
+  const table = stateTable(body, gap.state);
+  const row = table?.rows[0];
+  if (!crop || !table || table.rows.length !== 1 || !row) return null;
+  // Size-specific rows and nonstandard answers keep their checked translation.
+  const shop = !/usual market price/i.test(result.answer);
+  const expected = statePriceAnswer(gap.item, body, gap.state, shop ? "retail" : "");
+  if (!expected || !result.answer.endsWith(expected.answer)) return null;
+  const place =
+    gap.local && (te ? /^[\u0c00-\u0c7f ]+$/u : /^[\u0900-\u097f ]+$/u).test(gap.local) ? gap.local : gap.place;
+  const day = new Date(table.iso).toLocaleDateString(lang + "-IN", { day: "numeric", month: "long", timeZone: "UTC" });
+  const state =
+    gap.state === "Andhra Pradesh"
+      ? te
+        ? "ఆంధ్రప్రదేశ్"
+        : "आंध्र प्रदेश"
+      : gap.state === "Telangana"
+        ? te
+          ? "తెలంగాణ"
+          : "तेलंगाना"
+        : gap.state;
+  const market = rupees(row.market),
+    low = rupees(row.low),
+    high = rupees(row.high);
+  if (te) {
+    const quote = shop ? "" : `సగటు మార్కెట్ ధర ${market}. `;
+    return `${place}లో ${crop} ధరను నిర్ధారించలేకపోయాను. Vegetable Market Price ప్రకారం ${day}న ${state} రాష్ట్రవ్యాప్తంగా కిలో ${crop} ${quote}దుకాణాల్లో ${low} నుంచి ${high} వరకు.`;
+  }
+  const quote = shop ? "" : `औसत बाज़ार भाव ${market} और `;
+  return `${place} में ${crop} का स्थानीय भाव पक्का नहीं हो सका। Vegetable Market Price के अनुसार ${day} को पूरे ${state} में प्रति किलो ${crop} का ${quote}खुदरा भाव ${low} से ${high} था।`;
+}
+
 /** A shop's range and what a farmer gets at a mandi are different prices. */
 export const retail = (goal: string) => /\b(?:retail|shops?|stores?|consumer price)\b/i.test(goal);
 export const wholesale = (goal: string) => /\b(?:mandi|wholesale|modal|quintals?|apmc)\b/i.test(goal);
@@ -173,6 +265,7 @@ export function priceScopeProblem(
   url: string,
   state = "",
   now = new Date(),
+  localName = "",
 ): string | null {
   if (asksAboutPast(goal)) return null;
   const local = /^https:\/\/(?:www\.)?mandibhavindia\.in\/en\/mandi\//i.test(url);
@@ -188,6 +281,14 @@ export function priceScopeProblem(
     const path = new URL(url).pathname;
     if (local ? !path.startsWith(`/en/mandi/${slug(state)}/`) : path !== new URL(statePage(state)).pathname)
       return `Find a price in ${state}, not a different state.`;
+    if (
+      statewide &&
+      label(localName) &&
+      !hasWords(label(state), label(localName)) &&
+      hasWords(label(answer), label(localName))
+    ) {
+      return "Use only the state and its estimate. The operator will explain that the local price is unverified.";
+    }
     // The state title can share its line with a menu, so the URL and answer must agree even then.
     if (
       statewide &&

@@ -258,6 +258,7 @@ next.onclick = () => {
   }
 };
 window.addEventListener("pagehide", cancel);
+window.addEventListener("toolchange", cancel);
 // A different sample call takes over audio and cancels an unfinished demo.
 document.getElementById("demo").addEventListener("beforetoggle", (event) => {
   if (event.newState === "open" && ticket.dataset.state) cancel();

@@ -126,10 +126,16 @@ try {
   assert.equal(await page.textContent("#current"), "Tamil");
   enteringKeypad = true;
   await page.click("#use-language");
-  await page.waitForSelector('#pad [aria-checked="true"]');
-  assert.equal(await page.textContent("#lcd-language"), "Tamil");
+  await page.waitForSelector("#demo", { state: "hidden" });
+  const keypad = page.frameLocator("#workspace-frame");
+  await keypad.locator('#pad [aria-checked="true"]').waitFor();
+  assert.equal(await keypad.locator("#lcd-language").textContent(), "Tamil");
+  assert.equal(page.url(), new URL("/#keypad/ta", base).href);
+  await page.click("#workspace-home");
+  await page.waitForSelector("#workspace-frame", { state: "hidden" });
+  await page.waitForSelector("#hear:enabled");
   assert.deepEqual(errors, []);
-  console.log("Mobile menu, cards, switching languages, closing, and opening the full keypad passed.");
+  console.log("Mobile menu, cards, language switching, keypad handoff and return home passed.");
 } finally {
   await browser.close();
 }

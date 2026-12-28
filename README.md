@@ -11,11 +11,11 @@
   &nbsp;·&nbsp;
   <a href="https://13-234-200-110.sslip.io/#decision"><strong>Try the 30-second demo</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://13-234-200-110.sslip.io/harvest-film.html"><strong>Harvest to sale · 2 min</strong></a>
+  <a href="https://13-234-200-110.sslip.io/#harvest-film"><strong>Harvest to sale · 2 min</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://13-234-200-110.sslip.io/story.html"><strong>First call · 1 min</strong></a>
+  <a href="https://13-234-200-110.sslip.io/#story"><strong>First call · 1 min</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://13-234-200-110.sslip.io/report.html"><strong>Inspect the results</strong></a>
+  <a href="https://13-234-200-110.sslip.io/#report"><strong>Inspect the results</strong></a>
 </p>
 
 <p align="center">
@@ -31,6 +31,8 @@
   <strong>Sarvam Year-End Hackathon 2026</strong> · Stop&nbsp;Procrastinating · Team ELITE&nbsp;FORCES<br>
   <sub><a href="#try-it-now">Try it</a> · <a href="#one-call-start-to-finish">One call</a> · <a href="#what-people-can-ask">Features</a> · <a href="#how-it-works">Architecture</a> · <a href="#built-on-sarvam">Sarvam</a> · <a href="#results">Results</a> · <a href="#limits-we-know-about">Limits</a> · <a href="#run-it-yourself">Quickstart</a></sub>
 </p>
+
+Open **All tools** on the [homepage](https://13-234-200-110.sslip.io/) to switch between the keypad, family messages, farm planning, field trials and films. Choose **Home** to return to your place. Finish a live call before switching tools.
 
 In India, a trunk call once meant asking an operator to connect you to another town. **This operator connects you to the web.** The server handles the browsing and keeps checking after you hang up. All you need is a voice connection. No smartphone, app, typing or mobile data required.
 
@@ -61,7 +63,7 @@ The buyer collects all 500 kg at ₹29/kg, leaving **₹14,500**. The mandi, a w
 
 The highest fare that still clears the ₹500 target is **₹1,660**. Change the fare to ₹2,200 and the better choice flips to pickup. Both estimates assume the whole load sells at the quoted rate.
 
-[Walk through the calculation](docs/farm-plan.md) · [Try the buyer worksheet](https://13-234-200-110.sslip.io/tour.html#pickup) · [Watch the pilot walkthrough](docs/media/pilot-walkthrough.mp4)
+[Walk through the calculation](docs/farm-plan.md) · [Try the buyer worksheet](https://13-234-200-110.sslip.io/#tour/pickup) · [Watch the pilot walkthrough](docs/media/pilot-walkthrough.mp4)
 
 </details>
 
@@ -71,16 +73,16 @@ The highest fare that still clears the ₹500 target is **₹1,660**. Change the
 
 | Experience | What to do | What runs |
 | --- | --- | --- |
-| [Guided Telugu call](https://13-234-200-110.sslip.io/showcase.html) | Listen to the question and answer alongside the timetable. | Saved voices and evidence. Free replay. |
-| [Browser callback](https://13-234-200-110.sslip.io/keypad.html?lang=te&sample=train#tasks) | Select **My tasks → Ring me in 1 min**. Leave the tab open, **Answer**, then **Mark done** and check **History**. | Real timer and browser ring with a saved train answer. Free, even without a microphone. |
-| [Live web call](https://13-234-200-110.sslip.io/keypad.html) | Select a language and press **Call**. Speak or press <kbd>#</kbd> to type. | Live AI and website lookups as needed. Uses the team’s shared credits. |
-| [Handset callback](https://13-234-200-110.sslip.io/showcase.html#handset) | From your own Indian mobile, dial the line shared in the judging notes. Say **“Callback demo”** and confirm. | One return attempt to the same mobile with a sample train time. Requires phone service and available credits. Normal carrier charges may apply. |
+| [Guided Telugu call](https://13-234-200-110.sslip.io/#showcase) | Listen to the question and answer alongside the timetable. | Saved voices and evidence. Free replay. |
+| [Browser callback](https://13-234-200-110.sslip.io/#keypad/te/train) | Select **My tasks → Ring me in 1 min**. Leave the tab open, **Answer**, then **Mark done** and check **History**. | Real timer and browser ring with a saved train answer. Free, even without a microphone. |
+| [Live web call](https://13-234-200-110.sslip.io/#keypad) | Select a language and press **Call**. Speak or press <kbd>#</kbd> to type. | Live AI and website lookups as needed. Uses the team’s shared credits. |
+| [Handset callback](https://13-234-200-110.sslip.io/#showcase/handset) | From your own Indian mobile, dial the line shared in the judging notes. Say **“Callback demo”** and confirm. | One return attempt to the same mobile with a sample train time. Requires phone service and available credits. Normal carrier charges may apply. |
 
 ## One call, start to finish
 
-<a href="https://13-234-200-110.sslip.io/story.html"><img src="docs/media/trunk-call.gif" width="100%" alt="A caller asks in Telugu when the Godavari Express leaves. The task is saved, the browser phone rings by itself, and the answer is 5:20 PM."></a>
+<a href="https://13-234-200-110.sslip.io/#story"><img src="docs/media/trunk-call.gif" width="100%" alt="A caller asks in Telugu when the Godavari Express leaves. The task is saved, the browser phone rings by itself, and the answer is 5:20 PM."></a>
 
-<p align="center"><sub>The <a href="https://13-234-200-110.sslip.io/story.html">one-minute film</a> shows the browser callback with synthetic voices, a saved timetable and a shortened wait.</sub></p>
+<p align="center"><sub>The <a href="https://13-234-200-110.sslip.io/#story">one-minute film</a> shows the browser callback with synthetic voices, a saved timetable and a shortened wait.</sub></p>
 
 Here is the lookup behind the example. On 25 December 2026 a synthetic caller asked a question in Telugu. The operator opened the timetable during the test.
 
@@ -92,9 +94,9 @@ Here is the lookup behind the example. On 25 December 2026 a synthetic caller as
 | **It answers in Telugu**<br><sub>Here in English</sub> | The Godavari Express (12727) leaves Visakhapatnam at 17:20 (5:20 pm), daily, from platform 8. |
 | **Time and cost** | 19.4 seconds to the written answer, and ₹0.23 in estimated Sarvam usage, excluding web search costs |
 
-<sub>Check the current timetable before you travel. <a href="public/report-2026-12-25.json">The original test records</a> and <a href="https://13-234-200-110.sslip.io/report.html">our latest test calls</a> include incorrect answers.</sub>
+<sub>Check the current timetable before you travel. <a href="public/report-2026-12-25.json">The original test records</a> and <a href="https://13-234-200-110.sslip.io/#report">our latest test calls</a> include incorrect answers.</sub>
 
-**How to verify a phone callback.** Keep the handset demo’s receipt code private. During the return call, say “received”, “అందింది” or “मिल गया” after hearing the answer. Check the [receipt](https://13-234-200-110.sslip.io/showcase.html#handset) within 15 minutes. It distinguishes a connection from a spoken acknowledgment. [See the delivery rules](docs/phone.md#one-time-callback-demonstration).
+**How to verify a phone callback.** Keep the handset demo’s receipt code private. During the return call, say “received”, “అందింది” or “मिल गया” after hearing the answer. Check the [receipt](https://13-234-200-110.sslip.io/#showcase/handset) within 15 minutes. It distinguishes a connection from a spoken acknowledgment. [See the delivery rules](docs/phone.md#one-time-callback-demonstration).
 
 ## What people can ask
 
@@ -116,13 +118,13 @@ Choose from 11 languages on the keypad. Telugu, Hindi and English have the most 
 
 ### For farmers and cooperatives
 
-**From harvest to sale.** [Watch the illustrated example](https://13-234-200-110.sslip.io/harvest-film.html) and [try the same decision in the planner](https://13-234-200-110.sslip.io/harvest.html). Choose **Try 500 kg of tomatoes** to start without a live call.
+**From harvest to sale.** [Watch the illustrated example](https://13-234-200-110.sslip.io/#harvest-film) and [try the same decision in the planner](https://13-234-200-110.sslip.io/#harvest). Choose **Try 500 kg of tomatoes** to start without a live call.
 
 1. **Before loading the truck**, compare pickup with two routes. Try a market price and see the most you can spend on freight while meeting your target.
-2. **Before travelling**, open the drafted question on the keypad and review it. You choose when to start a live call. If the market lists several grades, the operator can ask which one you mean. Members can also [ask their coordinator for a review](https://13-234-200-110.sslip.io/cooperative.html#review).
+2. **Before travelling**, open the drafted question on the keypad and review it. You choose when to start a live call. If the market lists several grades, the operator can ask which one you mean. Members can also [ask their coordinator for a review](https://13-234-200-110.sslip.io/#cooperative/review).
 3. **After selling**, enter the accepted weight, rate and costs. Compare the actual net with the target. Saving is optional and local to the browser. The notebook keeps up to 24 entries and removes entries aged 30 days when opened. Anyone sharing that browser profile can read them.
 
-**“What will I actually take home?”** Start with **Compare mandis** on the [keypad](https://13-234-200-110.sslip.io/keypad.html). Give the crop, weight, two to four markets with district and state, truck costs and commission. The operator compares [matching varieties, grades and units](src/operator/markets.ts) on a common market day within three days. If it cannot establish a fair comparison, it explains the gap.
+**“What will I actually take home?”** Start with **Compare mandis** on the [keypad](https://13-234-200-110.sslip.io/#keypad). Give the crop, weight, two to four markets with district and state, truck costs and commission. The operator compares [matching varieties, grades and units](src/operator/markets.ts) on a common market day within three days. If it cannot establish a fair comparison, it explains the gap.
 
 <details>
 <summary><strong>Compare pickup, negotiate a fare and get a morning update</strong></summary>
@@ -141,7 +143,7 @@ Market proceeds are estimates. A human still confirms the offer, arranges the tr
 <details>
 <summary><strong>Split transport, coordinate with family and compare estimates with sales</strong></summary>
 
-[Try the public fare calculator](https://13-234-200-110.sslip.io/cooperative.html). A ₹2,000 truck shared by farmers carrying 500, 700 and 800 kg costs them **₹500, ₹700 and ₹800** respectively.
+[Try the public fare calculator](https://13-234-200-110.sslip.io/#cooperative). A ₹2,000 truck shared by farmers carrying 500, 700 and 800 kg costs them **₹500, ₹700 and ₹800** respectively.
 
 | With a privately provisioned desk | How it works |
 | --- | --- |
@@ -157,7 +159,7 @@ Market proceeds are estimates. A human still confirms the offer, arranges the tr
 
 ### For households and shared phones
 
-**“Call Mom and tell her I’ll come home late.”** [Try both sides of Trunk Call Connect](https://13-234-200-110.sslip.io/connect.html) in English, Telugu or Hindi. This illustrated practice call stays in the browser. It never uses your microphone, stores a contact or dials a number.
+**“Call Mom and tell her I’ll come home late.”** [Try both sides of Trunk Call Connect](https://13-234-200-110.sslip.io/#connect) in English, Telugu or Hindi. This illustrated practice call stays in the browser. It never uses your microphone, stores a contact or dials a number.
 
 In the **private phone pilot**, both people enrol first. The recipient allows a named sender. The sender confirms the recipient, message, language and timing. The AI announces itself and waits for the recipient to unlock their inbox before reading anything personal. A connected call, an acknowledged message and a reply are three different outcomes.
 
@@ -169,7 +171,7 @@ In the **private phone pilot**, both people enrol first. The recipient allows a 
 | “If it rains in Hyderabad tomorrow, inform my father before 6 AM.” | Checks a dated forecast and the delivery window. An unavailable source cannot trigger a message. |
 | “History” or “Inbox” | Checks delivery progress or reads a private message. “Stop Connect” opts out. |
 
-[Private enrolment, consent, delivery limits and examples](docs/connect.md) · [Free Telugu practice](https://13-234-200-110.sslip.io/connect.html?lang=te) · [Free Hindi practice](https://13-234-200-110.sslip.io/connect.html?lang=hi)
+[Private enrolment, consent, delivery limits and examples](docs/connect.md) · [Free Telugu practice](https://13-234-200-110.sslip.io/#connect/te) · [Free Hindi practice](https://13-234-200-110.sslip.io/#connect/hi)
 
 <details>
 <summary><strong>Manage reminders, missed calls and private tasks</strong></summary>
@@ -186,10 +188,10 @@ In the **private phone pilot**, both people enrol first. The recipient allows a 
 <summary><strong>Read a letter, prepare an application or share a public lookup</strong></summary>
 
 - **Read my letter.** On the web keypad, try a fictional photo or PDF. [Document AI extracts the text](src/letter.ts). The operator explains the request, quotes the deadline and offers a checklist. A reminder requires a matching date excerpt. Check the exact time on the paper.
-- **Scheme guides.** [PM-KISAN, crop insurance and Ujjwala](https://13-234-200-110.sslip.io/schemes.html) have dated checklists in English, Hindi and Telugu. A saved guide works offline. Calls and original links require a connection.
-- **Practice form.** The [sample complaint desk](https://13-234-200-110.sslip.io/practice.html) demonstrates form filling and confirmation. Nothing goes to a real agency.
+- **Scheme guides.** [PM-KISAN, crop insurance and Ujjwala](https://13-234-200-110.sslip.io/#schemes) have dated checklists in English, Hindi and Telugu. A saved guide works offline. Calls and original links require a connection.
+- **Practice form.** The [sample complaint desk](https://13-234-200-110.sslip.io/#practice) demonstrates form filling and confirmation. Nothing goes to a real agency.
 - **Personal browser.** Save or forget language, village, district, state, market and station preferences. Correct a lookup mid-call with “Actually, I meant Guntur.” Review source excerpts, timestamps and callback history on the keypad.
-- **Watch together.** Say **“watch code”** on the phone and share the temporary code with a trusted viewer at [Watch a call](https://13-234-200-110.sslip.io/watch). The [viewer](src/viewing.ts) shows public lookup steps and evidence. It hides private lookups, forms and reminders. Say **“Stop watching”** or hang up to end access.
+- **Watch together.** Say **“watch code”** on the phone and share the temporary code with a trusted viewer at [Watch a call](https://13-234-200-110.sslip.io/#watch). The [viewer](src/viewing.ts) shows public lookup steps and evidence. It hides private lookups, forms and reminders. Say **“Stop watching”** or hang up to end access.
 
 </details>
 
@@ -268,7 +270,7 @@ We asked 110 spoken questions, ten in each of 11 languages, and marked every ans
 - The wait ends at the last text of the operator, before it is spoken. Calls that ran out of time after 100 seconds are left out: 3 on 25 December 2026 and 0 on 28 December 2026. [The wait on a telephone](docs/phone.md#measuring-a-response) is measured separately.
 <!-- /numbers -->
 
-[Review the test calls](https://13-234-200-110.sslip.io/report.html) · [Questions](evals/questions.ts) · [Grading rules](evals/grade.ts) · [Raw records](public/report.json)
+[Review the test calls](https://13-234-200-110.sslip.io/#report) · [Questions](evals/questions.ts) · [Grading rules](evals/grade.ts) · [Raw records](public/report.json)
 
 <details>
 <summary><strong>What we check before release</strong></summary>
@@ -283,7 +285,7 @@ The [reliability checks](evals/reliability.ts) add 12,736 generated cases. They 
 
 The [field kit](docs/field-tests.md) gives an observer three tasks to try with each consenting participant. Can someone compare markets independently, explain which option pays more and acknowledge a real callback? Time the first useful **spoken** answer. Keep failures and assisted attempts in the record.
 
-[Try a free task or discuss a pilot](https://13-234-200-110.sslip.io/field.html#participate) · [Record a private trial](https://13-234-200-110.sslip.io/field.html) · [See reviewed outcomes](https://13-234-200-110.sslip.io/report.html#field) · [Check phone response times](docs/phone.md#measuring-a-response)
+[Try a free task or discuss a pilot](https://13-234-200-110.sslip.io/#field/participate) · [Record a private trial](https://13-234-200-110.sslip.io/#field) · [See reviewed outcomes](https://13-234-200-110.sslip.io/#report/field) · [Check phone response times](docs/phone.md#measuring-a-response)
 
 Practice runs and personal notebook entries stay out of public results. The report shows confirmed completions, source checks, response times and cost per completion only when enough eligible observations support each measure.
 

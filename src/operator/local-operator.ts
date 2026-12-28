@@ -9,28 +9,80 @@ const request = (words: string) =>
     .replace(/\s+/gu, " ")
     .trim();
 
-/** Only standalone questions about this operator. Never intercept "who made X",
- * instructions with an action, or the caller's own identity. */
-export function operatorReply(words: string, language: string): string | null {
-  const s = request(words)
-    .replace(/^(?:hello|please|హలో|సరే|ok|okay|अच्छा) /u, "")
-    // "No, not that" before the real question.
-    .replace(/^(?:no|not that|అది కాదు|అదేం కాదు|నిన్నేం కాదు|కాదు|नहीं|वो नहीं) /u, "")
-    .replace(/ (?:please|అండి|sir|సార్)$/u, "");
-  const index = ["en", "te", "hi"].indexOf(language);
-  if (index < 0) return null;
+// Speech recognition sometimes repeats the last word or splits the brand.
+// Do not drop arbitrary prefixes, actions or subjects from longer requests.
+function shortQuestion(words: string) {
+  if (words.length > 256) return "";
+  const tokens = request(words).split(" ");
+  if (tokens.length > 24) return "";
+  const heard: string[] = [];
+  let copies = 0;
+  for (const token of tokens) {
+    if (token === heard.at(-1)) {
+      if (++copies > 3) return "";
+    } else {
+      heard.push(token);
+      copies = 1;
+    }
+  }
+  return (
+    heard
+      .join(" ")
+      .replace(/(?:ట్రంక్ ?కాల్|ट्रंक ?कॉल|trunkcall)/gu, "trunk call")
+      .replace(/^(?:hello|please|హలో|సరే|ok|okay|अच्छा|कृपया) /u, "")
+      // "No, not that" before the real question.
+      .replace(/^(?:no|not that|అది కాదు|అదేం కాదు|నిన్నేం కాదు|కాదు|नहीं|वो नहीं) /u, "")
+      .replace(/^(?:tell me|can you tell me|बताओ|बताइए) /u, "")
+      .replace(/ (?:please|అండి|sir|సార్)$/u, "")
+      .replace(/ (?:చెప్పు|చెప్పండి|cheppu|cheppandi|बताओ|बताइए)$/u, "")
+  );
+}
+
+function asksWhoBuilt(s: string) {
   if (
-    /^(?:who (?:made|built|created|developed|trained|designed|prepared) (?:you|trunk call|this (?:app|service|assistant))|who is your (?:creator|developer)|(?:నిన్ను|నిన్నే|మిమ్మల్ని|ట్రంక్ కాల్ ని|ట్రంక్ కాల్) (?:ఎవరు|ఎవరు నిన్ను) (?:తయారు|తయారు చేసినది|క్రియేట్|ప్రిపేర్|డెవలప్|సృష్టి) (?:చేశారు|చేసారు|చేసింది|చేశారో|చేసారో)(?: చెప్పు| చెప్పండి)?|(?:ninnu|mimmalni) evaru (?:tayaru |develop |prepare )?(?:chesaru|chesaaru|chesaro|chesindhi)(?: cheppu)?|(?:तुम्हें|आपको|इसे|ट्रंक कॉल को) किसने बनाया(?: है)?)$/u.test(
+    /^who (?:made|built|created|developed|trained|designed|prepared) (?:you|trunk call|this (?:app|service|assistant))$/u.test(
+      s,
+    ) ||
+    /^who is (?:your|trunk call['’]s) (?:creator|developer|builder)$/u.test(s)
+  )
+    return true;
+  if (
+    /^(?:నిన్ను|నిన్నే|మిమ్మల్ని|trunk call(?: ?(?:ని|ను))?) (?:ఎవరు|ఎవరు నిన్ను) (?:తయారు|తయారు చేసినది|క్రియేట్|ప్రిపేర్|డెవలప్|సృష్టి|బిల్డ్|build) (?:చేశారు|చేసారు|చేసింది|చేశారో|చేసారో|చేశాడు|చేసాడు)$/u.test(
+      s,
+    ) ||
+    /^(?:నిన్ను|మిమ్మల్ని|trunk call(?: ?(?:ని|ను))?) (?:తయారు|డెవలప్|బిల్డ్|క్రియేట్) (?:చేసింది|చేసినది) ఎవరు$/u.test(s) ||
+    /^(?:ninnu|mimmalni|trunk call(?: ni)?) evaru (?:tayaru |develop |prepare |build )?(?:chesaru|chesaaru|chesaro|chesaaro|chesindhi)$/u.test(
       s,
     )
   )
+    return true;
+  return /^(?:(?:तुम्हें|आपको|इसे|trunk call(?: को)?) किसने|किसने (?:तुम्हें|आपको|trunk call(?: को)?)) (?:बनाया|डेवलप किया)(?: है| था)?$/u.test(
+    s,
+  );
+}
+
+/** Only standalone questions about this operator. Never intercept "who made X",
+ * instructions with an action, or the caller's own identity. */
+export function operatorReply(words: string, language: string): string | null {
+  const index = ["en", "te", "hi"].indexOf(language);
+  if (index < 0) return null;
+  const s = shortQuestion(words);
+  // A clipped "build" can sound like "bill". Ask rather than commit to
+  // either meaning, and never generalise this to callers' payment requests.
+  if (/^(?:డమ్మీ కాల్|trunk call) ఎవరు బిల్ (?:చేశారో|చేసారో|చేశారు|చేసారు)$/u.test(s))
+    return [
+      "Do you mean who built Trunk Call, or the call charges?",
+      "ట్రంక్ కాల్‌ని ఎవరు తయారు చేశారని అడుగుతున్నారా, లేక కాల్ ఛార్జీల గురించా?",
+      "आप पूछ रहे हैं कि ट्रंक कॉल किसने बनाया या कॉल का खर्च कितना है?",
+    ][index]!;
+  if (asksWhoBuilt(s))
     return [
       "I am the AI operator of Trunk Call. Elite Forces made me for the Sarvam Year-End Hackathon using Sarvam's AI models.",
       "నన్ను ఎలైట్ ఫోర్సెస్ బృందం సర్వం ఇయర్ ఎండ్ హ్యాకథాన్ కోసం సర్వం ఏఐతో తయారు చేసింది.",
       "मुझे एलीट फोर्सेस की टीम ने सर्वम के एआई मॉडल से सर्वम ईयर एंड हैकाथॉन के लिए बनाया है।",
     ][index]!;
   if (
-    /^(?:who are you|what(?:'s| is) your name|are you human|what is trunk call|నీ పేరు ఏంటి|మీ పేరేంటి|మీ పేరేం పేరు|నీ పేరేంటి|మీరు ఎవరు|నువ్వు ఎవరు|నువ్వెవరు|nee peru enti|mee peru enti|meeru evaru|nuvvu evaru|आप कौन हैं|आपका नाम क्या है)$/u.test(
+    /^(?:who are you|what(?:'s| is) your name|are you human|(?:who|what) is trunk call|trunk call (?:ఎవరు|ఏంటి|అంటే ఏమిటి|evaru|enti|(?:कौन|क्या) है)|నీ పేరు ఏంటి|మీ పేరేంటి|మీ పేరేం పేరు|నీ పేరేంటి|మీరు ఎవరు|నువ్వు ఎవరు|నువ్వెవరు|nee peru enti|mee peru enti|meeru evaru|nuvvu evaru|आप कौन हैं|आपका नाम क्या है)$/u.test(
       s,
     )
   )

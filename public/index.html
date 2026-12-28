@@ -23,6 +23,8 @@
   <link rel="stylesheet" href="/listen.css">
   <link rel="stylesheet" href="/decision.css">
   <link rel="stylesheet" href="/service.css">
+  <link rel="stylesheet" href="/workspace.css">
+  <script src="/workspace.js" type="module"></script>
   <script src="/home.js" type="module"></script>
   <script src="/decision.js" type="module"></script>
 </head>
@@ -35,21 +37,63 @@
   <symbol id="waves" viewBox="0 0 24 24"><path d="M2 10v4m4-9v14m4-17v20m4-15v10m4-13v16m4-10v4"/></symbol>
   <symbol id="keypad" viewBox="0 0 24 24"><path stroke-width="3.7" d="M5 5h.1M12 5h.1M19 5h.1M5 12h.1M12 12h.1M19 12h.1M5 19h.1M12 19h.1M19 19h.1"/></symbol>
   <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.7" ry="10"/><path d="M2 12h20"/></symbol>
+  <symbol id="family-mark" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 6 0 0 1 14 0v1M15 5a3.5 3.5 0 0 1 0 6.6M18 14a6 6 0 0 1 4 6"/></symbol>
+  <symbol id="crate-mark" viewBox="0 0 24 24"><path d="m2 8 10-5 10 5v9l-10 5-10-5ZM2 8l10 5 10-5m-10 5v9M7 5.5l10 5"/></symbol>
+  <symbol id="leaf-mark" viewBox="0 0 24 24"><path d="M6 18C2 8 11 5 21 3c0 11-4 19-15 15Zm-3 3 12-12"/></symbol>
+  <symbol id="truck-mark" viewBox="0 0 24 24"><path d="M3 17H2V5h12v12H8m6-9h4l4 5v4h-1m-5 0h-2"/><circle cx="5.5" cy="17" r="2.5"/><circle cx="18.5" cy="17" r="2.5"/></symbol>
+  <symbol id="book-mark" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5ZM9 8h4m-4 4h6m-6 4h6"/></symbol>
+  <symbol id="grid-mark" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
 </svg>
 <a href="#main" class="skip">Skip to demo</a>
 <header class="topbar">
  <div class="wrap headrow">
-  <a href="/" class="brand"><img src="/illustrations/mark.svg" width="42" height="42" alt="">Trunk Call</a>
+  <a href="/" class="brand" aria-label="Trunk Call home"><img src="/illustrations/mark.svg" width="42" height="42" alt="">Trunk Call</a>
+  <button id="workspace-home" type="button" hidden><svg aria-hidden="true"><use href="#arrow"/></svg> Home</button>
+  <strong id="workspace-title" hidden></strong>
   <nav id="menu" aria-label="Main">
    <a href="#examples">Sample calls</a>
    <a href="/showcase.html">Guided demo</a>
-   <a href="/watch">Watch a call</a>
-   <a href="/report.html">Test results</a>
+   <a href="/connect.html">Family</a>
   </nav>
+  <button type="button" id="desk-switch" aria-label="Explore all tools" aria-haspopup="dialog" aria-controls="tool-menu"><svg aria-hidden="true"><use href="#grid-mark"/></svg><span>All tools</span></button>
   <a class="pill open" href="/keypad.html?lang=te"><svg><use href="#keypad"/></svg><span>Open keypad</span></a>
   <button type="button" id="menu-toggle" aria-label="Menu" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24"><path d="M2 7h20M2 17h20"/></svg></button>
  </div>
 </header>
+<dialog id="tool-menu" aria-labelledby="explore-heading">
+ <div class="catalog-top">
+  <div><span class="desk-kicker">Trunk Call</span><h2 id="explore-heading">What do you need?</h2></div>
+  <button id="catalog-close" type="button" aria-label="Close tools" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+ </div>
+ <div class="catalog-columns">
+  <section>
+   <h3>Calls &amp; family</h3>
+   <a href="/keypad.html?lang=te" id="catalog-keypad"><svg><use href="#handset"/></svg><span>Open keypad<small>Speak or type a question</small></span></a>
+   <a href="/connect.html"><svg><use href="#family-mark"/></svg><span>Message family<small>Practise sending a private reply</small></span></a>
+   <a href="/watch"><svg><use href="#waves"/></svg><span>Watch a call<small>Follow with a private code</small></span></a>
+   <a href="/practice.html"><svg><use href="#book-mark"/></svg><span>Practice form<small>Try a complaint without sending</small></span></a>
+  </section>
+  <section>
+   <h3>Daily tasks</h3>
+   <a href="/tour.html"><svg><use href="#crate-mark"/></svg><span>Compare prices<small>Check your take-home amount</small></span></a>
+   <a href="/harvest.html"><svg><use href="#leaf-mark"/></svg><span>Plan a harvest<small>Choose a market and a day</small></span></a>
+   <a href="/cooperative.html"><svg><use href="#truck-mark"/></svg><span>Share transport<small>Coordinate a pickup</small></span></a>
+   <a href="/schemes.html"><svg><use href="#book-mark"/></svg><span>Find a scheme<small>Check eligibility and documents</small></span></a>
+  </section>
+  <section>
+   <h3>See it in action</h3>
+   <a href="/showcase.html"><svg><use href="#keypad"/></svg><span>Guided demo<small>Follow a callback</small></span></a>
+   <a href="/story.html"><svg><use href="#play"/></svg><span>Watch the films<small>One-minute story and farm film</small></span></a>
+   <a href="/field.html"><svg><use href="#globe"/></svg><span>Field pilot<small>Take part in the study</small></span></a>
+   <a href="/report.html"><svg><use href="#book-mark"/></svg><span>Test results<small>Review the evidence</small></span></a>
+  </section>
+ </div>
+ <div class="catalog-foot"><span>Choose a tool to get started.</span><a href="/harvest-film.html">Watch the farm film · 2 min <svg><use href="#arrow"/></svg></a></div>
+</dialog>
+<section id="workspace" hidden aria-labelledby="workspace-title">
+ <div id="workspace-content"></div>
+ <div id="workspace-notice" role="status" hidden></div>
+</section>
 <main id="main">
  <section class="hero" aria-labelledby="headline">
   <svg class="air" viewBox="0 0 860 540" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="sunrise"><stop stop-color="#ff863d" stop-opacity="0"/><stop offset=".33" stop-color="#fb8942"/><stop offset=".73" stop-color="#f3682d"/><stop offset="1" stop-color="#695db1"/></linearGradient></defs><g id="air-lines" fill="none" stroke="url(#sunrise)"></g></svg>
@@ -99,7 +143,6 @@
  </div></div>
  <div class="wrap tools">
    <a href="/harvest.html">Harvest planner <span>→</span></a>
-   <a href="/connect.html">Message family · free demo <span>→</span></a>
    <a href="/harvest-film.html">Watch the farm story · 2 min <span>→</span></a>
    <a href="/field.html#participate">Join the field pilot <span>→</span></a>
    <details id="availability">
@@ -113,6 +156,19 @@
     </section>
    </details>
  </div>
+ <section class="wrap family-call" aria-labelledby="family-title">
+  <div class="family-copy">
+    <span class="desk-kicker"><svg aria-hidden="true"><use href="#family-mark"/></svg> Trunk Call Connect</span>
+    <h2 id="family-title">“Tell Mom I’ll<br>be home <em>late.”</em></h2>
+    <p>Leave a message in your language. Hear her reply on your phone. Real calls are private and require permission from both people.</p>
+    <div class="family-try"><a class="pill" href="/connect.html">Try both sides <svg><use href="#arrow"/></svg></a><span>Free text demo</span></div>
+  </div>
+  <div class="family-scene">
+   <div class="note-out"><span>You</span> I’ll be home late.</div>
+   <div class="note-in"><span>Mom</span> Come home safely.</div>
+   <div class="family-lang"><a href="/connect.html?lang=en" lang="en">English</a><a href="/connect.html?lang=te" lang="te">తెలుగు</a><a href="/connect.html?lang=hi" lang="hi">हिन्दी</a></div>
+  </div>
+ </section>
  <section id="decision" class="wrap" aria-labelledby="decision-title">
   <div class="section-title">
    <div>

@@ -1,5 +1,6 @@
 import { LANGUAGES, type Language } from "../config.ts";
 import { tokens } from "../turn-taking.ts";
+import { englishLetters } from "./letters.ts";
 import type { Task } from "./navigator.ts";
 
 const scheduledDays = [
@@ -243,6 +244,47 @@ const services = new Map([
   ["पुष्पक", "Pushpak"],
 ]);
 
+// These patterns only match whole, public, descriptive questions. A query
+// about cost, eligibility, a scheduled call or a private account still goes
+// through normal planning. Search the named subject without inventing facts.
+function publicSubject(input: string): Task | null {
+  const phrase = input.replace(/[‌‍]/gu, "").replace(/[,，]/g, " ").replace(/\s+/g, " ").trim();
+  const topic =
+    /^(?:tell me about |what is |who is |(?:దాని గురించి వదిలేసి |అది కాదు |వద్దు కానీ )?)([a-zA-Z]{2,28}|[\p{Script=Telugu}]{2,28}) (?:tech in telugu|టెక్ ఇన్ తెలుగు)(?: ఛానల్| channel)?(?: గురించి(?: చెప్పు| చెప్పండి)?| అంటే ఎవరు| ఎవరు)?$/iu.exec(
+      phrase,
+    );
+  if (topic && !/^(?:call|contact|private|price|ఫోన్|ధర|కాల్|రేపు|నాకు)$/iu.test(topic[1]!)) {
+    const first = englishLetters(topic[1]!);
+    if (/^[a-z]{2,35}$/i.test(first))
+      return { siteId: "web", readOnlyWeb: true, goal: "What is the " + first + " Tech in Telugu channel known for?" };
+  }
+  const model = phrase
+    .replace(/^(?:tell me about |what are the specifications of |specifications of |లెనోవో (?:ఆ )?(?=లెనోవో ))/iu, "")
+    .replace(/(?: గురించి(?: చెప్పు| చెప్పండి)?| specifications| specs| के बारे में बताओ)$/iu, "")
+    .replace(/లెనోవో|लेनोवो/gu, "Lenovo")
+    .replace(/ఎల్[ ]?ఓ[ ]?క్యూ|ఎల్ఓక్యూ|एल ओ क्यू/gu, "LOQ")
+    .replace(/రైజ[ె]?న్|राइज़ेन/gu, "Ryzen")
+    .replace(/ఆర్టీఎక్స్|ఆర్ టీ ఎక్స్|आरटीएक्स/gu, "RTX")
+    .replace(/ల్యాప్టాప్|लैपटॉप/gu, "laptop");
+  const match =
+    /^(Lenovo LOQ|Asus TUF|HP Victus|Acer Nitro|Dell G\d{1,2}) (Ryzen [3579]|(?:Intel )?Core i[3579]) (?:NVIDIA )?(?:GeForce )?RTX ?([2345]0[56789]0)(?: laptop)?$/i.exec(
+      model,
+    );
+  if (!match) return null;
+  return {
+    siteId: "web",
+    readOnlyWeb: true,
+    goal:
+      "What are the specifications of the " +
+      match[1] +
+      " " +
+      match[2] +
+      " RTX " +
+      match[3] +
+      " laptop? Verify the exact processor and graphics configuration.",
+  };
+}
+
 /** This parses requests, never the facts themselves. Times and weather still
  * have to pass the ordinary page, station, date and evidence checks. */
 export function quickTask(input: string): Task | null {
@@ -252,6 +294,10 @@ export function quickTask(input: string): Task | null {
     .replace(/[?!.।]+$/u, "")
     .replace(/\s+/g, " ");
   if (s.length > 145) return null;
+  // Preserve an explicit channel name or hardware configuration intact.
+  // A request for specifications is not permission to start tracking a price.
+  const named = publicSubject(s);
+  if (named) return named;
   const from =
     /^([^\s]+) (?:ఎక్స్[‌‍]?ప్రెస్|एक्सप्रेस) (.+?) (?:నుంచి|నుండి|से) (?:ఎన్ని గంటలకు బయలుదేరుతుంది|ఎప్పుడు బయలుదేరుతుంది|కదులుతుంది|कितने बजे चलती है|कितने बजे निकलती है|कब निकलती है)$/u.exec(
       s,

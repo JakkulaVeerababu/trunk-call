@@ -1,0 +1,45 @@
+/* Keep each tool's actions, with the wordmark and home navigation in the outer bar. */
+html[data-tool] body > header .logo,
+html[data-tool] body > header .brand,
+html[data-tool] body > header .identity,
+html[data-tool] body > header a[href="/"],
+html[data-tool] body > header a[href="/index.html"] {
+  display: none;
+}
+html[data-tool] body > header {
+  background: #fffdf8;
+  color: #17243e;
+  border-bottom: 1px solid #15243d1a;
+  box-shadow: none;
+  padding-block: 0;
+}
+html[data-tool] body > header nav,
+html[data-tool="connect"] body > header .wrap,
+html[data-tool] body > header.mast {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 0;
+  height: auto;
+  gap: 14px;
+  padding-block: 8px;
+  flex-wrap: wrap;
+}
+html[data-tool] body > header.mast {
+  padding-block: 0;
+}
+html[data-tool="connect"] body > header .wrap {
+  justify-content: center;
+}
+html[data-tool] body > header a:not(.keypad):not(.pill) {
+  color: #162643;
+}
+html[data-tool] body > header nav:empty {
+  display: none;
+}
+@media (max-width: 700px) {
+  html[data-tool] body > header nav {
+    padding-block: 6px;
+    gap: 6px 15px;
+  }
+}

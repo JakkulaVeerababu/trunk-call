@@ -39,6 +39,8 @@ export type TaskResult =
       steps: number;
       /** The village that a misheard name was taken for. */
       assumed?: string;
+      /** A verified state table answered a local question. Keep this distinction in speech. */
+      priceGap?: { place: string; local?: string; state: string; item: string };
     }
   | { status: "failed"; reason: string; steps: number };
 
@@ -422,7 +424,16 @@ export async function runTask(
   ): Promise<{ result: TaskResult } | { problem: string; old: number | null }> => {
     const source = sourceOf(url);
     if (price || task.item) {
-      const issue = priceScopeProblem(task.goal, answer, quotes, url, task.places?.[0]?.state ?? task.state);
+      const place = task.places?.[0];
+      const issue = priceScopeProblem(
+        task.goal,
+        answer,
+        quotes,
+        url,
+        place?.state ?? task.state,
+        new Date(),
+        place?.name,
+      );
       if (issue) return { problem: issue, old: null };
     }
     const proof = await during(

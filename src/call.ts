@@ -20,6 +20,7 @@ import { type Assessment, assessEvidence, type Evidence, type Preferences } from
 import { suggestedReminder } from "./letter.ts";
 import { logError } from "./log.ts";
 import { currentMeter, Meter, recordSpeechSeconds } from "./meter.ts";
+import { inNumberWords } from "./numbers-aloud.ts";
 import { type AnswerDeps, answerTask } from "./operator/answer.ts";
 import {
   type BriefingTurn,
@@ -62,6 +63,7 @@ import {
   requestedThreshold,
   reviseMarkets,
   revisionDraft,
+  rupeeValue,
   thresholdSummary,
 } from "./operator/market-turn.ts";
 import {
@@ -81,7 +83,7 @@ import { comparisonNumbers, Negotiator } from "./operator/negotiation-turn.ts";
 import { advantageCondition, evaluateOffer, type Pickup, validPickup } from "./operator/offer.ts";
 import { offerAnswer, offerQuestion } from "./operator/offer-words.ts";
 import { placesNamed } from "./operator/placenames.ts";
-import { isProduct, isShopPrice } from "./operator/prices.ts";
+import { isProduct, isShopPrice, statePriceWords } from "./operator/prices.ts";
 import {
   asksForCall,
   namedLanguage,
@@ -218,6 +220,8 @@ interface Mark {
   turn?: number;
   deliveryId?: string;
   offering: number;
+  dropOffer: number;
+  dropAnswer: string;
   /** Starts the lookup from before again. */
   rerun?: () => void;
   /** It allowed a step that cannot be taken back. */
@@ -564,8 +568,9 @@ Rules:
 - For who is first, who is in the top positions, or the place of a person or team in the Sarvam hackathon, use hackathon_board. For its prizes, tracks, dates or rules, use look_up with site_id hackathon.
 - Never answer a question of fact from memory. Use look_up, then say only what it returned.
 - For a fertilizer, pesticide or other crop medicine, write its brand with capital letters and then its kind in the goal: What is the dose of Amistar Top fungicide for chilli? A name such as Safe or Contact is a brand there, and no ordinary word.
+- When asked about a device, look up its specifications and preserve the processor, graphics and model exactly. Only look for prices if the caller asks about cost.
 - For the price of something sold in shops, such as a phone, earbuds, a fridge or a book, use look_up with site_id web, and put the brand, the exact model and India into the goal, and nothing more. Only if they name no model and ask for the latest one of a brand, the goal is: Which is the newest one of that kind from that brand sold in India, and what does it cost? Never choose the model yourself.
-- If you offered to ring them when a price falls, an amount they say now is that price. Use call_me_when with test below, per other, site_id web, an empty search and the same product. If they only say yes, ask below which price, and nothing else. It is checked for 14 days, so never ask until when.
+- A price check alone never authorises an alert. Only link a short amount to an earlier product if a current exchange note explicitly offers it. A refusal, a correction or another subject closes that offer. Answer the new request without asking for a price.
 - For trains from one city to another use look_up at once with from and to. No train name is needed, and without a day they mean today.
 - If the request is missing something you must know, such as which market, ask for it first. Ask one thing at a time.
 - You can fill in a public form for them, such as a contact, complaint or feedback form, if it needs no sign-in. Use fill_form at once, without asking for their name, place or any other detail first. The form asks for each one itself, and nothing is sent until they say yes.
@@ -709,6 +714,7 @@ export class Call {
   private lastResult?: string;
   /** They were asked for a price below which we should ring, until this time. Once in a call is enough. */
   private dropOffer = 0;
+  private dropAsked = false;
   /** What that offer was about, with the exact model. */
   private dropAnswer = "";
   /** They were asked whether we should go on and ring them, until this time. */
@@ -848,6 +854,8 @@ export class Call {
         words,
         turn,
         offering: this.offering,
+        dropOffer: this.dropOffer,
+        dropAnswer: this.dropAnswer,
         deliveryId: this.extras.deliveryId,
         rerun: this.task ? this.rerun : undefined,
         task: this.task,
@@ -1097,6 +1105,8 @@ export class Call {
     this.askingCompletion = before.completion;
     this.extras.deliveryId = before.deliveryId;
     this.offering = before.offering;
+    this.dropOffer = before.dropOffer;
+    this.dropAnswer = before.dropAnswer;
     if (answered && before.pending!.kind === "net")
       this.history.push(
         note(
@@ -1193,6 +1203,7 @@ export class Call {
   /** An explicit stop preempts a planner, browser or speech job. It never
    * grants permission to submit a form or dial a phone. */
   private stopSearch(announce = true): void {
+    this.closePriceOffer();
     this.schemeReminders.clear();
     this.stoppedAt++;
     this.planAbort.abort();
@@ -1217,6 +1228,13 @@ export class Call {
     }
     this.history.push(note("That lookup was stopped. Do not resume it or act on it."));
     if (announce) this.inCall(() => this.shortReply("I’ve stopped.", "ఆపాను.", "रोक दिया।"));
+  }
+
+  private closePriceOffer(): void {
+    if (!this.dropOffer) return;
+    this.dropAsked = true;
+    this.dropOffer = 0;
+    this.dropAnswer = "";
   }
 
   private returnDecision(choice: "accept" | "decline"): void {
@@ -1668,6 +1686,27 @@ export class Call {
     if (this.ended) return;
     const signal = whole ? AbortSignal.any([this.planAbort.signal, whole]) : this.planAbort.signal;
     const words = clearly(heard, this.language.id);
+    // Only the immediate answer to the price question can reuse the model.
+    // Resolve this before quick replies, before a website opens and before
+    // the next question can arrive while that website is still loading.
+    let threshold: number | string | null = null;
+    const offeredPrice = !!this.dropOffer;
+    if (this.dropOffer) {
+      const active = this.dropOffer > Date.now() && !this.task && !waited;
+      const choice = active ? priceChoice(words) : null;
+      if (choice === "yes") {
+        const question = PRICE_QUESTIONS[this.language.id];
+        if (question) await this.say(question, true);
+        else await this.sayEnglish("Below how many rupees should I call you?");
+        return;
+      }
+      if (active && !choice) threshold = priceThreshold(words);
+      if (threshold === null) this.closePriceOffer();
+      if (choice === "no") {
+        this.shortReply("No price alert was set.", "ధర అలర్ట్ పెట్టలేదు.", "दाम का अलर्ट नहीं लगाया।");
+        return;
+      }
+    }
     // Asked for by name, so it is done at once, also while a website is open.
     if (watching) {
       const { want, also } = await this.understood(watching, words);
@@ -1691,6 +1730,7 @@ export class Call {
       // take the place of an active lookup, a pending form or a deferred answer.
       const { owner, keeper } = this.extras;
       if (
+        threshold === null &&
         owner?.kind === "phone" &&
         keeper &&
         !this.pending &&
@@ -1933,6 +1973,56 @@ export class Call {
     // Small village names get changed when a model rewrites them, so it also sees how they sound.
     const letters = englishLetters(words);
     const running = this.task;
+    // When a caller supplies a clearer channel name during the same public
+    // search, stop the old spelling before it can return an unrelated answer.
+    // Never interrupt a form, a private question or a different pending task.
+    if (
+      running &&
+      this.asked &&
+      !this.pending &&
+      !this.form &&
+      !this.secret &&
+      !this.extras.letter &&
+      !this.extras.deliveryId &&
+      !this.later.length &&
+      !this.comparison &&
+      !this.asked.train &&
+      !this.asked.item &&
+      (this.asked.siteId === ANY_SITE || this.asked.siteId === "wikipedia")
+    ) {
+      const clarified = quickTask(words);
+      const subject =
+        clarified?.readOnlyWeb &&
+        /^What is the ([a-z]{3,35}) Tech in Telugu channel known for\?$/i.exec(clarified.goal);
+      if (
+        subject &&
+        clarified &&
+        /^(?:who (?:is|was)|tell me about|what is)\b/i.test(this.asked.goal) &&
+        this.asked.goal
+          .toLowerCase()
+          .split(/[^a-z]+/)
+          .includes(subject[1]!.toLowerCase())
+      ) {
+        if (clarified.goal.toLowerCase() === this.asked.goal.toLowerCase()) {
+          this.reassure();
+          return;
+        }
+        this.clearDeferred();
+        running.abort();
+        this.task = null;
+        this.asked = null;
+        this.interrupt();
+        this.emit({ type: "task", state: "failed", goal: "Previous lookup stopped for a correction", stopped: true });
+        this.history.push({ role: "user", content: words });
+        this.keep(words);
+        this.said = [];
+        this.letters = [];
+        void this.lookUp({ ...clarified, home: this.language.home }, { quick: true }).catch((error) =>
+          this.trouble(error),
+        );
+        return;
+      }
+    }
     // The planner reads their language itself. The translation only helps it, so a slow one is not waited for.
     const translated = letters === words ? "" : toEnglish(words, this.language).catch(() => "");
     const meaning = await (running || !this.extras.silent
@@ -2069,13 +2159,19 @@ export class Call {
         : [];
     // Without the model, the cheapest one of that brand would set off the alert.
     const dropped =
-      this.dropOffer > Date.now() && !this.task
+      threshold !== null && this.dropOffer > Date.now() && !this.task
         ? [
             note(
-              `You offered to ring them when this gets cheaper: ${this.dropAnswer} If you use call_me_when now, name exactly this model in goal, item and about, as in "Galaxy Buds4 Pro" and not "Galaxy Buds".`,
+              `You offered to ring them when this gets cheaper: ${this.dropAnswer} They gave a threshold. Use call_me_when with test below, per other, site_id web, empty search and exactly this model in goal, item and about. Use only the amount they just said.`,
             ),
           ]
-        : [];
+        : offeredPrice && !this.dropOffer
+          ? [
+              note(
+                "The previous shop price offer has closed. Do not ask for its amount or resume it. Address only the latest request, even if it is just a name or correction.",
+              ),
+            ]
+          : [];
     const plan = (more: Message[] = []) =>
       chat({
         model: "sarvam-105b-conversations",
@@ -2204,8 +2300,50 @@ export class Call {
         return this.respond("I have to look that up. Please say the whole question once more.");
     }
     if (this.ended || signal.aborted) return;
+    // Never read a stale question about a price after a change of subject.
+    // The model may still remember the earlier product even with no offer.
+    const staleQuestion = () =>
+      this.dropAsked &&
+      !this.dropOffer &&
+      !reply.calls.length &&
+      !explicitAlert(words) &&
+      /below (?:how many|what|which)|what (?:amount|price).{0,35}(?:call|ring|alert)|ఎన్ని రూపాయల(?:కి|కు| కంటే)|ఏ ధర కంటే|कितने रुपये से कम/iu.test(
+        reply.text,
+      );
+    if (staleQuestion()) {
+      reply = await plan([
+        note(
+          "The caller moved on. Discard the price question. Look up the latest subject or ask only for the missing name.",
+        ),
+      ]);
+      if (this.ended || signal.aborted) return;
+      if (staleQuestion()) return this.shortReply("What should I look up next?", "ఇప్పుడు ఏం వెతకాలి?", "अब क्या खोजूँ?");
+    }
     const call = reply.calls[0];
     if (!call && !reply.text) return this.trouble(new Error("Empty planner turn"));
+    if (call?.name === "call_me_when" && (offeredPrice || this.dropAsked)) {
+      const shop =
+        isProduct(call.args.site_id, String(call.args.item ?? "")) || isShopPrice(String(call.args.goal ?? ""));
+      if (
+        threshold !== null &&
+        (this.dropOffer <= Date.now() ||
+          !shop ||
+          call.args.test !== "below" ||
+          !sameThreshold(threshold, Number(call.args.number)))
+      )
+        return this.shortReply(
+          "I couldn't confirm that amount. No alert was set.",
+          "ఆ మొత్తం నిర్ధారించలేకపోయాను. అలర్ట్ పెట్టలేదు.",
+          "रकम की पुष्टि नहीं हुई। कोई अलर्ट नहीं लगाया।",
+        );
+      if (shop && threshold === null && (refusesCall(words) || !explicitAlert(words))) {
+        return this.shortReply(
+          "No alert was set. What should I look up?",
+          "అలర్ట్ పెట్టలేదు. ఏం వెతకాలి?",
+          "कोई अलर्ट नहीं लगाया। क्या खोजूँ?",
+        );
+      }
+    }
     this.history.push(reply.raw);
     if (!call) {
       void this.say(reply.text);
@@ -3481,7 +3619,10 @@ export class Call {
         : "I cannot take more callbacks just now.";
     }
     if (this.ended) return;
-    if (saved) this.promised += 1;
+    if (saved) {
+      this.promised += 1;
+      this.closePriceOffer();
+    }
     this.said = [];
     // The model's own sentence is used only if it promises exactly what was saved.
     const line = this.extras.letter ? "" : String(args.say ?? "").trim();
@@ -3536,6 +3677,7 @@ export class Call {
     const shop =
       result.status === "done" &&
       !result.book &&
+      !this.dropAsked &&
       !this.dropOffer &&
       !this.later.length &&
       !this.form &&
@@ -3544,10 +3686,7 @@ export class Call {
       this.asked?.siteId === ANY_SITE &&
       isShopPrice(goal) &&
       /\d{3}/.test(result.answer);
-    if (shop && result.status === "done") {
-      this.dropOffer = Date.now() + 90_000;
-      this.dropAnswer = result.answer;
-    }
+    const priceQuestion = shop ? PRICE_QUESTIONS[this.language.id] : undefined;
     // Whether a website is the government's matters for schemes and papers, not for the weather or a film star.
     const unofficial = result.status === "done" && result.official === false && OFFICIAL_MATTER.test(goal);
     const prompt = note(
@@ -3566,22 +3705,27 @@ export class Call {
               : "Do not say whether it is a government website. ") +
             (this.later.length
               ? "Then say that you will now check the other thing they asked for."
-              : shop
-                ? "Then ask in one short question below which price you should ring them, in case it falls. Name no price yourself."
-                : this.answers++
-                  ? "Ask nothing after that."
-                  : "Then ask in two or three words if they need anything else.")
+              : priceQuestion
+                ? "Ask nothing after that. The exchange will offer any follow-up separately."
+                : shop
+                  ? "Then ask in one short question below which price you should ring them, in case it falls. Name no price yourself."
+                  : this.answers++
+                    ? "Ask nothing after that."
+                    : "Then ask in two or three words if they need anything else.")
         : "Tell the caller honestly in one short sentence that you could not get it. Then ask for the one thing that would help most, such as the full name, the place or the work of that person. Never tell them to call again.",
     );
     // Use the exact calculated amounts. There is nothing for a language model to estimate.
     // Structured single-day weather and departure results already have checked
     // numbers. Read the exact English answer or use the checked translation path.
+    const scoped = result.status === "done" ? statePriceWords(result, this.language.id) : null;
     const localized =
-      quick && result.status === "done" && !this.later.length
+      scoped ??
+      (quick && result.status === "done" && !this.later.length
         ? quickWords(result.answer, this.language.id, result.site)
-        : null;
+        : null);
     const direct =
-      quick && result.status === "done" && !this.later.length && (this.language.id === "en" || !!localized);
+      !!scoped ||
+      (quick && result.status === "done" && !this.later.length && (this.language.id === "en" || !!localized));
     // Earlier answers do not belong in this one, so the words are made from this question and its result alone.
     const from = this.history.findLastIndex((one) => one.role === "user" && !String(one.content).startsWith("[Note"));
     const about = [this.history[0]!, note(`They asked: ${goal}`), ...this.history.slice(Math.max(1, from))];
@@ -3638,6 +3782,14 @@ export class Call {
     this.untold = this.extras.silent ? "worded" : "no";
     if (this.extras.silent) for (const one of this.unheard) one.worded = true;
     else this.unheard = [];
+    // Keep the optional question out of answer history and repeat playback.
+    // A later clarification must not look like a reply to an old offer.
+    if (shop && result.status === "done" && !this.later.length) {
+      this.dropAsked = true;
+      this.dropOffer = Date.now() + 90_000;
+      this.dropAnswer = result.answer;
+      if (priceQuestion) line += " " + priceQuestion;
+    }
     await this.say(line, false, false, true);
   }
 
@@ -3842,6 +3994,65 @@ export class Call {
   private reportCost(): void {
     this.emit({ type: "meter", rupees: this.meter.rupees, byProduct: Object.fromEntries(this.meter.byProduct) });
   }
+}
+
+const PRICE_QUESTIONS: Record<string, string> = {
+  en: "If you'd like a price alert, tell me the amount to call below.",
+  te: "ధర తగ్గినప్పుడు ఫోన్ చేయాలంటే, ఎన్ని రూపాయల కంటే తగ్గాలో చెప్పండి.",
+  hi: "दाम घटने पर फ़ोन चाहिए तो बताइए कितने रुपये से कम होने पर।",
+};
+
+const priceChoice = (words: string) =>
+  /^(?:no(?: thanks)?|never mind|forget (?:it|that)|leave (?:it|that)|skip (?:it|that)|not interested|(?:ఆహా? |అది )?(?:వద్దు|వదిలేయ్|వదిలేయండి|వదిలేయి)|vaddu|oddu|नहीं चाहिए|छोड़ो|छोड़ दो|छोड़ दो)[.,!?।]*$/iu.test(
+    words.trim(),
+  )
+    ? "no"
+    : offerReply(words);
+
+const explicitAlert = (words: string) =>
+  !/(?:^|\s)(?:no|never|వద్దు|లేదు|नहीं|मत)(?=\s|[,?!।.]|$)/iu.test(words) &&
+  (asksForCall(words) || /\b(?:alert|notify|ring|callback)\b|అలర్ట్|తెలియజే|తెలియచే|అలెర్ట్|अलर्ट|सूचित/iu.test(words));
+
+const spokenAmount = (s: string) => s.normalize("NFC").replace(/-/g, " ").replace(/हज़ार/g, "हजार");
+function sameThreshold(input: number | string, amount: number) {
+  if (typeof input === "number") return input === amount;
+  // Do not accept a guessed expansion of words such as forty thousand.
+  if (!Number.isSafeInteger(amount) || amount <= 0 || amount >= 1_000_000_000) return false;
+  return (["en", "te", "hi"] as const).some((language) =>
+    [true, false].some((before) => spokenAmount(inNumberWords(amount, language, before)) === spokenAmount(input)),
+  );
+}
+
+/** Bind only the amount itself, never a year, train number or model mentioned
+ * as part of another question. Spoken amounts still need the normal planner. */
+function priceThreshold(words: string): number | string | null {
+  const text = words
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/[౦-౯०-९]/gu, (d) => String(d.charCodeAt(0) - (d >= "౦" ? 0x0c66 : 0x0966)))
+    .replace(/[.!।]+$/gu, "")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .replace(/^(?:yes|okay|ok|అవును|సరే|हाँ|हां)[, ]+/u, "")
+    .replace(
+      /^(?:(?:please )?(?:notify|call|ring) me (?:if |when )?(?:(?:it|the price) (?:falls|drops|goes) )?|(?:जब |अगर )?(?:इसकी कीमत |इसका दाम )|जब |अगर |అది |దాని ధర )/u,
+      "",
+    )
+    .replace(/^(?:below |under |less than |కంటే తక్కువ )/u, "")
+    .replace(/^(?:₹|rs\.?|inr)\s*/u, "")
+    .replace(
+      /(?:,? please|,? (?:call|ring|notify) me| (?:నాకు )?(?:కాల్|ఫోన్) (?:చేయండి|చెయ్యండి|చేయి|చెయ్యి)| (?:तो )?(?:मुझे )?(?:कॉल|फ़ोन|फोन) (?:करो|करना|करें|कर देना))$/u,
+      "",
+    )
+    .replace(/(?: (?:or less|or below|కంటే తగ్గితే|కన్నా తగ్గితే|కంటే తక్కువైతే|లోపు|తగ్గితే|से कम(?: हो जाए| होने पर| हो)?))$/u, "")
+    .replace(/\s*(?:rupees?|రూపాయల[ు]?|रुपये|रुपए)$/u, "");
+  const amount = rupeeValue(text);
+  if (amount !== null) return amount > 0 ? amount : null;
+  const scaled = /^(\d{1,2}) (thousand|వేలు|వేల|हज़ार|हजार)$/u.exec(text);
+  if (scaled && Number(scaled[1]) > 0) return Number(scaled[1]) * 1000;
+  if (/^(?:[\p{L}\p{M}-]+ ){1,4}(?:hundred|thousand|lakh|వేలు|వేల|వందలు|లక్షలు|हज़ार|हजार|सौ|लाख)$/u.test(text))
+    return text;
+  return null;
 }
 
 /** The answer to "Shall I keep looking and call you back?". Right after that question a plain yes or okay is clear. */

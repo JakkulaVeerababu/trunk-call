@@ -23,7 +23,15 @@ import {
   WEB_LOOKUP_MS,
 } from "./navigator.ts";
 import { closestPlace, type Place, placesNamed, sound } from "./placenames.ts";
-import { currentPricePage, isPriceQuestion, retail, statePage, statePriceAnswer, wholesale } from "./prices.ts";
+import {
+  currentPricePage,
+  isPriceQuestion,
+  retail,
+  scopedStatePrice,
+  statePage,
+  statePriceAnswer,
+  wholesale,
+} from "./prices.ts";
 import { Routes, worthKeeping } from "./routes.ts";
 import { ANY_SITE, findSite, placeName } from "./sites.ts";
 import { SIDE_BY_SIDE } from "./together.ts";
@@ -175,6 +183,18 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
     task = { ...task, siteId: "prices" };
   // A name that the caller did not say: the planner wrote Akkalkot, and they had asked for Akkalkuwa.
   const own = task.local ? englishLetters(task.local) : "";
+  // If planning kept only the original script, still try the caller's village
+  // before considering a state table. Never guess a village from the language.
+  if (
+    !task.search?.trim() &&
+    task.local &&
+    task.words?.includes(task.local) &&
+    task.item &&
+    PRICE_SITES.has(task.siteId) &&
+    /^[a-z][a-z '-]{1,59}$/i.test(own) &&
+    (!task.state || !inState(own, task.state))
+  )
+    task = { ...task, search: own };
   if (own && own !== task.local && task.search && NAMED_PLACES.has(task.siteId)) {
     const planned = placeName(task.search.split(/\bnear\b/i).at(-1)!);
     // Jeypore and jayapura are one name in two spellings: only the vowels differ.
@@ -689,6 +709,15 @@ export async function answerTask(
   }
   if (result.status === "done" && !ready.hint && worthKeeping(ready, asked)) await deps.routes.learn(plain, result.url);
   else if (result.status === "failed" && ready.start) await deps.routes.forget(plain);
+  if (
+    result.status === "done" &&
+    ready.item &&
+    PRICE_SITES.has(ready.siteId) &&
+    !(ready.state && inState(ready.places?.[0]?.name || placeName(ready.search ?? ""), ready.state))
+  ) {
+    const scoped = scopedStatePrice(result, ready);
+    if (scoped) return scoped;
+  }
   if (result.status === "done" && ready.assumed)
     return { ...result, assumed: ready.assumed, answer: `This is for ${ready.assumed}. ${result.answer}` };
   return result;

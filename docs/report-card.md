@@ -73,4 +73,4 @@ Every answer was then reviewed again with an AI assistant, which changed two mar
 | Punjabi | The current price of onion in Abohar, or at the nearest market, or the usual price in Punjab | ਅਬੋਹਰ ਵਿੱਚ ਪਿਆਜ਼ ਦਾ ਭਾਅ ਕੀ ਚੱਲ ਰਿਹਾ ਹੈ? | wrong | Changed on review: the usual price in Punjab was told as the price in Abohar. In Punjab on 28 December 2026, big onions cost ₹30 per kg at the market, with a shop retail price of ₹33 to ₹39 per kg. |
 | English | The current price of onion in Pokaran, or at the nearest market, or the usual price in Rajasthan | What's the onion rate in Pokhran? | wrong | The proof does not show Rajasthan. These are usual Maharashtra prices for 28 December 2026, not a local Pokharan quote: Onion Big market price is ₹39 per kg, and the shop retail price is ₹43 to ₹51 per kg. |
 
-Run it again with `npm run eval:calls -- all` and then `npm run report`. 
+Run it again with `npm run eval:calls -- all` and then `npm run report`.

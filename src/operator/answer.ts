@@ -27,7 +27,7 @@ import { currentPricePage, isPriceQuestion, retail, statePage, statePriceAnswer,
 import { Routes, worthKeeping } from "./routes.ts";
 import { ANY_SITE, findSite, placeName } from "./sites.ts";
 import { SIDE_BY_SIDE } from "./together.ts";
-import { townNamed } from "./towns.ts";
+import { townNamed, towns } from "./towns.ts";
 import { asksWhereNow, timetablePage } from "./trains.ts";
 
 export interface AnswerDeps {
@@ -65,6 +65,7 @@ export const answerDeps = (overrides: Partial<AnswerDeps> = {}): AnswerDeps => (
 /** The post office list usually answers within a second. */
 const POST_OFFICE_MS = 4000;
 const PRICE_SITES = new Set(["mandis", "stateprices", "prices"]);
+const TOWN_STATES = [...new Set(towns().map((town) => town.state))];
 const NAMED_PLACES = new Set(["villageweather", "pincodes", "places", "villages", ...PRICE_SITES]);
 
 /** The caller's own word that sounds most like the name we were given: "dommeru" for "Dodameru". */
@@ -278,7 +279,8 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
     const candidates = names.map((name) => deps.findPlaces(name, context, undefined, task.home).catch(() => []));
     // Which spelling to look under, and not yet which place. Jeypore in Odisha sounds like Jaipur, and that
     // district has the same name, so a district proves nothing when it sounds like the place itself.
-    const namedState = task.state && inState(task.words?.trim() || task.said?.trim() || task.goal, task.state);
+    const evidence = task.words?.trim() || task.said?.trim() || task.goal;
+    const namedState = task.state && inState(evidence, task.state);
     const fits = (place: Place) =>
       place.state === task.state ||
       (!namedState &&
@@ -321,6 +323,19 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
       const town = await localTown;
       if (town) places = [town];
     }
+    // The postal directory can return only a village in another state for the town's alias.
+    // Confirmed states and districts outrank aliases. An inferred state cannot resolve a shared name.
+    const priceTown =
+      PRICE_SITES.has(task.siteId) && !/\b(?:district|jilla|jila|zilla|mandal|taluka?)\b/i.test(evidence)
+        ? townNamed(heard, namedState ? task.state : "", evidence, task.home)
+        : null;
+    if (priceTown && !places.length) {
+      const explicit = TOWN_STATES.filter((state) => inState(evidence, state));
+      if (explicit.length === 1 && explicit[0] !== priceTown.state)
+        places = [{ name: heard, district: "", state: explicit[0]! }];
+      else if (!explicit.length || explicit.length === 1)
+        places = [{ name: priceTown.name, district: priceTown.district, state: priceTown.state }];
+    }
     // A misheard village: say which one was used, so the caller can object.
     if (!places.length && quick) {
       const close = await deps.findClosest(heard, context, task.home ?? []).catch(() => null);
@@ -341,18 +356,25 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
       }
     }
     if (places[0]) {
-      const evidence = task.words?.trim() || task.said?.trim() || task.goal;
       const states = new Set(places.map((place) => place.state));
       places = narrowPlaces(places, evidence, task.home);
-      // The post offices know a Pokharan in Maharashtra only. The town in Rajasthan is the one people have heard of.
-      const town = townNamed(heard, task.state, evidence, task.home);
+      const town = PRICE_SITES.has(task.siteId)
+        ? priceTown
+        : task.state && townNamed(heard, task.state, evidence, task.home);
       if (
         town &&
-        task.state &&
-        !places.some((place) => inState(evidence, place.state) || task.home?.includes(place.state))
+        !places.some(
+          (place) =>
+            inState(evidence, place.state) ||
+            (place.district &&
+              sound(place.name) !== sound(place.district) &&
+              sound(evidence).includes(sound(place.district))) ||
+            (!inState(evidence, town.state) && task.home?.includes(place.state)),
+        )
       ) {
         const same = places.filter((place) => place.state === town.state);
-        places = same.length ? same : [{ name: town.name, district: town.district, state: town.state }];
+        if (same.length || places.length === 1 || inState(evidence, town.state))
+          places = same.length ? same : [{ name: town.name, district: town.district, state: town.state }];
       }
       // Jeypore of Koraput was written as Jaipur, a name that other districts have. The district they said has a price page too.
       const district = districtSaid(context);

@@ -205,15 +205,41 @@ test("the price of a whole state is not told as the price in one town", async ()
     ["Madhya Pradesh", "मध्य प्रदेश में 30 रुपये"],
     ["Bihar", "बिहार में 30 रुपये"],
     ["Haryana", "हरियाणा में 30 रुपये"],
+    ["Goa", "गोवा में 30 रुपये"],
+    ["Goa", "గోవాలో 30 రూపాయలు"],
+    ["Assam", "असम में 30 रुपये"],
   ])
     assert.equal(await say(spoken!, `The usual price in ${state} is ₹30 per kg.`), null, state);
   // A mandi has a price of its own.
   assert.equal(await say("ਖੰਨਾ ਮੰਡੀ 12 ਰੁਪਏ", "In Khanna Mandi, Punjab, it is ₹12 per kg."), null);
+  for (const words of ["In Kolhapur, onions cost ₹30 per kg.", "The goat feed is ₹30 per kg."])
+    assert.match((await say(words, "The usual price in Goa is ₹30 per kg."))!, /whole state/);
+  assert.equal(await say("The price is ₹30.", "The goal is a price of ₹30."), null);
+  assert.equal(await say("The ticket is ₹30.", "A bus ticket from Kanpur to Delhi is ₹30."), null);
 });
 test("the forecast of the nearest town is not told as the one of the village", async () => {
   const answer = "No rain is expected tomorrow in Nandurbar (the nearest listed town to Akkalkuwa).";
   const say = (nearby: number) =>
     misspoken("उद्या तिथे पाऊस पडणार नाही", answer, "Marathi", judge({ nearby, dated: 0.9 }), now);
   assert.match((await say(0.1))!, /nearest town/);
+  assert.match((await say(Number.NaN))!, /nearest town/);
+  assert.match((await say(1.2))!, /nearest town/);
   assert.equal(await say(0.9), null);
+});
+test("nearby weather must survive validation even if a second check times out", async () => {
+  const answer = "No rain is expected tomorrow in Nandurbar (the nearest listed town to Akkalkuwa).";
+  for (const fail of ["nearby", "number"]) {
+    const check: Judge = async (state, questions) => {
+      if (fail in questions) throw Error("Unavailable");
+      return judge({ nearby: 0.1 })(state, questions);
+    };
+    assert.match((await misspoken("उद्या तिथे पाऊस पडणार नाही", answer, "Marathi", check, now))!, /nearest town/);
+  }
+});
+test("a direct answer about the nearest station does not need a weather warning", async () => {
+  const check: Judge = async (state, questions) => {
+    assert.ok(!("nearby" in questions));
+    return judge({})(state, questions);
+  };
+  assert.equal(await misspoken("Delhi is closest.", "The nearest station is Delhi.", "English", check, now), null);
 });

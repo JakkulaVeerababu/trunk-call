@@ -137,6 +137,7 @@ function phone(
     },
     hangUp: () => desk.ended({ interaction_id: "1", user_phone_number: "9876543210" }),
     promised: () => exchange.keeper.of(OWNER).map((watch) => watch.about),
+    scheduled: () => exchange.keeper.of(OWNER),
   };
 }
 const until = async (check: () => boolean, most = 500) => {
@@ -533,6 +534,41 @@ test("a second daily proposal cannot override a conditional or an unverified req
       const response = await line.listen(await line.turn(words));
       assert.match(response.say, /No daily call was scheduled/);
       assert.deepEqual(line.promised(), []);
+    } finally {
+      await line.hangUp();
+    }
+  }
+});
+
+test("a single-day rain alert keeps the same day in the saved condition and forecast lookup", async () => {
+  const about = "rain in Bhavnagar on the next day";
+  const goal = "Will it rain in Bhavnagar tomorrow";
+  const proposal = tool("call_me_when", {
+    say: "I will check both days.",
+    about: about + " and the day after",
+    goal: goal + " and the day after tomorrow?",
+    site_id: "villageweather",
+    search: "Bhavnagar",
+    test: "happens",
+    number: 0,
+  });
+  for (const [words, language, both] of [
+    ["ભાવનગરમાં બીજા દિવસે વરસાદ પડવાનો હોય ત્યારે મને ફોન કરજો.", "Gujarati", false],
+    ["Call me if rain is expected tomorrow in Bhavnagar", "English", false],
+    ["Call me if rain is expected tomorrow and the day after in Bhavnagar", "English", true],
+    ["ભાવનગરમાં બીજા દિવસે અને ત્રીજા દિવસે વરસાદ પડે તો ફોન કરજો.", "Gujarati", true],
+  ] as const) {
+    stub = { operator: () => proposal };
+    const line = phone(language);
+    try {
+      const response = await line.listen(await line.turn(words));
+      const [saved] = line.scheduled();
+      const what = both ? about + " and the day after" : about;
+      assert.equal(saved?.kind, "condition");
+      assert.equal(saved?.about, what);
+      assert.deepEqual(saved?.condition, { test: "happens", what });
+      assert.equal(saved?.task?.goal, (both ? goal + " and the day after tomorrow" : goal) + "?");
+      if (!both) assert.doesNotMatch(response.say, /both days|day after/);
     } finally {
       await line.hangUp();
     }

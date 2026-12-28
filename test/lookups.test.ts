@@ -353,6 +353,48 @@ test("a district town is taken at once, and its name works as an answer too", as
   assert.match((await ask("sitapur", { home: ["Kerala"] })).clarify!, /Which state is Sitapur in/);
   assert.equal((await ask("Sitapur district, Uttar Pradesh", { home: [] })).place?.district, "Sitapur");
 });
+test("the Pokhran transcript resolves to Pokaran without treating a guessed state as the caller's words", async () => {
+  const postal = { name: "Pokharan", district: "Thane", state: "Maharashtra" };
+  const heard = "What's the onion rate in Pokhran?";
+  const check = async (words: string, state?: string, places = [postal], home: string[] = [], search = "Pokhran") => {
+    const opened: string[] = [];
+    const ready = await prepare(
+      { goal: "Onion price in " + search, words, siteId: "prices", search, item: "Onion", home, state },
+      {
+        ...answerDeps({ routes: new Routes(null) }),
+        findPlaces: async () => places,
+        findClosest: async () => null,
+        findPrice: async (place) => {
+          opened.push(place.state);
+          return null;
+        },
+      },
+    );
+    return { opened, ready };
+  };
+  for (const state of [undefined, "Rajasthan", "Maharashtra"]) {
+    const { opened, ready } = await check(heard, state);
+    assert.deepEqual(opened, ["Rajasthan"]);
+    assert.equal(ready.search, "Pokaran");
+  }
+  assert.deepEqual((await check(heard, undefined, [])).opened, ["Rajasthan"]);
+  assert.deepEqual((await check("Pokhran in Maharashtra", "Rajasthan", [])).opened, ["Maharashtra"]);
+  for (const words of ["Pokhran Maharashtra", "Pokhran, Thane district", "pokhran thane district", "Pokhran in Thane"])
+    assert.deepEqual((await check(words, "Rajasthan")).opened, ["Maharashtra"], words);
+  assert.deepEqual((await check("Pokhran in Rajasthan", undefined, [postal], ["Maharashtra"])).opened, ["Rajasthan"]);
+  const shared = await check(
+    "onion price in Kota",
+    "Rajasthan",
+    [
+      { name: "Kota", district: "Nellore", state: "Andhra Pradesh" },
+      { name: "Kota", district: "Bilaspur", state: "Chhattisgarh" },
+    ],
+    [],
+    "Kota",
+  );
+  assert.deepEqual(shared.opened, []);
+  assert.match(shared.ready.clarify!, /Which state/);
+});
 test("a silent post office list never turns a village into a town of another district", async () => {
   const at = (district: string, lat: number, importance: number) => ({
     ...spot("Rampur", lat),

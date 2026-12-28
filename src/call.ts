@@ -12,6 +12,7 @@ import {
   pickupTool,
   reviseMarketsTool,
   scheduleJourney,
+  scopeRainAlert,
   type TrainPlan,
   trainPlan,
 } from "./delegation.ts";
@@ -2233,7 +2234,8 @@ export class Call {
           );
       }
       const before = this.promised;
-      await this.promise(call.name, call.args, signal);
+      const args = call.name === "call_me_when" ? scopeRainAlert(words, call.args) : call.args;
+      await this.promise(call.name, args, signal);
       // Now the call can end, as they wished.
       if (leaving && this.promised > before && !this.pending && !this.stale()) {
         await this.speech;

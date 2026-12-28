@@ -134,6 +134,38 @@ export const followUpTool = task(
   },
 );
 
+// A planner can turn "rain the next day" into "rain the next day and
+// the day after". Keep the same horizon in the condition and its lookup.
+const nextRainDay =
+  /\b(?:next day|tomorrow)\b|अगले दिन|మరుసటి రోజు|రేపు|அடுத்த நாள்|ಮರುದಿನ|പിറ്റേന്ന്|दुसऱ्या दिवशी|બીજા દિવસે|পরের দিন|ਅਗਲੇ ਦਿਨ|ପରଦିନ/iu;
+const severalDays =
+  /\b(?:and|or|through|until|day after|days|today|week)\b|और|परसों|మరియు|ఎల్లుండి|மறுநாள்|மற்றும்|ಮತ್ತು|ನಾಡಿದ್ದು|മറ്റന്നാൾ|കൂടാതെ|आणि|परवा|અને|અથવા|પરમ|ત્રીજા|દિવસો|এবং|পরশু|ਅਤੇ|ਪਰਸੋਂ|ଏବଂ|ଦୁଇ|[0-9०-९૦-૯౦-౯]/iu;
+
+export function scopeRainAlert(words: string, args: Record<string, unknown>): Record<string, unknown> {
+  const { about, goal } = args;
+  if (args.test !== "happens" || typeof about !== "string" || typeof goal !== "string") return args;
+  const said = words
+    .normalize("NFC")
+    .replace(/[\u200c\u200d]/gu, "")
+    .replace(/\s+/gu, " ");
+  if (
+    !nextRainDay.test(said) ||
+    severalDays.test(said) ||
+    !/\brain(?:y|fall|s|ing)?\b/i.test(about + " " + goal) ||
+    !/\brain(?:y|fall|s|ing)?\b|बारिश|వర్షం|மழை|ಮಳೆ|മഴ|पाऊस|વરસાદ|বৃষ্টি|ਮੀਂਹ|ବର୍ଷା/iu.test(said)
+  )
+    return args;
+  const narrow = (s: string) =>
+    s.replace(
+      /\b((?:the )?next day|tomorrow)\s+(?:and|or)\s+(?:the )?(?:day after(?: tomorrow| that)?|following day)\b/gi,
+      "$1",
+    );
+  const summary = narrow(about);
+  const lookup = narrow(goal);
+  // Don't read back a proposed line containing the extra day.
+  return summary === about && lookup === goal ? args : { ...args, about: summary, goal: lookup, say: "" };
+}
+
 /** A malformed threshold must never fall back to a general-language decision. */
 export function alertCondition(args: Record<string, unknown>, about: string, goal: string): Condition | null {
   const { test, number, per } = args;

@@ -91,10 +91,8 @@ export function ageInDays(text: string, now = new Date()): number | null {
   return ages.length ? Math.min(...ages) : null;
 }
 
-const STATES =
-  "andhra pradesh|arunachal pradesh|assam|bihar|chhattisgarh|goa|gujarat|haryana|himachal pradesh|jharkhand|karnataka|kerala|madhya pradesh|maharashtra|manipur|meghalaya|mizoram|nagaland|odisha|punjab|rajasthan|sikkim|tamil nadu|telangana|tripura|uttar pradesh|uttarakhand|west bengal|delhi".split(
-    "|",
-  );
+const STATE =
+  /\b(?:andhra pradesh|arunachal pradesh|assam|bihar|chhattisgarh|goa|gujarat|haryana|himachal pradesh|jharkhand|karnataka|kerala|madhya pradesh|maharashtra|manipur|meghalaya|mizoram|nagaland|odisha|punjab|rajasthan|sikkim|tamil nadu|telangana|tripura|uttar pradesh|uttarakhand|west bengal|delhi)\b/i;
 
 /** Prices, forecasts and delays belong to one day. "In office since 7 December 2023" is not such a day. */
 const OF_ONE_DAY =
@@ -121,15 +119,21 @@ const bones = (words: string) => loose(words).replace(/[aiu]/g, "");
 /** True when the spoken words name the same state as the answer, or all of India. */
 function namesArea(spoken: string, answer: string): boolean {
   const heard = sound(englishLetters(spoken));
-  const state = STATES.find((name) => answer.toLowerCase().includes(name));
-  if (state)
+  const state = STATE.exec(answer)?.[0].toLowerCase();
+  if (state) {
+    if (new RegExp("\\b" + state + "\\b", "i").test(spoken)) return true;
+    // In "Goa" there is just one consonant. Even "Kolhapur" would pass
+    // if a lone k counted as evidence, and "goat" starts with the same letters.
+    if (state === "goa")
+      return /\bgova\b/i.test(spoken) || /\bgo(?:v)?a/i.test(englishLetters(spoken.replace(/[a-z]/gi, " ")));
+    const consonants = bones(state);
     return (
       heard.includes(sound(state)) ||
-      spoken.toLowerCase().includes(state) ||
       // ਪੰਜਾਬ reads as "panjab", and West Bengal is Pashchimbanga to the people who live there.
-      bones(englishLetters(spoken)).includes(bones(state)) ||
+      (consonants.length >= 3 && bones(englishLetters(spoken)).includes(consonants)) ||
       (state === "west bengal" && /pas[a-z]{0,4}im/.test(loose(englishLetters(spoken))))
     );
+  }
   return /all[- ]india|whole country/i.test(answer) && /india|barat|bharat|des/.test(heard);
 }
 
@@ -169,7 +173,8 @@ const TOLD_NEARBY = {
 function areaOff(spoken: string, answer: string): string | null {
   return /₹/.test(answer) &&
     !/\b(?:mandi|sandhai|district|yard|market of)\b/i.test(answer) &&
-    STATES.some((name) => answer.toLowerCase().includes(name)) &&
+    /\b(?:prices?|rates?|costs?|market|retail|wholesale|statewide|state|kilos?|kg|quintals?)\b/i.test(answer) &&
+    STATE.test(answer) &&
     !namesArea(spoken, answer)
     ? "It did not say that the price is for the whole state."
     : null;
@@ -277,7 +282,12 @@ export async function misspoken(
   if (off) return off;
   const state = `Today is ${today}.\n${asked ? `The caller's question: ${asked}\n` : ""}Checked answer: ${answer}\nAbout to be spoken in ${language}: ${spoken}`;
   // The forecast of the nearest town is a fair answer only if the caller hears that it is not their village.
-  const elsewhere = /\bnearest\b[^.]{0,40}\b(?:town|place|city|point|station)\b/i.test(answer) && !/₹/.test(answer);
+  const elsewhere =
+    /\bnearest\b[^.]{0,40}\b(?:town|place|city|point|station)\b/i.test(answer) &&
+    /\b(?:rain\w*|weather|forecast\w*|temperature|precipitation|showers?|thunder\w*|winds?|cloud\w*|sunny|dry|snow\w*|humidity|degrees?)\b|°/i.test(
+      answer,
+    ) &&
+    !/₹/.test(answer);
   // The names do not sound alike. It may still be the local name, so the judge decides.
   const districts = districtInDoubt(spoken, answer).join(" or ");
   try {
@@ -295,15 +305,15 @@ export async function misspoken(
     ]);
     // A failed independent request cannot erase a positive finding. A doubtful
     // district is unsafe for the translation fallback until verified.
-    if (districts && (!other || other.district >= 0.5))
+    if (districts && (!other || !Number.isFinite(other.district) || other.district < 0 || other.district >= 0.5))
       return `The district is ${districts}. Say its name as it sounds, or leave the district out.`;
+    if (elsewhere && (!near || !Number.isFinite(near.nearby) || near.nearby < 0.5 || near.nearby > 1))
+      return "The information is for the nearest town and not for the village itself. Say so, and name that town.";
     if (!result) return UNCHECKED;
     if (result.number >= 0.5) return "A number did not match the checked answer.";
     if (result.unit >= 0.5) return "A number was given with the wrong unit.";
     if (result.priceColumn >= 0.5)
       return "Keep each price with its market, grade and column. State estimated proceeds after the listed costs.";
-    if (near && near.nearby < 0.5)
-      return "The information is for the nearest town and not for the village itself. Say so, and name that town.";
     if (result.place >= 0.5) return "It named a place that is not in the checked answer.";
     if (result.scope >= 0.6 && !namesArea(spoken, answer))
       return "It did not say that the price is for the whole state or area.";

@@ -248,7 +248,7 @@ ${review ? `Every answer was then reviewed again with an AI assistant, which ${r
 
 ${missed.length ? ["| Language | Asked | Heard | Result | What happened |", "|---|---|---|---|---|", ...missed.map((one) => `| ${one.language} | ${cell(one.want)} | ${cell(one.heard)} | ${one.result === "none" ? "no answer" : "wrong"} | ${cell(one.why)} ${cell(one.answer)} |`)].join("\n") : "None."}
 
-Run it again with \`npm run eval:calls -- all\` and then \`npm run report\`. ${bill ? "" : "The costs here leave out web searches, which cost about ₹1.75 each."}
+Run it again with \`npm run eval:calls -- all\` and then \`npm run report\`.${bill ? "" : " The costs here leave out web searches, which cost about ₹1.75 each."}
 `,
 );
 const readme = new URL("README.md", root);

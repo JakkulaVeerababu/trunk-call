@@ -217,7 +217,7 @@ const signature = (to: string, watch: string): string =>
 export class PhoneDesk {
   // A transport retry can arrive before the first response. Share only
   // identical in-flight work and release references as soon as it settles.
-  private readonly pendingTurns = new Map<string,Promise<PhoneReply>>();
+  private readonly pendingTurns = new Map<string, Promise<PhoneReply>>();
   private members = new MemberLines();
   private farms = new FarmMemory(process.env.PHONE_SECRET ?? "");
   private recovery = new Recovery();
@@ -258,14 +258,18 @@ export class PhoneDesk {
 
   /** The caller said something. */
   async turn(body: Asked): Promise<PhoneReply> {
-    if(!body.interaction_id || !body.words || body.dtmf !== undefined || body.keypad_id !== undefined)
+    if (!body.interaction_id || !body.words || body.dtmf !== undefined || body.keypad_id !== undefined)
       return this.runTurn(body);
-    const key=JSON.stringify([body.interaction_id,body.caller,body.language,body.words]);
-    const pending=this.pendingTurns.get(key);
-    if(pending) return pending;
-    const answer=this.runTurn(body);
-    this.pendingTurns.set(key,answer);
-    try {return await answer;} finally {this.pendingTurns.delete(key);}
+    const key = JSON.stringify([body.interaction_id, body.caller, body.language, body.words]);
+    const pending = this.pendingTurns.get(key);
+    if (pending) return pending;
+    const answer = this.runTurn(body);
+    this.pendingTurns.set(key, answer);
+    try {
+      return await answer;
+    } finally {
+      this.pendingTurns.delete(key);
+    }
   }
 
   private async runTurn(body: Asked): Promise<PhoneReply> {

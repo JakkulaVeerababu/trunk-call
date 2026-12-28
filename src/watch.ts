@@ -703,6 +703,36 @@ export class Keeper {
     return w && this.belongs(w, owner) ? w : undefined;
   }
 
+  /** Keep the same reservation when a caller adds a subject to a plain callback.
+   * Cancelling first could lose the original call if the replacement fails. */
+  async addCallbackSubject(id: string, owner: Owner, about: string): Promise<Watch | null> {
+    const w = this.owned(id, owner);
+    if (
+      !w ||
+      !callbackOnly(w) ||
+      w.state !== "waiting" ||
+      w.rings ||
+      w.pausedUntil ||
+      w.news ||
+      w.checkBacks ||
+      this.checking.has(id) ||
+      w.nextAt <= this.deps.now() ||
+      !about.trim() ||
+      about.length > 200 ||
+      !this.healthy()
+    )
+      return null;
+    const old = { about: w.about, deadline: w.deadline, endsAt: w.endsAt, events: w.events };
+    w.about = about;
+    delete w.deadline;
+    w.endsAt = w.nextAt + 2 * DAY;
+    this.record(w, "Reminder subject added");
+    if (await this.flush()) return this.active(w) ? w : null;
+    Object.assign(w, old);
+    this.deps.changed(owner);
+    return null;
+  }
+
   /** A connected call is not evidence that the caller completed their task. */
   complete(id: string, owner: Owner): boolean {
     const w = this.owned(id, owner);

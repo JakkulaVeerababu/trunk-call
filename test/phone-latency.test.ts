@@ -123,7 +123,9 @@ test("silence, superseded turns, clarification and a second line stay separate",
   at(5130);
   emit(speech(), other.caller);
   await reply;
-  const next = desk.turn(example);
+  // A retry of an identical in-flight HTTP request shares its first reply.
+  // Different caller words interrupt it and start a separate timing sample.
+  const next = desk.turn({ ...example, words: "What about the return trip?" });
   assert.equal((await original).say, "");
   at(5500);
   asking(true);

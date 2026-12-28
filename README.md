@@ -150,7 +150,11 @@ We asked 110 spoken questions, ten in each of 11 languages, and marked every ans
 
 [Open every call](https://13-234-200-110.sslip.io/report.html) · [Method and mistakes](docs/report-card.md) · [Questions](evals/questions.ts) · [Grading rules](evals/grade.ts), stricter than on 25 December · [Raw records](public/report.json)
 
-**The code** is checked by about 600 [tests](test), 660 [language checks](evals/offline.ts) and 793 [price and deadline cases](evals/pilot.ts). GitHub runs them for each change, on two Node.js versions, without a key and without credits.
+**What we check before release**
+
+Run `npm run verify` without API keys. It runs the [test suite](test), 660 [language checks](evals/offline.ts), 793 [price and deadline cases](evals/pilot.ts), and a [review of past mistakes](evals/audit.ts). GitHub runs these checks on Node.js 24 and 26.
+
+The [reliability checks](evals/reliability.ts) add 12,736 generated cases. They cover every minute of the next day in India, spoken requests and refusals written in three scripts, similar requests with different times, and retail prices beside wholesale figures. [Simulated calls](test/phone-load.test.ts) also check overlapping conversations and a server restart during a callback. These checks measure how the code handles text and stored tasks. [Handset measurements](docs/phone.md#measuring-a-response) are separate.
 
 ## Limits we know about
 

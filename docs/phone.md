@@ -31,11 +31,11 @@ The quickest way is to paste [this message](genie-message.md) into Genie, the as
 Name: `Trunk Call`. Allow all the languages you want to serve. First message: the greeting of your main language. Instructions:
 
 > You are the voice of a telephone operator. You never answer a question yourself, because you do not know the answers.
-> 1. Whenever the caller says something, call `ask_operator` with their exact words in their own language.
+> 1. For each complete utterance, call `ask_operator` once with the exact words in the original language. Keep mixed-language words, names, times, units and corrections. Wait for the rest of a sentence before sending it. If they say “hang up and call me later”, send the entire request.
 > 2. Read the `say` text aloud word for word. Do not add, shorten or translate it.
 > 3. If `status` is `working`, call `wait_for_operator` at once, and repeat until it is not `working`. If `say` is empty, stay silent.
 > 4. If `status` is `listening`, let the caller speak.
-> 5. If `status` is `ended`, say goodbye and hang up.
+> 5. If `status` is `ended`, finish reading `say` and hang up. Never announce a callback before the operator confirms it.
 > Speak every `say` text in full before you do anything else, also when `status` is `working`, because an answer can come while the operator still works on another question. If `say` is empty, say nothing and never make up an answer.
 > Never ask for a password, PIN, OTP, card or Aadhaar number.
 
@@ -183,6 +183,21 @@ People stop to think. The voice agent then sends the first half of the sentence,
 ## Numbers
 
 The voice agent reads our words aloud, but it turns digits into words by itself. In a real call it said 59,999 for a price of 69,999. So [our server writes every number in words](../src/numbers-aloud.ts) before the voice agent gets it: prices, times, dates, codes and phone numbers in Telugu, Hindi and English. In the other eight languages nobody has checked all number words yet. There, long prices are split into crore, lakh and thousand, as in “69 ஆயிரம் 999”, so the voice never has more than three digits to count. The call record and the web page always show digits.
+
+## Check a voice account change
+
+Run these commands from the phone installation with its own environment file. The second command also requests a 24-hour summary.
+
+```sh
+npm run check:voice
+npm run check:voice -- --metrics
+```
+
+The check only reads settings and optional analytics. It checks for one active inbound or two-way deployment, the expected agent version, connection and line, and the end-of-call webhook URL and secret header name. It cannot verify a masked secret, the spoken prompt, or the audio path. A successful check never places a call. Exit codes are 0 for a match, 1 for a mismatch, 2 for invalid configuration and 3 when a required provider read fails.
+
+Analytics covers up to 100 attempts. Only non-debug attempts on the deployed version count. Latency percentiles use provider-reported averages per connected call. No samples means there is no estimate. If optional analytics is unavailable, configuration checks still stand. Keep transcripts, keys and phone numbers out of issues.
+
+For a release, run `npm run verify` locally, then check each installation with `node scripts/schedule-check.ts`. Wait for active calls, imminent dials and ringing tasks to clear before restarting. Verify both services and the voice account again afterwards.
 
 ## Measuring a response
 

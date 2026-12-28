@@ -48,8 +48,8 @@ import {
   contestPage,
   readBoard,
 } from "./operator/leaderboard.ts";
-import { operatorReply, weatherFollowUp } from "./operator/local-operator.ts";
 import { englishLetters } from "./operator/letters.ts";
+import { operatorReply, weatherFollowUp } from "./operator/local-operator.ts";
 import {
   advantageDraft,
   comparisonDraft,
@@ -1365,8 +1365,7 @@ export class Call {
   delivered(): void {
     // A subsequent transcript may extend a fragment or be a fresh request.
     // Confirmed reminders now require explicit cancellation in either case.
-    if (this.mark) for (const watch of this.waiting())
-      if (watch.kind === "reminder") this.mark.watches.add(watch.id);
+    if (this.mark) for (const watch of this.waiting()) if (watch.kind === "reminder") this.mark.watches.add(watch.id);
     if (this.untold === "worded") this.untold = "no";
     this.unheard = this.unheard.filter((one) => !one.worded);
   }
@@ -1697,9 +1696,12 @@ export class Call {
         !this.extras.deliveryId &&
         ["te", "hi", "en"].includes(this.language.id)
       ) {
-        const scheduled = keeper.of(owner).filter(
-          (one) => one.kind === "reminder" && one.about === CALLBACK_ONLY && one.state === "waiting" && !one.pausedUntil,
-        );
+        const scheduled = keeper
+          .of(owner)
+          .filter(
+            (one) =>
+              one.kind === "reminder" && one.about === CALLBACK_ONLY && one.state === "waiting" && !one.pausedUntil,
+          );
         const request = phoneTime(words, Date.now(), scheduled.length === 1 ? scheduled[0]!.nextAt : undefined);
         if (request) {
           if (signal.aborted || this.stale()) return;
@@ -1834,24 +1836,35 @@ export class Call {
         if (report.proof) this.emitProof(report.proof, 0);
         return this.shortReply(report.en, report.te, report.hi);
       }
-      const local = !this.form && !this.pending && !this.secret && !this.extras.deliveryId && operatorReply(words,this.language.id);
-      if(local) {
-        this.history.push({role:"user",content: words},{role:"assistant",content:local});
-        this.said=[];
-        this.letters=[];
-        this.lastResult=local;
-        this.replay=null;
-        this.recentAnswer=undefined;
-        this.begun(null);
-        await this.say(local,true);
+      const local =
+        !this.form &&
+        !this.pending &&
+        !this.secret &&
+        !this.extras.deliveryId &&
+        operatorReply(words, this.language.id);
+      if (local) {
+        this.history.push({ role: "user", content: words }, { role: "assistant", content: local });
+        this.said = [];
+        this.letters = [];
+        this.lastResult = local;
+        this.replay = null;
+        this.recentAnswer = undefined;
+        await this.say(local, true);
         return;
       }
       const recent = this.recentAnswer;
-      const direct = quickTask(words) ?? (
-        recent && !this.secret && !this.form && this.lastResult && last?.role==="assistant" &&
-        last.content===this.lastResult && Date.now() >= recent.at && Date.now()-recent.at<120_000
-          ? weatherFollowUp(words,recent.goal) : null
-      );
+      const direct =
+        quickTask(words) ??
+        (recent &&
+        !this.secret &&
+        !this.form &&
+        this.lastResult &&
+        last?.role === "assistant" &&
+        last.content === this.lastResult &&
+        Date.now() >= recent.at &&
+        Date.now() - recent.at < 120_000
+          ? weatherFollowUp(words, recent.goal)
+          : null);
       if (direct) {
         this.history.push({ role: "user", content: words });
         this.keep(words);
@@ -3290,27 +3303,35 @@ export class Call {
               .find(
                 (one) =>
                   one.kind === "reminder" &&
-                  Math.abs(one.nextAt - at) < 120_000 &&
+                  one.state === "waiting" &&
+                  !one.pausedUntil &&
+                  !one.handsetTrial &&
+                  !one.demo &&
+                  Math.abs(one.nextAt - at) < 30_000 &&
                   (sound(one.about) === sound(about) || JUST_CALL.test(about) || JUST_CALL.test(one.about)),
               );
         // A plain call that now gets a subject becomes a reminder of that, and does not ring twice.
-        const plain = same && JUST_CALL.test(same.about) && !JUST_CALL.test(about);
-        if (plain) keeper.cancel(same.id, owner);
-        saved =
-          (plain ? undefined : same) ??
-          keeper.add({
-            ...base,
-            kind: "reminder",
-            nextAt: at,
-            endsAt: at + 2 * 86_400_000,
-            ...(letter?.deadline
-              ? { about: "Review your letter and finish its required steps", deadline: letter.deadline }
-              : {}),
-          });
+        const plain = same && same.about === CALLBACK_ONLY && owner.kind === "phone" && !JUST_CALL.test(about);
+        saved = plain
+          ? await keeper.addCallbackSubject(same.id, owner, about)
+          : (same ??
+            keeper.add({
+              ...base,
+              kind: "reminder",
+              nextAt: at,
+              endsAt: at + 2 * 86_400_000,
+              ...(letter?.deadline
+                ? { about: "Review your letter and finish its required steps", deadline: letter.deadline }
+                : {}),
+            }));
+        if (!plain && saved && !(await keeper.flush())) {
+          if (!same) keeper.cancel(saved.id, owner);
+          saved = null;
+        }
         if (letter && saved) letter.scheduled = saved.id;
         english = saved
-          ? `I will ring you on ${clock(at)} to remind you: ${saved.about}.`
-          : "I cannot take more callbacks just now.";
+          ? `I will ring you on ${clock(saved.nextAt)} to remind you: ${saved.about}.`
+          : "I could not confirm this reminder. Please check your scheduled calls.";
       }
     } else {
       const request = String(args.goal ?? "").slice(0, 500);

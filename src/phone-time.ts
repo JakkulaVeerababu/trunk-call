@@ -33,20 +33,31 @@ function number(text: string): number | undefined {
 }
 
 function clean(raw: string): string {
-  return raw
-    .normalize("NFC")
-    .toLowerCase()
-    .replace(/[\u200c\u200d]/gu, "")
-    .replace(/[౦-౯०-९]/gu, (d) => String(d.charCodeAt(0) - (d >= "౦" ? 0x0c66 : 0x0966)))
-    .replace(/(\d)\s*[.:]\s*(?=\d)/g, "$1:")
-    .replace(/న్నర(?=కి|కు)/gu, "న్నర ")
-    .replace(/([ap])\.\s*m\.?/g, "$1m")
-    .replace(/in the (morning|evening)\b/g, "$1")
-    .replace(/(\d)(?=am|pm|mins?\b|minutes?|కి|కు|గంట|నిమిష|मिनट|बजे)/gu, "$1 ")
-    .replace(/([a-z])-(?=[a-z])/g, "$1 ")
-    .replace(/[.,!?？।]+/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return (
+    raw
+      .normalize("NFC")
+      .toLowerCase()
+      .replace(/[\u200c\u200d]/gu, "")
+      .replace(/[౦-౯०-९]/gu, (d) => String(d.charCodeAt(0) - (d >= "౦" ? 0x0c66 : 0x0966)))
+      .replace(/(\d)\s*[.:]\s*(?=\d)/g, "$1:")
+      .replace(/న్నర(?=కి|కు)/gu, "న్నర ")
+      .replace(/([ap])\.\s*m\.?/g, "$1m")
+      .replace(/in the (morning|evening|afternoon)\b/g, "$1")
+      .replace(/(\d)(?=am|pm|mins?\b|minutes?|కి|కు|గంట|నిమిష|मिनट|बजे)/gu, "$1 ")
+      .replace(/([a-z])-(?=[a-z])/g, "$1 ")
+      // Common Latin-script renderings in a mixed Telugu/English transcript.
+      .replace(/\b(?:nimishaalu|nimishalu|nimishaala|nimishala)\b/g, "minutes")
+      .replace(/\b(?:tarvata|tarvatha|taruvata|taruvatha)\b/g, "తర్వాత")
+      .replace(/\b(?:cheyyandi|cheyyi|cheyi|cheyandi|chey)\b/g, "చేయండి")
+      .replace(/\b(?:repu|reypu)\b/g, "రేపు")
+      .replace(/\b(?:udayam|udhayam)\b/g, "ఉదయం")
+      .replace(/\b(?:sayantram|saayantram)\b/g, "సాయంత్రం")
+      .replace(/\bki\b/g, "కి")
+      .replace(/\b(?:cheyaku|cheyyaku|cheyakandi|cheyyakandi|vaddu|oddu)\b/g, "వద్దు")
+      .replace(/[.,!?？।]+/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
 }
 
 function duration(text: string): number | null {
@@ -57,7 +68,7 @@ function duration(text: string): number | null {
     );
   if (!m) return null;
   const amount = number(m[1]!);
-  if (!amount || m[2] === "గంటలు") return null;
+  if (!amount || (m[2] === "గంటలు" && !/(తర్వాత|తరువాత)$/u.test(text))) return null;
   const minutes = amount * (/^(hours?|గంట|घंटे)/u.test(m[2]!) ? 60 : 1);
   return minutes <= 1440 ? minutes : null;
 }
@@ -82,7 +93,7 @@ function when(text: string, now: number): number | null {
   const days = /(?:^| )(today|tomorrow|ఈరోజు|ఈ రోజు|రేపు|నేడు|कल|आज)(?= |$)/u;
   const date = days.exec(text)?.[1];
   const tomorrow = date && /^(tomorrow|రేపు|कल)$/u.test(date);
-  const period = /(?:^| )(am|pm|morning|evening|ఉదయం|సాయంత్రం|రాత్రి|ఏఎం|పీఎం|सुबह|शाम|रात)(?= |$)/u;
+  const period = /(?:^| )(am|pm|morning|evening|afternoon|ఉదయం|మధ్యాహ్నం|సాయంత్రం|రాత్రి|ఏఎం|పీఎం|सुबह|दोपहर|शाम|रात)(?= |$)/u;
   const part = period.exec(text)?.[1];
   const value = text
     .replace(days, " ")
@@ -96,7 +107,13 @@ function when(text: string, now: number): number | null {
   if (!time) return null;
   let [hour, mins] = time;
   if (mins > 59 || hour < 0 || hour > 23 || (part && (hour === 0 || hour > 12))) return null;
-  if (part) hour = (hour % 12) + (/^(pm|evening|సాయంత్రం|రాత్రి|పీఎం|शाम|रात)$/u.test(part) ? 12 : 0);
+  if (part) {
+    // “రాత్రి రెండు” and “रात दो” are after midnight. Never turn them into 2 PM.
+    const night = /^(రాత్రి|रात)$/u.test(part);
+    if (night && (hour === 12 || (hour >= 5 && hour < 7))) return null;
+    const pm = night ? hour >= 7 : /^(pm|evening|afternoon|మధ్యాహ్నం|సాయంత్రం|పీఎం|दोपहर|शाम)$/u.test(part);
+    hour = (hour % 12) + (pm ? 12 : 0);
+  }
   const at = inIndia(isoDay(now + (tomorrow ? day : 0)), hour + ":" + String(mins).padStart(2, "0"));
   if (!at) return null;
   // With no AM/PM and no day, "at nine" means the next nine on the Indian clock.
@@ -128,6 +145,9 @@ export function phoneTime(
   const text = clean(raw);
   const hangUp = !!text.match(end);
   const stripped = text.replace(end, " ").replace(polite, " ").replace(around, " ").replace(/\s+/g, " ").trim();
+  // Multi-day briefs have their own consent and condition checks.
+  if (/\b(?:either way|every (?:day|morning)|daily|for three mornings)\b|ప్రతి రోజు|రోజూ|हर दिन/u.test(stripped))
+    return null;
   if (
     /(?:^| )(?:call|ring|phone|కాల్|ఫోన్|फोन|फ़ोन|कॉल)(?= |$)/u.test(stripped) &&
     stripped.split(" ").some((word) => number(word) !== undefined || /\d/.test(word)) &&
@@ -140,7 +160,7 @@ export function phoneTime(
   if (!requests || requests.length > 2) return null;
   const remaining = stripped.replace(request, " ").trim().replace(/\s+/g, " ");
   const time = hangUp ? remaining.replace(/^and (?:then )?| and$/g, "") : remaining;
-  if (!time) return null;
+  if (!time || /^(?:no )?(?:do not|don['’]?t|never|no)$/u.test(time)) return null;
   if (/^(at that time|అదే సమయానికి|उसी समय)$/u.test(time))
     return { at: previous && previous > now ? previous : null, hangUp };
   const at = when(time, now);
@@ -153,7 +173,7 @@ export function phoneTime(
         (word) =>
           number(word) !== undefined ||
           /^[\d:]+$/.test(word) ||
-          /^(at|after|in|am|pm|half|past|today|tomorrow|minutes?|mins?|hours?|or|and|maybe|around|not|no|do|don['’]?t|రేపు|ఈరోజు|తర్వాత|తరువాత|గంటలకు|కి|కు|నిమిషాల|లేదా|వద్దు|బహుశా|मिनट|बाद|बजे|कल|आज|या|शायद|मत|नहीं)$/u.test(
+          /^(at|after|in|am|pm|morning|evening|afternoon|half|past|today|tomorrow|minutes?|mins?|hours?|or|and|maybe|around|not|no|do|don['’]?t|రేపు|ఈరోజు|తర్వాత|తరువాత|గంటలకు|గంటలు|కి|కు|నిమిషాల|లేదా|వద్దు|బహుశా|ఉదయం|మధ్యాహ్నం|సాయంత్రం|రాత్రి|ఏఎం|పీఎం|सुबह|दोपहर|शाम|रात|मिनट|बाद|बजे|कल|आज|या|शायद|मत|नहीं)$/u.test(
             word,
           ),
       )
@@ -195,7 +215,7 @@ export async function savePhoneTime(
         watch.state === "waiting" &&
         watch.about === CALLBACK_ONLY &&
         !watch.pausedUntil &&
-        Math.abs(watch.nextAt - at) < 120_000,
+        Math.abs(watch.nextAt - at) < 30_000,
     );
   const callback =
     existing ??

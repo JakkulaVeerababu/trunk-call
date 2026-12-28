@@ -100,7 +100,10 @@ export function namedLanguage(words: string): Language | undefined {
       "",
     )
     .replace(/(?: please| ప్లీజ్| అండి)$/, "")
-    .replace(/(?: చెప్పండి| చెప్పు| మాట్లాడు| మాట్లాడండి| మాట్లాడగలరా| में बोलो| बोलो| बोलिए| बताइए| chep+u| chep+andi| matladu| matladandi| maatlaadandi| bolo| boliye)$/, "");
+    .replace(
+      /(?: చెప్పండి| చెప్పు| మాట్లాడు| మాట్లాడండి| మాట్లాడగలరా| में बोलो| बोलो| बोलिए| बताइए| chep+u| chep+andi| matladu| matladandi| maatlaadandi| bolo| boliye)$/,
+      "",
+    );
   return LANGUAGES.find((l) => [l.english.toLowerCase(), l.native, ...(accents[l.id] ?? [])].includes(name));
 }
 
@@ -275,16 +278,28 @@ export function quickTask(input: string): Task | null {
     };
   }
   const weather =
-    /^(?:what(?:'s| is) the (?:weather|forecast)|weather|will it rain|is it going to rain|is rain expected) in ([a-z]+(?: [a-z]+)?) (today|tomorrow)$/i.exec(s);
-  const telugu = /^(నేడు|ఈరోజు|ఈ రోజు|రేపు) (.+?)(?: లో|లో) (?:వర్షం (?:వస్తుందా|పడుతుందా|కురుస్తుందా|ఉంటుందా)|వాతావరణం ఎలా (?:ఉంది|ఉంటుంది)|weather ఎలా (?:ఉంది|ఉంటుంది))$/u.exec(s);
-  const mixed = /^(ivala|eeroju|ee roju|repu|today|tomorrow) ([a-z]+(?: [a-z]+)?)(?: lo)? (?:weather ela (?:undi|undhi|untundi|untundhi)|(?:rain|varsham|vaana) (?:padutunda|paduthunda|vastunda|untunda))$/i.exec(s);
+    /^(?:what(?:'s| is) the (?:weather|forecast)|weather|will it rain|is it going to rain|is rain expected) in ([a-z]+(?: [a-z]+)?) (today|tomorrow)$/i.exec(
+      s,
+    );
+  const telugu =
+    /^(నేడు|ఈరోజు|ఈ రోజు|రేపు) (.+?)(?: లో|లో) (?:వర్షం (?:వస్తుందా|పడుతుందా|కురుస్తుందా|ఉంటుందా)|వాతావరణం ఎలా (?:ఉంది|ఉంటుంది)|weather ఎలా (?:ఉంది|ఉంటుంది))$/u.exec(
+      s,
+    );
+  const mixed =
+    /^(ivala|eeroju|ee roju|repu|today|tomorrow) ([a-z]+(?: [a-z]+)?)(?: lo)? (?:weather ela (?:undi|undhi|untundi|untundhi)|(?:rain|varsham|vaana) (?:padutunda|paduthunda|vastunda|untunda))$/i.exec(
+      s,
+    );
   const hindi = /^(आज|कल) (.+?) में (?:बारिश होगी|मौसम कैसा रहेगा)$/u.exec(s);
-  const village = weather?.[1] ?? mixed?.[2]?.replace(/ lo$/i,"") ?? localNames.get(telugu?.[2] ?? hindi?.[2] ?? "");
+  const village = weather?.[1] ?? mixed?.[2]?.replace(/ lo$/i, "") ?? localNames.get(telugu?.[2] ?? hindi?.[2] ?? "");
   if (
     village &&
     !/\b(?:and|now|or|near|today|tomorrow|next|since|after|before|every|on|to|for|until)\b/i.test(village)
   ) {
-    const day = weather?.[2]?.toLowerCase() ?? (telugu?.[1] === "రేపు" || hindi?.[1] === "कल" || /^(?:repu|tomorrow)$/i.test(mixed?.[1] ?? "") ? "tomorrow" : "today");
+    const day =
+      weather?.[2]?.toLowerCase() ??
+      (telugu?.[1] === "రేపు" || hindi?.[1] === "कल" || /^(?:repu|tomorrow)$/i.test(mixed?.[1] ?? "")
+        ? "tomorrow"
+        : "today");
     return {
       siteId: "villageweather",
       goal: "Weather and rain forecast in " + village + " " + day + "?",
@@ -299,7 +314,9 @@ const AGAIN =
   /^(?:(?:ok|okay|sorry|please|సరే|సారీ|ప్లీజ్|दीदी|भैया|प्लीज़|प्लीज|अच्छा) )*(?:(?:can you |could you )?(?:say|tell(?: me)?|repeat)(?: (?:it|that|the answer|the price))?(?: once(?: more| again)| again| one more time)|(?:can you |could you )?repeat(?: (?:it|that|the answer|the price))?|come again|pardon(?: me)?|what did you say|(?:ఇది |అది |దాన్ని )?(?:మళ్ళీ|మళ్లీ|ఇంకోసారి|ఇంకొకసారి|మరోసారి|మరొకసారి|తిరిగి)(?: ఒకసారి)? (?:చెప్పు|చెప్పండి|చెప్పవా|చెప్తారా|చెబుతారా|చెప్పగలరా)|ఏమన్నారు|ఏం చెప్పారు|(?:फिर से|फिर|दोबारा|दुबारा|एक बार फिर|एक बार और|वापस)(?: से)?(?: एक बार)? (?:बोलो|बोलिए|बताओ|बताइए|बताना|कहो|कहिए|बोल दो|बता दो)|क्या कहा(?: आपने)?)(?: (?:please|ప్లీజ్|అండి|प्लीज़|प्लीज|जी))*$/iu;
 /** "Say it again." The checked answer is still there, so nothing has to be thought about. */
 export const wantsRepeat = (words: string): boolean =>
-  /^(?:(?:please|సరే|అది|adi) )?(?:malli+|mal+ee|inko ?sari|మళ్ళీ|మళ్లీ)(?: (?:okka ?sari|okasari|ఒక్కసారి|ఒకసారి))? (?:chep+u|chep+andi|chep+ava|చెప్పండి|చెప్పు)(?: please| అండి)?$/iu.test(plain(words)) ||
+  /^(?:(?:please|సరే|అది|adi) )?(?:malli+|mal+ee|inko ?sari|మళ్ళీ|మళ్లీ)(?: (?:okka ?sari|okasari|ఒక్కసారి|ఒకసారి))? (?:chep+u|chep+andi|chep+ava|చెప్పండి|చెప్పు)(?: please| అండి)?$/iu.test(
+    plain(words),
+  ) ||
   AGAIN.test(
     words
       .normalize("NFC")

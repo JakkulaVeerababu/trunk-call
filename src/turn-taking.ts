@@ -69,7 +69,8 @@ export interface Spoken {
 export function sameSentence(before: Spoken, words: string, now: number, pace = PACE): boolean {
   const gap = now - before.at;
   if (gap < 0 || gap >= pace.merge * 2) return false;
-  const a = tokens(before.words), b = tokens(words);
+  const a = tokens(before.words),
+    b = tokens(words);
   if (!a.length || !b.length) return false;
   const digits = (parts: string[]) => parts.join(" ").match(/\p{N}+/gu) ?? [];
   const next = digits(b);
@@ -80,11 +81,14 @@ export function sameSentence(before: Spoken, words: string, now: number, pace = 
   if (before.replied || gap >= pace.merge || full.length < first.length * 0.8) return false;
   if (continues(before.words, words)) return true;
   if (a[0] !== b[0] || b.length < a.length || a.length < 2) return false;
-  const same = a.filter((word,i) => b[i] === word).length;
+  const same = a.filter((word, i) => b[i] === word).length;
   if (same >= Math.ceil(a.length * 0.75)) return true;
   // Telugu ASR sometimes changes aspirated consonants and the final sound of a fragment.
-  return b.length > a.length && a.length <= 4 && a.every((word,i) =>
-    i === a.length - 1 || word === b[i] || (word.length >= 3 && word.slice(1) === b[i]!.slice(1)));
+  return (
+    b.length > a.length &&
+    a.length <= 4 &&
+    a.every((word, i) => i === a.length - 1 || word === b[i] || (word.length >= 3 && word.slice(1) === b[i]!.slice(1)))
+  );
 }
 
 /** Speaking takes about a second for 17 letters, and our reply needs about two seconds to reach their ear. */
@@ -169,7 +173,9 @@ export function clearlySpeaks(language: Language, words: string): boolean {
 export function romanTelugu(words: string): boolean {
   const parts = new Set(tokens(words));
   if (parts.size < 2 || /[^\p{Script=Latin}\p{N}\p{P}\s]/u.test(words)) return false;
-  const speaker = /^(?:naaku|naku|nenu|meeru|nuvvu|evaru|evaridi|evarunnaru|ela|eppudu|ekkada|enduku|emiti|enti|entha|enta|enni|repu|ivala|eeroju|ippudu|ippude|malli|mallii|inka|okasari|ikkada|akkada|ninna|manaki|maku|maaku|telugu|lo)$/;
-  const intent = /^(?:enthal?u?|enta|entandi|cheppu|cheppandi|cheppara|cheppava|cheppagalara|undi|undhi|undaa?|undiandi|unnaru|untundi|untundhi|unnadi|kavali|kaavali|cheyyi|cheyi|cheyyandi|cheyandi|vastunda|padutunda|padtunda|palukutundi|evaru|evarunnaru|eppudu|ekkada|ivvu|chudu)$/;
-  return [...parts].some(w => intent.test(w) && [...parts].some(other => w !== other && speaker.test(other)));
+  const speaker =
+    /^(?:naaku|naku|nenu|meeru|nuvvu|evaru|evaridi|evarunnaru|ela|eppudu|ekkada|enduku|emiti|enti|entha|enta|enni|repu|ivala|eeroju|ippudu|ippude|malli|mallii|inka|okasari|ikkada|akkada|ninna|manaki|maku|maaku|telugu|lo)$/;
+  const intent =
+    /^(?:entha|enta|entandi|cheppu|cheppandi|cheppara|cheppava|cheppagalara|undi|undhi|undaa?|undiandi|unnaru|untundi|untundhi|unnadi|kavali|kaavali|cheyyi|cheyi|cheyyandi|cheyandi|vastunda|padutunda|padtunda|palukutundi|evaru|evarunnaru|eppudu|ekkada|ivvu|chudu)$/;
+  return [...parts].some((w) => intent.test(w) && [...parts].some((other) => w !== other && speaker.test(other)));
 }

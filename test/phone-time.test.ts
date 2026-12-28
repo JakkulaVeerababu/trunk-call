@@ -18,6 +18,9 @@ test("a phone callback can be just a spoken time, including after a request to h
     ["Please call me at nine twenty-five.", "09:25", false],
     ["Call me back at half past ten in the morning", "10:30", false],
     ["Please call me at 9.", "21:00", false],
+    ["Naku saayantram 5:40 ki call cheyyandi", "17:40", false],
+    ["నాకు మధ్యాహ్నం 2 కి ఫోన్ చేయండి", "14:00", false],
+    ["मुझे दोपहर १२ बजे फोन करो", "12:00", false],
     ["Call me at 13:42", "13:42", false],
     ["Okay, hang up and call me at 6:30 p.m.", "18:30", true],
     ["సరే, ఇంకేం అవసరం లేదు. కాల్ కట్ చేయండి. తిరిగి ఫోన్ చేయగలవా? 9:23 కి మళ్ళీ నాకు ఫోన్ చేయండి.", "09:23", true],
@@ -30,6 +33,7 @@ test("a phone callback can be just a spoken time, including after a request to h
   ] as const) {
     assert.deepEqual(phoneTime(text, now), { at: today(expected), hangUp: end }, text);
   }
+  assert.equal(phoneTime("నాకు రాత్రి 2 కి ఫోన్ చేయండి", now)?.at, inIndia("2026-01-16", "02:00"));
   assert.equal(phoneTime("Call me at 12:05 AM tomorrow", now)?.at, inIndia("2026-01-16", "00:05"));
   assert.equal(phoneTime("Call me twelve fifteen", today("23:00"))?.at, inIndia("2026-01-16", "00:15"));
   assert.equal(phoneTime("Call me twelve fifteen", now)?.at, today("12:15"));
@@ -39,6 +43,8 @@ test("relative callbacks use elapsed time, including across midnight IST", () =>
   const late = today("23:58") + 35_000;
   for (const [words, minutes] of [
     ["Call me in ninety minutes", 90],
+    ["naku 5 nimishala tarvatha call cheyyi", 5],
+    ["రెండు గంటలు తర్వాత ఫోన్ చేయండి", 120],
     ["Call me after 2 mins", 2],
     ["Please ring me in half an hour", 30],
     ["నాకు ఐదు నిమిషాల తర్వాత ఫోన్ చేయండి", 5],
@@ -52,6 +58,9 @@ test("relative callbacks use elapsed time, including across midnight IST", () =>
 
 test("a negative, invalid or uncertain time does not authorize a callback", () => {
   for (const words of [
+    "Naku 5 minutes tarvata call cheyyaku",
+    "నాకు రాత్రి 12 కి కాల్ చేయండి",
+    "मुझे रात १२ बजे कॉल करो",
     "Call me at 25:00",
     "Call me at 10:60",
     "Call me at 9 or 10",
@@ -137,6 +146,48 @@ test("repeat, then goodbye, keep the first scheduled call and any distinct schem
     line.keeper.of(owner).map((w) => [w.id, w.nextAt]),
     before,
   );
+});
+
+test("two different reminders 1.7 seconds apart both survive the next utterance", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const api = t.mock.method(globalThis, "fetch", async () => assert.fail("no network"));
+  const line = offlinePhone();
+  t.after(line.finish);
+  await line.turn("Remind me tomorrow at 9 AM to submit my PM Kisan form");
+  const first = line.keeper.of(owner)[0]!;
+  assert.ok(first);
+  t.mock.timers.tick(1700);
+  await line.turn("Remind me to submit my crop insurance form tomorrow at 14:45");
+  const tasks = line.keeper.of(owner);
+  assert.equal(tasks.length, 2);
+  assert.equal(tasks[0]!.id, first.id);
+  assert.deepEqual(
+    tasks.map((w) => w.nextAt),
+    [inIndia("2026-01-16", "09:00"), inIndia("2026-01-16", "14:45")],
+  );
+  assert.equal(api.mock.callCount(), 0);
+});
+
+test("adjacent minutes remain distinct and failed edits preserve the original reservation", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const line = offlinePhone();
+  t.after(line.finish);
+  await line.turn("Call me at 9:50 am");
+  await line.turn("Call me at 9:51 am");
+  const [a, b] = line.keeper.of(owner);
+  assert.ok(a && b);
+  assert.equal(b.nextAt - a.nextAt, minute);
+  const original = structuredClone(a);
+  assert.equal(await line.keeper.addCallbackSubject(a.id, { ...owner, id: "another" }, "buy rice"), null);
+  const write = t.mock.method(line.keeper, "flush", async () => false);
+  assert.equal(await line.keeper.addCallbackSubject(a.id, owner, "buy rice"), null);
+  assert.deepEqual(a, original);
+  write.mock.restore();
+  const updated = await line.keeper.addCallbackSubject(a.id, owner, "buy rice");
+  assert.equal(updated?.id, a.id);
+  assert.equal(updated?.about, "buy rice");
+  assert.equal(updated?.deadline, undefined);
+  assert.equal(line.keeper.of(owner).length, 2);
 });
 
 test("a storage failure never confirms or hangs up with a false promise", async (t) => {

@@ -217,7 +217,7 @@ test("a tool that does not exist gets a second try before the caller has to repe
       },
     };
     const line = phone();
-    await line.turn("will it rain in Kurnool tomorrow");
+    await line.turn("will it rain near Kurnool tomorrow afternoon");
     if (again) await until(() => line.searches.length > 0);
     assert.deepEqual(line.heard, [again ? "Checking." : "Please repeat what you want me to look up."]);
     assert.equal(asked, 2);
@@ -636,7 +636,7 @@ test("with three requests nothing between the two answers gets lost", async () =
               : lookUp("Checking the rain.", "Will it rain in Gaya tomorrow"),
   };
   const line = phone("English", undefined, { ...WHOLE, cue: 60_000, both: 20_000 });
-  await line.turn("will it rain in Gaya tomorrow");
+  await line.turn("will it rain near Gaya tomorrow afternoon");
   await until(() => line.searches.length > 0);
   await line.turn("and remind me to take the medicine");
   const reply = await line.turn("and when does the school open");

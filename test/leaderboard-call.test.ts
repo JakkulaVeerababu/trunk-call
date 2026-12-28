@@ -8,7 +8,7 @@ import type { OperatorBrowser } from "../src/operator/browser.ts";
 import { contestPage } from "../src/operator/leaderboard.ts";
 import { PhoneDesk } from "../src/phone.ts";
 
-const question = "sarvam year end hackathon top place lo evaru unnaru";
+const question = "sarvam year end hackathon top 3 lo evaru unnaru";
 const telugu = "సర్వం ఇయర్ ఎండ్ హ్యాకథాన్ లో టాప్ ప్లేస్ లో ఎవరు ఉన్నారు?";
 
 function sample() {

@@ -33,6 +33,7 @@ jobs:
       - run: npm run lint
       - run: npm run eval:offline
       - run: npm run eval:pilot
+      - run: npm run eval:reliability
       - run: npm run eval:audit
 
   tests:

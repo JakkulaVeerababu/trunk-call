@@ -487,6 +487,42 @@ test("who made this service is told from what we know, and never looked up", asy
   assert.match(line.heard.join(" "), /Elite Forces made me/);
   assert.equal(line.events.filter((event) => event.type === "task").length, 0);
   await line.hangUp();
+  // A film can end in the same word.
+  stub = { operator: () => lookUp("Checking.", "Who made the movie Thank You?") };
+  const film = phone();
+  await film.turn("who made the movie Thank You");
+  await until(() => film.searches.length > 0);
+  assert.doesNotMatch(film.heard.join(" "), /Elite Forces/);
+  await film.hangUp();
+});
+
+test("a reminder with a subject is kept when a plain callback is set for the same time", async () => {
+  const at = (about: string) => tool("remind_me", { say: "", about, in_minutes: 90 });
+  stub = { operator: (last) => (/tablet/.test(last) ? at("take the sugar tablet") : at("call back")) };
+  const line = phone();
+  await line.listen(await line.turn("call me in ninety minutes"));
+  await line.listen(await line.turn("and in ninety minutes remind me to take the sugar tablet"));
+  assert.deepEqual(line.promised(), ["take the sugar tablet"], "one ring, and it says what it is for");
+  await line.hangUp();
+});
+
+test("after a lookup that failed, the operator may say so without looking again", async () => {
+  stub = {
+    operator: (last) =>
+      /could not get it/.test(last)
+        ? say("I could not find it.")
+        : /did you find/.test(last)
+          ? say("No, I could not find any information about him.")
+          : lookUp("Checking.", "Who is Ramu Pottela"),
+  };
+  const line = phone();
+  const reply = await line.turn("who is Ramu Pottela");
+  await until(() => line.searches.length > 0);
+  line.searches.shift()!();
+  await line.listen(reply);
+  assert.match((await line.turn("so did you find him or not")).say, /^No, I could not find/);
+  assert.equal(line.searches.length, 0);
+  await line.hangUp();
 });
 
 test("nobody hears that nothing was found when nothing was looked up", async () => {

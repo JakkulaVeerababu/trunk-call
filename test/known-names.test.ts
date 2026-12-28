@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { knownName } from "../src/operator/known-names.ts";
+import { knownName, namesPlace } from "../src/operator/known-names.ts";
 
 const model = (text: string) => async () => ({ text });
 const wikipedia = (title: string | null) =>
@@ -24,6 +24,27 @@ test("an ordinary person never becomes somebody famous", async () => {
   // The model may only spell the name in another way, and then no encyclopedia has it.
   assert.equal(await knownName("", goal, undefined, model("Ramakrishna Potella"), wikipedia("Ramakrishna")), null);
   assert.equal(await knownName("", goal, undefined, model("Ramakrishna Potella"), wikipedia(null)), null);
+});
+
+test("every part of a longer name must fit, and nothing else may be in the question", async () => {
+  for (const [said, goal, name, title] of [
+    ["సురేష్ రెడ్డి ఎవరు", "Who is Suresh Reddy?", "Kiran Kumar Reddy", "N. Kiran Kumar Reddy"],
+    ["వెంకట రెడ్డి ఎవరు", "Who is Venkata Reddy?", "Venkat Reddy", "Komatireddy Venkat Reddy"],
+    ["", "Who is Rajasekhar Reddy, MLA of Nandikotkur?", "Y. S. Rajasekhara Reddy", "Y. S. Rajasekhara Reddy"],
+    ["", "Who is Helen Mask and what did he invent?", "Elon Musk", "Elon Musk"],
+    ["", "Who is Ramesh Pottela and is he in Modi's party?", "Narendra Modi", "Narendra Modi"],
+  ] as const)
+    assert.equal(await knownName(said, goal, undefined, model(name), wikipedia(title)), null, goal);
+});
+
+test("a village counts as named in any script, but not under its misheard name", () => {
+  for (const words of [
+    "పశ్చిమ గోదావరి జిల్లా దొమ్మేరులో వంకాయ ధర 33 రూపాయలు",
+    "Dommeru's usual price is 33 rupees",
+    "दोम्मेरू में बैंगन का भाव 33 रुपये है",
+  ])
+    assert.equal(namesPlace(words, "Dommeru", "West Godavari"), true, words);
+  assert.equal(namesPlace("అక్కడ వంకాయ ధర 33 రూపాయలు", "Dommeru", "West Godavari"), false);
 });
 
 test("nothing is asked for other questions, and a name that is right already stays", async () => {

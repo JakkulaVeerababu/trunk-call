@@ -322,6 +322,7 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
           : deps.findTown(task.local ?? "", listed.state, undefined, signal).catch(() => null));
     signal?.throwIfAborted();
     if (town) {
+      if (ready.assumed && sound(town.name) !== sound(ready.assumed.split(" in ")[0]!)) delete ready.assumed;
       ready.places = [
         town,
         ...ready.places.filter(

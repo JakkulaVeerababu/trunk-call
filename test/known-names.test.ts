@@ -11,6 +11,8 @@ test("a famous name that was misheard is put right, if it sounds alike and an en
     ["క్రోడింగర్ అంటే ఎవరు?", "Who is Krodinger?", "Erwin Schrödinger"],
     ["హెలన్ మాస్క్ ఎవరు?", "Who is Helen Mask?", "Elon Musk"],
     ["విరాట్ కోయిలీ ఎవరు", "Who is Virat Koyili?", "Virat Kohli"],
+    // The planner wrote another name than the one that was heard.
+    ["క్రోడింగర్ అంటే ఎవరు?", "Who is Steven Crowder?", "Erwin Schrödinger"],
   ] as const)
     assert.equal(await knownName(said, goal, undefined, model(`${name}.`), wikipedia(name)), name);
 });

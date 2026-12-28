@@ -1,7 +1,7 @@
 import { type ChatRequest, chat } from "../sarvam/chat.ts";
 import { personIn } from "../sarvam/scout.ts";
 import { findArticle } from "./encyclopedia.ts";
-import { distance } from "./letters.ts";
+import { distance, englishLetters } from "./letters.ts";
 import { sound } from "./sound.ts";
 
 const TASK =
@@ -41,10 +41,16 @@ export async function knownName(
   const name = text.trim().replace(/[."]+$/g, "");
   if (!/^[\p{Script=Latin}\p{M} .'-]{3,60}$/u.test(name) || /unknown/i.test(name)) return null;
   if (sound(plain(name)) === sound(heard)) return null;
-  // "Krodinger" is only the last name of Erwin Schrödinger.
+  // "Krodinger" is only the last name of Erwin Schrödinger. The planner may have written it as Crowder,
+  // so the caller's own words count as well.
   const parts = name.split(/\s+/);
   const [last] = parts.slice(-1);
-  if (!close(heard, name) && !(heard.split(" ").length < parts.length && close(heard, last!))) return null;
+  const own = englishLetters(said)
+    .split(/[^\p{L}]+/u)
+    .filter((word) => word.length > 3);
+  const pairs = own.map((word, at) => `${word} ${own[at + 1] ?? ""}`.trim());
+  if (![heard, ...pairs].some((one) => close(one, name)) && ![heard, ...own].some((one) => close(one, last!)))
+    return null;
   const found = await article(name, signal);
   const title = found?.title.replace(/ - Wikipedia$/, "").replace(/\s*\(.*\)$/, "") ?? "";
   return sound(plain(title)).includes(sound(plain(last!))) ? title : null;

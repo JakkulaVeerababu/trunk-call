@@ -93,7 +93,8 @@ test("two states share the village name, so the caller decides before any price 
         siteId: "mandis",
         search: "Dommeru",
         item: "Tomato",
-        home: ["Andhra Pradesh"],
+        // Telugu is spoken in both states, so the language does not decide.
+        home: ["Andhra Pradesh", "Telangana"],
       },
       {
         signal: stop.signal,
@@ -125,4 +126,25 @@ test("two states share the village name, so the caller decides before any price 
     assert.equal(asks.length, 1);
     assert.match(asks[0]!, /Which state.*Andhra Pradesh or Telangana/);
   }
+});
+
+test("the live state page is read with its menu and its rows by size", async () => {
+  const live = [
+    "Andhra Pradesh today's Vegetable Price | View History data",
+    "Select Date: < 25/Dec/2026",
+    "Vegetable Price Retail Price Units",
+    "Onion Big ₹34 ₹37 - 44 1kg",
+    "Brinjal ₹33 ₹36 - 43 1kg",
+    "Brinjal (Big) ₹66 ₹73 - 86 1kg",
+  ].join("\n");
+  const found = statePriceAnswer("Brinjal", live, place.state, "Price of brinjal in Dommeru", now)!;
+  assert.match(found.answer, /₹33 per kg.*₹36 to ₹43/);
+  assert.deepEqual(found.quotes[0], "Andhra Pradesh today's Vegetable Price");
+  const page = async (item: string, body: string) =>
+    (await currentPricePage(place, item, async (url) => ({ text: url === state ? body : "" }), now, "price"))?.url;
+  assert.equal(await page("Brinjal", live), state);
+  assert.equal(await page("Onion", live), state, "only rows by size, so the page is read by the model");
+  assert.equal(await page("Ginger", live), undefined);
+  assert.equal(await page("Brinjal", live.replace("25/Dec", "12/Dec")), undefined);
+  assert.equal(await page("Brinjal", live.replace("Andhra Pradesh", "Odisha")), undefined);
 });

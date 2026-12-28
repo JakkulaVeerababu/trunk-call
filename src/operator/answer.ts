@@ -96,16 +96,42 @@ const inState = (words: string, state: string) =>
   !!state &&
   (sound(words).includes(sound(state)) || !!SHORT_STATES[state]?.test(words.replace(/\bandhra\b/gi, "andhra")));
 
-/** A language or a market that reports prices can rank suggestions. Neither identifies the caller's village. */
-function narrowPlaces(places: Place[], words: string): Place[] {
+const one = (places: Place[], part: (place: Place) => string) => new Set(places.map(part)).size === 1;
+
+/**
+ * What the caller said comes first. Without a state or a district, "Sitapur" is the district town and not one of
+ * nine villages, and a Tamil caller's Palani is the one in Tamil Nadu. The answer names the state, so they can object.
+ */
+function narrowPlaces(places: Place[], words: string, home: string[] = []): Place[] {
   const states = places.filter((place) => inState(words, place.state));
   const candidates = states.length ? states : places;
   const districts = candidates.filter(
     (place) =>
-      place.district && sound(place.name) !== sound(place.district) && sound(words).includes(sound(place.district)),
+      place.district &&
+      (sound(place.name) !== sound(place.district)
+        ? sound(words).includes(sound(place.district))
+        : sound(words).includes(sound(`${place.district} district`))),
   );
-  return districts.length ? districts : candidates;
+  if (districts.length) return districts;
+  const near = states.length ? candidates : candidates.filter((place) => home.includes(place.state));
+  const towns = near.filter((place) => sound(place.name) === sound(place.district));
+  if (towns.length && one(towns, (place) => `${place.district}, ${place.state}`)) return towns;
+  return near.length && one(near, (place) => place.state) ? near : candidates;
 }
+
+/** "Koraput district", in the English of what the caller said. */
+const districtSaid = (words: string): string =>
+  /\b([A-Z][a-z]+(?: [A-Z][a-z]+)?) (?:district|jilla|zilla)\b/.exec(words)?.[1] ?? "";
+
+/** Only the caller can ask for a wholesale rate. The planner writes "mandi" for any price of a crop. */
+const WHOLESALE = /mandi|manti|mamdi|mandee|whole ?sale|hol ?sel|\bt?h?ok\b|quint|kvint|kuint|modal|apmc/i;
+const asAsked = (goal: string, words = "") =>
+  !words.trim() || WHOLESALE.test(words)
+    ? goal
+    : goal
+        .replace(/\b(?:wholesale|modal|apmc)\s+/gi, "")
+        .replace(/\s+(?:mandi|apmc)\b(?:\s+(?:market|yard))?/gi, "")
+        .replace(/\s+per quintal\b/gi, "");
 
 interface Prepared extends Task {
   clarify?: string;
@@ -269,7 +295,21 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
     }
     if (places[0]) {
       const evidence = task.words?.trim() || task.said?.trim() || task.goal;
-      places = narrowPlaces(places, evidence);
+      const states = new Set(places.map((place) => place.state));
+      places = narrowPlaces(places, evidence, task.home);
+      // Jeypore of Koraput was written as Jaipur, a name that other districts have. The district they said has a price page too.
+      const district = districtSaid(context);
+      if (
+        PRICE_SITES.has(task.siteId) &&
+        task.state &&
+        district &&
+        places.length > 1 &&
+        !places.some((place) => sound(place.district) === sound(district) || sound(place.name) === sound(district))
+      )
+        places = [{ name: heard, district, state: task.state }];
+      const [taken] = places;
+      if (states.size > 1 && one(places, (place) => place.state) && !inState(evidence, taken!.state))
+        ready.goal = `${ready.goal} The caller means ${taken!.name} in ${taken!.state}, so name the state.`;
       ready.places = places;
       ready.search = task.search.replace(heard, places[0]!.name);
       if (places.some((place) => place.state !== places[0]!.state)) {
@@ -284,7 +324,8 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
   // Which page has a current price changes from day to day, so it is worked out each time.
   if (ready.places?.[0] && task.item && PRICE_SITES.has(task.siteId)) {
     const first = ready.places[0];
-    const page = await deps.findPrice(first, task.item, undefined, undefined, task.goal).catch(() => null);
+    ready.goal = asAsked(ready.goal, task.words);
+    const page = await deps.findPrice(first, task.item, undefined, undefined, ready.goal).catch(() => null);
     if (signal?.aborted) {
       await page?.browser?.close();
       signal.throwIfAborted();
@@ -309,12 +350,19 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
           hint: page.note,
           ...(page.browser ? { page: page.browser } : {}),
           ...(page.url.startsWith("https://vegetablemarketprice.com/")
-            ? { read: (text: string) => statePriceAnswer(item, text, first.state, task.goal, new Date()) }
+            ? { read: (text: string) => statePriceAnswer(item, text, first.state, ready.goal, new Date()) }
             : {}),
         }
       : ready;
   }
   // Two villages of one name in a state: only the caller can say which. A town that gives its district its name is the one meant.
+  // Everybody means the town of Kovvur, and not a village with its name. The map knows which one is the town.
+  if (hospital && localTown && ready.places && ready.places.length > 1) {
+    const town = await localTown;
+    signal?.throwIfAborted();
+    const listed = town && ready.places.filter((place) => sound(place.district) === sound(town.district));
+    if (listed?.length) ready.places = listed;
+  }
   const [best, ...rest] = ready.places ?? [];
   const undecided =
     !!best &&
@@ -341,11 +389,10 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
     // A district the caller named has already decided which town it is.
     const [listed] = ready.places;
     const named = sound(task.words ?? "").includes(sound(listed.district));
-    const town = named
-      ? null
-      : await (localTown && listed.state === task.state
-          ? localTown
-          : deps.findTown(task.local ?? "", listed.state, undefined, signal).catch(() => null));
+    const found = await (localTown && listed.state === task.state
+      ? localTown
+      : deps.findTown(task.local ?? "", listed.state, undefined, signal).catch(() => null));
+    const town = found && named && sound(found.district) !== sound(listed.district) ? null : found;
     signal?.throwIfAborted();
     if (town) {
       if (ready.assumed && sound(town.name) !== sound(ready.assumed.split(" in ")[0]!)) delete ready.assumed;
@@ -468,7 +515,16 @@ export async function answerTask(
     const reply = await bounded(hooks.ask(ready.clarify), hooks.signal);
     waiting = Date.now() - start;
     hooks.signal.throwIfAborted();
-    const selected = narrowPlaces(ready.places, reply);
+    // A common name has more places than the list keeps. With the district they said, theirs comes first.
+    const again = await bounded(
+      deps.findPlaces(ready.places[0]!.name, `${task.goal} ${reply}`, undefined, task.home).catch(() => []),
+      AbortSignal.any([hooks.signal, AbortSignal.timeout(6000)]),
+    ).catch(() => []);
+    hooks.signal.throwIfAborted();
+    let selected = narrowPlaces(again.length ? again : ready.places, reply);
+    const district = districtSaid(reply);
+    if (district && ready.state && task.item && selected.every((one) => sound(one.district) !== sound(district)))
+      selected = [{ name: selected[0]!.name, district, state: ready.state }];
     const first = selected[0]!;
     const unclear = "I couldn't confirm which place you meant. Please give the village, district and state together.";
     if (
@@ -486,7 +542,7 @@ export async function answerTask(
           {
             ...task,
             state: first.state,
-            words: reply,
+            words: `${task.words ?? ""} ${reply}`.trim(),
             goal: `${task.goal} The caller confirmed ${first.name}, ${first.district}, ${first.state}.`,
           },
           { ...deps, findPlaces: async () => selected },

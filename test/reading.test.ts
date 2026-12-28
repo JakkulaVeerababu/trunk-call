@@ -276,7 +276,9 @@ test("a reporting market in one state cannot choose between two villages of the 
     ["Odisha"],
     "the caller named the state",
   );
-  assert.deepEqual((await run({ home: ["Odisha"] })).asked, [], "language alone is not enough");
+  // "Which state is Khanna in?" is a strange question to a Punjabi caller. The answer names the state instead.
+  assert.deepEqual((await run({ home: ["Odisha"] })).asked, ["Odisha"], "their language is spoken in one of the two");
+  assert.deepEqual((await run({ home: ["Odisha", "Gujarat"] })).asked, [], "or in both, and then it decides nothing");
   assert.deepEqual((await run({ state: "Gujarat" })).asked, [], "a model's guess is not enough");
   assert.deepEqual((await run({ words: "Gondal in Rajkot district" })).asked, ["Gujarat"]);
   const none = await run({}, [odisha, gujarat], false);

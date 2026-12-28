@@ -260,13 +260,13 @@ export async function currentPricePage(
     },
     {
       url: district,
-      note: `${place.name} has no current price of its own for ${item}. This page has ${place.district} district. Give the newest price for ${item} and name the mandi it is from.`,
+      note: `${place.name} has no current price of its own for ${item}, so say that. This page has ${place.district} district. Give the newest price for ${item} and name the mandi it is from.`,
       good: fresh,
     },
     {
       url: statePage(place.state),
-      note: `This is the usual price in ${place.state}, not a local quote. Use the exact crop row, the date, state and unit. The first column is the market price. The second is the shop's retail range. ${retail(goal) ? "Give only the retail range." : "Give both prices with their labels."}`,
-      good: (text) => !!statePriceAnswer(item, text, place.state, goal, now),
+      note: `This is the usual price in ${place.state}, not a local quote. Use the row called ${item}, not another kind of it. If there are only rows by size, use the big one and say so. Give the date, the state and the unit. The first column is the market price. The second is the shop's retail range. ${retail(goal) ? "Give only the retail range." : "Give both prices with their labels."}`,
+      good: (text) => listsCrop(item, text, place.state, now),
     },
   ];
   // Without a district only the state's page can be found.
@@ -305,6 +305,20 @@ export async function currentPricePage(
   return { url: choices[found]!.url, note: choices[found]!.note, ...(browser ? { browser } : {}) };
 }
 
+/** "Rajasthan today's Vegetable Price", without the menu that follows it on the same line. */
+const STATE_TITLE = /^([A-Z][A-Za-z ]{2,44}) today['’]s vegetable price(?= ?\||$)/i;
+
+/** True if the page has today's or a recent list of this state with the crop in it, in whatever sizes. */
+function listsCrop(item: string, text: string, state: string, now: Date): boolean {
+  const lines = text.split("\n").map((line) => line.replace(/\s+/g, " ").trim());
+  const title = lines.map((line) => STATE_TITLE.exec(line)?.[1]).find(Boolean);
+  const day = lines.map(stateDate).find(Boolean);
+  const age = day ? ageInDays(day, now) : null;
+  if (!title || label(title) !== label(state) || age === null || age < 0 || age > CURRENT_DAYS) return false;
+  const names = namesOf(item);
+  return lines.some((line) => vegetableRow(line) && names.some((name) => hasWords(firstCell(line), name)));
+}
+
 /** The state's usual price of one vegetable, word for word from its row. No model has to copy the columns. */
 export function statePriceAnswer(
   item: string,
@@ -314,18 +328,18 @@ export function statePriceAnswer(
   now?: Date,
 ): { answer: string; quotes: string[] } | null {
   const lines = text.split("\n").map((line) => line.replace(/\s+/g, " ").trim());
-  const title = lines.find((line) => /^[A-Z][A-Za-z ]{2,44} today['’]s vegetable price$/i.test(line));
+  const title = lines.map((line) => STATE_TITLE.exec(line)).find(Boolean);
   const heading = lines.find((line) => VEGETABLE_HEADING.test(line) && line.length < 80);
   const dates = lines.filter((line) => !!stateDate(line));
   const day = dates[0];
   const names = namesOf(item);
-  const rows = lines
-    .map(vegetableRow)
-    .filter((row) => row !== null)
-    .filter((row) => names.includes(stem(row.item.replace(/\(.*?\)/g, ""))));
+  const all = lines.map(vegetableRow).filter((row) => row !== null);
+  // "Brinjal" and "Brinjal (Big)" are two rows, and the plain one was asked for.
+  const plain = all.filter((row) => names.includes(stem(row.item)));
+  const rows = plain.length ? plain : all.filter((row) => names.includes(stem(row.item.replace(/\(.*?\)/g, ""))));
   const [row] = rows;
   if (!title || !heading || !day || !row || rows.length !== 1 || wholesale(goal)) return null;
-  const state = title.replace(/ today['’]s vegetable price$/i, "");
+  const state = title[1]!;
   if (expectedState && label(state) !== label(expectedState)) return null;
   if (new Set(dates.map(stateDate)).size > 1) return null;
   const iso = stateDate(day)!;
@@ -342,7 +356,7 @@ export function statePriceAnswer(
     answer: retail(goal)
       ? `On ${when}, the usual retail price of ${item} in ${state} state was ${range}.`
       : `On ${when}, the usual market price of ${item} in ${state} state is ${rupees(row.market)} per kg. The retail price in shops is ${range}.`,
-    quotes: [title, day, heading, row.row],
+    quotes: [title[0], day, heading, row.row],
   };
 }
 

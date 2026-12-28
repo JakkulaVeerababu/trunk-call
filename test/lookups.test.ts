@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answerDeps, prepare } from "../src/operator/answer.ts";
+import { answerDeps, answerTask, prepare } from "../src/operator/answer.ts";
 import { hospitalPage, isPublic, placeOnMap, townCalled } from "../src/operator/hospitals.ts";
+import { placesNamed, withoutSilentA } from "../src/operator/placenames.ts";
 import { Routes } from "../src/operator/routes.ts";
 import { asksWhereNow, isStation, timetablePage } from "../src/operator/trains.ts";
 
@@ -269,7 +270,7 @@ test("a spelling that only exists in another state does not win over the place a
   };
   // Two states have a Kalna, so the caller chooses between them. Kalana is not offered.
   assert.match((await ask([], "West Bengal"))!, /Which state is Kalna in, Uttar Pradesh or West Bengal/);
-  assert.match((await ask(["West Bengal"], ""))!, /Which state is Kalna in/);
+  assert.equal(await ask(["West Bengal"], ""), "West Bengal", "a Bengali caller is not asked which state");
   assert.equal(await ask(["Gujarat"], ""), "Gujarat", "at home there is a Kalana");
   assert.equal(await ask(["Kerala"], ""), "Gujarat", "nothing speaks for either of them");
   // Jeypore was opened as Jaipur, because that district sounds the same.
@@ -293,6 +294,42 @@ test("a spelling that only exists in another state does not win over the place a
     },
   );
   assert.equal(jeypore.places?.[0]?.state, "Odisha");
+});
+test("a district town is taken at once, and its name works as an answer too", async () => {
+  const at = (district: string, state: string) => ({ name: "Sitapur", district, state });
+  const list = [at("Rewa", "Madhya Pradesh"), at("Supaul", "Bihar"), at("Sitapur", "Uttar Pradesh")];
+  const home = ["Uttar Pradesh", "Bihar", "Madhya Pradesh"];
+  const ask = async (words: string, over: object = {}) => {
+    const goals: string[] = [];
+    const ready = await prepare(
+      {
+        goal: "Brinjal price in Sitapur mandi",
+        words,
+        siteId: "mandis",
+        item: "Brinjal",
+        search: "Sitapur",
+        home,
+        ...over,
+      },
+      {
+        ...answerDeps({ routes: new Routes(null) }),
+        findPlaces: async () => list,
+        findPrice: async (_place, _item, _open, _now, goal) => {
+          goals.push(goal!);
+          return null;
+        },
+      },
+    );
+    return { place: ready.places?.[0], clarify: ready.clarify, goal: goals[0] };
+  };
+  const plain = await ask("sitapur men baingan ka ret");
+  assert.deepEqual([plain.place?.district, plain.clarify], ["Sitapur", undefined]);
+  // The planner wrote "mandi". The caller did not, so the usual price of the state may answer too.
+  assert.match(plain.goal!, /^Brinjal price in Sitapur The caller means Sitapur in Uttar Pradesh, so name the state/);
+  assert.match((await ask("sitapur mandi men baingan ka ret")).goal!, /Sitapur mandi/);
+  assert.equal((await ask("sitapur, rewa jila")).place?.district, "Rewa");
+  assert.match((await ask("sitapur", { home: ["Kerala"] })).clarify!, /Which state is Sitapur in/);
+  assert.equal((await ask("Sitapur district, Uttar Pradesh", { home: [] })).place?.district, "Sitapur");
 });
 test("a silent post office list never turns a village into a town of another district", async () => {
   const at = (district: string, lat: number, importance: number) => ({
@@ -334,4 +371,60 @@ test("when villages share a name, the first one's forecast is not read without a
   assert.deepEqual(opened, []);
   await ask("Will it rain tomorrow in Gudur, Nellore district?");
   assert.deepEqual(opened, ["Nellore"]);
+});
+test("a vowel that Hindi writes and nobody says does not hide the town", async () => {
+  const asked: string[][] = [];
+  const office = async (names: string[]) => {
+    asked.push(names);
+    return names.includes("mahmudabad") ? [{ name: "Mahmudabad", district: "Sitapur", state: "Uttar Pradesh" }] : [];
+  };
+  assert.equal((await placesNamed("mahamudabad", "", office))[0]?.district, "Sitapur");
+  assert.equal(asked.length, 2, "the silent vowel is only tried when the name as written is unknown");
+  assert.deepEqual(withoutSilentA("Dommeru"), []);
+});
+test("a district named in the reply is found even if the first list was full", async () => {
+  const at = (district: string) => ({ name: "Kothapalli", district, state: "Andhra Pradesh" });
+  const opened: string[] = [];
+  const stop = new AbortController();
+  const lookup = answerTask(
+    { goal: "Rain in Kothapalli tomorrow", siteId: "villageweather", search: "Kothapalli", home: ["Andhra Pradesh"] },
+    { signal: stop.signal, ask: async () => "Kurnool district", emit: () => {}, confirm: async () => false },
+    {
+      routes: new Routes(null),
+      findPlaces: async (_name, words) =>
+        /Kurnool/.test(words) ? [at("Kurnool"), at("Krishna")] : [at("Krishna"), at("Guntur")],
+      findForecast: async (place) => {
+        opened.push(place.district);
+        stop.abort();
+        return null;
+      },
+    },
+  );
+  await assert.rejects(lookup, { name: "AbortError" });
+  assert.deepEqual(opened, ["Kurnool"]);
+});
+test("the district the caller said decides, even when its place is written differently", async () => {
+  const opened: object[] = [];
+  const ready = await prepare(
+    {
+      goal: "Price of brinjal in Jaipur",
+      words: "jayapurare baigana dara kete? = What is the price of brinjal in Jeypore? Koraput district.",
+      siteId: "prices",
+      item: "Brinjal",
+      search: "Jaipur",
+      state: "Odisha",
+      home: ["Odisha"],
+    },
+    {
+      ...answerDeps({ routes: new Routes(null) }),
+      findPlaces: async () =>
+        ["Balasore", "Cuttack"].map((district) => ({ name: "Jaipur", district, state: "Odisha" })),
+      findPrice: async (place) => {
+        opened.push(place);
+        return null;
+      },
+    },
+  );
+  assert.equal(ready.clarify, undefined);
+  assert.deepEqual(opened, [{ name: "Jaipur", district: "Koraput", state: "Odisha" }]);
 });

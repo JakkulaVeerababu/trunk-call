@@ -35,6 +35,12 @@ export function spellings(name: string): string[] {
   return [...found].filter((item) => item.length >= 3).slice(0, 10);
 }
 
+/** Hindi writes महमूदाबाद with a vowel after the h that nobody says. Each form leaves one such "a" out. */
+export const withoutSilentA = (name: string): string[] =>
+  [...name.toLowerCase().matchAll(/(?<=[aeiou][^aeiou\W])a(?=[^aeiou\W][aeiou])/g)]
+    .map(({ index }) => `${name.slice(0, index)}${name.slice(index + 1)}`.toLowerCase())
+    .slice(0, 3);
+
 export type Fetcher = (names: string[]) => Promise<Place[]>;
 
 interface PostOfficeList {
@@ -128,11 +134,15 @@ export async function placesNamed(
 ): Promise<Place[]> {
   const wanted = sound(name);
   if (wanted.length < 3) return [];
-  const found = await fetcher(spellings(name)).catch(() => []);
   const places = new Map<string, Place>();
-  for (const place of found)
-    if (sound(place.name.replace(/\(.*?\)|\b(s\.?o|b\.?o|h\.?o)\b\.?/gi, "")) === wanted)
-      places.set(`${place.name}|${place.district}|${place.state}`, place);
+  const collect = async (spelled: string[], sounds: string[]) => {
+    for (const place of await fetcher(spelled).catch(() => []))
+      if (sounds.includes(sound(place.name.replace(/\(.*?\)|\b(s\.?o|b\.?o|h\.?o)\b\.?/gi, ""))))
+        places.set(`${place.name}|${place.district}|${place.state}`, place);
+  };
+  await collect(spellings(name), [wanted]);
+  const quiet = withoutSilentA(name);
+  if (!places.size && quiet.length) await collect(quiet, quiet.map(sound));
   const said = words.split(/[^A-Za-z]+/).map(sound);
   const mentioned = (place: Place) =>
     Number(said.includes(sound(place.district))) * 4 +

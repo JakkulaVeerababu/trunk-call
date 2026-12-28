@@ -98,6 +98,7 @@ import { sound } from "./operator/sound.ts";
 import { misspoken, otherTongue } from "./operator/spoken.ts";
 import { twoQuestions } from "./operator/two-questions.ts";
 import { CALLBACK_ONLY, phoneTime, savePhoneTime } from "./phone-time.ts";
+import { placeQuestion } from "./place-question.ts";
 import { CHECK_AGAIN_MINUTES, reminderReply } from "./reminder-reply.ts";
 import { type Replay, saveReplay, Tape } from "./replay.ts";
 import { chat, type Message, type Tool } from "./sarvam/chat.ts";
@@ -296,7 +297,7 @@ const CALLBACK_TOOLS: Tool[] = [
           about: {
             type: "string",
             description:
-              "What they are waiting for, in English, to follow the words 'when': onion in Gondal goes above 2000 rupees a quintal. With test answer, only what they want to know: the uses of neem oil",
+              "What they are waiting for, in English, to follow the words 'when': onion in Gondal goes above 2000 rupees a quintal, or rain in Gaya the next day. The next day is one day, so never add the day after it. With test answer, only what they want to know: the uses of neem oil",
           },
           test: {
             type: "string",
@@ -3629,7 +3630,7 @@ export class Call {
   }
 
   private async askCaller(question: string): Promise<string> {
-    const reply = await this.askAndWait("ask", question);
+    const reply = await this.askAndWait("ask", question, placeQuestion(question, this.language, this.asked?.local));
     if (!reply) return "(no answer)";
     const clean = reply.audio ? await fieldValue(reply.audio, question, this.language).catch(() => null) : null;
     const written = async (text: string) => {

@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { LANGUAGES, languageById } from "../src/config.ts";
 import { answerDeps, answerTask, prepare } from "../src/operator/answer.ts";
 import { hospitalPage, isPublic, placeOnMap, townCalled } from "../src/operator/hospitals.ts";
-import { placesNamed, withoutSilentA } from "../src/operator/placenames.ts";
+import { closestPlace, placesNamed, withoutSilentA } from "../src/operator/placenames.ts";
 import { Routes } from "../src/operator/routes.ts";
 import { asksWhereNow, isStation, timetablePage } from "../src/operator/trains.ts";
+import { placeQuestion } from "../src/place-question.ts";
 
 /** A small stand-in for the train website: suggestions, and stops in order. */
 const TRAINS: Record<string, [string, string[]]> = {
@@ -309,6 +311,7 @@ test("a spelling that only exists in another state does not win over the place a
         name.toLowerCase() === "jeypore"
           ? [at("Jeypore(K)", "Koraput", "Odisha")]
           : [at("Jaipur", "Jaipur", "Rajasthan")]) as never,
+      findClosest: async () => assert.fail("the two spellings are one name"),
       findPrice: async () => null,
     },
   );
@@ -446,4 +449,117 @@ test("the district the caller said decides, even when its place is written diffe
   );
   assert.equal(ready.clarify, undefined);
   assert.deepEqual(opened, [{ name: "Jaipur", district: "Koraput", state: "Odisha" }]);
+});
+test("the question for the district is asked in the caller's language, with their word for the village", () => {
+  const ask = (id: string, question: string, local = "") => placeQuestion(question, languageById(id), local);
+  assert.equal(
+    ask("te", "Which district is Kotapalli in, Kurnool or Krishna?", "కొత్తపల్లి"),
+    "కొత్తపల్లి ఏ జిల్లాలో ఉంది? Kurnool లేదా Krishna?",
+  );
+  assert.equal(ask("hi", "Which state is Rampur in?", "रामपुर"), "रामपुर किस राज्य में है?");
+  assert.equal(ask("hi", "Which state is Rampur in?", "मुंबई"), "Rampur किस राज्य में है?", "another name is not used");
+  assert.equal(ask("en", "Which state is Rampur in?"), undefined);
+  assert.equal(ask("te", "Which train do you mean?"), undefined);
+  for (const { id } of LANGUAGES)
+    if (id !== "en") assert.match(ask(id, "Which district is Kalna in, A or B?")!, /^Kalna .+\? A .+ B\?$/, id);
+});
+test("a hospital is looked for near the town, not near two villages with its name", async () => {
+  const near: string[] = [];
+  const at = (name: string, district: string) => ({ name, district, state: "Tamil Nadu" });
+  const ask = async (town: object | null) =>
+    prepare(
+      {
+        goal: "Government hospital near Senji",
+        siteId: "places",
+        search: "Senji",
+        local: "செஞ்சி",
+        state: "Tamil Nadu",
+        home: ["Tamil Nadu"],
+      },
+      {
+        ...answerDeps({ routes: new Routes(null) }),
+        findPlaces: async () => [at("Senji", "Tiruvallur"), at("Senji", "Vellore")],
+        findTown: async () => town as never,
+        findPages: async () => [],
+        findHospital: async (place) => {
+          near.push(place.district);
+          return { url: "https://nominatim.openstreetmap.org/ui/details.html?osmtype=N&osmid=1", note: "" };
+        },
+      },
+    );
+  assert.equal((await ask(at("Gingee", "Viluppuram"))).clarify, undefined);
+  assert.equal((await ask(at("Senji", "Vellore"))).clarify, undefined);
+  assert.deepEqual(near, ["Viluppuram", "Vellore"]);
+  assert.match((await ask(null)).clarify!, /Which district is Senji in, Tiruvallur or Vellore/);
+});
+test("a town heard as two words is found, and its onion price is not looked up on a weather site", async () => {
+  const asked: string[] = [];
+  const priced: string[] = [];
+  const ask = async (words: string) =>
+    prepare(
+      {
+        goal: "Current price of onion in Lassal village",
+        words,
+        siteId: "villageweather",
+        item: "Onion",
+        search: "Lassal",
+        home: ["Maharashtra"],
+      },
+      {
+        ...answerDeps({ routes: new Routes(null) }),
+        findPlaces: async (name) => {
+          asked.push(name);
+          return name === "Lassalgaon" ? [{ name: "Lasalgaon", district: "Nashik", state: "Maharashtra" }] : [];
+        },
+        findClosest: async () => null,
+        findPages: async () => [],
+        findForecast: async () => assert.fail("a price is no forecast"),
+        findPrice: async (place) => {
+          priced.push(place.name);
+          return { url: "https://mandibhavindia.in/en/mandi/maharashtra/nashik/lasalgaon", note: "" };
+        },
+      },
+    );
+  assert.equal((await ask("Lassal gavala kandyacha bhava"))?.places?.[0]?.district, "Nashik");
+  assert.deepEqual([asked[0], priced], ["Lassalgaon", ["Lasalgaon"]]);
+  asked.length = 0;
+  await ask("lassal madhye kandyacha bhava");
+  assert.equal(asked.includes("Lassalgaon"), false);
+});
+test("the caller's own word for a village counts more than the one the planner wrote", async () => {
+  const akkalkuwa = { name: "Akkalkuwa", district: "Nandurbar", state: "Maharashtra" };
+  const akkalkot = { name: "Akkalkot", district: "Solapur", state: "Maharashtra" };
+  const office = async (names: string[]) =>
+    [akkalkuwa, akkalkot].filter((place) => names.some((name) => place.name.toLowerCase().startsWith(name)));
+  // "In Akkalkuwa" ends in -vyat, and a vowel is written that nobody says.
+  for (const heard of ["akkalakovya", "akkalakova", "Akkalkovya"])
+    assert.equal((await closestPlace(heard, "", ["Maharashtra"], office))?.name, "Akkalkuwa", heard);
+  const opened: string[] = [];
+  const ask = async (search: string, local: string) => {
+    const ready = await prepare(
+      {
+        goal: `Will it rain tomorrow in ${search}?`,
+        siteId: "villageweather",
+        search,
+        local,
+        state: "Maharashtra",
+        home: ["Maharashtra"],
+      },
+      {
+        ...answerDeps({ routes: new Routes(null) }),
+        findPlaces: async (name) => [akkalkuwa, akkalkot].filter((place) => place.name === name),
+        findClosest: (name, words, home) => closestPlace(name, words, home, office),
+        findOnMap: async () => null,
+        findPages: async () => [],
+        findForecast: async (place) => {
+          opened.push(place.name);
+          return null;
+        },
+      },
+    );
+    return ready.goal;
+  };
+  assert.match(await ask("Akkalkot", "अक्कलकोव्या"), /Akkalkuwa in Nandurbar district/);
+  await ask("Akkalkot", "अक्कलकोट");
+  assert.deepEqual([...new Set(opened)], ["Akkalkuwa", "Akkalkot"]);
 });

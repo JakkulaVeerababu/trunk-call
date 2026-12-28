@@ -107,11 +107,29 @@ const agedAnswer = (answer: string, now: Date) => {
   return age > 0 && (OF_ONE_DAY.test(answer) || age <= 60);
 };
 
+/** Letters that Indian scripts write alike, or that people mix up when they write a name in English. */
+const loose = (word: string) =>
+  sound(word.normalize("NFD"))
+    .replace(/[cq]/g, "k")
+    .replace(/g/g, "k")
+    .replace(/d/g, "t")
+    .replace(/b/g, "p")
+    .replace(/o/g, "u")
+    .replace(/e/g, "i");
+
+const bones = (words: string) => loose(words).replace(/[aiu]/g, "");
 /** True when the spoken words name the same state as the answer, or all of India. */
 function namesArea(spoken: string, answer: string): boolean {
   const heard = sound(englishLetters(spoken));
   const state = STATES.find((name) => answer.toLowerCase().includes(name));
-  if (state) return heard.includes(sound(state)) || spoken.toLowerCase().includes(state);
+  if (state)
+    return (
+      heard.includes(sound(state)) ||
+      spoken.toLowerCase().includes(state) ||
+      // ਪੰਜਾਬ reads as "panjab", and West Bengal is Pashchimbanga to the people who live there.
+      bones(englishLetters(spoken)).includes(bones(state)) ||
+      (state === "west bengal" && /pas[a-z]{0,4}im/.test(loose(englishLetters(spoken))))
+    );
   return /all[- ]india|whole country/i.test(answer) && /india|barat|bharat|des/.test(heard);
 }
 
@@ -122,16 +140,6 @@ export const anotherDistrict = (districts: string) => ({
 });
 
 const DISTRICT = /district|జిల్లా|ज़िल|ज़िल|जिल|மாவட்ட|ಜಿಲ್ಲೆ|ജില്ല|জেলা|જિલ્લ|ਜ਼ਿਲ|ਜ਼ਿਲ|ਜਿਲ|ଜିଲ୍ଲା/iu;
-
-/** Letters that Indian scripts write alike, or that people mix up when they write a name in English. */
-const loose = (word: string) =>
-  sound(word.normalize("NFD"))
-    .replace(/[cq]/g, "k")
-    .replace(/g/g, "k")
-    .replace(/d/g, "t")
-    .replace(/b/g, "p")
-    .replace(/o/g, "u")
-    .replace(/e/g, "i");
 
 /** Nadia in Bengal was spoken as New Delhi. Returns the districts of the answer if none of them can be heard. */
 export function districtInDoubt(spoken: string, answer: string): string[] {
@@ -149,6 +157,22 @@ export function districtInDoubt(spoken: string, answer: string): string[] {
     );
   };
   return [...new Set(named)].filter((name) => !near(name) && !near(name.split(/[ -]/).at(-1)!));
+}
+
+const TOLD_NEARBY = {
+  ask: "Does the spoken version say that the information is for another, nearby town and not for the village that was asked about?",
+  yes: "It names the nearby town as the place of the information, or says that it is for the nearest town",
+  no: "It gives the information as if it were for the village itself",
+};
+
+/** The usual price of a whole state was told as the price in one town. */
+function areaOff(spoken: string, answer: string): string | null {
+  return /₹/.test(answer) &&
+    !/\b(?:mandi|sandhai|district|yard|market of)\b/i.test(answer) &&
+    STATES.some((name) => answer.toLowerCase().includes(name)) &&
+    !namesArea(spoken, answer)
+    ? "It did not say that the price is for the whole state."
+    : null;
 }
 
 /** All nine Indic digit blocks used here start at code point 0x...6. */
@@ -249,13 +273,15 @@ export async function misspoken(
     },
   };
   if (MAUND.test(spoken) && !/maund/i.test(answer)) return "A number was given with the wrong unit.";
-  const off = numbersOff(spoken, answer, now) ?? hourOff(spoken, answer);
+  const off = numbersOff(spoken, answer, now) ?? hourOff(spoken, answer) ?? areaOff(spoken, answer);
   if (off) return off;
   const state = `Today is ${today}.\n${asked ? `The caller's question: ${asked}\n` : ""}Checked answer: ${answer}\nAbout to be spoken in ${language}: ${spoken}`;
+  // The forecast of the nearest town is a fair answer only if the caller hears that it is not their village.
+  const elsewhere = /\bnearest\b[^.]{0,40}\b(?:town|place|city|point|station)\b/i.test(answer) && !/₹/.test(answer);
   // The names do not sound alike. It may still be the local name, so the judge decides.
   const districts = districtInDoubt(spoken, answer).join(" or ");
   try {
-    const [result, other] = await Promise.all([
+    const [result, other, near] = await Promise.all([
       judge(state, {
         ...facts,
         dated: {
@@ -265,6 +291,7 @@ export async function misspoken(
         },
       }).catch(() => null),
       districts ? judge(state, { district: anotherDistrict(districts) }).catch(() => null) : null,
+      elsewhere ? judge(state, { nearby: TOLD_NEARBY }).catch(() => null) : null,
     ]);
     // A failed independent request cannot erase a positive finding. A doubtful
     // district is unsafe for the translation fallback until verified.
@@ -275,6 +302,8 @@ export async function misspoken(
     if (result.unit >= 0.5) return "A number was given with the wrong unit.";
     if (result.priceColumn >= 0.5)
       return "Keep each price with its market, grade and column. State estimated proceeds after the listed costs.";
+    if (near && near.nearby < 0.5)
+      return "The information is for the nearest town and not for the village itself. Say so, and name that town.";
     if (result.place >= 0.5) return "It named a place that is not in the checked answer.";
     if (result.scope >= 0.6 && !namesArea(spoken, answer))
       return "It did not say that the price is for the whole state or area.";

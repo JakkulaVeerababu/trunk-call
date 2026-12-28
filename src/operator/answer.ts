@@ -23,7 +23,7 @@ import {
   WEB_LOOKUP_MS,
 } from "./navigator.ts";
 import { closestPlace, type Place, placesNamed, sound } from "./placenames.ts";
-import { currentPricePage, retail, statePage, statePriceAnswer, wholesale } from "./prices.ts";
+import { currentPricePage, isPriceQuestion, retail, statePage, statePriceAnswer, wholesale } from "./prices.ts";
 import { Routes, worthKeeping } from "./routes.ts";
 import { ANY_SITE, findSite, placeName } from "./sites.ts";
 import { SIDE_BY_SIDE } from "./together.ts";
@@ -169,6 +169,27 @@ const likelyState = (state: string, heard: string, task: Task): boolean =>
 /** Works out where to start: the real spelling of the place, a page that worked before, or a web search. */
 export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal): Promise<Prepared> {
   signal?.throwIfAborted();
+  // The planner once sent the price of an onion to a weather site, because it knew the place only as a village.
+  if (["villageweather", "villages", "pincodes"].includes(task.siteId) && task.item && isPriceQuestion(task.goal))
+    task = { ...task, siteId: "prices" };
+  // A name that the caller did not say: the planner wrote Akkalkot, and they had asked for Akkalkuwa.
+  const own = task.local ? englishLetters(task.local) : "";
+  if (own && own !== task.local && task.search && NAMED_PLACES.has(task.siteId)) {
+    const planned = placeName(task.search.split(/\bnear\b/i).at(-1)!);
+    // Jeypore and jayapura are one name in two spellings: only the vowels differ.
+    const bare = (name: string) => sound(name).replace(/[aeiouy]/g, "");
+    if (planned && !closestSaid(planned, own) && bare(planned) !== bare(own)) {
+      const said = await deps.findClosest(own, `${task.goal} ${task.words ?? ""}`, task.home ?? []).catch(() => null);
+      signal?.throwIfAborted();
+      if (said && sound(said.name) !== sound(planned))
+        task = {
+          ...task,
+          search: said.name,
+          state: said.state,
+          goal: task.goal.replaceAll(planned, `${said.name} in ${said.district} district`),
+        };
+    }
+  }
   const ready = { ...task };
   if (task.train?.train && asksWhereNow(task.goal)) {
     // Do not reuse a timetable or cached route for the live status of a different day's run.
@@ -236,11 +257,20 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
     const context = `${task.goal} ${task.words ?? ""}`;
     // The word they really said comes before the one a model wrote for it.
     const written = task.local ? englishLetters(task.local) : "";
+    // Lasalgaon is heard as two words, "Lassal gaon", and then taken for a village called Lassal.
+    const joined =
+      /^[a-z]{3,}$/i.test(heard) &&
+      new RegExp(`\\b${heard}\\s+ga(?:v|o)`, "i").test(`${task.words ?? ""} ${task.said ?? ""}`)
+        ? `${heard}gaon`
+        : null;
     const names = [
       ...new Set(
-        [closestSaid(heard, task.said ?? ""), closestSaid(heard, written) && written.toLowerCase(), heard].filter(
-          (name): name is string => Boolean(name),
-        ),
+        [
+          joined,
+          closestSaid(heard, task.said ?? ""),
+          closestSaid(heard, written) && written.toLowerCase(),
+          heard,
+        ].filter((name): name is string => Boolean(name)),
       ),
     ];
     // Launch together, but consume in confidence order. Once the caller's own
@@ -314,6 +344,16 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
       const evidence = task.words?.trim() || task.said?.trim() || task.goal;
       const states = new Set(places.map((place) => place.state));
       places = narrowPlaces(places, evidence, task.home);
+      // The post offices know a Pokharan in Maharashtra only. The town in Rajasthan is the one people have heard of.
+      const town = townNamed(heard, task.state, evidence, task.home);
+      if (
+        town &&
+        task.state &&
+        !places.some((place) => inState(evidence, place.state) || task.home?.includes(place.state))
+      ) {
+        const same = places.filter((place) => place.state === town.state);
+        places = same.length ? same : [{ name: town.name, district: town.district, state: town.state }];
+      }
       // Jeypore of Koraput was written as Jaipur, a name that other districts have. The district they said has a price page too.
       const district = districtSaid(context);
       if (
@@ -377,8 +417,11 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
   if (hospital && localTown && ready.places && ready.places.length > 1) {
     const town = await localTown;
     signal?.throwIfAborted();
-    const listed = town && ready.places.filter((place) => sound(place.district) === sound(town.district));
-    if (listed?.length) ready.places = listed;
+    if (town) {
+      // Gingee is written Senji by the people who live there. The post offices of that name are two small villages.
+      const listed = ready.places.filter((place) => sound(place.district) === sound(town.district));
+      ready.places = listed.length ? listed : [town];
+    }
   }
   const [best, ...rest] = ready.places ?? [];
   const undecided =
@@ -533,8 +576,14 @@ export async function answerTask(
     waiting = Date.now() - start;
     hooks.signal.throwIfAborted();
     // A common name has more places than the list keeps. With the district they said, theirs comes first.
+    // Kotapalli and Kothapalli sound alike, so both spellings are asked for.
+    const names = new Set([ready.places[0]!.name, placeName((task.search ?? "").split(/\bnear\b/i).at(-1)!)]);
     const again = await bounded(
-      deps.findPlaces(ready.places[0]!.name, `${task.goal} ${reply}`, undefined, task.home).catch(() => []),
+      Promise.all(
+        [...names]
+          .filter(Boolean)
+          .map((name) => deps.findPlaces(name, `${task.goal} ${reply}`, undefined, task.home).catch(() => [])),
+      ).then((lists) => lists.flat()),
       AbortSignal.any([hooks.signal, AbortSignal.timeout(6000)]),
     ).catch(() => []);
     hooks.signal.throwIfAborted();

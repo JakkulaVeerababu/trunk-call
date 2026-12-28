@@ -103,11 +103,20 @@ export async function closestPlace(
 ): Promise<Place | null> {
   const letters = name.toLowerCase().replace(/[^a-z]/g, "");
   if (letters.length < 6) return null;
+  // अक्कलकुव्यात is "in Akkalkuwa": Marathi changes the end of a name, and writes vowels that nobody says.
+  const forms = [letters, ...withoutSilentA(letters)].flatMap((one) =>
+    /[^aeiou]ya$/.test(one) ? [one, one.replace(/ya$/, "a")] : [one],
+  );
   const wanted = sound(letters);
   const start = letters.slice(0, Math.ceil(letters.length * 0.6));
   // "Dommira" is Dommeru, so the second vowel must not decide either. Under four letters the list is far too long.
   const bones = /^[^aeiou]*[aeiou]+[^aeiou]+/.exec(letters)?.[0] ?? "";
-  const starts = bones.length >= 4 && bones.length < start.length ? [start, bones] : [start];
+  const starts = [
+    ...new Set([
+      ...forms.map((one) => one.slice(0, Math.ceil(one.length * 0.6))),
+      ...(bones.length >= 4 && bones.length < start.length ? [bones] : []),
+    ]),
+  ];
   const found = await fetcher(starts).catch(() => []);
   const said = sound(words);
   const near = found
@@ -115,7 +124,12 @@ export async function closestPlace(
     // Vowels are misheard far more often than consonants, so a wrong consonant counts twice.
     .map((place) => ({
       place,
-      off: distance(sound(place.name), wanted) + distance(consonants(sound(place.name)), consonants(wanted)),
+      off: Math.min(
+        ...forms.map(
+          (one) =>
+            distance(sound(place.name), sound(one)) + distance(consonants(sound(place.name)), consonants(sound(one))),
+        ),
+      ),
     }))
     .sort((a, b) => a.off - b.off);
   const [first] = near;

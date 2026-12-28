@@ -14,11 +14,13 @@ const request = (words: string) =>
 export function operatorReply(words: string, language: string): string | null {
   const s = request(words)
     .replace(/^(?:hello|please|హలో|సరే|ok|okay|अच्छा) /u, "")
+    // "No, not that" before the real question.
+    .replace(/^(?:no|not that|అది కాదు|అదేం కాదు|నిన్నేం కాదు|కాదు|नहीं|वो नहीं) /u, "")
     .replace(/ (?:please|అండి|sir|సార్)$/u, "");
   const index = ["en", "te", "hi"].indexOf(language);
   if (index < 0) return null;
   if (
-    /^(?:who (?:made|built|created|developed|trained|designed) (?:you|trunk call|this (?:app|service|assistant))|who is your (?:creator|developer)|(?:నిన్ను|నిన్నే|మిమ్మల్ని|ట్రంక్ కాల్ ని|ట్రంక్ కాల్) (?:ఎవరు|ఎవరు నిన్ను) (?:తయారు|తయారు చేసినది|ప్రిపేర్|డెవలప్|సృష్టి) (?:చేశారు|చేసారు|చేసింది|చేశారో|చేసారో)(?: చెప్పు| చెప్పండి)?|(?:ninnu|mimmalni) evaru (?:tayaru |develop |prepare )?(?:chesaru|chesaaru|chesaro|chesindhi)(?: cheppu)?|(?:तुम्हें|आपको|इसे|ट्रंक कॉल को) किसने बनाया(?: है)?)$/u.test(
+    /^(?:who (?:made|built|created|developed|trained|designed|prepared) (?:you|trunk call|this (?:app|service|assistant))|who is your (?:creator|developer)|(?:నిన్ను|నిన్నే|మిమ్మల్ని|ట్రంక్ కాల్ ని|ట్రంక్ కాల్) (?:ఎవరు|ఎవరు నిన్ను) (?:తయారు|తయారు చేసినది|క్రియేట్|ప్రిపేర్|డెవలప్|సృష్టి) (?:చేశారు|చేసారు|చేసింది|చేశారో|చేసారో)(?: చెప్పు| చెప్పండి)?|(?:ninnu|mimmalni) evaru (?:tayaru |develop |prepare )?(?:chesaru|chesaaru|chesaro|chesindhi)(?: cheppu)?|(?:तुम्हें|आपको|इसे|ट्रंक कॉल को) किसने बनाया(?: है)?)$/u.test(
       s,
     )
   )

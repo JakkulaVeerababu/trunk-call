@@ -139,15 +139,18 @@ We asked 110 spoken questions, ten in each of 11 languages, and marked every ans
 
 | Test calls | Right | No answer | Wrong | Usual wait | 19 of 20 waited less than | Sarvam credits |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 25 December 2026 | **95** | 11 | 4 | 15.7 s | 66.6 s | ₹38.08, without web searches |
+| 25 December 2026 | **94** | 11 | 5 | 15.7 s | 66.6 s | ₹38.08, without web searches |
+| 28 December 2026 | **104** | 2 | 4 | 6.3 s | 18.2 s | ₹24.19, with web searches |
 
 **Read these numbers with care.**
 
+- This was the third run that day. In the first one 94 calls were right, 2 had no answer and 14 were wrong. We repaired what had failed and asked the same questions again. [More about it](docs/report-card.md#earlier-rounds).
 - The callers are synthetic voices on a quiet line. Real calls are harder.
-- Weakest tasks: hospital nearby (5 of 11) and train time (6 of 11). We knew these questions while we improved the operator, so new questions would be harder.
-- A [second check](evals/audit.ts) found that 6 of the 95 right answers gave a wholesale price as a retail price. Under today’s stricter rules these 6 count as wrong.
+- Weakest tasks on 28 December 2026: onion price (8 of 11) and rain in a village (10 of 11). We knew these questions while we improved the operator, so new questions would be harder.
+- On 25 December 2026, 6 of the 94 right answers gave a wholesale price as a retail price, which now counts as wrong. [What else changed](docs/report-card.md#earlier-rounds) between the two days.
+- An answer that gives a wholesale price as a retail price counts as wrong.
 - Sarvam Prism helped with both the answers and the marking. No person outside the team has marked these calls yet.
-- The wait ends at the last text of the operator, before it is spoken. 3 calls that ran out of time after 100 seconds are left out. [The wait on a telephone](docs/phone.md#measuring-a-response) is measured separately.
+- The wait ends at the last text of the operator, before it is spoken. Calls that ran out of time after 100 seconds are left out: 3 on 25 December 2026 and 0 on 28 December 2026. [The wait on a telephone](docs/phone.md#measuring-a-response) is measured separately.
 <!-- /numbers -->
 
 [Open every call](https://13-234-200-110.sslip.io/report.html) · [Method and mistakes](docs/report-card.md) · [Questions](evals/questions.ts) · [Grading rules](evals/grade.ts), stricter than on 25 December · [Raw records](public/report.json)

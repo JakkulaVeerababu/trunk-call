@@ -24,16 +24,44 @@ const date = days[0]!;
 /** Marks changed when every answer was reviewed again with an AI assistant, for each run. `marks` counts the ones that got another grade. */
 const REVIEWS: Record<string, { marks: string; changed: Record<string, Pick<Outcome, "result" | "why">> }> = {
   [FIRST]: {
-    marks: "changed one mark from right to wrong",
+    marks: "changed two marks from right to wrong",
     changed: {
       "gu:watch": {
         result: "wrong",
         why: "Changed on review: the caller said the next day, and the callback is for the second day from today.",
       },
       "en:hospital": { result: "none", why: "No answer within 100 seconds." },
+      "gu:onion": {
+        result: "wrong",
+        why: "Changed on review: it said about ₹15 per kg, which is the older row of 9 December. The newest row, of 16 December, says ₹1,230 per quintal, which is about ₹12 per kg.",
+      },
     },
   },
 };
+REVIEWS["2026-12-28"] = {
+  marks: "changed two marks from right to wrong",
+  changed: {
+    "pa:onion": {
+      result: "wrong",
+      why: "Changed on review: the usual price in Punjab was told as the price in Abohar.",
+    },
+    "mr:rain": {
+      result: "wrong",
+      why: "Changed on review: the forecast is for Nandurbar, the nearest town on the site, and the caller was not told so.",
+    },
+  },
+};
+/** What else happened on the day of a run. A better second run is never shown without its first one. */
+const SAME_DAY: Record<string, string> = {
+  "2026-12-28":
+    "**About 28 December.** These are not the first calls of that day. In the first run, with build `28b16c8`, the test marked 94 calls right, 2 without an answer and 14 wrong. In 9 of the 14 the caller asked to be rung if it is going to rain on the next day, and most of them got a call every morning instead. Four gave the price of another state, and one right answer about a train was marked wrong. Reading every answer then showed faults that the test had not seen: a time without its half of the day, an answer in English and a wrong district name. The test now looks for these too. After the repairs a second run was stopped after 24 calls (19 right, 3 without an answer, 2 wrong), because it showed that another change of that morning had broken the page with the usual prices of a state. The run above is the third. Some of its answers are better because we had seen the same questions fail. What went wrong in it has been worked on since, and this report does not show that.",
+};
+/** The same in short, for the README and the web page. */
+const NOTES: Record<string, string> = {
+  "2026-12-28":
+    "This was the third run that day. In the first one 94 calls were right, 2 had no answer and 14 were wrong. We repaired what had failed and asked the same questions again.",
+};
+const note = NOTES[date];
 const review = REVIEWS[date];
 for (const one of outcomes) Object.assign(one, review?.changed[`${one.language}:${one.kind}`]);
 if (outcomes.length !== QUESTIONS.length)
@@ -116,6 +144,7 @@ const report = {
   ...(builds.length ? { build: builds.join(", ") } : {}),
   ...(bill ? { bill } : {}),
   ...(earlier ? { earlier } : {}),
+  ...(note ? { note } : {}),
   all: row("All calls", outcomes),
   rupees,
   languages: LANGUAGES.map((language) =>
@@ -151,7 +180,7 @@ const disputed = report.calls.filter((one) => one.result === "right" && columnPr
 const lateWords = late
   ? `It leaves out ${late} ${late === 1 ? "call" : "calls"} that ran out of time after 100 seconds.`
   : "No call ran out of time.";
-const cost = `about ₹${rupees} of Sarvam credits, ${bill ? `with web searches at an estimated ₹1.75 each. The voices of the test callers and the marking make it ₹${bill}` : "not counting web searches"}`;
+const cost = `about ₹${rupees} of Sarvam credits, ${bill ? `with web searches at an estimated ₹1.75 each. ${bill > rupees ? `The voices of the test callers and the marking make it ₹${bill}` : "The voices of the test callers were recorded in an earlier run and used again"}` : "not counting web searches"}`;
 /** The first run and the later ones were not marked by quite the same rule, so both numbers are always given together. */
 const stricter = earlier?.flagged
   ? `On ${earlier.day}, ${earlier.flagged} of the ${earlier.right} right answers gave a wholesale price as a retail price, which now counts as wrong.`
@@ -181,10 +210,12 @@ ${[earlier, summed(day, report.calls)].map((one) => `| ${one.day} | ${one.right}
 Both days used the same 110 questions and the same laptop. ${known} The later run started without any saved places, hospitals or searches.
 
 The marking became stricter. ${stricter} So do an unproven fact, a promise that was not saved and a callback for the wrong day. The test caller changed too. It follows the phone line's rule that the operator rings back about an unfinished search only if the caller agrees, and a sentence that only fills a wait no longer counts as a reply. All calls of the earlier day are in [its records](../public/report-${FIRST}.json).
-
+${SAME_DAY[date] ? `\n${SAME_DAY[date]}\n` : ""}
 **About 25 December.** `
     : "\n"
 }The 110 questions were asked twice that day. The first time, 98 were right, 4 had no answer and 8 were wrong. After it, some mistakes were fixed, the marking of train times became stricter, and one wrong PIN code in our own answer key was corrected. In the second round, which we published, fewer calls were wrong, but more ended without an answer. Another round stopped after 40 calls because the computer ran out of memory (33 right, 6 without an answer, 1 wrong).
+
+We first published 95 right and 4 wrong. On 28 December we read every answer again and found that a Gujarati answer gave the price of an older row, so it is 94 and 5.
 
 The second round was paused after 84 calls to save credits, and the other 26 were asked with the same code. The internet connection was slow throughout, which made train and hospital searches run out of time more often, as far as we can tell.
 `;
@@ -211,7 +242,7 @@ ${before}
 - **No answer:** the operator could not prove an answer and told the caller, or was still looking after 100 seconds and offered to ring back.
 - **Wrong:** anything else, including a question that was misheard${date === FIRST ? "" : ", a fact without proof and a callback that was promised but not saved"}.
 
-${review ? `Every answer was then reviewed again with an AI assistant, which ${review.marks}. ` : "These grades come straight from the test and were not reviewed again. On 25 December a review lowered one mark. "}${date === FIRST ? `The rules in evals/grade.ts became stricter on 27 December. Under them the ${disputed} flagged prices count as wrong. ${known} ` : ""}The callers are computer voices in a quiet line, so real calls will be harder. Prism marks part of the results and also works inside the product. The questions and the marking are in [\`evals/\`](../evals), and every call is listed at \`/report.html\` in the app, with its price flags.
+${review ? `Every answer was then reviewed again with an AI assistant, which ${review.marks}. ` : "These grades come straight from the test and were not reviewed again. Reviews lowered two marks of 25 December. "}${date === FIRST ? `The rules in evals/grade.ts became stricter on 27 December. Under them the ${disputed} flagged prices count as wrong. ${known} ` : ""}The callers are computer voices in a quiet line, so real calls will be harder. Prism marks part of the results and also works inside the product. The questions and the marking are in [\`evals/\`](../evals), and every call is listed at \`/report.html\` in the app, with its price flags.
 
 ## Calls that were not right
 
@@ -226,6 +257,7 @@ const easy = outcomes.filter((one) => ["watch", "reminder", "refuse"].includes(o
 const line = (one: ReturnType<typeof summed>, spent: string) =>
   `| ${one.day} | **${one.right}** | ${one.none} | ${one.wrong} | ${seconds(one.p50)} | ${seconds(one.p95)} | ${spent} |`;
 const care = [
+  ...(note ? [`${note} [More about it](docs/report-card.md#earlier-rounds).`] : []),
   "The callers are synthetic voices on a quiet line. Real calls are harder.",
   `${weak} ${known}`,
   ...(earlier ? [`${stricter} [What else changed](docs/report-card.md#earlier-rounds) between the two days.`] : []),

@@ -7,6 +7,9 @@ import { languageOf } from "../src/phone.ts";
 test("short Telugu identity, repeats and language changes stay local without swallowing a question", () => {
   assert.match(operatorReply("నిన్ను ఎవరు తయారు చేశారు?", "te")!, /ఎలైట్/);
   assert.match(operatorReply("Who made you?", "en")!, /Elite Forces/);
+  assert.match(operatorReply("అది కాదు, నిన్ను ఎవరు ప్రిపేర్ చేసారు?", "te")!, /ఎలైట్/);
+  assert.match(operatorReply("No, who prepared you?", "en")!, /Elite Forces/);
+  assert.equal(operatorReply("కాదు", "te"), null, "a plain no is an answer to something");
   assert.match(operatorReply("आपको किसने बनाया है?", "hi")!, /एलीट/);
   for (const words of [
     "Who made the movie Thank You?",

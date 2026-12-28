@@ -102,7 +102,7 @@ function render(report, audited) {
       download: "",
       textContent: "Download those records",
     });
-    $("earlier").append(" ", records);
+    $("earlier").append(" ", records, report.note ? ` ${report.note}` : "");
     $("earlier").hidden = false;
   }
   $("graded").textContent = all.right + " / " + all.calls;
@@ -111,9 +111,10 @@ function render(report, audited) {
   $("usage").textContent = "₹" + report.rupees;
   if (report.bill)
     $("cost-method").textContent =
-      "Costs include web searches at an estimated ₹1.75 each. The test voices and the marking make it ₹" +
-      report.bill +
-      ".";
+      "Costs include web searches at an estimated ₹1.75 each. " +
+      (report.bill > report.rupees
+        ? "The test voices and the marking make it ₹" + report.bill + "."
+        : "The test voices were recorded in an earlier run and used again.");
   $("timing-method").textContent =
     "The wait runs from the end of the test question to the last recorded operator text, including follow-ups. Audio playback was disabled. We counted " +
     waits.n +

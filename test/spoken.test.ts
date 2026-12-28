@@ -183,3 +183,37 @@ test("a rejected translation never becomes the fallback if the fact checker fail
   assert.equal(await inWords(english, languageById("te")), english);
   assert.equal(checks, 1);
 });
+test("the price of a whole state is not told as the price in one town", async () => {
+  const answer = "In Punjab on 28 December 2026, big onions cost ₹30 per kg at the market.";
+  const day = new Date("2026-12-28T06:00:00Z");
+  const say = (spoken: string, about = answer) => misspoken(spoken, about, "Punjabi", judge({ dated: 0.9 }), day);
+  assert.match((await say("28 ਦਸੰਬਰ ਨੂੰ ਅਬੋਹਰ ਵਿੱਚ ਪਿਆਜ਼ 30 ਰੁਪਏ ਪ੍ਰਤੀ ਕਿਲੋ ਹੈ"))!, /whole state/);
+  assert.equal(await say("28 ਦਸੰਬਰ ਨੂੰ ਪੰਜਾਬ ਵਿੱਚ ਪਿਆਜ਼ 30 ਰੁਪਏ ਪ੍ਰਤੀ ਕਿਲੋ ਹੈ"), null);
+  // Every home state has to be recognised in its own language, or good answers would be thrown away.
+  for (const [state, spoken] of [
+    ["Andhra Pradesh", "ఆంధ్రప్రదేశ్‌లో 30 రూపాయలు"],
+    ["Telangana", "తెలంగాణలో 30 రూపాయలు"],
+    ["Tamil Nadu", "தமிழ்நாட்டில் 30 ரூபாய்"],
+    ["Karnataka", "ಕರ್ನಾಟಕದಲ್ಲಿ 30 ರೂಪಾಯಿ"],
+    ["Kerala", "കേരളത്തിൽ 30 രൂപ"],
+    ["Maharashtra", "महाराष्ट्रात 30 रुपये"],
+    ["Gujarat", "ગુજરાતમાં 30 રૂપિયા"],
+    ["West Bengal", "পশ্চিমবঙ্গে 30 টাকা"],
+    ["Odisha", "ଓଡ଼ିଶାରେ 30 ଟଙ୍କା"],
+    ["Uttar Pradesh", "उत्तर प्रदेश में 30 रुपये"],
+    ["Rajasthan", "राजस्थान में 30 रुपये"],
+    ["Madhya Pradesh", "मध्य प्रदेश में 30 रुपये"],
+    ["Bihar", "बिहार में 30 रुपये"],
+    ["Haryana", "हरियाणा में 30 रुपये"],
+  ])
+    assert.equal(await say(spoken!, `The usual price in ${state} is ₹30 per kg.`), null, state);
+  // A mandi has a price of its own.
+  assert.equal(await say("ਖੰਨਾ ਮੰਡੀ 12 ਰੁਪਏ", "In Khanna Mandi, Punjab, it is ₹12 per kg."), null);
+});
+test("the forecast of the nearest town is not told as the one of the village", async () => {
+  const answer = "No rain is expected tomorrow in Nandurbar (the nearest listed town to Akkalkuwa).";
+  const say = (nearby: number) =>
+    misspoken("उद्या तिथे पाऊस पडणार नाही", answer, "Marathi", judge({ nearby, dated: 0.9 }), now);
+  assert.match((await say(0.1))!, /nearest town/);
+  assert.equal(await say(0.9), null);
+});

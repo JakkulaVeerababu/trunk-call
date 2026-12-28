@@ -427,6 +427,20 @@ function taskRow(watch, send, opened) {
     }
   } else for (const q of watch.proof?.quotes || []) history.append(el("li", "“" + q + "”"));
   details.append(history);
+  if (watch.receipt) {
+    const milestones = [
+      ["scheduled", "Scheduled"],
+      ["checked", "Source answered"],
+      ["attempted", "Ring attempted"],
+      ["connected", "Connected"],
+      ["opened", "Opened"],
+      ["acknowledged", "Acknowledged"],
+      ["completed", "Completed"],
+    ]
+      .filter(([key]) => watch.receipt[key] === true)
+      .map(([, label]) => label);
+    if (milestones.length) history.before(el("small", "Confirmed steps · " + milestones.join(" → "), "task-receipt"));
+  }
   li.append(details);
   const action = (text, type, options) => {
     const button = el("button", text);
@@ -534,16 +548,22 @@ export function dashboard(send, language) {
     history = false;
     render();
   };
-  const trainDemo = new URLSearchParams(location.search).get("sample") === "train";
-  if (trainDemo)
-    $("demo-detail").textContent =
-      "Free Telugu demo · Answer here for the saved Godavari Express time. Keep this tab open.";
+  const plainDemo = $("demo-detail").textContent;
+  let trainDemo = false;
+  function sample(train) {
+    trainDemo = train;
+    $("demo-detail").textContent = train
+      ? "Free Telugu demo · Answer here for the saved Godavari Express time. Keep this tab open."
+      : plainDemo;
+  }
+  sample(new URLSearchParams(location.search).get("sample") === "train");
   $("test-ring").onclick = () => {
     history = false;
     if (send({ type: "demo_reminder", language: language(), ...(trainDemo ? { sample: "train" } : {}) }))
       $("test-ring").disabled = true;
   };
   return {
+    sample,
     connection(connected) {
       online = connected;
       $("line-state").textContent = online ? "Callbacks on" : "Reconnecting";

@@ -364,3 +364,49 @@ test("phone path issues a code, saves an actual PM-KISAN reminder, shields the o
   assert.equal(outgoing.length, 1);
   assert.equal(requests.mock.callCount(), 0);
 });
+
+test("today's voice menu preserves numbering, hides later work and never completes on a question", async () => {
+  const { create, say, code, keeper, owner } = await fixture();
+  const first = create("Bring packing crates");
+  const later = create("Later collection", 1440);
+  assert.match(await say("నాకు ఈరోజు ఏమేం పనులు ఉన్నాయి?"), /eight-digit/);
+  const spoken = await say(code);
+  assert.match(spoken, /Bring packing crates/);
+  assert.doesNotMatch(spoken, /Later collection/);
+  await say("cancel the second one");
+  await say("yes");
+  assert.equal(later.state, "waiting");
+  await say("complete the first one?");
+  await say("yes");
+  assert.equal(first.state, "waiting");
+  assert.match(await say("complete the first one"), /Mark complete/);
+  assert.equal(first.state, "waiting");
+  await say("confirm");
+  assert.equal(first.state, "completed");
+  const receipt = keeper.history(owner).find((x) => x.id === first.id)!.receipt;
+  assert.deepEqual(receipt, {
+    scheduled: true,
+    checked: false,
+    attempted: false,
+    connected: false,
+    opened: false,
+    acknowledged: false,
+    completed: true,
+  });
+});
+test("ordinal voice corrections require a fresh time and confirmation", async () => {
+  const { create, say, open } = await fixture();
+  create("Check list");
+  const next = create("Meeting");
+  const third = create("Weather");
+  await open();
+  await say("postpone the second one until tomorrow at 9 AM");
+  await say("no");
+  assert.notEqual(next.nextAt, inIndia("2026-12-28", "09:00"));
+  await say("postpone the second one until tomorrow at 9 AM");
+  await say("అవునండి");
+  assert.equal(next.nextAt, inIndia("2026-12-28", "09:00"));
+  await say("మూడో పని రద్దు చేయి");
+  await say("yes");
+  assert.equal(third.state, "cancelled");
+});

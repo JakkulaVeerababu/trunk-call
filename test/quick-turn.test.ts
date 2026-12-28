@@ -391,3 +391,36 @@ test("after an offer about a lower price, call me is about that price and not ab
     null,
   );
 });
+
+test("mixed-language forecast shortcuts preserve the day and the town and never swallow another action", () => {
+  for (const [date, day] of [
+    ["आज", "today"],
+    ["రేపు", "tomorrow"],
+    ["repu", "tomorrow"],
+    ["kal", "tomorrow"],
+    ["aaj", "today"],
+    ["ఈరోజు", "today"],
+  ] as const) {
+    for (const [name, town] of [
+      ["Hyderabad", "Hyderabad"],
+      ["విజయవాడ", "Vijayawada"],
+      ["दिल्ली", "Delhi"],
+      ["Chittoor", "Chittoor"],
+    ]) {
+      for (const end of [
+        "లో rain పడుతుందా",
+        " mein barish hogi",
+        " లో వర్షం వస్తుందా",
+        " में weather कैसा रहेगा",
+        " lo weather ఎలా ఉంది",
+      ]) {
+        const words = date + " " + name + end;
+        const task = quickTask(words + "?");
+        assert.equal(task?.search, town, words);
+        assert.ok(task?.goal.endsWith(" " + day + "?"), words);
+        for (const extra of [" call me", " and tomorrow", " కాల్ చేయి", " और कीमत बताओ"])
+          assert.equal(quickTask(words + extra), null, words + extra);
+      }
+    }
+  }
+});

@@ -1145,6 +1145,16 @@ dialog .primary {
   font-weight: 650;
   font-size: 16px;
 }
+.console #watches .task-receipt {
+  display: block;
+  background: #edf7ef;
+  color: #18553f;
+  padding: 9px 12px;
+  border-radius: 10px;
+  margin-top: 8px;
+  font-weight: 650;
+  line-height: 1.55;
+}
 .console .timeline {
   padding: 0;
   list-style: none;

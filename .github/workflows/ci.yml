@@ -34,6 +34,7 @@ jobs:
       - run: npm run eval:offline
       - run: npm run eval:pilot
       - run: npm run eval:reliability
+      - run: npm run eval:journeys
       - run: npm run eval:audit
 
   tests:

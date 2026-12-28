@@ -188,7 +188,11 @@ try {
   hash.onclick = pickAny;
   byId("languages").append(hash);
   for (const tile of tiles) tile.onclick = () => show(calls.findIndex((item) => item.id === tile.dataset.sample));
-  const preferred = profileForCall()?.language;
+  window.addEventListener("keypadlanguage", (event) => {
+    const index = calls.findIndex((item) => item.id === event.detail);
+    if (index >= 0) choose(index, false);
+  });
+  const preferred = /^#keypad\/([a-z]{2})(?:\/train)?$/.exec(location.hash)?.[1] || profileForCall()?.language;
   const saved = calls.findIndex((item) => item.id === preferred);
   choose(saved >= 0 ? saved : current, false);
   for (const id of ["hear", "choose", "next-key", "clear-key", "play-key"]) byId(id).disabled = false;

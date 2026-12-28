@@ -8,6 +8,7 @@ export interface Evidence {
   checkedAt: number;
   official?: boolean | null;
   support?: number | null;
+  forecastAndPrice?: boolean;
   sources?: { site: string; url: string; quotes: string[] }[];
 }
 
@@ -24,6 +25,12 @@ export function assessEvidence(e: Evidence): Assessment {
   const age = price ? (ageInDays(e.answer, checked) ?? ageInDays(e.quotes.join("\n"), checked)) : null;
   if (age !== null && age < 0)
     return { quality: "limited", reason: "The price date is in the future. Check the date at the source." };
+  if (e.forecastAndPrice && e.sources?.length)
+    return {
+      quality: "estimate",
+      reason:
+        "The forecast is for the selected market. The dated modal price is a wholesale reference, not a guaranteed sale price.",
+    };
   if (e.sources?.length)
     return {
       quality: "estimate",

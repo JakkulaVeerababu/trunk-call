@@ -118,6 +118,23 @@ Choose from 11 languages on the keypad. Telugu, Hindi and English have the most 
 
 ### For farmers and cooperatives
 
+**One call can combine weather and price checks.** Open [My tasks on the keypad](https://13-234-200-110.sslip.io/#keypad/te), choose **Watch a mandi price**, or speak to the operator in English, Telugu or Hindi.
+
+> “If there is no rain tomorrow, call me at 6 AM with the tomato price in Madanapalle.”
+
+The operator reads back the market, crop, time and condition. Correct a detail or confirm. Tomorrow it checks the forecast and mandi table in parallel. Only an explicit zero-rain forecast at that market can release the call. If the price is missing or multiple varieties make the answer ambiguous, the operator says so. A missing forecast never counts as zero. This is a forecast, and the actual weather can differ.
+
+| Request | What to expect |
+| --- | --- |
+| “రేపు వర్షం పడకపోతే ఉదయం 6 గంటలకు కాల్ చేసి టమాటా ధర చెప్పు.” | The operator asks which market to check. Say “మదనపల్లె” and confirm the readback. |
+| “Watch local price for onion in Gondal.” | Up to three checks, 30 minutes apart, before 9 PM IST. A unique same-day local wholesale quote can trigger one call. |
+| “Cancel market watch.” | Cancels the active market watch for this caller. |
+
+The single-market pilot covers **Madanapalle, Mulakalacheruvu, Chittoor, Tirupati and Gondal** for tomato, onion, potato and brinjal. Same-day price watches can start from 7 AM until 9 PM IST. Tomorrow’s forecast calls use whole hours from 6 through 11 AM IST, with a five-minute delivery window. An exact town match may suggest a supported market in the same state within 100 km straight-line distance. You choose whether to use it. The quoted price is the modal price per quintal from Mandi Bhav India, a third-party source. A regional estimate never substitutes for this local quote.
+
+The browser rings on the same open site, including Home and other tools. A phone request rings the same phone. The [free one-minute example](https://13-234-200-110.sslip.io/#keypad/te/train) uses a saved train answer and places no telephone call.
+
+
 **From harvest to sale.** [Watch the illustrated example](https://13-234-200-110.sslip.io/#harvest-film) and [try the same decision in the planner](https://13-234-200-110.sslip.io/#harvest). Choose **Try 500 kg of tomatoes** to start without a live call.
 
 1. **Before loading the truck**, compare pickup with two routes. Try a market price and see the most you can spend on freight while meeting your target.
@@ -171,6 +188,8 @@ In the **private phone pilot**, both people enrol first. The recipient allows a 
 | “If it rains in Hyderabad tomorrow, inform my father before 6 AM.” | Checks a dated forecast and the delivery window. An unavailable source cannot trigger a message. |
 | “History” or “Inbox” | Checks delivery progress or reads a private message. “Stop Connect” opts out. |
 
+When a recipient has no valid, unused Connect code, delivery waits for a new code within the delivery window. The private pilot requires in-person verification to renew access. In **History**, ask for **Receipt** to check whether the call connected, the message was opened, the recipient acknowledged it or they replied.
+
 [Private enrolment, consent, delivery limits and examples](docs/connect.md) · [Free Telugu practice](https://13-234-200-110.sslip.io/#connect/te) · [Free Hindi practice](https://13-234-200-110.sslip.io/#connect/hi)
 
 <details>
@@ -180,6 +199,8 @@ In the **private phone pilot**, both people enrol first. The recipient allows a 
 - **Schedules.** Daily calls require an explicit request and can run for up to 30 days. Price and weather checks normally run every three hours for up to 14 days. Phone alerts for these conditions ring between 7 AM and 9 PM IST. [See timing and retry rules](docs/phone.md#limits).
 - **Reminders.** Use **Snooze** for 5 minutes to 24 hours. Snooze and **Not yet** share a limit of two postponements. Silence schedules no extra reminder.
 - **Shared mobile.** Say **“Start private tasks”** at the start of a call. Tasks created in that session need the same mobile and the private task code. The return call uses a generic greeting until you unlock it.
+- **Today’s list.** Ask “What do I have to do today?” or “నాకు ఈరోజు ఏమేం పనులు ఉన్నాయి?” on the same phone. Enter your private task code. Use the numbers read aloud. “Complete the first one” or “Postpone the second one until tomorrow at 9 AM” requires confirmation. Original task numbers stay fixed even when the list is filtered.
+- **Price corrections.** For supported model-specific alerts, the operator checks the model and amount against the request. An unclear amount needs clarification. A change of topic closes the pending price offer.
 - **Missed result.** Say **“I missed your call”**, **“మీ కాల్ మిస్ అయ్యాను”** or **“आपका कॉल छूट गया”**. The [private task menu](docs/phone.md#private-tasks-on-a-shared-phone) supports status, replay, moving eligible reminders, changing a target, cancelling, marking done and forgetting closed tasks.
 
 </details>
@@ -281,7 +302,11 @@ The [reliability checks](evals/reliability.ts) add 12,736 generated cases. They 
 
 </details>
 
+The release checks also run **2,160 multi-turn scheduling scenarios** in three languages, with confirmations, refusals, questions, timeouts, corrections and subject changes. The price tests cover 1,800 spoken number conversions. These generated checks measure code behavior. Handset performance and recognition of new voices need separate measurements. [See the offline scenarios](evals/journeys.ts).
+
 ### From a test call to a field trial
+
+The [independent review protocol](docs/blind-pilot.md) lets two reviewers grade consented trials separately. It reports disagreements and missing observations alongside aggregate outcomes. The local tool has no upload or publication step.
 
 The [field kit](docs/field-tests.md) gives an observer three tasks to try with each consenting participant. Can someone compare markets independently, explain which option pays more and acknowledge a real callback? Time the first useful **spoken** answer. Keep failures and assisted attempts in the record.
 

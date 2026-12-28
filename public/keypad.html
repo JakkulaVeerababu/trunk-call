@@ -214,6 +214,26 @@
         <button id="watch-price" type="button">Draft a price alert</button>
       </div>
       <p id="demo-detail">Free browser demo · No phone number or microphone needed</p>
+      <details class="routine-box" id="farm-watch-box">
+        <summary>Watch a mandi price</summary>
+        <form id="farm-watch">
+          <label>Market<select id="farm-town">
+            <option>Madanapalle</option><option>Mulakalacheruvu</option><option>Chittoor</option><option>Tirupati</option><option>Gondal</option>
+          </select></label>
+          <label>Crop<select id="farm-item">
+            <option>Tomato</option><option>Onion</option><option>Potato</option><option>Brinjal</option>
+          </select></label>
+          <label>When to ring<select id="farm-when">
+            <option value="">Today · verified price only</option>
+            <option value="6">Tomorrow · 6 AM</option><option value="7">Tomorrow · 7 AM</option>
+            <option value="8">Tomorrow · 8 AM</option><option value="9">Tomorrow · 9 AM</option>
+            <option value="10">Tomorrow · 10 AM</option><option value="11">Tomorrow · 11 AM</option>
+          </select></label>
+          <small id="farm-help" role="status">Up to three checks, 30 minutes apart, between 7 AM and 9 PM IST. Ring once for a same-day wholesale price.</small>
+          <button type="submit">Draft request</button>
+          <small>Review the draft before sending. Confirm with the operator to schedule. Keep this tab open for browser calls.</small>
+        </form>
+      </details>
       <details class="routine-box">
         <summary>Set a daily reminder</summary>
         <form id="routine">

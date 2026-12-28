@@ -3,7 +3,14 @@ import { test } from "node:test";
 import type { OperatorBrowser } from "../src/operator/browser.ts";
 import type { Judge } from "../src/operator/gate.ts";
 import { mandiRow, priceColumnProblem } from "../src/operator/market-data.ts";
-import { type Comparison, compareMarkets, marketAlert, proceeds, validComparison } from "../src/operator/markets.ts";
+import {
+  type Comparison,
+  compareMarkets,
+  localQuote,
+  marketAlert,
+  proceeds,
+  validComparison,
+} from "../src/operator/markets.ts";
 import type { TaskEvent, TaskHooks, TaskResult } from "../src/operator/navigator.ts";
 import { isCrop, newestAge, startsWithCrop } from "../src/operator/prices.ts";
 import { checkProof } from "../src/operator/proof.ts";
@@ -112,6 +119,8 @@ const fake = (a: string, b: string, redirect = false) => {
     } as unknown as OperatorBrowser;
   };
   return {
+    hooks,
+    open,
     run: (request = input) => compareMarkets(request, hooks, { navigator: { open } }, now),
     events,
     closed: () => closed,
@@ -362,4 +371,21 @@ test("a state estimate is eligible only for a state request, and a retail range 
     marketAlert({ ...request, condition: { test: "below", number: 42, per: "kg" } }, state, now)?.met,
     false,
   );
+});
+
+test("a callback needs one current row, exact mandi, date, variety and URL", async () => {
+  const { hooks, open } = fake(first, second);
+  const place = input.markets[0]!;
+  const offer = await localQuote(place, "Tomato", hooks, now, open);
+  assert.equal(offer?.modal, 280000);
+  for (const [doc, redirect] of [
+    [first, true],
+    [second, false],
+    [first.replace(at, "2026-12-24"), false],
+    [first + "\n" + first.replace("Red", "Pink"), false],
+  ] as const) {
+    const f = fake(doc, second, redirect);
+    assert.equal(await localQuote(place, "Tomato", f.hooks, now, f.open), null);
+    assert.equal(f.closed(), 1);
+  }
 });

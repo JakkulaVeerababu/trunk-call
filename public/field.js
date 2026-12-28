@@ -414,6 +414,7 @@ function updateStudy() {
       : "") +
     "Each cost includes failures and needs complete receipts plus five confirmed tasks in that group.";
   projectCosts();
+  document.documentElement.toggleAttribute("data-unsaved-study", dirty);
   $("study-status").textContent = dirty
     ? "Unsaved changes. Save the study before closing this tab."
     : "Study ready. Keep the latest file private.";
@@ -497,6 +498,7 @@ $("protocol-task").onchange = () => selectTrial($("protocol-task").selectedIndex
 $("save-study").onclick = () => {
   saveJson(studyTools.validateStudy(study), "private-field-study.json");
   dirty = false;
+  document.documentElement.removeAttribute("data-unsaved-study");
   $("study-status").textContent = "Download requested. Check the file before closing this tab.";
 };
 $("withdraw-person").onclick = () => {

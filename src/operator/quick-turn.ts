@@ -285,6 +285,21 @@ function publicSubject(input: string): Task | null {
   };
 }
 
+/** An explicit restart alone does not authorize an action. Only a fully
+ * parsed, read-only public subject may replace a running search locally. */
+export function changedSubject(input: string): Task | null {
+  const body = input
+    .normalize("NFC")
+    .trim()
+    .replace(/[?!.।]+$/u, "")
+    .replace(/\s+/gu, " ");
+  const next = body.replace(
+    /^(?:(?:no[,. ]+)?(?:i meant|forget that|leave that|never mind|instead|i mean)|(?:అది |దాని గురించి )?(?:కాదు|వద్దు|వదిలేయి|వదిలేసి|వదిలేయండి)|(?:नहीं[,. ]+)?(?:मेरा मतलब|उसे छोड़ दो|वो छोड़ो))[,.। ]+/iu,
+    "",
+  );
+  return next !== body && body.length <= 160 ? publicSubject(next) : null;
+}
+
 /** This parses requests, never the facts themselves. Times and weather still
  * have to pass the ordinary page, station, date and evidence checks. */
 export function quickTask(input: string): Task | null {
@@ -294,9 +309,29 @@ export function quickTask(input: string): Task | null {
     .replace(/[?!.।]+$/u, "")
     .replace(/\s+/g, " ");
   if (s.length > 145) return null;
+  // Code-switched day and place. Resolve only known towns and complete questions.
+  // Multiple dates, reminders and conditional calls must keep their full context.
+  const mixedWeather =
+    /^(आज|कल|aaj|kal|రేపు|ఈరోజు|repu|ivala|today|tomorrow) (.+?)(?: में| mein| me| lo|లో| లో) (?:rain (?:పడుతుందా|వస్తుందా|होगी|hogi)|weather (?:कैसा रहेगा|kaisa rahega|ఎలా ఉంటుంది|ఎలా ఉంది)|వర్షం (?:వస్తుందా|పడుతుందా)|बारिश होगी|barish hogi|baarish hogi|mausam kaisa rahega)$/iu.exec(
+      s,
+    );
+  if (mixedWeather) {
+    const raw = mixedWeather[2]!.trim();
+    const place =
+      localNames.get(raw) ?? [...localNames.values()].find((name) => name.toLowerCase() === raw.toLowerCase());
+    if (place) {
+      const day = /^(?:कल|kal|రేపు|repu|tomorrow)$/iu.test(mixedWeather[1]!) ? "tomorrow" : "today";
+      return {
+        siteId: "villageweather",
+        goal: "Weather and rain forecast in " + place + " " + day + "?",
+        search: place,
+        local: raw,
+      };
+    }
+  }
   // Preserve an explicit channel name or hardware configuration intact.
   // A request for specifications is not permission to start tracking a price.
-  const named = publicSubject(s);
+  const named = publicSubject(s) ?? changedSubject(s);
   if (named) return named;
   const from =
     /^([^\s]+) (?:ఎక్స్[‌‍]?ప్రెస్|एक्सप्रेस) (.+?) (?:నుంచి|నుండి|से) (?:ఎన్ని గంటలకు బయలుదేరుతుంది|ఎప్పుడు బయలుదేరుతుంది|కదులుతుంది|कितने बजे चलती है|कितने बजे निकलती है|कब निकलती है)$/u.exec(

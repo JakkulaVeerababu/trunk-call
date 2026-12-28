@@ -6,6 +6,7 @@ import { namedLanguage } from "./operator/quick-turn.ts";
 import { reminderTime } from "./operator/scheme-reminder.ts";
 import { CHECK_AGAIN_MINUTES, reminderReply } from "./reminder-reply.ts";
 import { asciiDigits, DIGIT_WORDS } from "./spoken-digits.ts";
+import { taskCommand, todayList } from "./task-language.ts";
 import type { Keeper, Owner, Watch } from "./watch.ts";
 import { isoDay } from "./when.ts";
 
@@ -35,7 +36,7 @@ const yes = /^(?:confirm|yes|yes confirm|అవును|అవునండి|�
 export const startsPrivate = (words: string) => start.test(plain(words));
 export function taskRequest(words: string) {
   const text = plain(words);
-  return start.test(text) || list.test(text) || missed.test(text) || prefix.test(text);
+  return start.test(text) || todayList.test(text) || list.test(text) || missed.test(text) || prefix.test(text);
 }
 
 export function privateGreeting(lang: string): string {
@@ -57,6 +58,8 @@ interface Session {
   number: string;
   expires: number;
   recover: boolean;
+  today?: boolean;
+  visible?: Set<string>;
   delivery?: string;
   owner?: Owner;
   ids?: string[];
@@ -95,7 +98,18 @@ function summary(w: Row, lang: string) {
             ? say("result ready", "సమాచారం సిద్ధం", "उत्तर तैयार")
             : say("closed", "ముగిసింది", "बंद");
   const next = w.state === "waiting" ? " " + date(w.due ?? w.nextAt, lang) + " IST" : "";
-  return w.about.slice(0, 180) + ", " + state + next + ".";
+  return (
+    w.about.slice(0, 180) +
+    ", " +
+    state +
+    next +
+    "." +
+    (w.acknowledgedAt !== undefined
+      ? say(" Receipt confirmed.", " అందినట్లు నిర్ధారణ.", " प्राप्ति की पुष्टि हुई।")
+      : w.rings > 0
+        ? say(" Receipt unconfirmed.", " అందినట్లు నిర్ధారణ లేదు.", " प्राप्ति की पुष्टि नहीं हुई।")
+        : "")
+  );
 }
 
 /**
@@ -196,9 +210,16 @@ export class PrivateTasks {
     if (!this.valid(number) || (session && (session.number !== number || session.expires <= now))) return stop(failed);
     if (end.test(text)) return stop(noChange);
     if (!session) {
-      session = { number, expires: now + minute, recover: !list.test(text), delivery };
+      session = {
+        number,
+        expires: now + minute,
+        today: todayList.test(text),
+        recover: !list.test(text) && !todayList.test(text),
+        delivery,
+      };
       this.sessions.set(id, session);
-      if (list.test(text) || missed.test(text) || /^(?:hello|hi|హలో|नमस्ते)$/u.test(text)) return askCode();
+      if (todayList.test(text) || list.test(text) || missed.test(text) || /^(?:hello|hi|హలో|नमस्ते)$/u.test(text))
+        return askCode();
     }
     let opened = false;
     if (!session.owner) {
@@ -257,7 +278,7 @@ export class PrivateTasks {
           : change.action === "forget"
             ? keeper.forget(w.id, owner)
             : change.action === "done"
-              ? keeper.complete(w.id, owner)
+              ? keeper.finishPrivate(w.id, owner)
               : change.action === "snooze"
                 ? keeper.snooze(w.id, owner, CHECK_AGAIN_MINUTES)
                 : change.action === "move"
@@ -295,7 +316,17 @@ export class PrivateTasks {
             ),
       );
     }
-    const replay = /^(?:replay|repeat|మళ్ళీ|మళ్లీ|दोहराओ) (?:task )?([1-5])$/u.exec(text);
+    const spokenCommand = plain(
+      taskCommand(
+        words
+          .normalize("NFC")
+          .toLowerCase()
+          .replace(/[.!।]+$/u, "")
+          .trim()
+          .replace(/\s+/gu, " "),
+      ),
+    );
+    const replay = /^(?:replay|repeat|మళ్ళీ|మళ్లీ|दोहराओ) (?:task )?([1-5])$/u.exec(spokenCommand);
     if ((opened && session.recover) || missed.test(text) || replay) {
       delete session.estimate;
       // A different reminder on this mobile must never replace the one that rang.
@@ -305,7 +336,7 @@ export class PrivateTasks {
         : opened && requested
           ? rows.find((r) => r.id === requested)
           : ordered.filter(hasResult).sort((a, b) => resultTime(b) - resultTime(a))[0];
-      if (!w || !w.news || !hasResult(w))
+      if (!w || !w.news || !hasResult(w) || (replay && session.visible && !session.visible.has(w.id)))
         return reply(say("No saved result. ", "సమాచారం లేదు. ", "उत्तर नहीं मिला। ") + menu);
       const at = resultTime(w);
       if (
@@ -350,26 +381,39 @@ export class PrivateTasks {
       }
       delete session.estimate;
     }
-    if (opened || list.test(text))
+    if (opened || list.test(text) || todayList.test(text)) {
+      const today = !!(opened && session.today) || todayList.test(text);
+      delete session.today;
+      // Do not renumber when filtering. Only the slots actually read aloud can be edited.
+      const visible = session.ids.flatMap((id, i) => {
+        const w = item(i + 1);
+        const when = w?.due ?? w?.nextAt ?? 0;
+        if (
+          !w ||
+          (today &&
+            (!["waiting", "ringing", "delivered"].includes(w.state) ||
+              isoDay(w.state === "delivered" ? resultTime(w) : when) !== isoDay(now)))
+        )
+          return [];
+        return [{ id, line: i + 1 + ". " + summary(w, lang) }];
+      });
+      session.visible = new Set(visible.map((row) => row.id));
       return reply(
-        session.ids
-          .map((_, i) => {
-            const w = item(i + 1);
-            return w ? i + 1 + ". " + summary(w, lang) : "";
-          })
-          .join(" ") +
+        (visible.map((row) => row.line).join(" ") ||
+          say("No tasks on this list.", "ఈ జాబితాలో పనులు లేవు.", "इस सूची में कोई काम नहीं है।")) +
           " " +
           menu,
       );
+    }
 
     const command =
       /^(status|స్థితి|స్టేటస్|स्थिति|cancel|రద్దు|रद्द|done|పూర్తి|पूरा|move|మార్చు|बदलो|target|లక్ష్యం|लक्ष्य|forget|తొలగించు|हटाओ) (?:task )?([1-5])(?: (?:to )?(.+))?$/u.exec(
-        text,
+        spokenCommand,
       );
     if (!command || /[?？]/u.test(words)) return reply(menu);
     const [, action, n, value] = command;
     const w = item(Number(n));
-    if (!w) return reply(noChange);
+    if (!w || (session.visible && !session.visible.has(w.id))) return reply(noChange);
     const base = { id: w.id, before: version(w), expires: now + 30_000 };
     let request: string;
     if (!value && /^(?:status|స్థితి|స్టేటస్|स्थिति)$/u.test(action!)) return reply(summary(w, lang));
@@ -379,7 +423,11 @@ export class PrivateTasks {
     } else if (!value && /^(?:forget|తొలగించు|हटाओ)$/u.test(action!) && !["waiting", "ringing"].includes(w.state)) {
       session.change = { ...base, action: "forget" };
       request = say("Remove the saved task", "పనిని తొలగించు", "काम हटा दूँ");
-    } else if (!value && /^(?:done|పూర్తి|पूरा)$/u.test(action!) && w.state === "delivered") {
+    } else if (
+      !value &&
+      /^(?:done|పూర్తి|पूरा)$/u.test(action!) &&
+      (w.state === "delivered" || (w.kind === "reminder" && !w.task && w.state === "waiting"))
+    ) {
       session.change = { ...base, action: "done" };
       request = say("Mark complete", "పూర్తిగా గుర్తించు", "पूरा दर्ज करें");
     } else if (value && /^(?:move|మార్చు|बदलो)$/u.test(action!) && w.kind === "reminder" && w.state === "waiting") {

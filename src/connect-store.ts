@@ -38,6 +38,7 @@ export type Member = {
 };
 export type Status =
   | "queued"
+  | "awaiting access"
   | "checking"
   | "dialling for delivery"
   | "ringing"
@@ -76,6 +77,13 @@ export type Note = {
   attempt?: string;
   claimedAt?: number;
   lastCheck?: number;
+  // Independent milestones. The carrier can report a connection after the
+  // private session has already acknowledged or answered the message.
+  requestedAt?: number;
+  connectedAt?: number;
+  openedAt?: number;
+  receivedAt?: number;
+  repliedAt?: number;
 };
 type Reservation = {
   from: string;
@@ -100,7 +108,12 @@ export function permitted(state: State, n: Note) {
     );
   return recipient.allowed.includes(sender.id);
 }
-export const pending = (n: Note) => n.state === "queued" || n.state === "checking";
+export const pending = (n: Note) => n.state === "queued" || n.state === "checking" || n.state === "awaiting access";
+// Allow for ringing and the one-minute code prompt. Never consume the code
+// on a dial. Only the recipient can use it, during a private login.
+export function readyForNotice(m: Member, at: number) {
+  return m.failures.length < 5 && m.codes.some((c) => c.expires > at + 2 * MINUTE);
+}
 export function cancelNote(n: Note) {
   n.state = "cancelled";
   n.text = "";
@@ -108,6 +121,11 @@ export function cancelNote(n: Note) {
   delete n.condition;
   delete n.token;
   delete n.attempt;
+  delete n.requestedAt;
+  delete n.connectedAt;
+  delete n.openedAt;
+  delete n.receivedAt;
+  delete n.repliedAt;
 }
 export function revoke(state: State) {
   for (const n of state.notes) if (!permitted(state, n) && n.state !== "cancelled") cancelNote(n);
@@ -119,7 +137,14 @@ function sweep(s: State, now: number) {
   }
   s.notes = s.notes.filter((n) => n.created > now - 10 * DAY);
   for (const n of s.notes) {
-    if (pending(n) && n.until <= now) n.state = n.condition ? (n.checked ? "not met" : "unverified") : "expired";
+    if (pending(n) && n.until <= now)
+      n.state = n.condition && n.state !== "awaiting access" ? (n.checked ? "not met" : "unverified") : "expired";
+    // Renewal and the end of a temporary login pause both wake a held job.
+    // Never extend its deadline or reset its retry count.
+    if (n.state === "awaiting access") {
+      if (!permitted(s, n)) cancelNote(n);
+      else if (s.members.some((m) => m.id === n.to && readyForNotice(m, now))) n.state = "queued";
+    }
     const stale = n.claimedAt !== undefined && n.claimedAt <= now - 5 * MINUTE;
     if (stale && n.state === "checking") {
       n.state = "queued";
@@ -263,8 +288,12 @@ export class ConnectStore {
       return {
         members: s.members.length,
         queued: s.notes.filter(pending).length,
+        awaitingAccess: s.notes.filter((n) => n.state === "awaiting access").length,
         attemptsToday: day.length,
         reservedPaise: day.reduce((sum, r) => sum + r.cost, 0),
+        requested: s.notes.filter((n) => n.requestedAt !== undefined).length,
+        connected: s.notes.filter((n) => n.connectedAt !== undefined).length,
+        opened: s.notes.filter((n) => n.openedAt !== undefined).length,
         acknowledged: s.notes.filter((n) => n.state === "received" || n.state === "replied").length,
         answeredWithReply: s.notes.filter((n) => n.state === "replied").length,
         unanswered: s.notes.filter((n) => n.state === "unanswered" || n.state === "busy").length,

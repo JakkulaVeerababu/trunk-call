@@ -17,10 +17,10 @@ import {
   trainPlan,
 } from "./delegation.ts";
 import { type Assessment, assessEvidence, type Evidence, type Preferences } from "./evidence.ts";
+import { FarmCallback } from "./farm-callback.ts";
 import { suggestedReminder } from "./letter.ts";
 import { logError } from "./log.ts";
 import { currentMeter, Meter, recordSpeechSeconds } from "./meter.ts";
-import { inNumberWords } from "./numbers-aloud.ts";
 import { type AnswerDeps, answerTask } from "./operator/answer.ts";
 import {
   type BriefingTurn,
@@ -63,7 +63,6 @@ import {
   requestedThreshold,
   reviseMarkets,
   revisionDraft,
-  rupeeValue,
   thresholdSummary,
 } from "./operator/market-turn.ts";
 import {
@@ -83,9 +82,20 @@ import { comparisonNumbers, Negotiator } from "./operator/negotiation-turn.ts";
 import { advantageCondition, evaluateOffer, type Pickup, validPickup } from "./operator/offer.ts";
 import { offerAnswer, offerQuestion } from "./operator/offer-words.ts";
 import { placesNamed } from "./operator/placenames.ts";
-import { isProduct, isShopPrice, statePriceWords } from "./operator/prices.ts";
+import {
+  namedPriceAlert,
+  offerModel,
+  type PriceDraft,
+  priceArgs,
+  pricePrompt,
+  priceThreshold,
+  sameOffer,
+  soundsLikeThreshold,
+} from "./operator/price-turn.ts";
+import { isProduct, isShopItem, isShopPrice, statePriceWords } from "./operator/prices.ts";
 import {
   asksForCall,
+  changedSubject,
   namedLanguage,
   quickTask,
   quickWords,
@@ -222,6 +232,7 @@ interface Mark {
   offering: number;
   dropOffer: number;
   dropAnswer: string;
+  priceDraft?: PriceDraft;
   /** Starts the lookup from before again. */
   rerun?: () => void;
   /** It allowed a step that cannot be taken back. */
@@ -664,6 +675,7 @@ export class Call {
   private pickup?: Pickup;
   private negotiator = new Negotiator();
   private farmDefaults?: { village: string; crop: string; transport: number };
+  private farmCallback = new FarmCallback();
   private schemeReminders = new SchemeReminders();
 
   useFarmDefaults(defaults?: { village: string; crop: string; transport: number }): void {
@@ -717,6 +729,8 @@ export class Call {
   private dropAsked = false;
   /** What that offer was about, with the exact model. */
   private dropAnswer = "";
+  /** Grounded readback awaiting a strict yes, tied to the current offer expiry. */
+  private priceDraft?: PriceDraft;
   /** They were asked whether we should go on and ring them, until this time. */
   private offering = 0;
   /** A public lookup that failed, which can still be tried again later. */
@@ -856,6 +870,7 @@ export class Call {
         offering: this.offering,
         dropOffer: this.dropOffer,
         dropAnswer: this.dropAnswer,
+        priceDraft: this.priceDraft,
         deliveryId: this.extras.deliveryId,
         rerun: this.task ? this.rerun : undefined,
         task: this.task,
@@ -984,7 +999,7 @@ export class Call {
         return;
       }
       // "Yes, call me" after the offer about a lower price is about that price, and not about the answer they just got.
-      const choice = this.dropOffer > Date.now() ? null : returnChoice(words);
+      const choice = this.dropOffer > Date.now() || this.farmCallback.pending() ? null : returnChoice(words);
       if (choice && (this.deferred || this.task || this.extras.requireCallbackConsent)) {
         this.inCall(() => {
           if (choice === "decline" || !this.unanswered) return this.returnDecision(choice);
@@ -1107,6 +1122,7 @@ export class Call {
     this.offering = before.offering;
     this.dropOffer = before.dropOffer;
     this.dropAnswer = before.dropAnswer;
+    this.priceDraft = before.priceDraft;
     if (answered && before.pending!.kind === "net")
       this.history.push(
         note(
@@ -1205,6 +1221,7 @@ export class Call {
   private stopSearch(announce = true): void {
     this.closePriceOffer();
     this.schemeReminders.clear();
+    this.farmCallback.clear();
     this.stoppedAt++;
     this.planAbort.abort();
     this.planAbort = new AbortController();
@@ -1230,11 +1247,69 @@ export class Call {
     if (announce) this.inCall(() => this.shortReply("I’ve stopped.", "ఆపాను.", "रोक दिया।"));
   }
 
+  /** Never rely on a generated promise. Confirm persistence before saying that
+   * a callback exists. These watches contain no history or private utterances. */
+  private async saveDrop(draft: PriceDraft, signal: AbortSignal): Promise<void> {
+    const { owner, keeper } = this.extras;
+    if (!owner || !keeper || signal.aborted || this.stale() || this.ended) return;
+    this.emit({ type: "private" });
+    if (this.dropOffer && fullPrices(this.dropAnswer).includes(draft.number)) {
+      return this.shortReply(
+        "That is today's price. What lower amount should I watch for?",
+        "అది ప్రస్తుత ధర. ఎంత కంటే తక్కువైతే ఫోన్ చేయాలి?",
+        "यह मौजूदा दाम है। कितने से नीचे फ़ोन करूँ?",
+      );
+    }
+    const { item, number, goal, about } = priceArgs(draft);
+    const existing = keeper
+      .of(owner)
+      .find(
+        (w) =>
+          w.kind === "condition" &&
+          w.task?.item?.toLowerCase() === item.toLowerCase() &&
+          w.condition?.test === "below" &&
+          w.condition.number === number &&
+          w.condition.per === "other" &&
+          !w.pausedUntil,
+      );
+    const saved =
+      existing ??
+      keeper.add({
+        owner,
+        language: this.language.id,
+        about,
+        kind: "condition",
+        nextAt: Date.now() + 8000,
+        task: { siteId: ANY_SITE, readOnlyWeb: true, goal, item, home: this.language.home },
+        condition: { test: "below", number, per: "other" },
+      });
+    const ok = !!saved && (await keeper.flush());
+    if (!ok && saved && !existing) keeper.cancel(saved.id, owner);
+    if (signal.aborted || this.stale() || this.ended) return;
+    this.closePriceOffer();
+    this.said = [];
+    this.letters = [];
+    this.reportWatches();
+    if (!ok)
+      return this.shortReply(
+        "I couldn't confirm an alert. Check your tasks.",
+        "అలర్ట్ నిర్ధారించలేకపోయాను. టాస్కులు చూడండి.",
+        "अलर्ट की पुष्टि नहीं हुई। अपने काम जाँचें।",
+      );
+    if (!existing) this.promised++;
+    return this.shortReply(
+      `I’ll call when ${item} drops below ${number} rupees.`,
+      `${item} ధర ${number} రూపాయల కంటే తగ్గితే ఫోన్ చేస్తాను.`,
+      `${item} का दाम ${number} रुपये से कम होने पर फ़ोन करूँगी।`,
+    );
+  }
+
   private closePriceOffer(): void {
     if (!this.dropOffer) return;
     this.dropAsked = true;
     this.dropOffer = 0;
     this.dropAnswer = "";
+    this.priceDraft = undefined;
   }
 
   private returnDecision(choice: "accept" | "decline"): void {
@@ -1348,7 +1423,7 @@ export class Call {
 
   /** True while the operator has asked something and waits for the answer. */
   waitingForCaller(): boolean {
-    return this.pending !== null && !this.reading;
+    return (this.pending !== null || this.farmCallback.pending()) && !this.reading;
   }
 
   /** Only a specific market read-back is eligible. Never interpret bare spoken
@@ -1689,11 +1764,36 @@ export class Call {
     // Only the immediate answer to the price question can reuse the model.
     // Resolve this before quick replies, before a website opens and before
     // the next question can arrive while that website is still loading.
-    let threshold: number | string | null = null;
+    let threshold: number | null = null;
+    if (
+      !this.task &&
+      !this.pending &&
+      !this.form &&
+      !this.farmCallback.pending() &&
+      !this.extras.letter &&
+      !this.extras.deliveryId &&
+      !waited &&
+      !this.later.length &&
+      !this.deferred &&
+      this.canRing() &&
+      ["en", "te", "hi"].includes(this.language.id)
+    ) {
+      const named = namedPriceAlert(words);
+      if (named && isShopItem(named.item) && isProduct("web", named.item)) {
+        this.closePriceOffer();
+        return this.saveDrop(named, signal);
+      }
+    }
     const offeredPrice = !!this.dropOffer;
     if (this.dropOffer) {
       const active = this.dropOffer > Date.now() && !this.task && !waited;
       const choice = active ? priceChoice(words) : null;
+      const draft = this.priceDraft;
+      this.priceDraft = undefined;
+      if (active && draft && confirmedAlert(words)) {
+        if (signal.aborted || this.stale()) return;
+        return this.saveDrop(draft, signal);
+      }
       if (choice === "yes") {
         const question = PRICE_QUESTIONS[this.language.id];
         if (question) await this.say(question, true);
@@ -1701,6 +1801,22 @@ export class Call {
         return;
       }
       if (active && !choice) threshold = priceThreshold(words);
+      if (
+        active &&
+        !choice &&
+        threshold === null &&
+        soundsLikeThreshold(words) &&
+        !refusesCall(words) &&
+        !/\b(?:about|tell|show|compare|where|what|when is|cancel|stop|remind)\b|గురించి|గుర్తు చేయ|రద్దు|बताओ|याद दिला|रद्द/iu.test(
+          words,
+        )
+      ) {
+        return this.shortReply(
+          "Nothing saved. Say one amount in rupees, or say cancel.",
+          "ఏదీ పెట్టలేదు. ఒక మొత్తం రూపాయల్లో చెప్పండి లేదా వద్దు అనండి.",
+          "कुछ तय नहीं हुआ। एक रकम रुपये में बताइए या मना कीजिए।",
+        );
+      }
       if (threshold === null) this.closePriceOffer();
       if (choice === "no") {
         this.shortReply("No price alert was set.", "ధర అలర్ట్ పెట్టలేదు.", "दाम का अलर्ट नहीं लगाया।");
@@ -1729,6 +1845,28 @@ export class Call {
       // A plain request for a call at a time is complete in itself. Never let it
       // take the place of an active lookup, a pending form or a deferred answer.
       const { owner, keeper } = this.extras;
+      if (
+        threshold === null &&
+        !this.pending &&
+        !this.form &&
+        !this.deferred &&
+        !waited &&
+        !this.later.length &&
+        !this.extras.deliveryId &&
+        !this.stale() &&
+        !signal.aborted
+      ) {
+        const response = await this.farmCallback.reply(words, this.language.id, keeper, owner);
+        if (response) {
+          if (this.stale() || signal.aborted) return;
+          this.emit({ type: "private" });
+          if (response.saved) this.promised++;
+          this.schemeReminders.clear();
+          this.reportWatches();
+          await this.say(response.text);
+          return;
+        }
+      } else this.farmCallback.clear();
       if (
         threshold === null &&
         owner?.kind === "phone" &&
@@ -1990,18 +2128,20 @@ export class Call {
       !this.asked.item &&
       (this.asked.siteId === ANY_SITE || this.asked.siteId === "wikipedia")
     ) {
-      const clarified = quickTask(words);
+      const correction = changedSubject(words);
+      const clarified = correction ?? quickTask(words);
       const subject =
         clarified?.readOnlyWeb &&
         /^What is the ([a-z]{3,35}) Tech in Telugu channel known for\?$/i.exec(clarified.goal);
       if (
-        subject &&
         clarified &&
-        /^(?:who (?:is|was)|tell me about|what is)\b/i.test(this.asked.goal) &&
-        this.asked.goal
-          .toLowerCase()
-          .split(/[^a-z]+/)
-          .includes(subject[1]!.toLowerCase())
+        (correction ||
+          (subject &&
+            /^(?:who (?:is|was)|tell me about|what is)\b/i.test(this.asked.goal) &&
+            this.asked.goal
+              .toLowerCase()
+              .split(/[^a-z]+/)
+              .includes(subject[1]!.toLowerCase())))
       ) {
         if (clarified.goal.toLowerCase() === this.asked.goal.toLowerCase()) {
           this.reassure();
@@ -2300,47 +2440,57 @@ export class Call {
         return this.respond("I have to look that up. Please say the whole question once more.");
     }
     if (this.ended || signal.aborted) return;
-    // Never read a stale question about a price after a change of subject.
-    // The model may still remember the earlier product even with no offer.
-    const staleQuestion = () =>
-      this.dropAsked &&
-      !this.dropOffer &&
-      !reply.calls.length &&
-      !explicitAlert(words) &&
-      /below (?:how many|what|which)|what (?:amount|price).{0,35}(?:call|ring|alert)|ఎన్ని రూపాయల(?:కి|కు| కంటే)|ఏ ధర కంటే|कितने रुपये से कम/iu.test(
-        reply.text,
-      );
-    if (staleQuestion()) {
-      reply = await plan([
-        note(
-          "The caller moved on. Discard the price question. Look up the latest subject or ask only for the missing name.",
-        ),
-      ]);
-      if (this.ended || signal.aborted) return;
-      if (staleQuestion()) return this.shortReply("What should I look up next?", "ఇప్పుడు ఏం వెతకాలి?", "अब क्या खोजूँ?");
-    }
+    // Only an active offer can consume a bare amount. Build the final watch
+    // from the proven item and parsed number, never free-form tool text.
     const call = reply.calls[0];
+    if (threshold !== null) {
+      const item = offerModel(this.dropAnswer);
+      if (
+        this.dropOffer <= Date.now() ||
+        !item ||
+        !isProduct("web", item) ||
+        fullPrices(this.dropAnswer).length !== 1
+      ) {
+        this.closePriceOffer();
+        return this.shortReply(
+          "No alert was set. Please say the full model and price together.",
+          "అలర్ట్ పెట్టలేదు. మోడల్ పూర్తి పేరు, ధర కలిపి చెప్పండి.",
+          "अलर्ट नहीं लगा। पूरा मॉडल और रकम एक साथ बताइए।",
+        );
+      }
+      const draft = { item, number: threshold };
+      if (call?.name !== "call_me_when" || !sameOffer(draft, call.args) || reply.calls.length !== 1) {
+        this.priceDraft = draft;
+        this.emit({ type: "private" });
+        return this.shortReply(
+          `Nothing saved yet. Call when ${item} goes below ${threshold} rupees? Say yes or correct the amount.`,
+          `ఇంకా పెట్టలేదు. ${item} ధర ${threshold} రూపాయల కంటే తగ్గితే కాల్ చేయాలా? అవును అనండి లేదా మొత్తం సరిచెప్పండి.`,
+          `अभी कुछ तय नहीं हुआ। ${item} का दाम ${threshold} रुपये से कम होने पर फ़ोन करूँ? हाँ कहें या सही रकम बताएँ।`,
+        );
+      }
+      return this.saveDrop(draft, signal);
+    }
     if (!call && !reply.text) return this.trouble(new Error("Empty planner turn"));
-    if (call?.name === "call_me_when" && (offeredPrice || this.dropAsked)) {
+    const closed = this.dropAsked && !this.dropOffer && !explicitAlert(words);
+    if (closed && !call && pricePrompt(reply.text))
+      return this.shortReply("What should I look up next?", "ఇప్పుడు ఏం వెతకాలి?", "अब क्या खोजूँ?");
+    if (
+      call?.name === "call_me_when" &&
+      (offeredPrice || this.dropAsked || (call.args.test === "below" && isShopItem(String(call.args.item ?? ""))))
+    ) {
       const shop =
         isProduct(call.args.site_id, String(call.args.item ?? "")) || isShopPrice(String(call.args.goal ?? ""));
       if (
-        threshold !== null &&
-        (this.dropOffer <= Date.now() ||
-          !shop ||
-          call.args.test !== "below" ||
-          !sameThreshold(threshold, Number(call.args.number)))
-      )
+        shop &&
+        (call.args.test === "below" ||
+          refusesCall(words) ||
+          !explicitAlert(words) ||
+          !namesProduct(words, call.args.item))
+      ) {
         return this.shortReply(
-          "I couldn't confirm that amount. No alert was set.",
-          "ఆ మొత్తం నిర్ధారించలేకపోయాను. అలర్ట్ పెట్టలేదు.",
-          "रकम की पुष्टि नहीं हुई। कोई अलर्ट नहीं लगाया।",
-        );
-      if (shop && threshold === null && (refusesCall(words) || !explicitAlert(words))) {
-        return this.shortReply(
-          "No alert was set. What should I look up?",
-          "అలర్ట్ పెట్టలేదు. ఏం వెతకాలి?",
-          "कोई अलर्ट नहीं लगाया। क्या खोजूँ?",
+          "No alert was set. Say the model and amount together for a price alert, or ask a new question.",
+          "అలర్ట్ పెట్టలేదు. ధర అలర్ట్ కోసం మోడల్, మొత్తం కలిపి చెప్పండి లేదా మరో ప్రశ్న అడగండి.",
+          "कोई अलर्ट नहीं लगा। दाम के अलर्ट के लिए मॉडल और रकम साथ बताएँ या नया सवाल पूछें।",
         );
       }
     }
@@ -2407,7 +2557,8 @@ export class Call {
       void this.leaderboard(ask).catch((error) => this.trouble(error));
       return;
     }
-    const line = String(call.args.say ?? "").trim();
+    const suggested = String(call.args.say ?? "").trim();
+    const line = closed && pricePrompt(suggested) ? (CHECKING[this.language.id] ?? "") : suggested;
     // The words may be fetched before the lookup itself has begun.
     this.starting = call.name !== "end_call";
     if (line) {
@@ -3618,6 +3769,11 @@ export class Call {
           : `I will keep checking, and ring you when ${about}. You can hang up now.`
         : "I cannot take more callbacks just now.";
     }
+    if (saved && saved.kind === "condition" && !(await keeper.flush())) {
+      keeper.cancel(saved.id, owner);
+      saved = null;
+      english = "I couldn't confirm that alert was saved. Please check your tasks.";
+    }
     if (this.ended) return;
     if (saved) {
       this.promised += 1;
@@ -3784,6 +3940,17 @@ export class Call {
     else this.unheard = [];
     // Keep the optional question out of answer history and repeat playback.
     // A later clarification must not look like a reply to an old offer.
+    if (
+      result.status === "done" &&
+      result.priceGap &&
+      this.canRing() &&
+      !this.secret &&
+      !this.form &&
+      !this.later.length &&
+      ["onion", "tomato", "potato", "brinjal"].includes(result.priceGap.item.toLowerCase())
+    ) {
+      line += this.farmCallback.suggest(result.priceGap, this.language.id);
+    }
     if (shop && result.status === "done" && !this.later.length) {
       this.dropAsked = true;
       this.dropOffer = Date.now() + 90_000;
@@ -4009,51 +4176,20 @@ const priceChoice = (words: string) =>
     ? "no"
     : offerReply(words);
 
+function namesProduct(words: string, item: unknown) {
+  const tokens = (s: string) =>
+    " " +
+    s
+      .toLowerCase()
+      .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
+      .trim() +
+    " ";
+  return typeof item === "string" && !!item.trim() && tokens(words).includes(tokens(item));
+}
+
 const explicitAlert = (words: string) =>
   !/(?:^|\s)(?:no|never|వద్దు|లేదు|नहीं|मत)(?=\s|[,?!।.]|$)/iu.test(words) &&
   (asksForCall(words) || /\b(?:alert|notify|ring|callback)\b|అలర్ట్|తెలియజే|తెలియచే|అలెర్ట్|अलर्ट|सूचित/iu.test(words));
-
-const spokenAmount = (s: string) => s.normalize("NFC").replace(/-/g, " ").replace(/हज़ार/g, "हजार");
-function sameThreshold(input: number | string, amount: number) {
-  if (typeof input === "number") return input === amount;
-  // Do not accept a guessed expansion of words such as forty thousand.
-  if (!Number.isSafeInteger(amount) || amount <= 0 || amount >= 1_000_000_000) return false;
-  return (["en", "te", "hi"] as const).some((language) =>
-    [true, false].some((before) => spokenAmount(inNumberWords(amount, language, before)) === spokenAmount(input)),
-  );
-}
-
-/** Bind only the amount itself, never a year, train number or model mentioned
- * as part of another question. Spoken amounts still need the normal planner. */
-function priceThreshold(words: string): number | string | null {
-  const text = words
-    .normalize("NFC")
-    .toLowerCase()
-    .replace(/[౦-౯०-९]/gu, (d) => String(d.charCodeAt(0) - (d >= "౦" ? 0x0c66 : 0x0966)))
-    .replace(/[.!।]+$/gu, "")
-    .replace(/\s+/gu, " ")
-    .trim()
-    .replace(/^(?:yes|okay|ok|అవును|సరే|हाँ|हां)[, ]+/u, "")
-    .replace(
-      /^(?:(?:please )?(?:notify|call|ring) me (?:if |when )?(?:(?:it|the price) (?:falls|drops|goes) )?|(?:जब |अगर )?(?:इसकी कीमत |इसका दाम )|जब |अगर |అది |దాని ధర )/u,
-      "",
-    )
-    .replace(/^(?:below |under |less than |కంటే తక్కువ )/u, "")
-    .replace(/^(?:₹|rs\.?|inr)\s*/u, "")
-    .replace(
-      /(?:,? please|,? (?:call|ring|notify) me| (?:నాకు )?(?:కాల్|ఫోన్) (?:చేయండి|చెయ్యండి|చేయి|చెయ్యి)| (?:तो )?(?:मुझे )?(?:कॉल|फ़ोन|फोन) (?:करो|करना|करें|कर देना))$/u,
-      "",
-    )
-    .replace(/(?: (?:or less|or below|కంటే తగ్గితే|కన్నా తగ్గితే|కంటే తక్కువైతే|లోపు|తగ్గితే|से कम(?: हो जाए| होने पर| हो)?))$/u, "")
-    .replace(/\s*(?:rupees?|రూపాయల[ు]?|रुपये|रुपए)$/u, "");
-  const amount = rupeeValue(text);
-  if (amount !== null) return amount > 0 ? amount : null;
-  const scaled = /^(\d{1,2}) (thousand|వేలు|వేల|हज़ार|हजार)$/u.exec(text);
-  if (scaled && Number(scaled[1]) > 0) return Number(scaled[1]) * 1000;
-  if (/^(?:[\p{L}\p{M}-]+ ){1,4}(?:hundred|thousand|lakh|వేలు|వేల|వందలు|లక్షలు|हज़ार|हजार|सौ|लाख)$/u.test(text))
-    return text;
-  return null;
-}
 
 /** The answer to "Shall I keep looking and call you back?". Right after that question a plain yes or okay is clear. */
 function offerReply(words: string): "yes" | "no" | null {

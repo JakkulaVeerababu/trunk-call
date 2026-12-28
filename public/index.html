@@ -90,10 +90,25 @@
  </div>
  <div class="catalog-foot"><span>Choose a tool to get started.</span><a href="/harvest-film.html">Watch the farm film · 2 min <svg><use href="#arrow"/></svg></a></div>
 </dialog>
+<dialog id="callback-alert" class="handoff" aria-labelledby="callback-heading" aria-describedby="callback-description">
+ <span class="desk-kicker"><svg aria-hidden="true"><use href="#handset"/></svg> Trunk Call</span>
+ <h2 id="callback-heading">Incoming callback</h2>
+ <p id="callback-description">Your requested call is ready. Your place here will be kept.</p>
+ <div><button type="button" id="callback-decline" autofocus>Not now</button><button type="button" id="callback-answer" class="go">Answer</button></div>
+</dialog>
+<dialog id="study-guard" class="handoff" aria-labelledby="guard-heading" aria-describedby="guard-description">
+ <span class="desk-kicker">Private field study</span>
+ <h2 id="guard-heading">Keep your changes?</h2>
+ <p id="guard-description">Your study is only in this tab. Download a private copy before leaving, or discard these changes.</p>
+ <div><button type="button" id="guard-stay" autofocus>Keep editing</button><button type="button" id="guard-save" class="go">Download study</button><button type="button" id="guard-leave">Discard and leave</button></div>
+</dialog>
 <section id="workspace" hidden aria-labelledby="workspace-title">
  <div id="workspace-content"></div>
  <div id="workspace-notice" role="status" hidden></div>
 </section>
+<dialog id="keypad-panel" aria-label="Trunk Call keypad">
+ <div id="callback-head"><span role="status" id="callback-status">Your callback</span><button id="callback-return" type="button">Return</button></div>
+</dialog>
 <main id="main">
  <section class="hero" aria-labelledby="headline">
   <svg class="air" viewBox="0 0 860 540" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="sunrise"><stop stop-color="#ff863d" stop-opacity="0"/><stop offset=".33" stop-color="#fb8942"/><stop offset=".73" stop-color="#f3682d"/><stop offset="1" stop-color="#695db1"/></linearGradient></defs><g id="air-lines" fill="none" stroke="url(#sunrise)"></g></svg>

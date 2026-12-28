@@ -5,8 +5,10 @@ import {
   label,
   type Member,
   MINUTE,
+  type Note,
   pending,
   permitted,
+  readyForNotice,
   revoke,
   type State,
   type Status,
@@ -14,6 +16,7 @@ import {
   validName,
 } from "./connect-store.ts";
 import { aliasKey, type Draft, type Lang, parseMessage, parseOptions, readback } from "./connect-voice.ts";
+import { acknowledged } from "./handset.ts";
 import type { PhoneReply } from "./phone.ts";
 import { asciiDigits, DIGIT_WORDS } from "./spoken-digits.ts";
 
@@ -25,7 +28,7 @@ const open = /^(?:open (?:trunk call )?connect|connect inbox|కనెక్ట�
 const stop = /^(?:stop connect|opt out of connect|కనెక్ట్ ఆపు|कनेक्ट बंद करो)$/u;
 export const optsOut = (text: string) => stop.test(utterance(text));
 const positive =
-  /^(?:confirm(?: send)?|yes(?: send it)?|send now|అవును(?: పంపు| చెప్పు)?|పంపు|నిర్ధారించు|हाँ(?: भेजो)?|हां(?: भेजो)?|पुष्टि करो)$/u;
+  /^(?:confirm(?: send)?|yes(?: send it)?|send now|అవును(?: పంపు| చెప్పు| అండి)?|అవునండి|పంపు|నిర్ధారించు|(?:जी )?हा[ँं](?: भेजो| जी)?|पुष्टि करो)$/u;
 const next = /^(?:next|తరువాత|తర్వాత|अगला|आगे)$/u;
 const reply = (say: string, end = false): PhoneReply => ({ say, status: end ? "ended" : "listening" });
 const langOf = (raw: string): Lang => (raw === "te" || raw === "hi" ? raw : "en");
@@ -58,6 +61,7 @@ type Session = {
 };
 const states: Record<Status, [string, string]> = {
   queued: ["వేచి ఉంది", "कतार में है"],
+  "awaiting access": ["స్వీకర్తకు కనెక్ట్ అందుబాటులోకి వచ్చే వరకు వేచి ఉంది", "प्राप्तकर्ता की कनेक्ट सुविधा के लिए रुका है"],
   checking: ["చూస్తున్నాం", "जाँच जारी है"],
   "dialling for delivery": ["కాల్ చేస్తున్నాం", "कॉल कर रहे हैं"],
   ringing: ["కాల్ ప్రయత్నిస్తున్నాం", "कॉल का प्रयास जारी है"],
@@ -133,7 +137,16 @@ function prepare(s: State, u: Member, a: Session, d: Draft, now: number) {
       : "";
   a.action = { kind: "send", d, bind: binding(d, peers) };
   const names = peers.map((m) => m.name).join(", ");
-  return reply(t("Verified contacts. ", "నమోదైన పరిచయాలు. ", "पंजीकृत संपर्क। ") + names + ". " + delay + readback(d, a.lang));
+  const access = peers.some((m) => !readyForNotice(m, firstOpen(m, start)))
+    ? t(
+        "Delivery may wait for private access. Only the recipient can renew it with the organiser. ",
+        "స్వీకర్తకు కనెక్ట్ అందుబాటులోకి వచ్చే వరకు ఆగాల్సి రావచ్చు. వారే నిర్వాహకుడిని సంప్రదించాలి. ",
+        "डिलीवरी के लिए इंतज़ार हो सकता है। केवल प्राप्तकर्ता ही आयोजक से अपनी सुविधा दोबारा चालू करवा सकते हैं। ",
+      )
+    : "";
+  return reply(
+    t("Verified contacts. ", "నమోదైన పరిచయాలు. ", "पंजीकृत संपर्क। ") + names + ". " + delay + access + readback(d, a.lang),
+  );
 }
 function confirm(s: State, m: Member, a: Session, p: Pending, now: number) {
   switch (p.kind) {
@@ -207,7 +220,17 @@ function browse(s: State, m: Member, a: Session, view: "history" | "inbox", adva
         "कोई और संदेश नहीं। इनबॉक्स, इतिहास या बंद बोलें।",
       ),
     );
-  if (view === "history")
+  if (view === "history") {
+    const update =
+      item.state === "awaiting access"
+        ? t(
+            "Only the recipient can renew private access with the organiser. Deadline ",
+            "స్వీకర్త మాత్రమే నిర్వాహకుడితో కనెక్ట్ పునరుద్ధరించగలరు. గడువు ",
+            "केवल प्राप्तकर्ता ही आयोजक से अपनी सुविधा दोबारा चालू करवा सकते हैं। समय सीमा ",
+          ) +
+          shortTime(item.until, a.lang) +
+          ". "
+        : "";
     return reply(
       sayName(s, item.to) +
         ", " +
@@ -215,12 +238,21 @@ function browse(s: State, m: Member, a: Session, view: "history" | "inbox", adva
         ". " +
         statusText(item.state, a.lang) +
         ". " +
-        t(
-          "Say next or cancel this message to stop remaining attempts.",
-          "తర్వాత లేదా ఈ సందేశం రద్దు అనండి.",
-          "अगला या यह संदेश रद्द करो बोलें।",
-        ),
+        update +
+        (pending(item)
+          ? t(
+              "Say receipt, next, or cancel this message to stop remaining attempts.",
+              "రసీదు, తర్వాత లేదా ఈ సందేశం రద్దు అనండి.",
+              "रसीद, अगला या यह संदेश रद्द करो बोलें।",
+            )
+          : t("Say receipt, next or stop.", "రసీదు, తర్వాత లేదా ఆపు అనండి.", "रसीद, अगला या बंद बोलें।")),
     );
+  }
+  item.openedAt ??= now;
+  return readMessage(s, item, a.lang);
+}
+function readMessage(s: State, item: Note, lang: Lang) {
+  const t = choose(lang);
   const person = sayName(s, item.from);
   return reply(
     t("Private message from " + person + ". ", person + " పంపిన సందేశం. ", person + " का निजी संदेश। ") +
@@ -233,6 +265,24 @@ function browse(s: State, m: Member, a: Session, view: "history" | "inbox", adva
             "అందింది, తర్వాత లేదా జవాబు అని మీ మాట చెప్పండి.",
             "मिल गया, अगला या जवाब कहकर अपना संदेश बोलें।",
           )),
+  );
+}
+
+function receipt(item: Note, lang: Lang) {
+  const t = choose(lang);
+  const stages: [number | undefined, string][] = [
+    [item.created, t("Queued", "నమోదైంది", "दर्ज हुआ")],
+    [item.requestedAt, t("Dial requested", "కాల్ అభ్యర్థన", "कॉल का अनुरोध")],
+    [item.connectedAt, t("Carrier confirmed connection", "లైన్ కలిసింది", "कॉल जुड़ी")],
+    [item.openedAt, t("Opened in inbox", "సందేశం తెరిచారు", "इनबॉक्स में खोला")],
+    [item.receivedAt, t("Acknowledged", "అందినట్లు నిర్ధారణ", "प्राप्ति की पुष्टि")],
+    [item.repliedAt, t("Replied", "జవాబు ఇచ్చారు", "जवाब आया")],
+  ];
+  return reply(
+    stages.flatMap(([time, title]) => (time === undefined ? [] : [title + " " + shortTime(time, lang)])).join(". ") +
+      ". " +
+      statusText(item.state, lang) +
+      ".",
   );
 }
 
@@ -295,6 +345,10 @@ function dialog(s: State, u: Member, a: Session, raw: string, now: number): Phon
   if (/^(?:inbox|my messages|ఇన్‌బాక్స్|ఇన్బాక్స్|సందేశాలు|इनबॉक्स|मेरे संदेश)$/u.test(text))
     return browse(s, u, a, "inbox", false, now);
   if (/^(?:history|message history|చరిత్ర|इतिहास)$/u.test(text)) return browse(s, u, a, "history", false, now);
+  if (a.view === "history" && /^(?:receipt|details|delivery details|రసీదు|వివరాలు|रसीद|विवरण)$/u.test(text)) {
+    const item = s.notes.find((n) => n.id === a.selected && n.from === u.id);
+    return item ? receipt(item, a.lang) : failed();
+  }
   if (a.view && next.test(text)) return browse(s, u, a, a.view, true, now);
   if (
     /^(?:cancel (?:the |my )?(?:last |this )?message|ఈ సందేశం రద్దు|సందేశం రద్దు|यह संदेश रद्द करो|संदेश रद्द करो)$/u.test(text)
@@ -315,16 +369,31 @@ function dialog(s: State, u: Member, a: Session, raw: string, now: number): Phon
   }
   if (a.view === "inbox" && a.selected) {
     const n = s.notes.find((x) => x.id === a.selected && x.to === u.id && inInbox(x, now) && permitted(s, x));
-    if (n && /^(?:received|got it|అందింది|मिल गया)$/u.test(text)) {
+    if (n && /^(?:repeat|read again|say that again|మళ్లీ చెప్పండి|మళ్ళీ చెప్పండి|మళ్లీ చెప్పు|दोबारा सुनाओ|फिर से सुनाओ)$/u.test(text))
+      return readMessage(s, n, a.lang);
+    if (n && acknowledged(raw)) {
+      n.receivedAt ??= now;
       if (n.state !== "replied") n.state = "received";
       return reply(
-        t(
-          "Receipt confirmed. Say reply, next or stop.",
-          "అందినట్లు నమోదైంది. జవాబు, తర్వాత లేదా ఆపు అనండి.",
-          "पुष्टि हुई। जवाब, अगला या बंद बोलें।",
-        ),
+        t("Receipt confirmed.", "అందినట్లు నమోదైంది.", "पुष्टि हुई।") +
+          (n.parent || n.state === "replied"
+            ? t(" Say next or stop.", " తర్వాత లేదా ఆపు అనండి.", " अगला या बंद बोलें।")
+            : t(" Say reply, next or stop.", " జవాబు, తర్వాత లేదా ఆపు అనండి.", " जवाब, अगला या बंद बोलें।")),
       );
     }
+    if (
+      n &&
+      /^(?:no|nope|not received|(?:i )?(?:did not|didn't|haven't) (?:get|receive|hear|understand)(?: it| the message)?|(?:నాకు )?(?:అందలేదు|అందలేదండి|వినిపించలేదు|అర్థం కాలేదు)|(?:मुझे )?नहीं (?:मिला|मिली|सुना|समझा))$/u.test(
+        text,
+      )
+    )
+      return reply(
+        t(
+          "Say repeat to hear this message again, next or stop.",
+          "మళ్లీ వినడానికి మళ్లీ చెప్పండి అనండి. లేదా తర్వాత, ఆపు అనండి.",
+          "फिर सुनने के लिए दोबारा सुनाओ कहें। या अगला या बंद बोलें।",
+        ),
+      );
     const response = raw.match(/^(?:reply|జవాబు|సమాధానం|जवाब)[, ]+(.+)$/iu)?.[1]?.trim();
     if (response) {
       if (!n || n.parent || n.state === "replied" || !safeText(response)) return failed();
@@ -537,12 +606,17 @@ export class ConnectLine {
       return reply(t("Connect closed.", "కనెక్ట్ ముగిసింది.", "कनेक्ट बंद।"), true);
     if (!a || (!a.member && (open.test(text) || a.command === raw))) {
       if (!a && !open.test(text) && !initial) return unavailable(lang);
-      if (!a && !this.store.change(now, (s) => s.members.some((m) => m.phone === phone && m.codes.length > 0))) {
+      if (
+        !a &&
+        !this.store.change(now, (s) =>
+          s.members.some((m) => m.phone === phone && m.codes.length > 0 && m.failures.length < 5),
+        )
+      ) {
         return reply(
           t(
-            "Connect requires private enrolment and an unused Connect code. Nothing sent.",
-            "కనెక్ట్ కోసం నమోదు, కొత్త కనెక్ట్ కోడ్ అవసరం. ఏదీ పంపలేదు.",
-            "कनेक्ट के लिए पंजीकरण और नया कनेक्ट कोड चाहिए। कुछ नहीं भेजा।",
+            "Connect requires private enrolment and an unused Connect code. Ask the organiser in person. Nothing sent.",
+            "కనెక్ట్ కోసం నమోదు, కొత్త కనెక్ట్ కోడ్ అవసరం. నిర్వాహకుడిని నేరుగా కలవండి. ఏదీ పంపలేదు.",
+            "कनेक्ट के लिए पंजीकरण और नया कनेक्ट कोड चाहिए। आयोजक से व्यक्तिगत रूप से मिलें। कुछ नहीं भेजा।",
           ),
           true,
         );

@@ -214,7 +214,8 @@ body.using-tool {
   min-width: 0;
   position: relative;
 }
-#workspace-frame {
+#workspace-frame,
+#standby-keypad {
   display: block;
   position: absolute;
   inset: 0;
@@ -250,6 +251,114 @@ body.using-tool {
   box-shadow: 0 8px 36px #0c1a3540;
   width: max-content;
   max-width: 92vw;
+  z-index: 4;
+}
+/* Keep the one keypad document connected while its owner visits another tool.
+   A requested callback can then open in the top layer over a private draft. */
+#workspace.docked {
+  flex: none;
+  height: 0;
+}
+#workspace.docked #workspace-notice {
+  position: fixed;
+}
+#keypad-panel {
+  width: 100%;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+  border: none;
+  background: #fffaf3;
+}
+#keypad-panel[open] {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  flex-direction: column;
+}
+#keypad-panel:modal {
+  position: fixed;
+  height: 100dvh;
+  inset: 0;
+}
+#keypad-panel iframe {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+#callback-head {
+  display: none;
+}
+#keypad-panel:modal #callback-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 4%;
+  gap: 12px;
+  color: #fff;
+  background: #17243e;
+}
+.handoff {
+  width: min(94vw, 460px);
+  color: #182945;
+}
+.handoff h2 {
+  font: 520 clamp(28px, 5vw, 36px) / 1.12 var(--serif);
+  letter-spacing: -0.035em;
+  margin-block: 12px;
+}
+.handoff p {
+  color: #445469;
+  margin-bottom: 24px;
+  line-height: 1.5;
+}
+.handoff svg {
+  width: 20px;
+  height: 20px;
+}
+.handoff div {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.handoff button,
+#callback-return {
+  color: #17243e;
+  background: #fff;
+  border: 1px solid #ced5dc;
+  padding: 10px 16px;
+  border-radius: 30px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 670;
+}
+.handoff button {
+  flex: 1 1 auto;
+}
+.handoff button:hover,
+#callback-return:hover {
+  background: #ffeddd;
+}
+.handoff .go {
+  background: #126246;
+  color: white;
+  border-color: transparent;
+}
+.handoff .go:hover {
+  background: #0a462f;
+}
+#guard-leave {
+  color: #942e1d;
+  border-color: transparent;
+  background: transparent;
+}
+#guard-leave:hover {
+  background: #ffebe5;
 }
 .family-call {
   display: grid;

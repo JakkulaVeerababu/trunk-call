@@ -2,6 +2,7 @@ import { budget } from "./budget.ts";
 import { type Language, languageById } from "./config.ts";
 import { publicTrucks } from "./cooperative.ts";
 import { assessEvidence, type Evidence } from "./evidence.ts";
+import { type FarmOrder, farmMessage, farmPlace, validFarm } from "./farm-callback.ts";
 import { demoWords } from "./handset.ts";
 import { logError } from "./log.ts";
 import { currentMeter, Meter } from "./meter.ts";
@@ -13,6 +14,7 @@ import {
   type Comparison,
   type ComparisonResult,
   compareMarkets,
+  localQuote,
   marketAlert,
   type NetCondition,
   netAlert,
@@ -74,6 +76,7 @@ export interface Watch {
   task?: Task;
   comparison?: Comparison;
   briefing?: Briefing;
+  farm?: FarmOrder;
   /** Last independently authorized morning. Calendar boundaries never shift after a missed attempt. */
   briefingLast?: number;
   condition?: Condition;
@@ -284,6 +287,7 @@ export interface KeeperDeps {
   answer: typeof answerTask;
   compare: typeof compareMarkets;
   weather: typeof briefWeather;
+  quote: typeof localQuote;
   trucks: (pin: string, now: number) => number | null | Promise<number | null>;
   met: (
     watch: Watch,
@@ -332,6 +336,25 @@ const callbackOnly = (w: Watch) =>
   w.kind === "reminder" && w.owner.kind === "phone" && w.about === CALLBACK_ONLY && !w.handsetTrial && !w.demo;
 
 /** Keeps every promise to call back: checks websites on a schedule and rings when there is news. */
+/** Milestones describe observable events only. A carrier connection alone
+ * cannot establish playback, comprehension or completion. */
+export function taskReceipt(w: Readonly<Watch>) {
+  const notes = new Set(w.events?.map((e) => e.note));
+  return {
+    scheduled: w.createdAt !== undefined,
+    checked: !!w.proof?.quotes?.length && !w.news?.unavailable,
+    attempted: w.rings > 0 || notes.has("Could not confirm dial request") || notes.has("Provider accepted the call"),
+    connected:
+      notes.has("Phone connected") ||
+      notes.has("Answered in browser") ||
+      w.trialOutcome === "connected" ||
+      w.trialOutcome === "acknowledged",
+    opened: notes.has("Answered in browser") || notes.has("Private result opened") || w.acknowledgedAt !== undefined,
+    acknowledged: w.acknowledgedAt !== undefined || w.trialOutcome === "acknowledged",
+    completed: w.state === "completed" && !w.handsetTrial,
+  };
+}
+
 export class Keeper {
   private deps: KeeperDeps;
   private file: JsonFile<Watch[]>;
@@ -350,6 +373,7 @@ export class Keeper {
       answer: answerTask,
       compare: compareMarkets,
       weather: briefWeather,
+      quote: localQuote,
       trucks: publicTrucks,
       met: evaluate,
       words: inWords,
@@ -404,12 +428,36 @@ export class Keeper {
           | "handsetTrial"
           | "routine"
           | "briefing"
+          | "farm"
         >
       >,
   ): Watch | null {
     const now = this.deps.now();
     if (!this.healthy()) return null;
     const active = this.activeLine(request.owner);
+    const farm = request.farm;
+    if (
+      farm &&
+      (!validFarm(farm, now) ||
+        !request.owner.id ||
+        request.owner.id === "unknown" ||
+        request.kind !== "answer" ||
+        request.task ||
+        request.comparison ||
+        request.condition ||
+        request.briefing ||
+        request.demo ||
+        request.time ||
+        request.routine ||
+        request.handsetTrial ||
+        active.some((w) => w.farm && this.belongs(w, request.owner)) ||
+        (request.owner.taskKey && (request.owner.accessUntil ?? 0) < farm.at + 5 * MINUTE))
+    )
+      return null;
+    const farmEnd =
+      farm?.mode === "dry"
+        ? farm.at + 5 * MINUTE
+        : Math.min(now + 65 * MINUTE, Date.parse(isoDay(now) + "T21:00:00+05:30"));
     const morning = request.briefing && briefingTime(request.briefing, now);
     const lastMorning = morning && morning + ((request.briefing?.days ?? 1) - 1) * DAY;
     if (
@@ -513,6 +561,16 @@ export class Keeper {
       ...request,
       ...(request.task ? { task: lookupDetails(request.task) } : {}),
       ...(request.comparison ? { comparison: structuredClone(request.comparison) } : {}),
+      ...(farm
+        ? {
+            farm: structuredClone(farm),
+            due: farm.at,
+            nextAt: farm.at,
+            deadline: farmEnd,
+            endsAt: farmEnd,
+            task: { goal: request.about, siteId: "mandis", item: farm.item },
+          }
+        : {}),
       ...(morning && request.briefing && request.comparison
         ? {
             briefing: structuredClone(request.briefing),
@@ -688,6 +746,7 @@ export class Keeper {
         about: w.about,
         createdAt: w.createdAt ?? w.nextAt,
         rings: w.rings,
+        receipt: taskReceipt(w),
         events: w.events ?? [],
         nextAt: w.nextAt,
         checks: w.checks,
@@ -744,6 +803,28 @@ export class Keeper {
   }
 
   /** A connected call is not evidence that the caller completed their task. */
+  /** Explicitly confirmed early completion is not a receipt. */
+  finishPrivate(id: string, owner: Owner) {
+    const w = this.owned(id, owner);
+    if (!w || owner.kind !== "phone" || !owner.taskKey) return false;
+    if (w.state === "delivered") return this.complete(id, owner);
+    if (
+      w.state !== "waiting" ||
+      w.kind !== "reminder" ||
+      w.task ||
+      w.demo ||
+      w.handsetTrial ||
+      w.about === CALLBACK_ONLY ||
+      this.checking.has(id)
+    )
+      return false;
+    w.state = "completed";
+    w.endsAt = this.deps.now() + DAY;
+    this.record(w, "Confirmed complete by caller");
+    void this.save();
+    return true;
+  }
+
   complete(id: string, owner: Owner): boolean {
     const w = this.owned(id, owner);
     if (!w || w.handsetTrial || w.state !== "delivered") return false;
@@ -967,6 +1048,7 @@ export class Keeper {
       watch.endsAt = this.deps.now() + DAY;
     }
     this.record(watch, owner.kind === "phone" ? "Phone connected" : "Answered in browser");
+    if (owner.taskKey) this.record(watch, "Private result opened");
     this.nextBrief(watch, this.deps.now());
     void this.save();
     return told;
@@ -1129,6 +1211,68 @@ export class Keeper {
       ask: async () => "(the caller is away, do not guess missing details)",
       confirm: async () => false,
     };
+    if (watch.farm) {
+      const order = watch.farm,
+        place = farmPlace(order.town);
+      if (!place || isoDay(order.at) !== isoDay(now) || !watch.deadline || watch.checks.length >= 3) {
+        watch.state = "ended";
+        this.record(watch, "Market check window closed");
+        return;
+      }
+      // Count attempts before I/O, including timeouts. Never silently substitute a regional average.
+      watch.nextAt = order.mode === "dry" ? watch.deadline : Math.min(now + 30 * MINUTE, watch.deadline);
+      const progress = { at: now, note: "Checking the local market" };
+      watch.checks.push(progress);
+      if (!(await this.flush()) || !this.active(watch) || signal?.aborted) return;
+      const [forecast, quote] = await Promise.all([
+        order.mode === "dry" ? this.deps.weather(place, now, hooks.signal).catch(() => null) : null,
+        this.deps.quote(place, order.item, hooks, new Date(now)).catch(() => null),
+      ]);
+      const at = this.deps.now();
+      if (!this.active(watch) || this.expired(watch, at) || signal?.aborted || hooks.signal.aborted) return;
+      const row = quote && quote.date === isoDay(at) && at >= now && at - now < QUOTE_LIFE_MS ? quote : null;
+      if (order.mode === "dry" && forecast?.rain !== 0) {
+        progress.note =
+          forecast?.rain === undefined ? "Rain forecast unavailable. No call." : "Rain was forecast. No call.";
+        watch.state = "ended";
+        watch.endsAt = at + DAY;
+        this.record(watch, progress.note);
+        return;
+      }
+      if (!row && order.mode === "monitor") {
+        progress.note = "No unique same-day price for this market";
+        if (watch.checks.length >= 3 || watch.nextAt >= watch.deadline) {
+          watch.state = "ended";
+          watch.endsAt = at + DAY;
+        }
+        this.record(watch, progress.note);
+        return;
+      }
+      progress.note = row ? "Same-day local price checked" : "Dry forecast. Local price unavailable.";
+      const english = farmMessage(order, row, "en");
+      const source = row ?? forecast!;
+      const site = row ? "Mandi Bhav India" : "Yr, the Norwegian weather service";
+      watch.proof = {
+        site,
+        answer: english,
+        checkedAt: at,
+        quotes: source.quotes,
+        url: source.url,
+        ...(forecast && row
+          ? {
+              forecastAndPrice: true,
+              sources: [{ site: "Yr, the Norwegian weather service", url: forecast.url, quotes: forecast.quotes }],
+            }
+          : {}),
+      };
+      watch.deadline = Math.min(watch.deadline, at + QUOTE_LIFE_MS);
+      return this.tell(
+        watch,
+        english,
+        { proof: watch.proof, site, quotes: source.quotes, url: source.url },
+        farmMessage(order, row, watch.language),
+      );
+    }
     if (watch.briefing && watch.comparison) {
       const { briefing, comparison } = watch;
       const place = briefing.filter
@@ -1482,7 +1626,9 @@ export class Keeper {
     const now = this.deps.now();
     if (!this.active(watch) || watch.state !== "ringing" || this.expired(watch, now)) return;
     const eitherWay =
-      !!watch.briefing || (watch.condition?.test === "advantage" && watch.condition.finalAt !== undefined);
+      !!watch.farm ||
+      !!watch.briefing ||
+      (watch.condition?.test === "advantage" && watch.condition.finalAt !== undefined);
     if (eitherWay && watch.rings) {
       watch.nextAt = watch.deadline!;
       return;
@@ -1510,7 +1656,12 @@ export class Keeper {
     }
     const phone = watch.owner.kind === "phone";
     const oneShot =
-      phone && (callbackOnly(watch) || watch.condition?.test === "advantage" || !!watch.checkBacks || !!watch.briefing);
+      phone &&
+      (callbackOnly(watch) ||
+        !!watch.farm ||
+        watch.condition?.test === "advantage" ||
+        !!watch.checkBacks ||
+        !!watch.briefing);
     if (watch.handsetTrial) {
       // Reserve the one permitted dial before I/O. An unknown provider response must never trigger a retry.
       if (watch.rings || watch.trialStarted !== undefined || !watch.deadline) return;
@@ -1521,7 +1672,8 @@ export class Keeper {
       if (oneShot && watch.rings) return;
       // Persist the attempt and the quiet period before the provider sees it.
       watch.rings++;
-      watch.nextAt = watch.condition?.test === "advantage" || watch.briefing ? watch.deadline! : now + REST_MS;
+      watch.nextAt =
+        watch.condition?.test === "advantage" || watch.briefing || watch.farm ? watch.deadline! : now + REST_MS;
     }
     if (phone) {
       delete watch.deliveryAttempt;

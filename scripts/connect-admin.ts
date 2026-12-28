@@ -41,9 +41,13 @@ async function run() {
       console.log("Member enrolled. Calls from relatives require a separate spoken permission.");
     }
     const count = Number(
-      (await ui.question("One-use Connect codes for this member (1-10, replaces all unused codes): ")) || "1",
+      (await ui.question("One-use Connect codes (1-10, default 2 for setup and delivery, replaces unused codes): ")) ||
+        "2",
     );
     console.log("Hand to this member only. Expires after 24 hours.", db.issue(phone, Date.now(), count).join("  "));
+    console.log(
+      "Keep a spare for private calls. Eligible pending calls can now resume. Renew in person for later deliveries.",
+    );
   } finally {
     ui.close();
     db.close();

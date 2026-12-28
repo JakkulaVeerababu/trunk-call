@@ -20,10 +20,17 @@ class Times {
   private values: number[] = [];
   private count = 0;
   private slow = 0;
+  private fast = 0;
+  private longWait = 0;
   push(ms: number) {
     if (!Number.isFinite(ms) || ms < 0) return;
+    if (ms < 2500) this.fast++;
     if (ms >= SLOW_MS) this.slow++;
+    if (ms >= 10000) this.longWait++;
     this.values[this.count++ % WINDOW] = Math.round(ms);
+  }
+  serviceLevels() {
+    return { fast: this.fast, long: this.longWait, count: this.count };
   }
   report() {
     const sorted = [...this.values].sort((a, b) => a - b);
@@ -31,6 +38,7 @@ class Times {
     return {
       count: this.count,
       atLeast5s: this.slow,
+
       samples: sorted.length,
       p50Ms: rank(0.5),
       p95Ms: rank(0.95),
@@ -188,6 +196,13 @@ export class PhoneLatency {
         readyToReply: this.handoff.report(),
         failedReply: this.failed.report(),
         interrupted: this.interrupted.report(),
+      },
+      serviceLevels: {
+        scope: "Completed operator responses, excluding greetings and progress. Carrier playback is not measured.",
+        answersUnder2500ms: this.answers.serviceLevels().fast,
+        answersAtLeast10s: this.answers.serviceLevels().long,
+        failures: this.failed.serviceLevels().count,
+        abandoned: this.interrupted.serviceLevels().count,
       },
       lookups: Object.fromEntries(
         [...this.groups].map(([key, { time, ...counts }]) => [key, { ...counts, duration: time.report() }]),

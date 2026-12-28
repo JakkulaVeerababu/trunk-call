@@ -9,6 +9,7 @@ import {
   type Note,
   pending,
   permitted,
+  readyForNotice,
   type State,
   safeText,
 } from "./connect-store.ts";
@@ -119,6 +120,7 @@ export function replyTo(s: State, m: Member, id: string, text: string, now: numb
   )
     return false;
   n.state = "replied";
+  n.repliedAt = now;
   s.notes.unshift({
     id: randomUUID(),
     group: randomUUID(),
@@ -195,6 +197,10 @@ export class ConnectEngine {
         n.due = firstOpen(to, now);
         return;
       }
+      if (wantsCall && !readyForNotice(to, now)) {
+        n.state = "awaiting access";
+        return;
+      }
       const held = s.reserved.filter((r) => !r.settled && r.at > now - 10 * MINUTE).reduce((sum, r) => sum + r.cost, 0);
       if (
         wantsCall
@@ -232,6 +238,15 @@ export class ConnectEngine {
         cancelNote(note);
         return;
       }
+      const dest = s.members.find((m) => m.id === note.to)!;
+      // A code can be used in a different session during a slow lookup.
+      // Drop its result and repeat the evidence check when access resumes.
+      if (wantsCall && !readyForNotice(dest, at)) {
+        note.state = "awaiting access";
+        delete note.token;
+        delete note.claimedAt;
+        return;
+      }
       if (checked?.state === "waiting") note.checked = true;
       note.lastCheck = at;
       if (!body) {
@@ -241,7 +256,6 @@ export class ConnectEngine {
         } else note.state = "unverified";
         return;
       }
-      const dest = s.members.find((m) => m.id === note.to)!;
       if (!wantsCall) {
         note.prepared = body;
         note.state = "in inbox";
@@ -273,6 +287,7 @@ export class ConnectEngine {
           update((x) => {
             x.attempt = attempt;
             x.state = "ringing";
+            x.requestedAt ??= this.io.now();
           });
       });
       update((x) => {
@@ -301,6 +316,7 @@ export class ConnectEngine {
       const hold = s.reserved.find((r) => r.token === token);
       if (!hold || hold.settled) return;
       hold.settled = true;
+      if (status === "connected") n.connectedAt ??= now;
       if (n.state !== "ringing" && n.state !== "uncertain") return;
       if (status === "connected") {
         n.state = "connected";

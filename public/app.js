@@ -26,7 +26,7 @@ let lastVoice = null;
 
 /* ---------- Phone ---------- */
 
-function pickLanguage(id) {
+function pickLanguage(id, explicit = false) {
   language = id;
   const name = info.languages.find((lang) => lang.id === id)?.english ?? "";
   $("lang-now").textContent = name;
@@ -37,6 +37,14 @@ function pickLanguage(id) {
     const chosen = key.dataset.id === id;
     key.setAttribute("aria-checked", String(chosen));
     key.tabIndex = chosen ? 0 : -1;
+  }
+  if (explicit) {
+    const url = new URL(location.href);
+    url.searchParams.set("lang", id);
+    url.searchParams.delete("sample");
+    history.replaceState(null, "", url);
+    tasks.sample(false);
+    document.dispatchEvent(new Event("keypadlanguage"));
   }
   $("asks").replaceChildren(
     ...ASKS[id].map((question) => {
@@ -63,13 +71,13 @@ function buildPad() {
     key.firstChild.textContent = KEYS[index];
     key.lastChild.textContent = entry.native;
     key.lastChild.lang = entry.id === "od" ? "or" : entry.id;
-    key.onclick = () => pickLanguage(entry.id);
+    key.onclick = () => pickLanguage(entry.id, true);
     key.onkeydown = (event) => {
       const move = { ArrowRight: 1, ArrowDown: 3, ArrowLeft: -1, ArrowUp: -3 }[event.key];
       if (!move) return;
       event.preventDefault();
       const next = info.languages[(index + move + info.languages.length) % info.languages.length];
-      pickLanguage(next.id);
+      pickLanguage(next.id, true);
       $("pad").querySelector(`[data-id="${next.id}"]`).focus();
     };
     return key;
@@ -348,6 +356,7 @@ function ringing(event) {
   if (line || uploading || bell) return;
   bell = { id: event.id, demo: !!event.demo, language: event.language, timer: setTimeout(stopRinging, 25_000) };
   document.querySelector(".phone").classList.add("ringing");
+  document.querySelector(".phone").toggleAttribute("data-free-ring", bell.demo);
   document.title = "Trunk Call is ringing";
   $("call").textContent = "Answer";
   $("end").textContent = "Not now";
@@ -357,6 +366,7 @@ function ringing(event) {
   $("end").disabled = false;
   lcd("Incoming call", `Trunk Call, about: ${event.about}`);
   chime();
+  document.dispatchEvent(new Event("callbackchange"));
 }
 
 function stopRinging() {
@@ -367,6 +377,8 @@ function stopRinging() {
   chimeContext = null;
   bell = null;
   document.querySelector(".phone").classList.remove("ringing");
+  document.querySelector(".phone").removeAttribute("data-free-ring");
+  document.dispatchEvent(new Event("callbackchange"));
   document.title = TITLE;
   $("call").textContent = info.inviteRequired ? "Unlock" : "Call";
   $("letter-open").disabled = !!line || !info.ready;
@@ -390,6 +402,13 @@ function sendTask(message) {
 
 function showWatches(watches) {
   if (bell && !watches.some((w) => w.id === bell.id && w.state === "ringing")) stopRinging();
+  try {
+    if (watches.some((w) => w.state === "waiting" || w.state === "ringing"))
+      sessionStorage.setItem("trunk.awaiting-ring", "1");
+    else sessionStorage.removeItem("trunk.awaiting-ring");
+  } catch {
+    // Same-tab callbacks do not require browser storage until a full reload.
+  }
   tasks.update(watches);
 }
 
@@ -441,6 +460,7 @@ async function smaller(file) {
 async function readLetter(file) {
   if (line || uploading || bell) return;
   uploading = true;
+  document.documentElement.setAttribute("data-reading", "");
   $("letter-open").disabled = true;
   for (const key of $("pad").querySelectorAll("[role=radio]")) key.disabled = true;
   $("call").disabled = true;
@@ -475,6 +495,7 @@ async function readLetter(file) {
     lcd("Not read", "I couldn’t read the letter. Check your connection and try again.");
   } finally {
     uploading = false;
+    document.documentElement.removeAttribute("data-reading");
     $("call").disabled = !!line;
     $("letter-open").disabled = !!line || !info.ready;
     if (!line) for (const key of $("pad").querySelectorAll("[role=radio]")) key.disabled = false;
@@ -930,6 +951,37 @@ function draft(question, selectAmount = false) {
   $("say").setSelectionRange(position, position + (number?.[0].length ?? 0));
   $("say").scrollIntoView({ block: "nearest" });
 }
+const farmHint = $("farm-help").textContent;
+$("farm-when").onchange = () => {
+  $("farm-help").textContent = $("farm-when").value
+    ? "Ring once at the selected time (IST) only if the market forecast shows zero rainfall. Give the same-day price if available."
+    : farmHint;
+};
+$("farm-watch").onsubmit = (e) => {
+  e.preventDefault();
+  const town = $("farm-town").value,
+    crop = $("farm-item").value,
+    hour = $("farm-when").value;
+  if (!["en", "hi", "te"].includes(language)) {
+    $("farm-help").textContent = "Select Telugu, Hindi or English on the keypad for this request.";
+    return;
+  }
+  $("farm-when").onchange();
+  const question =
+    language === "te"
+      ? hour
+        ? "రేపు " + town + " లో వర్షం పడకపోతే ఉదయం " + hour + " గంటలకు కాల్ చేసి " + crop + " ధర చెప్పండి"
+        : "స్థానిక ధర గమనించు " + town + " " + crop
+      : language === "hi"
+        ? hour
+          ? "कल " + town + " में बारिश न हो तो सुबह " + hour + " बजे " + crop + " का भाव बताने के लिए कॉल करो"
+          : "स्थानीय भाव देखो " + town + " " + crop
+        : hour
+          ? "If there is no rain tomorrow, call me at " + hour + " AM with the " + crop + " price in " + town + "."
+          : "Watch local price for " + crop + " in " + town + ".";
+  draft(question);
+  $("say").focus();
+};
 $("revise-load").onclick = () => draft("Change my load to 800 kilograms.", true);
 $("net-alert").onclick = () => draft("Call me when the best net proceeds for this load exceed 15000 rupees.", true);
 $("morning-filter").onchange = () => {
@@ -1045,13 +1097,24 @@ async function init() {
     info.languages,
     () => language,
     (id) => {
-      if (!line && !uploading && !bell) pickLanguage(id);
+      if (!line && !uploading && !bell) pickLanguage(id, true);
     },
   );
   const selected = new URLSearchParams(location.search).get("lang");
   if (selected && info.languages.some((entry) => entry.id === selected)) language = selected;
   else if (preferred) language = preferred;
   buildPad();
+  document.addEventListener("keypadhide", () => {
+    if (!line) lastVoice?.stop();
+    // A slow answer must not start audio after the visitor returns to a different tool.
+    pendingDemo = false;
+  });
+  document.addEventListener("keypadroute", (event) => {
+    if (line || bell || uploading) return;
+    const { lang, train } = event.detail;
+    if (info.languages.some((entry) => entry.id === lang)) pickLanguage(lang);
+    tasks.sample(train);
+  });
   if (location.hash === "#harvest") {
     history.replaceState(null, "", location.pathname + location.search);
     try {

@@ -189,6 +189,26 @@ test("an old price question cannot be read out again after moving on", async (t)
   assert.equal(saved().length, 0);
 });
 
+test("a precise public correction immediately closes a stale lookup without a planner or network request", async (t) => {
+  const { call, state, saved, plans } = example(t, "te");
+  const initial = new AbortController();
+  let replacement = "";
+  Object.assign(state, {
+    task: initial,
+    asked: { siteId: "web", goal: "Who is Kumar?" },
+    lookUp: async ({ goal }: { goal: string }) => {
+      replacement = goal;
+    },
+  });
+  call.heard("అది వద్దు. Ravi Tech in Telugu గురించి చెప్పు.", true);
+  await state.turns;
+  assert.equal(initial.signal.aborted, true);
+  assert.match(replacement, /Ravi Tech in Telugu/);
+  assert.equal(state.dropOffer, 0);
+  assert.equal(plans.length, 0);
+  assert.equal(saved().length, 0);
+});
+
 for (const [lang, words] of [
   ["en", "forty thousand"],
   ["te", "నలభై వేలు"],
@@ -223,3 +243,100 @@ test("the optional question is spoken once, separate from the verified answer an
   assert.doesNotMatch(plans[0] ?? "", /If you'd like a price alert|You offered to ring them/);
   assert.equal(state.dropOffer, 0);
 });
+
+test("polite Telugu and code switching use the exact amount and ignore unverified tool text", async (t) => {
+  const { say, saved, stub, speech } = example(t, "te");
+  const plan = alert(40000);
+  const tool = plan.tool_calls[0]!.function;
+  tool.arguments = JSON.stringify({
+    ...JSON.parse(tool.arguments),
+    goal: "Laptop 750 in India",
+    about: "Ring at 42000",
+    search: "cheapest laptop",
+    say: "Wrong model",
+  });
+  stub.reply = plan;
+  await say("అవునండి నలభై వేలు");
+  assert.equal(saved().length, 1);
+  assert.equal(saved()[0]?.task?.item, product);
+  assert.equal(saved()[0]?.task?.goal, "Price of Example Laptop 500 in India");
+  assert.deepEqual(saved()[0]?.condition, { test: "below", number: 40000, per: "other" });
+  assert.match(speech.at(-1) ?? "", /Laptop 500 ధర 40000/);
+  assert.doesNotMatch(JSON.stringify(saved()), /42000|750|cheapest/);
+});
+test("the simulated planner cannot substitute ₹42000 for ₹40000, read back only the caller amount", async (t) => {
+  const { say, saved, stub, speech, plans } = example(t, "te");
+  stub.reply = alert(42000);
+  await say("40 వేలకి తగ్గితే కాల్ చేయండి");
+  assert.equal(saved().length, 0);
+  assert.match(speech.at(-1) ?? "", /Example Laptop 500 ధర 40000/);
+  assert.doesNotMatch(speech.at(-1) ?? "", /42000/);
+  const calls = plans.length;
+  await say("అవునండి");
+  assert.equal(plans.length, calls);
+  assert.equal(saved().length, 1);
+  assert.deepEqual(saved()[0]?.condition, { test: "below", number: 40000, per: "other" });
+});
+test("wrong model cannot be authorized, a decline clears the draft immediately", async (t) => {
+  const { say, saved, stub, speech, state } = example(t, "te");
+  stub.reply = JSON.parse(JSON.stringify(alert(40000)).replaceAll(product, "Example Laptop 750"));
+  await say("నలభై వేలు");
+  assert.equal(saved().length, 0);
+  assert.match(speech.at(-1) ?? "", /Example Laptop 500 ధర 40000/);
+  await say("వద్దు");
+  assert.equal(state.dropOffer, 0);
+  assert.equal(saved().length, 0);
+});
+test("a correction to an uncertain amount supersedes the readback", async (t) => {
+  const { say, saved, stub } = example(t);
+  stub.reply = alert(42000);
+  await say("forty thousand");
+  assert.equal(saved().length, 0);
+  stub.reply = alert(43000);
+  await say("actually forty-three thousand");
+  assert.deepEqual(saved()[0]?.condition, { test: "below", number: 43000, per: "other" });
+});
+test("an expired readback cannot record a stale alert", async (t) => {
+  const { say, saved, state, stub } = example(t);
+  stub.reply = alert(42000);
+  await say("forty thousand");
+  state.dropOffer = Date.now() - 1;
+  await say("yes");
+  assert.equal(saved().length, 0);
+});
+test("a year on a new topic can never confirm an earlier price", async (t) => {
+  const { say, saved, state, stub } = example(t);
+  stub.reply = alert(40000);
+  await say("What are the specifications of Laptop 500 in 2026?");
+  assert.equal(state.dropOffer, 0);
+  assert.equal(saved().length, 0);
+});
+for (const [lang, question, old] of [
+  ["te", "అది వద్దు. వేరే ఛానల్ గురించి చెప్పు.", "ధర ఎంతకు తగ్గితే మీకు ఫోన్ చేయాలి?"],
+  ["te", "అది వద్దు. వేరే ఛానల్ గురించి చెప్పు.", "ఎంతకి పడితే నేను మీకు కాల్ చేయాలి?"],
+  ["en", "Leave that, who is the channel presenter?", "Should I call when the price drops?"],
+  ["hi", "वो छोड़ो, दूसरे चैनल के बारे में बताओ।", "किस कीमत पर आपको फोन करूँ?"],
+] as const)
+  test("topic change rejects " + old, async (t) => {
+    const { say, stub, speech, saved, state } = example(t, lang);
+    stub.reply = { content: old };
+    await say(question);
+    assert.ok(!speech.includes(old));
+    assert.equal(state.dropOffer, 0);
+    assert.equal(saved().length, 0);
+  });
+for (const [lang, words] of [
+  ["en", "Call me when Example Laptop 500 drops below ₹40,000"],
+  ["hi", "अगर Example Laptop 500 की कीमत चालीस हजार से कम हो तो मुझे फोन करना"],
+  ["te", "Example Laptop 500 ధర 40 వేలకి తగ్గితే కాల్ చేయండి"],
+] as const)
+  test(lang + " complete price request is local and retry-safe", async (t) => {
+    const { say, plans, saved, state } = example(t, lang);
+    state.dropOffer = 0;
+    state.dropAsked = false;
+    await say(words);
+    await say(words);
+    assert.equal(saved().length, 1);
+    assert.equal(plans.length, 0);
+    assert.deepEqual(saved()[0]?.condition, { test: "below", number: 40000, per: "other" });
+  });

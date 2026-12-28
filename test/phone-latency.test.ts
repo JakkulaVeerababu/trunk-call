@@ -200,3 +200,24 @@ test("the local writer only receives fixed labels and aggregate numbers", () => 
   assert.equal(JSON.parse(written).lookups.other.failed, 1);
   assert.doesNotMatch(written, /private|caller|interaction|words|\burl\b|phone_number|\bvalues\b/);
 });
+
+test("latency targets exclude failed replies, interruptions and conversational fillers", () => {
+  let ms = 0;
+  const p = new PhoneLatency(() => ms);
+  for (const duration of [190, 2499, 2500, 9999, 10000]) {
+    const turn = p.begin(ms);
+    ms += 10;
+    p.response(turn, "progress", false);
+    ms += duration - 10;
+    p.response(turn, "answer", false);
+  }
+  const failed = p.begin(ms);
+  failed.failed = true;
+  p.response(failed, "answer", false);
+  p.abandon(p.begin(ms));
+  const l = p.report().serviceLevels;
+  assert.equal(l.answersUnder2500ms, 2);
+  assert.equal(l.answersAtLeast10s, 1);
+  assert.equal(l.failures, 1);
+  assert.equal(l.abandoned, 1);
+});

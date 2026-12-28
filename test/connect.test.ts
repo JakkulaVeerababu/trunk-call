@@ -111,7 +111,9 @@ function fixture() {
   function login(phone: string) {
     const id = "call-" + ++seq;
     const say = (text: string) => line.turn(id, phone, text, "en", true).say;
-    const pass = db.issue(phone, now())[0]!;
+    // The organiser supplies one code for this session and a spare for a
+    // future private notification. Tests below also exercise an empty batch.
+    const pass = db.issue(phone, now(), 2)[0]!;
     assert.match(say("Open Connect"), /one-use/);
     say(pass);
     return say;
@@ -174,7 +176,7 @@ test("PhoneDesk binds the direct request to the enrolled caller, plays a generic
   );
   const speak = async (id: string, phone: string, words: string) =>
     desk.turn({ caller: phone, interaction_id: id, words, language: "en" });
-  const pass = f.db.issue(a, f.now())[0]!;
+  const pass = f.db.issue(a, f.now(), 2)[0]!;
   const first = await speak("home", a, command);
   assert.match(first.say, /one-use/);
   assert.doesNotMatch(first.say, /home later/);
@@ -314,6 +316,7 @@ test("one authorized retry after no answer, never on an unknown result or after 
   assert.equal(f.notes()[0]?.state, "busy");
   assert.equal(f.rings.length, 2);
   f.advance(DAY);
+  f.db.issue(b, f.now());
   f.io.dial = async () => {
     throw Error("provider timeout");
   };
@@ -456,4 +459,257 @@ test("private enrollment and state survive a restart and are absent from the raw
   reopened.forget(a, t0);
   assert.equal(reopened.report(t0).members, 0);
   reopened.close();
+});
+
+function consumeLastCode(f: ReturnType<typeof fixture>, number: string) {
+  const [pass] = f.db.issue(number, f.now());
+  assert.ok(f.db.login(number, pass!, f.now()));
+}
+
+test("a spent code holds delivery before translation, without any reservation, and renewal resumes it once", async (t) => {
+  const f = fixture();
+  t.after(() => f.db.close());
+  const me = f.pair();
+  consumeLastCode(f, b);
+  let translations = 0;
+  f.io.translate = async () => {
+    translations++;
+    return "నేను ఆలస్యంగా వస్తాను";
+  };
+  assert.match(me(command + ". Speak to her in Telugu."), /wait for private access/);
+  assert.match(me("Yes"), /Queued/);
+  await f.after();
+  assert.equal(f.notes()[0]?.state, "awaiting access");
+  const check = f.login(a);
+  const status = check("History");
+  assert.match(status, /awaiting access.*renew private access.*Deadline/);
+  assert.doesNotMatch(status, /home later|\d{8}|failures|codes/);
+  const before = f.db.report(f.now());
+  assert.equal(before.awaitingAccess, 1);
+  assert.equal(before.queued, 1);
+  assert.equal(before.attemptsToday, 0);
+  assert.equal(before.reservedPaise, 0);
+  f.db.issue(c, f.now());
+  await f.after();
+  assert.equal(translations, 0);
+  assert.equal(f.rings.length, 0);
+  const [pass] = f.db.issue(b, f.now());
+  await Promise.all([f.after(), new ConnectEngine(f.db, f.io).tick()]);
+  assert.equal(translations, 1);
+  assert.equal(f.rings.length, 1);
+  assert.equal(f.db.report(f.now()).awaitingAccess, 0);
+  assert.equal(f.db.report(f.now()).reservedPaise, 500);
+  const mom = (text: string) => f.line.turn("renewed", b, text, "en", true).say;
+  assert.match(mom("Open Connect"), /one-use/);
+  assert.match(mom(pass!), /open/);
+  assert.match(mom("Inbox"), /ఆలస్యంగా/);
+  assert.ok(!f.db.login(b, pass!, f.now()));
+});
+
+test("a scheduled notice after code expiry is held and stays cancellable after a restart", async (t) => {
+  const f = fixture();
+  t.after(() => f.db.close());
+  f.pair();
+  f.send("Call Mom tomorrow at 5 PM and remind her about the appointment");
+  f.advance(inIndia("2026-12-29", "17:00")! - f.now());
+  await new ConnectEngine(f.db, f.io).tick();
+  assert.equal(f.rings.length, 0);
+  assert.equal(f.notes()[0]?.state, "awaiting access");
+  const me = f.login(a);
+  me("History");
+  assert.match(me("Cancel this message"), /Cancel/);
+  assert.match(me("yes"), /Updated/);
+  f.db.issue(b, f.now());
+  await f.after();
+  assert.equal(f.notes()[0]?.state, "cancelled");
+  assert.equal(f.rings.length, 0);
+});
+
+test("renewal cannot restore an expired or revoked notice", async (t) => {
+  for (const revoke of [true, false]) {
+    const f = fixture();
+    t.after(() => f.db.close());
+    f.pair();
+    consumeLastCode(f, b);
+    f.send();
+    await f.after();
+    if (revoke) f.line.turn("halt", b, "Stop Connect", "en", true);
+    else f.advance(DAY);
+    f.db.issue(b, f.now());
+    await f.after();
+    assert.equal(f.rings.length, 0);
+    assert.equal(f.notes()[0]?.state, revoke ? "cancelled" : "expired");
+    assert.equal(f.notes()[0]?.text, "");
+  }
+});
+
+test("near-expiry access and a temporary login pause hold calls until a safe opening", async (t) => {
+  for (const paused of [true, false]) {
+    const f = fixture();
+    t.after(() => f.db.close());
+    f.pair();
+    if (paused) for (let i = 0; i < 5; i++) f.db.login(b, "invalid", f.now());
+    else f.advance(DAY - 2 * MINUTE);
+    f.send();
+    await f.after();
+    assert.equal(f.rings.length, 0);
+    assert.equal(f.db.report(f.now()).awaitingAccess, 1);
+    f.db.issue(b, f.now());
+    await f.after();
+    if (paused) {
+      assert.equal(f.rings.length, 0);
+      await f.after(15 * MINUTE);
+    }
+    assert.equal(f.rings.length, 1);
+  }
+});
+
+test("recheck recipient access after lookup, and recheck evidence after renewal", async (t) => {
+  const f = fixture();
+  t.after(() => f.db.close());
+  f.pair();
+  f.send("If it rains in Hyderabad tomorrow, inform my mother before 6 AM");
+  let attempts = 0;
+  f.io.check = async () => {
+    attempts++;
+    if (attempts === 1) consumeLastCode(f, b);
+    return { state: "met", detail: attempts === 1 ? "Old forecast" : "Updated forecast" };
+  };
+  await f.after();
+  assert.equal(f.db.report(f.now()).reservedPaise, 0);
+  assert.equal(f.notes()[0]?.state, "awaiting access");
+  assert.equal(f.notes()[0]?.prepared, undefined);
+  await f.after();
+  assert.equal(attempts, 1);
+  f.db.issue(b, f.now());
+  await f.after();
+  assert.equal(attempts, 2);
+  assert.equal(f.notes()[0]?.prepared, "Updated forecast");
+  assert.equal(f.rings.length, 1);
+});
+
+test("a held retry keeps its original attempt count, deadline and authorization", async (t) => {
+  const f = fixture();
+  t.after(() => f.db.close());
+  f.pair();
+  f.send(command + ". If no answer, retry in 10 minutes.");
+  await f.after();
+  f.finish(0, "busy");
+  const until = f.notes()[0]?.until;
+  consumeLastCode(f, b);
+  await f.after(10 * MINUTE);
+  assert.equal(f.notes()[0]?.state, "awaiting access");
+  assert.equal(f.rings.length, 1);
+  f.db.issue(b, f.now());
+  await f.after();
+  f.finish(1, "no_answer");
+  await f.after(11 * MINUTE);
+  assert.equal(f.rings.length, 2);
+  assert.equal(f.notes()[0]?.until, until);
+  assert.equal(f.notes()[0]?.attempts, 2);
+});
+
+test("callbacks for replies require sender access, inbox-only replies do not", async (t) => {
+  for (const notify of [false, true]) {
+    const f = fixture();
+    t.after(() => f.db.close());
+    f.pair();
+    f.send(command + (notify ? ". Ask for a reply." : ""));
+    await f.after();
+    f.finish(0, "connected");
+    consumeLastCode(f, a);
+    const mom = f.login(b);
+    mom("Inbox");
+    mom("Reply Safe travels");
+    mom("yes");
+    await f.after();
+    assert.equal(f.rings.length, 1);
+    assert.equal(f.notes()[0]?.state, notify ? "awaiting access" : "in inbox");
+    f.db.issue(a, f.now());
+    await f.after();
+    assert.equal(f.rings.length, notify ? 2 : 1);
+    assert.match(f.login(a)("Inbox"), /Safe travels/);
+  }
+});
+
+test("history distinguishes private opening, explicit receipt and late carrier events without disclosing the message", async (t) => {
+  const f = fixture();
+  t.after(() => f.db.close());
+  f.pair();
+  f.send();
+  await f.after();
+  const me = f.login(a);
+  me("History");
+  assert.match(me("Receipt"), /Dial requested/);
+  assert.doesNotMatch(me("Receipt"), /connection|Opened|Acknowledged|home later/);
+  const mom = f.login(b);
+  assert.doesNotMatch(mom("అందిందండి"), /confirmed/);
+  assert.equal(f.notes()[0]?.openedAt, undefined);
+  mom("Inbox");
+  assert.match(me("Receipt"), /Opened in inbox/);
+  assert.match(mom("నాకు అందలేదు"), /repeat/);
+  assert.match(mom("మళ్లీ చెప్పండి"), /home later/);
+  assert.equal(f.db.report(f.now()).acknowledged, 0);
+  assert.match(mom("అవునండి అందింది"), /confirmed/);
+  f.finish(0, "connected");
+  assert.equal(f.notes()[0]?.state, "received");
+  assert.match(me("Receipt"), /Carrier confirmed connection.*Opened in inbox.*Acknowledged/);
+  mom("Reply Come safely");
+  mom("Yes");
+  assert.match(me("Receipt"), /Acknowledged.*Replied/);
+  assert.doesNotMatch(me("Receipt"), /home later|Come safely/);
+  const r = f.db.report(f.now());
+  assert.deepEqual([r.requested, r.connected, r.opened, r.acknowledged, r.answeredWithReply], [1, 1, 1, 1, 1]);
+});
+
+test("100 natural family receipt variants reject denials, questions and bare consent in English, Telugu and Hindi", async () => {
+  const phrases: [string[], string[], string[]][] = [
+    [
+      ["", "అవునండి ", "అవును, ", "సరే "],
+      ["అందింది", "అందిందండి", "అర్థమైంది"],
+      ["", " ధన్యవాదాలు"],
+    ],
+    [
+      ["", "जी ", "हाँ, "],
+      ["मिल गया", "मिल गई", "समझ गया"],
+      ["", " धन्यवाद"],
+    ],
+    [
+      ["", "Yes, ", "Okay "],
+      ["received", "I got it", "I heard it"],
+      ["", " thanks"],
+    ],
+  ];
+  const cases = new Map<string, boolean>();
+  for (const [prefix, words, end] of phrases)
+    for (const p of prefix) for (const w of words) for (const suffix of end) cases.set(p + w + suffix, true);
+  for (const word of [
+    "I didn't get it",
+    "అందలేదు",
+    "నాకు అందలేదు",
+    "अभी नहीं मिला",
+    "received?",
+    "అందింది?",
+    "मिल गया?",
+    "yes",
+    "అవును",
+    "हाँ",
+  ])
+    for (const lead of ["", "Hello, ", "హలో ", "जी "]) cases.set(lead + word, false);
+  assert.equal(cases.size, 100);
+  for (const [word, expected] of cases) {
+    const f = fixture();
+    try {
+      f.pair();
+      f.send();
+      await f.after();
+      const mom = f.login(b);
+      mom("Inbox");
+      mom(word);
+      assert.equal(f.notes()[0]?.state, expected ? "received" : "ringing", word);
+      assert.equal(f.db.report(f.now()).acknowledged, expected ? 1 : 0, word);
+    } finally {
+      f.db.close();
+    }
+  }
 });

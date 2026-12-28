@@ -213,6 +213,24 @@ export function proceeds(
 }
 
 /** Rank only the same variety on the same recent market day at every requested destination. */
+/** Read one dated local row without inferring a variety from a state estimate.
+ * Explicit appointments and retries re-open the market, never a stale quote. */
+export async function localQuote(
+  place: Place,
+  item: string,
+  hooks: TaskHooks,
+  now: Date,
+  open = () => OperatorBrowser.open(),
+) {
+  const market = { ...place, transport: 0, commissionPct: 0 };
+  const request = { item, quantityKg: 100, markets: [market] };
+  const offers = await marketPage(request, market, hooks, now, open, false);
+  const rows = offers.filter((row) => row.date === isoDay(now.getTime()));
+  if (rows.length !== 1) return null;
+  const { modal, grade, date, url, quotes } = rows[0]!;
+  return { modal, grade, date, url, quotes };
+}
+
 export async function compareMarkets(
   request: Comparison,
   hooks: TaskHooks,

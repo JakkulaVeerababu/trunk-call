@@ -184,6 +184,7 @@ test("a village that no list knows is answered under the closest name, and says 
   assert.equal(ready.search, "Akkalkuwa");
   assert.equal(ready.state, "Maharashtra");
   assert.match(ready.goal, /No place is called Akkalkavu.*Akkalkuwa in Nandurbar district/);
+  assert.equal(ready.assumed, "Akkalkuwa in Nandurbar district");
 });
 test("a state that the model only guessed never gives the price", async () => {
   const opened: string[] = [];

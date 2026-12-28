@@ -63,7 +63,9 @@ export async function inWords(plain: string, language: Language, local?: string)
     ...(["classic-colloquial", "formal"] as const).map((mode) => () => toCaller(english, language, mode)),
   ];
   let mixed: { words: string; share: number } | undefined;
-  for (const way of ways) {
+  // A service that fails once mostly works a moment later, and many callers know no English.
+  for (const way of [...ways, ...ways]) {
+    if (mixed && way === ways[0]) break;
     const words = await way().catch(() => null);
     if (!words || otherTongue(words, language) || (english !== plain && !keepsName(words, local!))) continue;
     const [problem, wrong] = await Promise.all([misspoken(words, english, language.english), changed(words, english)]);

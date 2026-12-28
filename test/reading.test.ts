@@ -40,7 +40,12 @@ test("only the subject goes to the encyclopedia, and a failure is just no articl
   let asked = "";
   const get = (async (url: URL) => {
     asked = String(url);
-    return Response.json({ query: { search: [{ title: "Chief Minister of Telangana" }] } });
+    const pages = {
+      7: { title: "Telangana (disambiguation)", index: 1, pageprops: { disambiguation: "" } },
+      8: { title: "List of chief ministers of Telangana", index: 3 },
+      9: { title: "Chief Minister of Telangana", index: 2 },
+    };
+    return Response.json({ query: { pages } });
   }) as unknown as typeof fetch;
   assert.equal(
     (await findArticle("Telangana chief minister", undefined, get))?.url,
@@ -52,7 +57,7 @@ test("only the subject goes to the encyclopedia, and a failure is just no articl
     null,
   );
   assert.equal(
-    await findArticle("Telangana", undefined, (async () => Response.json({ query: { search: [] } })) as never),
+    await findArticle("Telangana", undefined, (async () => Response.json({ batchcomplete: "" })) as never),
     null,
   );
   assert.equal(await findArticle("ab", undefined, (() => assert.fail("too short to search")) as never), null);

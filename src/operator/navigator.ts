@@ -36,6 +36,8 @@ export type TaskResult =
       official: boolean | null;
       support: number | null;
       steps: number;
+      /** The village that a misheard name was taken for. */
+      assumed?: string;
     }
   | { status: "failed"; reason: string; steps: number };
 
@@ -56,6 +58,8 @@ export interface Task {
   /** The request in plain English, with names in English letters. */
   goal: string;
   siteId: string;
+  /** The place that a misheard village name was taken for. */
+  assumed?: string;
   /** For a general fact, its subject as an encyclopedia would call it. */
   topic?: string;
   /** What to type in the site's search, if it has one. */

@@ -37,6 +37,7 @@ import {
   moreThanScheme,
   wantsMoreThanGoodbye,
 } from "./operator/gate.ts";
+import { knownName } from "./operator/known-names.ts";
 import {
   type BoardAsk,
   boardAsk,
@@ -535,9 +536,12 @@ ${SITES.map((site) => `- ${site.id}: ${site.goodFor}`).join("\n")}
 
 Callers live in villages, towns and cities all over India. Take every place seriously, however small, and never say you only cover big cities. Names of places must sound like what follows "as it sounds". Fix only the spelling, and never swap in another place. If it is another name for a well-known town, use the official one: Rajamahendri is Rajahmundry. Many villages share a name. For weather and prices use look_up at once, also for a small place without its district, because the lookup knows the villages of India. Only for a hospital or another place nearby ask for the district of a small place first. If they do not name a place and the answer depends on it, ask where they are.
 
+About yourself, say only what stands here, and never look it up: you are the AI operator of Trunk Call, a computer program and no human. A team from India called Elite Forces made you for the Sarvam Year-End Hackathon of December 2026, with Sarvam's AI models. You have nothing to do with any other company of a similar name. You open public websites and read out the answer, set reminders, ring people back and fill in simple public forms, in 11 languages. You do not know who the caller is, unless they told you on this call.
+
 Rules:
 - You have already greeted them. Never greet them or introduce yourself again, unless they ask who you are.
-- The line is noisy and the words come from speech recognition, so one word is often wrong. When a word does not fit the rest, take the well-known name or everyday word that sounds like it and does fit, use look_up at once, and name it in "say", so they can correct you. Somebody's latest post "on setter", "on sweater" or "on waiter" is their latest post on Twitter.
+- The line is noisy and the words come from speech recognition, so one word is often wrong. When a word does not fit the rest, take the well-known name or everyday word that sounds like it and does fit, use look_up at once, and name it in "say", so they can correct you. Somebody's latest post "on setter", "on sweater" or "on waiter" is their latest post on Twitter. Famous names come out wrong too: క్రోడింగర్ is Schrödinger, and హెలన్ మాస్క్ is Elon Musk.
+- If they say only the name of a person, look up who that is. Never say that you found nothing about something, unless a look_up just told you so.
 - Ask them to repeat only when nothing at all fits, and never twice in a row. If they then say only one word, it is that word again: put it into the question before and use look_up with your best guess.
 - If they give only a name, a place or one more detail, join it to what was asked just before and use look_up at once. Who somebody is needs no further detail, so never ask what they want to know about that person.
 - If they ask you to ring or call them back, use a callback tool. Never say that you will call, and never just say okay, unless you used the tool. If the time or the subject is missing, ask for it.
@@ -562,6 +566,18 @@ Rules:
 - For an emergency, tell them to call 112 now.
 
 You have already greeted the caller with: "${language.greeting}"`;
+
+const WHO_WE_ARE =
+  "I am the AI operator of Trunk Call. A team from India called Elite Forces made me for the Sarvam Year-End Hackathon, with Sarvam's AI models.";
+/** "Who made Trunk Call?" The web only knows other companies with such a name. */
+const ABOUT_US =
+  /\bwho\b.*\b(?:made|built|build|created?|develop(?:ed|er)s?|designed|prepared|trained|founded|owns?|owner|maker|creator|behind)\b.*\b(?:you|yourself|trunk call|this (?:ai|operator|service|assistant|phone line))\b|\bwho (?:is|are) (?:the )?(?:maker|creator|developer|owner|founder)s? of (?:you|trunk call)\b/i;
+const FOUND_NOTHING =
+  /దొరకలేదు|సమాచారం (?:లేదు|అందుబాటులో లేదు)|(?:जानकारी|कुछ) नहीं (?:मिल|है)|नहीं मिली|(?:could|did) ?n[o']t find|no information (?:about|on|is)/i;
+
+const WIKIPEDIA = /wikipedia|వికీపీడియా|వికిపీడియా|विकिपीडिया|விக்கிப்பீடியா|ವಿಕಿಪೀಡಿಯ|വിക്കിപീഡിയ|વિકિપીડિયા|উইকিপিডিয়া|ਵਿਕੀਪੀਡੀਆ|ଉଇକିପିଡ଼ିଆ/i;
+const OFFICIAL_MATTER =
+  /\b(?:scheme|yojana|kisan|certificate|licen[cs]e|passport|aadhaar|ration|pension|scholarship|exam|results?|rules?|subsid|tax|apply|application|register|registration|documents?|eligib|insurance|loan|voter|government)/i;
 
 /** A callback without a subject, such as "call back at 9". */
 const JUST_CALL = /^(?:please )?(?:call|ring|phone)(?: ?back| again| me\b| you\b| the caller\b| them\b|$)/i;
@@ -613,6 +629,8 @@ export class Call {
   private untold: "no" | "wording" | "worded" = "no";
   /** Other things they asked for while a website was open. `apart` ones were asked after everybody was sent away. */
   private later: Later[] = [];
+  /** How many answers they have had. The question whether they need anything else comes only after the first. */
+  private answers = 0;
   /** How many callbacks were agreed on this call. */
   private promised = 0;
   private apart = false;
@@ -1996,6 +2014,13 @@ export class Call {
         ),
       ]);
     }
+    // Nothing was looked up, so nothing can have been missing.
+    if (!this.ended && !signal.aborted && !this.task && !reply.calls[0] && FOUND_NOTHING.test(reply.text))
+      reply = await plan([
+        note(
+          "You have not looked anything up for these words, so never say that you found nothing. Use look_up now with your best guess of the name they mean, or ask one short question.",
+        ),
+      ]);
     if (!this.ended && !signal.aborted && !reply.calls[0] && reply.text && this.wrongTongue(reply.text))
       reply = await plan([
         note(`They speak ${this.language.english} now. Say that in ${this.language.english} and in nothing else.`),
@@ -2105,11 +2130,16 @@ export class Call {
       Promise.all(known.map((first) => anotherQuestion(both, first, second).catch(() => false)));
     const queued = this.later.map((one) => one.words);
     let args = call.args;
-    let [goal, apart, two] = await Promise.all([
+    let [goal, apart, two, famous] = await Promise.all([
       toEnglish(request, this.language).catch(() => request),
       second ? isNew([request, ...queued]) : [],
       call.name === "look_up" && !second && !waited?.alone ? twoQuestions(words) : null,
+      call.name === "look_up" ? knownName(words, request, signal).catch(() => null) : null,
     ]);
+    if (famous) {
+      goal = `Who is ${famous}?`;
+      args = { site_id: "wikipedia", topic: famous, goal };
+    }
     if (two && !this.ended && !signal.aborted) {
       // The model took both for one question. Its goal stays if that is only about the first one.
       second = two[1].slice(0, 300);
@@ -2130,6 +2160,7 @@ export class Call {
     this.starting = false;
     if (this.ended || signal.aborted) return;
     if (second && apart.every(Boolean)) this.wait(second, true);
+    if (call.name === "look_up" && ABOUT_US.test(goal)) return this.respond(WHO_WE_ARE);
     const standingAsked = call.name === "look_up" ? boardAsk(goal) : null;
     if (standingAsked) {
       void this.leaderboard(standingAsked).catch((error) => this.trouble(error));
@@ -3023,7 +3054,11 @@ export class Call {
     // Only the checked answer. Numbers from the quotes, such as the wind, were not asked for.
     const told =
       result.status === "done"
-        ? { answer: result.answer, site: result.site, official: result.official }
+        ? {
+            answer: result.answer,
+            site: result.site,
+            ...(OFFICIAL_MATTER.test(goal) ? { official: result.official } : {}),
+          }
         : { failed: result.reason };
     this.history.push(note(`Result: ${JSON.stringify(told)}`));
     this.untold = "wording";
@@ -3287,18 +3322,29 @@ export class Call {
       this.dropOffer = Date.now() + 90_000;
       this.dropAnswer = result.answer;
     }
+    // Whether a website is the government's matters for schemes and papers, not for the weather or a film star.
+    const unofficial = result.status === "done" && result.official === false && OFFICIAL_MATTER.test(goal);
     const prompt = note(
       result.status === "done"
         ? "Tell the caller this answer now, in their language, in at most two short sentences. They are waiting on the phone, so leave out everything they did not ask for. " +
             (cropBrand(goal)
               ? "Begin with the name of the product exactly as the answer writes it, because they may have said it a little differently. "
               : "") +
-            "If the answer itself holds a quotation, give that in their language too, never as English words in their letters. Say nothing from earlier answers. Use only the numbers and facts in it, with every number in digits. If it is a price, a forecast or something else for one day, start with that day, spoken as day and month, and never call it today's unless it is today. A timetable, a rule and advice are not for one day, so give them no date. Add no number of your own, not even a count. Any other date stays with the fact it belongs to, such as since when someone holds an office. Keep the exact units. Only if it is a price that is an average for all India or the usual one in a whole state, say so and name the state, so nobody thinks it is the price in their own village. Then name the website it came from in two or three words, and only if official is false, that it is not a government one. " +
+            "If the answer itself holds a quotation, give that in their language too, never as English words in their letters. Say nothing from earlier answers. Write the name of a person as the answer has it, also when the caller said it differently. Use only the numbers and facts in it, with every number in digits. If it is a price, a forecast or something else for one day, start with that day, spoken as day and month, and never call it today's unless it is today. A timetable, a rule and advice are not for one day, so give them no date. Add no number of your own, not even a count. Any other date stays with the fact it belongs to, such as since when someone holds an office. Keep the exact units. Only if it is a price that is an average for all India or the usual one in a whole state, say so and name the state, so nobody thinks it is the price in their own village. " +
+            (result.assumed
+              ? `Say first that this is for ${result.assumed}, because the name of the village was not heard clearly. `
+              : "") +
+            `Then name the source in two or three words, and no other one: ${result.site}. ` +
+            (unofficial
+              ? "Add in a few words that it is not a government website. "
+              : "Do not say whether it is a government website. ") +
             (this.later.length
               ? "Then say that you will now check the other thing they asked for."
               : shop
                 ? "Then ask in one short question below which price you should ring them, in case it falls. Name no price yourself."
-                : "Then ask in two or three words if they need anything else.")
+                : this.answers++
+                  ? "Ask nothing after that."
+                  : "Then ask in two or three words if they need anything else.")
         : "Tell the caller honestly in one short sentence that you could not get it. Then ask for the one thing that would help most, such as the full name, the place or the work of that person. Never tell them to call again.",
     );
     // Use the exact calculated amounts. There is nothing for a language model to estimate.
@@ -3336,7 +3382,7 @@ export class Call {
               ? " Source, " + result.site + (result.official === false ? ", a non-government website." : ".")
               : "")
         : "";
-    const line =
+    let line =
       result.status === "done"
         ? reply?.text
           ? await this.faithful(
@@ -3344,7 +3390,8 @@ export class Call {
               result.answer,
               [...about, prompt],
               goal,
-              ` This comes from the website ${result.site}${result.official === false ? ", which is not a government website" : ""}.`,
+              ` This comes from the website ${result.site}${unofficial ? ", which is not a government website" : ""}.`,
+              result.site,
             )
           : (localized ??
             comparisonWords(result, this.language.id) ??
@@ -3352,6 +3399,13 @@ export class Call {
         : reply?.text ||
           (await toCaller(`I could not find it. ${result.reason}`, this.language).catch(() => result.reason));
     if (this.ended || signal.aborted || this.untold !== "wording") return;
+    // The caller must hear which village was taken, or they cannot object.
+    const village = result.status === "done" ? result.assumed : undefined;
+    if (village && !sound(englishLetters(line)).includes(sound(village.split(" in ")[0]!))) {
+      const first = await toCaller(`I took the place as ${village}.`, this.language).catch(() => "");
+      if (this.ended || signal.aborted || this.untold !== "wording") return;
+      if (first) line = `${first} ${line}`;
+    }
     this.history.push({ role: "assistant", content: line });
     if (result.status === "done" && !this.secret && !this.form) this.lastResult = line;
     this.untold = this.extras.silent ? "worded" : "no";
@@ -3364,9 +3418,17 @@ export class Call {
    * The proven answer can still change while it is put into words, so what will be spoken is checked too.
    * One failed check gets a second try. After that the proven answer itself is translated and read out.
    */
-  private async faithful(spoken: string, answer: string, asked: Message[], goal: string, source = ""): Promise<string> {
+  private async faithful(
+    spoken: string,
+    answer: string,
+    asked: Message[],
+    goal: string,
+    source = "",
+    site = "",
+  ): Promise<string> {
     const check = async (text: string) =>
       otherTongue(text, this.language) ??
+      (WIKIPEDIA.test(text) && !WIKIPEDIA.test(site) ? `The source is ${site} and not Wikipedia.` : null) ??
       (await misspoken(text, answer + source, this.language.english, undefined, undefined, goal));
     const problem = await check(spoken);
     if (!problem) return spoken;

@@ -480,6 +480,29 @@ test("a caller who wants to hang up and be rung later gets the call saved first"
   }
 });
 
+test("who made this service is told from what we know, and never looked up", async () => {
+  stub = { operator: () => lookUp("I will find out.", "Who made Trunk Call AI?") };
+  const line = phone();
+  await line.listen(await line.turn("who made you"));
+  assert.match(line.heard.join(" "), /Elite Forces made me/);
+  assert.equal(line.events.filter((event) => event.type === "task").length, 0);
+  await line.hangUp();
+});
+
+test("nobody hears that nothing was found when nothing was looked up", async () => {
+  stub = {
+    operator: (last) =>
+      /You have not looked anything up/.test(last)
+        ? lookUp("Let me look.", "What did Elon Musk invent?")
+        : say("I could not find any information about Helen Mask."),
+  };
+  const line = phone();
+  const reply = await line.turn("Helen Mask invented the flying one");
+  assert.equal(reply.say, "Let me look.");
+  await until(() => line.searches.length > 0);
+  await line.hangUp();
+});
+
 test("a callback that is agreed already is not saved a second time at goodbye", async () => {
   const remind = tool("remind_me", { say: "", about: "call back", in_minutes: 90 });
   stub = {

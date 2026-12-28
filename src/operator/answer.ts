@@ -224,6 +224,7 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
       if (close) {
         places = [close];
         ready.state = close.state;
+        ready.assumed = `${close.name} in ${close.district} district`;
         ready.goal = `${task.goal} No place is called ${heard}. The closest name is ${close.name} in ${close.district} district, ${close.state}, so answer for that place and name it with its district.`;
       }
     }
@@ -475,5 +476,7 @@ export async function answerTask(
   }
   if (result.status === "done" && !ready.hint && worthKeeping(ready, asked)) await deps.routes.learn(plain, result.url);
   else if (result.status === "failed" && ready.start) await deps.routes.forget(plain);
+  if (result.status === "done" && ready.assumed)
+    return { ...result, assumed: ready.assumed, answer: `This is for ${ready.assumed}. ${result.answer}` };
   return result;
 }

@@ -158,6 +158,22 @@ export async function fromMemory(before: string, words: string, reply: string, j
   return asks >= 0.75 && fact >= 0.5;
 }
 
+/** "Hang up now, and ring me at nine." Ending the call would lose the second half. */
+export async function wantsMoreThanGoodbye(said: string, judge: Judge = yesNo): Promise<boolean> {
+  const { more } = await judge(
+    `The operator of a phone service is about to end the call. The caller said: ${said}`,
+    {
+      more: {
+        ask: "Besides ending the call, does the caller still want something from the operator?",
+        yes: "They want to be rung back or reminded, now or at a time, or they ask one more question",
+        no: "They only say goodbye, thank, say that they need nothing else, or ask to end the call",
+      },
+    },
+    { timeoutMs: 1200, retries: 0 },
+  );
+  return more >= 0.7;
+}
+
 /** "Will it rain in Patna, and how do I apply for the scheme?" One lookup cannot answer both. In doubt it is one question. */
 export async function anotherQuestion(
   said: string,

@@ -62,6 +62,18 @@ test("only questions about prices now need a current price", () => {
 test("a quintal price is also given per kilo, worked out in code", () => {
   assert.match(withKilos("Onion is ₹1,180–₹1,580 per quintal, modal ₹1,230"), /about ₹12 per kg\.$/);
   assert.equal(withKilos("Brinjal is ₹32 per kg."), "Brinjal is ₹32 per kg.");
+  // The day must never be taken for the price: 25 December once became ₹0.3 per kg.
+  for (const [answer, kilo] of [
+    ["Tomato at Mumbai Mandi was ₹1,500 per quintal (modal price, Local grade) on 25 December 2026.", 15],
+    ["The modal price on 25 December 2026 was ₹1,500 per quintal.", 15],
+    ["Tomato had an average price of 1,500 rupees per quintal on 25 December.", 15],
+    ["On 25 December the usual rate in Mumbai was 1,500 per quintal.", 15],
+    ["Tomato sold at ₹1,400 to ₹1,600 per quintal, modal price ₹1,500, on 25 December.", 15],
+    ["Onion was Rs. 850 a quintal on 25 December.", 8.5],
+  ] as const)
+    assert.ok(withKilos(answer).endsWith(` That is about ₹${kilo} per kg.`), withKilos(answer));
+  const bare = "The modal price of 25 December is not known per quintal.";
+  assert.equal(withKilos(bare), bare);
 });
 test("our own name heard in a silent room is not a question", () => {
   assert.ok(isNoise("Trunk call.") && isNoise("hmm") && !isNoise("trunk call number?") && !isNoise("అవును"));

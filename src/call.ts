@@ -29,7 +29,14 @@ import {
   morningReport,
   planNow,
 } from "./operator/briefing.ts";
-import { aboutWaiting, anotherQuestion, callerAgreed, fromMemory, moreThanScheme } from "./operator/gate.ts";
+import {
+  aboutWaiting,
+  anotherQuestion,
+  callerAgreed,
+  fromMemory,
+  moreThanScheme,
+  wantsMoreThanGoodbye,
+} from "./operator/gate.ts";
 import {
   type BoardAsk,
   boardAsk,
@@ -524,7 +531,7 @@ You can look things up on any public website. You know these best:
 ${SITES.map((site) => `- ${site.id}: ${site.goodFor}`).join("\n")}
 - ${ANY_SITE}: anything else, on any other public website
 
-Callers live in villages, towns and cities all over India. Take every place seriously, however small, and never say you only cover big cities. Names of places must sound like what follows "as it sounds". Fix only the spelling, and never swap in another place. If it is another name for a well-known town, use the official one: Rajamahendri is Rajahmundry. Many villages share a name, so if they name a small place without its district, ask for the district first. If they do not name a place and the answer depends on it, ask where they are.
+Callers live in villages, towns and cities all over India. Take every place seriously, however small, and never say you only cover big cities. Names of places must sound like what follows "as it sounds". Fix only the spelling, and never swap in another place. If it is another name for a well-known town, use the official one: Rajamahendri is Rajahmundry. If they name a small place without its district, use look_up at once and never ask for the district yourself: the lookup knows the villages of India, and asks if two of them could be meant. If they do not name a place and the answer depends on it, ask where they are.
 
 Rules:
 - You have already greeted them. Never greet them or introduce yourself again, unless they ask who you are.
@@ -1953,6 +1960,19 @@ export class Call {
         ),
       ]);
     }
+    // "Hang up, and ring me at nine." The model likes to do only the first half.
+    const leaving = reply.calls[0]?.name === "end_call";
+    if (
+      leaving &&
+      !this.ended &&
+      !this.extras.letter &&
+      ((this.canRing() && asksForCall(words)) || (await wantsMoreThanGoodbye(words).catch(() => false)))
+    )
+      reply = await plan([
+        note(
+          `They do not only say goodbye. They also want something else, such as a call at a time. Do that first with the right tool, and do not end the call.${this.canRing() ? " For a call at a time or after some minutes that is remind_me, also without a subject." : ""}`,
+        ),
+      ]);
     // Saying okay to a callback without saving one leaves them waiting for a call that never comes.
     if (
       !this.ended &&
@@ -2023,8 +2043,17 @@ export class Call {
         "I can explain the letter and schedule a reminder here. For other requests please start a separate call.",
       );
     if (!this.extras.letter && !offered(call.name)) return this.respond("Please repeat what you want me to look up.");
-    if (["call_me_when", "remind_me", "call_me_daily", "stop_waiting"].includes(call.name))
-      return this.promise(call.name, call.args, signal);
+    if (["call_me_when", "remind_me", "call_me_daily", "stop_waiting"].includes(call.name)) {
+      const saved = () => (this.extras.owner && this.extras.keeper?.of(this.extras.owner).length) || 0;
+      const before = saved();
+      await this.promise(call.name, call.args, signal);
+      // Now the call can end, as they wished.
+      if (leaving && saved() > before && !this.pending && !this.stale()) {
+        await this.speech;
+        this.end("The caller finished.");
+      }
+      return;
+    }
     if (this.extras.show && call.name === shareTool.function.name) return this.share(call.args.on !== false);
     if (call.name === "follow_up") return this.followUp(call.args);
     if (call.name === "train_alert") return this.trainAlert(call.args);

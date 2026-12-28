@@ -185,6 +185,40 @@ test("a village that no list knows is answered under the closest name, and says 
   assert.equal(ready.state, "Maharashtra");
   assert.match(ready.goal, /No place is called Akkalkavu.*Akkalkuwa in Nandurbar district/);
 });
+test("a state that the model only guessed never gives the price", async () => {
+  const opened: string[] = [];
+  const deps = {
+    ...answerDeps({ routes: new Routes(null) }),
+    findPlaces: async () => [],
+    findClosest: async () => null,
+    findPrice: async (place: { state: string }) => {
+      opened.push(place.state);
+      return null;
+    },
+  };
+  const ask = (search: string, state: string, words = "") =>
+    prepare(
+      {
+        goal: `What is the price of brinjal in ${search}?`,
+        siteId: "prices",
+        item: "Brinjal",
+        search,
+        state,
+        words,
+        home: ["Andhra Pradesh", "Telangana"],
+      },
+      deps,
+    );
+  const unknown = await ask("Zommira", "Odisha");
+  assert.deepEqual(opened, []);
+  assert.match(unknown.goal, /Ask the caller for the district/);
+  assert.equal(unknown.state, "");
+  // The caller's own states, a state they named and a well-known city still count.
+  await ask("Zommira", "Telangana");
+  await ask("Zommira", "Odisha", "brinjal in Zommira in Odisha");
+  await ask("Mumbai", "Maharashtra");
+  assert.deepEqual(opened, ["Telangana", "Odisha", "Maharashtra"]);
+});
 test("a silent post office list never turns a village into a town of another district", async () => {
   const at = (district: string, lat: number, importance: number) => ({
     ...spot("Rampur", lat),

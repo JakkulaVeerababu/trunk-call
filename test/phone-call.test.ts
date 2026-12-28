@@ -452,6 +452,31 @@ test("a second question that the planner forgets is found in the caller's words"
   }
 });
 
+test("a caller who wants to hang up and be rung later gets the call saved first", async () => {
+  for (const [language, words, more] of [
+    ["English", "nothing else, cut the call and call me at 9", 0.03],
+    // In the other languages Prism tells that there is more than a goodbye.
+    ["Tamil", "வேற ஒண்ணும் வேண்டாம், ஒன்பது மணிக்கு கூப்பிடுங்க", 0.95],
+  ] as const) {
+    stub = {
+      judge: () => ({ more }),
+      operator: (last) =>
+        /do not only say goodbye/.test(last)
+          ? tool("remind_me", { say: "", about: "call back", in_minutes: 90 })
+          : tool("end_call", { say: "Goodbye." }),
+    };
+    const line = phone(language);
+    const reply = await line.listen(await line.turn(words));
+    assert.deepEqual(line.promised(), ["call back"], language);
+    assert.equal(reply.status, "ended", "and then it hangs up");
+    assert.ok(line.heard.length > 0 && !line.heard.some((said) => /Goodbye/.test(said)));
+  }
+  stub = { judge: () => ({ more: 0.05 }), operator: () => tool("end_call", { say: "Goodbye." }) };
+  const line = phone();
+  const reply = await line.turn("thank you, nothing else");
+  assert.deepEqual([reply.say, reply.status, line.promised()], ["Goodbye.", "ended", []]);
+});
+
 test("a question back to the caller goes out with the first answer, also when it must be translated first", async () => {
   const page = { url: "https://example.in/", title: "School", text: "School", elements: [], image: "", scroll: "" };
   const browser = new Proxy(

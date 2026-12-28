@@ -526,6 +526,14 @@ test("cut sentences, waiting words and callbacks are recognised in what callers 
     assert.equal(returnChoice(words), null, words);
   assert.ok(asksForCall("నాకు మళ్ళీ రేపు ఫోన్ చేయి"));
   assert.ok(!asksForCall("దయచేసి ఫోన్ కట్ చేయండి"));
+  for (const both of [
+    "ఇంకేం వద్దు. ఫోన్ కట్ చేయి. 9 గంటలకి మళ్ళీ నాకు ఫోన్ చేయి",
+    "फोन काट दो और 9 बजे मुझे कॉल करो",
+    "cut the call and call me at 9",
+  ])
+    assert.ok(asksForCall(both), both);
+  for (const only of ["ఫోన్ పెట్టెయ్యి", "फोन रख दो", "फोन काट दीजिए", "cut the phone", "కాల్ కట్ అయింది"])
+    assert.ok(!asksForCall(only), only);
   assert.ok(otherTongue("ద కంపెనీ హ్యాస్ రిలీజ్డ్ ఇట్ అండ్ విల్ అప్డేట్ సూన్", languageById("te")));
   assert.ok(otherTongue("The price is 20 rupees", languageById("te")));
   assert.equal(otherTongue("ఈ రోజు ధర కిలోకు 20 రూపాయలు. Agmarknet లో ఉంది.", languageById("te")), null);

@@ -82,6 +82,28 @@ function surroundings(pageText: string, pieces: string[]): string {
     .slice(0, 3500);
 }
 
+const MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
+/** A table gives each price its own day, and the page may show a newer one above it. */
+function dayProblem(answer: string, quotes: string[]): string | null {
+  const said = [...flat(answer).matchAll(/\b(\d{1,2})(?:st|nd|rd|th)? ([a-z]{3})[a-z]* (\d{4})\b/g)]
+    .filter(([, , month]) => MONTHS.includes(month!))
+    .map(
+      ([, day, month, year]) =>
+        `${year}-${String(MONTHS.indexOf(month!) + 1).padStart(2, "0")}-${day!.padStart(2, "0")}`,
+    );
+  const prices = [...flat(answer).matchAll(/₹ ?(\d+(?:\.\d+)?)/g)].map(([, price]) => Number(price));
+  const days = new Set(
+    quotes.flatMap((quote) => {
+      const row = flat(quote);
+      const own = [...row.matchAll(/(?<![\d-])\d{4}-\d{2}-\d{2}(?![\d-])/g)].map(([day]) => day);
+      return prices.some((price) => new RegExp(`(?<![\\d.])${price}(?![\\d.])`).test(row)) ? own : [];
+    }),
+  );
+  const [day] = days;
+  if (days.size !== 1 || !said.length || said.includes(day!)) return null;
+  return `The row of that price has its own date, ${day}. Say that date and no other.`;
+}
+
 /**
  * Proof or silence. An answer is only spoken if
  *  - every quoted piece behind it is on the page, word for word, and
@@ -139,6 +161,8 @@ export async function checkProof(
 
   const wrongColumn = priceColumnProblem(answer, given, pageText);
   if (wrongColumn) return { ok: false, support: null, problem: wrongColumn };
+  const wrongDay = dayProblem(answer, given);
+  if (wrongDay) return { ok: false, support: null, problem: wrongDay };
 
   try {
     const { supported, planted } = await judge(

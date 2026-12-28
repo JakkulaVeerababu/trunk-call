@@ -59,6 +59,23 @@ test("a shared name goes to the state where the caller's language is spoken, unl
   assert.equal((await placesNamed("Maddur", "Maddur, Chittoor district", two, ["Karnataka"]))[0]!.district, "Chittoor");
 });
 
+test("a village is also found when its second vowel was misheard", async () => {
+  const at = (name: string, district: string, state: string): Place => ({ name, district, state });
+  const offices = [
+    at("Dommaladinne", "Kurnool", "Andhra Pradesh"),
+    at("Dommasandra", "Bangalore", "Karnataka"),
+    at("Dommat", "Medak", "Telangana"),
+    at("Dommeru", "West Godavari", "Andhra Pradesh"),
+  ];
+  // The real list finds names by their first letters.
+  const list = async (names: string[]) =>
+    offices.filter((one) => names.some((name) => one.name.toLowerCase().startsWith(name)));
+  const home = ["Andhra Pradesh", "Telangana"];
+  for (const heard of ["Dommira", "Dommera", "Dommiru"])
+    assert.equal((await closestPlace(heard, `Brinjal in ${heard}`, home, list))?.name, "Dommeru", heard);
+  assert.equal(await closestPlace("Dommira", "Brinjal in Dommira", ["Odisha"], list), null);
+});
+
 test("a misheard village finds the one place that sounds closest, in the caller's own states", async () => {
   const at = (name: string, district: string, state: string): Place => ({ name, district, state });
   const offices = [

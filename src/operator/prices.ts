@@ -293,13 +293,23 @@ export function statePriceAnswer(item: string, text: string): { answer: string; 
   };
 }
 
+const QUINTAL = "\\s*(?:rupees\\s*)?(?:per|a|/)\\s*quintal";
+const AMOUNT = "(\\d+(?:\\.\\d+)?)";
+const USUAL = "(?:modal|average|usual)[^₹\\d.]{0,30}";
+/** Where the usual price stands. A bare number counts only with its unit, because "modal price on 25 December" is a day. */
+const USUAL_PRICE = [
+  new RegExp(`(?:₹|\\brs\\.?)\\s?${AMOUNT}${QUINTAL}\\s*\\(?(?:the )?(?:modal|average|usual)`, "i"),
+  new RegExp(`${USUAL}(?:₹|\\brs\\.?)\\s?${AMOUNT}`, "i"),
+  new RegExp(`${USUAL}${AMOUNT}(?:\\s*rupees\\b|${QUINTAL})`, "i"),
+  new RegExp(`(?:₹|\\brs\\.?)\\s?${AMOUNT}${QUINTAL}`, "i"),
+  new RegExp(`${AMOUNT}\\s*rupees\\s*(?:per|a|/)\\s*quintal`, "i"),
+];
+
 /** Callers think in kilos. The conversion is done here, not by a model. */
 export function withKilos(answer: string): string {
   if (/\b(kg|kilo)/i.test(answer) || !/quintal/i.test(answer)) return answer;
   const plain = answer.replace(/(\d),(?=\d)/g, "$1");
-  const usual =
-    /(?:modal|average|usual)[^₹\d.]{0,30}₹?\s?(\d+(?:\.\d+)?)/i.exec(plain) ??
-    /₹\s?(\d+(?:\.\d+)?)\s*(?:per|a|\/)\s*quintal/i.exec(plain);
+  const usual = USUAL_PRICE.map((where) => where.exec(plain)).find(Boolean);
   const perKilo = usual ? Number(usual[1]) / 100 : 0;
   if (!perKilo) return answer;
   return `${answer.trim().replace(/[^.]$/, "$&.")} That is about ₹${perKilo >= 10 ? Math.round(perKilo) : Number(perKilo.toFixed(1))} per kg.`;

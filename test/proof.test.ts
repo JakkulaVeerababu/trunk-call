@@ -19,6 +19,15 @@ test("accepts a quoted answer, whatever the spacing and commas", async () => {
   );
   assert.deepEqual(proof, { ok: true, support: 0.95, pieces: ["Madanapalle Tomato 1,850"] });
 });
+test("a price keeps the date of its own row", async () => {
+  const row = "Tomato Local ₹1,400 ₹1,600 ₹1,500 2026-12-25";
+  const page = { question: "Tomato price in Mumbai", pageText: `${row}\nLatest report: 26 December 2026` };
+  const quotes = [row, "Latest report: 26 December 2026"];
+  const on = (day: string) =>
+    checkProof({ ...page, quotes, answer: `Tomato was ₹1,500 per quintal${day}.` }, judge(0.9));
+  assert.match((await on(" on 26 December 2026")).problem!, /2026-12-25/);
+  for (const day of [" on 25 December 2026", " on 25th Dec 2026", ""]) assert.equal((await on(day)).ok, true, day);
+});
 test("rejects a quote that is not on the page", async () => {
   assert.equal(
     (await checkProof({ ...base, answer: "Tomato is 1850.", quotes: ["Tomato sells for 1850"] }, judge(1))).ok,

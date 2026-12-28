@@ -87,6 +87,13 @@ const meant = (place: Place, task: Task): boolean =>
     (part) => !!part && sound(`${task.goal} ${task.words ?? ""}`).includes(sound(part)),
   );
 
+/** The model may guess a state for a name that it does not know. That counts only if the caller could mean it. */
+const likelyState = (state: string, heard: string, task: Task): boolean =>
+  !task.home?.length ||
+  task.home.includes(state) ||
+  sound(task.words ?? "").includes(sound(state)) ||
+  !!townNamed(heard, state, task.words, task.home);
+
 /** Works out where to start: the real spelling of the place, a page that worked before, or a web search. */
 export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal): Promise<Task> {
   signal?.throwIfAborted();
@@ -209,8 +216,13 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
       }
     }
     // Some towns are listed under another name. Their state is enough for a state's usual price.
-    if (!places.length && task.state && PRICE_SITES.has(task.siteId))
-      places = [{ name: heard, district: "", state: task.state }];
+    if (!places.length && task.state && PRICE_SITES.has(task.siteId)) {
+      if (likelyState(task.state, heard, task)) places = [{ name: heard, district: "", state: task.state }];
+      else if (quick) {
+        ready.state = "";
+        ready.goal = `${task.goal} No place is called ${heard}, and its state is not known. Ask the caller for the district before anything else.`;
+      }
+    }
     if (places[0]) {
       if (task.state && !meant(places[0], task))
         places = places.toSorted((a, b) => Number(b.state === task.state) - Number(a.state === task.state));

@@ -98,7 +98,11 @@ export async function closestPlace(
   const letters = name.toLowerCase().replace(/[^a-z]/g, "");
   if (letters.length < 6) return null;
   const wanted = sound(letters);
-  const found = await fetcher([letters.slice(0, Math.ceil(letters.length * 0.6))]).catch(() => []);
+  const start = letters.slice(0, Math.ceil(letters.length * 0.6));
+  // "Dommira" is Dommeru, so the second vowel must not decide either. Under four letters the list is far too long.
+  const bones = /^[^aeiou]*[aeiou]+[^aeiou]+/.exec(letters)?.[0] ?? "";
+  const starts = bones.length >= 4 && bones.length < start.length ? [start, bones] : [start];
+  const found = await fetcher(starts).catch(() => []);
   const said = sound(words);
   const near = found
     .filter((place) => home.includes(place.state) || said.includes(sound(place.state)))

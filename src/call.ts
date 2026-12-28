@@ -37,7 +37,7 @@ import {
   moreThanScheme,
   wantsMoreThanGoodbye,
 } from "./operator/gate.ts";
-import { repairPerson } from "./operator/known-names.ts";
+import { namesPlace, repairPerson } from "./operator/known-names.ts";
 import {
   type BoardAsk,
   boardAsk,
@@ -574,7 +574,9 @@ const WHO_WE_ARE =
   "I am the AI operator of Trunk Call. A team from India called Elite Forces made me for the Sarvam Year-End Hackathon, with Sarvam's AI models.";
 /** "Who made Trunk Call?" The web only knows other companies with such a name. */
 const ABOUT_US =
-  /\bwho\b.*\b(?:made|built|build|created?|develop(?:ed|er)s?|designed|prepared|trained|founded|owns?|owner|maker|creator|behind)\b.*\b(?:you|yourself|trunk call|this (?:ai|operator|service|assistant|phone line))\b|\bwho (?:is|are) (?:the )?(?:maker|creator|developer|owner|founder)s? of (?:you|trunk call)\b/i;
+  /^who\b.*\b(?:made|built|created?|developed|designed|prepared|trained|founded|owns?|(?:maker|creator|developer|owner|founder)s? of)\s+(?:you|yourself|(?:the )?trunk call(?: ai| operator| service)?|this (?:ai|operator|assistant|phone line|service))(?: ai| operator)?\s*[?.!]*$/i;
+/** Films and books can have "you" as their last word. */
+const A_WORK = /\b(?:films?|movies?|songs?|books?|serials?|series|games?)\b/i;
 const FOUND_NOTHING =
   /దొరకలేదు|సమాచారం (?:లేదు|అందుబాటులో లేదు)|(?:जानकारी|कुछ) नहीं (?:मिल|है)|नहीं मिली|(?:could|did) ?n[o']t find|no information (?:about|on|is)/i;
 
@@ -583,7 +585,8 @@ const OFFICIAL_MATTER =
   /\b(?:scheme|yojana|kisan|certificate|licen[cs]e|passport|aadhaar|ration|pension|scholarship|exam|results?|rules?|subsid|tax|apply|application|register|registration|documents?|eligib|insurance|loan|voter|government)/i;
 
 /** A callback without a subject, such as "call back at 9". */
-const JUST_CALL = /^(?:please )?(?:call|ring|phone)(?: ?back| again| me\b| you\b| the caller\b| them\b|$)/i;
+const JUST_CALL =
+  /^(?:please )?(?:call|ring|phone)(?: (?:me|you|them|the caller))?(?: ?back| again)?(?: (?:at|in|on|after)\b.*)?$/i;
 
 /** Chat templates differ on system messages in mid-conversation, so notes go in as labelled user turns. */
 const note = (text: string): Message => ({
@@ -636,6 +639,8 @@ export class Call {
   private later: Later[] = [];
   /** How many answers they have had. The question whether they need anything else comes only after the first. */
   private answers = 0;
+  /** The last lookup found nothing, so they may be told so again. */
+  private failed = false;
   /** How many callbacks were agreed on this call. */
   private promised = 0;
   private apart = false;
@@ -2094,7 +2099,14 @@ export class Call {
       ]);
     }
     // Nothing was looked up, so nothing can have been missing.
-    if (!this.ended && !signal.aborted && !this.task && !reply.calls[0] && FOUND_NOTHING.test(reply.text))
+    if (
+      !this.ended &&
+      !signal.aborted &&
+      !this.task &&
+      !reply.calls[0] &&
+      !this.failed &&
+      FOUND_NOTHING.test(reply.text)
+    )
       reply = await plan([
         note(
           "You have not looked anything up for these words, so never say that you found nothing. Use look_up now with your best guess of the name they mean, or ask one short question.",
@@ -2218,12 +2230,8 @@ export class Call {
       toEnglish(request, this.language).catch(() => request),
       second ? isNew([request, ...queued]) : [],
       call.name === "look_up" && !second && !waited?.alone ? twoQuestions(words) : null,
-      call.name === "look_up" ? repairPerson(words, request, signal).catch(() => null) : null,
+      call.name === "look_up" && !second ? repairPerson(words, request, signal).catch(() => null) : null,
     ]);
-    if (famous && "name" in famous) {
-      goal = famous.goal;
-      args = { site_id: "wikipedia", topic: famous.name, goal };
-    }
     if (two && !this.ended && !signal.aborted) {
       // The model took both for one question. Its goal stays if that is only about the first one.
       second = two[1].slice(0, 300);
@@ -2240,12 +2248,18 @@ export class Call {
         const alone = wanted === two[0] || (await isNew([wanted]))[0] ? wanted : two[0];
         goal = await toEnglish(alone, this.language).catch(() => alone);
       }
+      // The other half gets its own check when its turn comes.
+      famous = await repairPerson(two[0], goal, signal).catch(() => null);
+    }
+    if (famous && "name" in famous) {
+      goal = famous.goal;
+      args = { site_id: "wikipedia", topic: famous.name, goal };
     }
     this.starting = false;
     if (this.ended || signal.aborted) return;
     if (second && apart.every(Boolean)) this.wait(second, true);
-    if (call.name === "look_up" && ABOUT_US.test(goal)) return this.respond(WHO_WE_ARE);
-    if (famous && "question" in famous && !two) return this.respond(famous.question);
+    if (call.name === "look_up" && ABOUT_US.test(goal) && !A_WORK.test(goal)) return this.respond(WHO_WE_ARE);
+    if (famous && "question" in famous) return this.respond(famous.question);
     const standingAsked = call.name === "look_up" ? boardAsk(goal) : null;
     if (standingAsked) {
       void this.leaderboard(standingAsked).catch((error) => this.trouble(error));
@@ -3145,6 +3159,7 @@ export class Call {
             ...(OFFICIAL_MATTER.test(goal) ? { official: result.official } : {}),
           }
         : { failed: result.reason };
+    this.failed = result.status !== "done";
     this.history.push(note(`Result: ${JSON.stringify(told)}`));
     this.untold = "wording";
     if (this.asked) this.unheard.push({ task: this.asked, comparison: this.comparison, worded: false });
@@ -3278,8 +3293,11 @@ export class Call {
                   Math.abs(one.nextAt - at) < 120_000 &&
                   (sound(one.about) === sound(about) || JUST_CALL.test(about) || JUST_CALL.test(one.about)),
               );
+        // A plain call that now gets a subject becomes a reminder of that, and does not ring twice.
+        const plain = same && JUST_CALL.test(same.about) && !JUST_CALL.test(about);
+        if (plain) keeper.cancel(same.id, owner);
         saved =
-          same ??
+          (plain ? undefined : same) ??
           keeper.add({
             ...base,
             kind: "reminder",
@@ -3486,7 +3504,8 @@ export class Call {
     if (this.ended || signal.aborted || this.untold !== "wording") return;
     // The caller must hear which village was taken, or they cannot object.
     const village = result.status === "done" ? result.assumed : undefined;
-    if (village && !sound(englishLetters(line)).includes(sound(village.split(" in ")[0]!))) {
+    const [place = "", district = ""] = village?.split(" in ") ?? [];
+    if (village && !namesPlace(line, place, district.replace(/ district$/, ""))) {
       const first = await toCaller(`I took the place as ${village}.`, this.language).catch(() => "");
       if (this.ended || signal.aborted || this.untold !== "wording") return;
       if (first) line = `${first} ${line}`;

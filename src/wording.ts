@@ -1,7 +1,7 @@
 import type { Language } from "./config.ts";
 import { distance, englishLetters } from "./operator/letters.ts";
 import { sound } from "./operator/sound.ts";
-import { misspoken, otherTongue } from "./operator/spoken.ts";
+import { misspoken, otherTongue, UNCHECKED } from "./operator/spoken.ts";
 import { chat } from "./sarvam/chat.ts";
 import { yesNo } from "./sarvam/prism.ts";
 import { toCaller } from "./sarvam/text.ts";
@@ -63,12 +63,21 @@ export async function inWords(plain: string, language: Language, local?: string)
     ...(["classic-colloquial", "formal"] as const).map((mode) => () => toCaller(english, language, mode)),
   ];
   let mixed: { words: string; share: number } | undefined;
+  let unjudged: string | undefined;
   // A service that fails once mostly works a moment later, and many callers know no English.
   for (const way of [...ways, ...ways]) {
     if (mixed && way === ways[0]) break;
     const words = await way().catch(() => null);
     if (!words || otherTongue(words, language) || (english !== plain && !keepsName(words, local!))) continue;
-    const [problem, wrong] = await Promise.all([misspoken(words, english, language.english), changed(words, english)]);
+    const [problem, wrong] = await Promise.all([
+      misspoken(words, english, language.english),
+      changed(words, english).catch(() => null),
+    ]);
+    if (problem === UNCHECKED || (!problem && wrong === null)) {
+      // Its numbers, script, times and district passed the checks in plain code. Only the judge was silent.
+      if (shareIn(words, language.id) >= 0.7) unjudged ??= words;
+      continue;
+    }
     if (problem || wrong) continue;
     // Half of it in English letters is hard to follow by ear. It is only used if nothing better comes.
     const share = shareIn(words, language.id);
@@ -76,6 +85,6 @@ export async function inWords(plain: string, language: Language, local?: string)
     if (!mixed || share > mixed.share) mixed = { words, share };
   }
   if (mixed) return mixed.words;
-  // The proven English words are better than wrong ones.
-  return plain;
+  // The proven English words are better than wrong ones, but many callers know no English.
+  return unjudged ?? plain;
 }

@@ -1,7 +1,10 @@
 /** How a test call is marked. The judge can be replaced, so the rules are tested without credits. */
+
+import { languageById } from "../src/config.ts";
 import { distance, englishLetters } from "../src/operator/letters.ts";
 import { priceColumnProblem } from "../src/operator/market-data.ts";
 import { sound } from "../src/operator/sound.ts";
+import { anotherDistrict, districtInDoubt, hourOff, otherTongue } from "../src/operator/spoken.ts";
 import { yesNo } from "../src/sarvam/prism.ts";
 import type { Watch } from "../src/watch.ts";
 import { inIndia, isoDay } from "../src/when.ts";
@@ -111,7 +114,8 @@ export async function grade(
   if (!got.url) return unproven(question, got, judge);
   if (
     question.kind === "train" &&
-    (!/leaves?|depart/i.test(got.answer) || /(does|did) not (depart|leave|start)|no direct train/i.test(got.answer))
+    (!/\b(?:leaves?|departs?|departure|starts? (?:from|at))\b/i.test(got.answer) ||
+      /(does|did) not (depart|leave|start)|no direct train/i.test(got.answer))
   )
     return { result: "wrong", why: "It does not say when the train leaves." };
   // The page may list the codes of other villages too, so the answer itself has to give the right one.
@@ -134,5 +138,18 @@ export async function grade(
       },
     },
   );
-  return fits >= 0.6 ? { result: "right", why: "" } : { result: "wrong", why: "It answers another question." };
+  if (fits < 0.6) return { result: "wrong", why: "It answers another question." };
+  // A proven answer is worth nothing if the caller hears it in English, at another hour or for another district.
+  const language = languageById(question.language);
+  const heardAs = otherTongue(got.spoken, language) ?? hourOff(got.spoken, got.answer);
+  if (heardAs) return { result: "wrong", why: `Proven, but not spoken well. ${heardAs}` };
+  const districts = districtInDoubt(got.spoken, got.answer).join(" or ");
+  if (districts) {
+    const { district } = await judge(
+      `Checked answer: ${got.answer}\nAbout to be spoken in ${language.english}: ${got.spoken}`,
+      { district: anotherDistrict(districts) },
+    );
+    if (district >= 0.5) return { result: "wrong", why: "Proven, but another district was spoken." };
+  }
+  return { result: "right", why: "" };
 }

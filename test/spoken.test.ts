@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { languageById } from "../src/config.ts";
 import type { Judge } from "../src/operator/gate.ts";
-import { ageInDays, misspoken } from "../src/operator/spoken.ts";
-import { keepsName, withLocalName } from "../src/wording.ts";
+import { ageInDays, districtInDoubt, hourOff, misspoken, otherTongue } from "../src/operator/spoken.ts";
+import { inWords, keepsName, withLocalName } from "../src/wording.ts";
 
 const now = new Date("2026-12-25T10:00:00Z");
 const judge = (scores: Record<string, number>): Judge =>
@@ -87,4 +88,52 @@ test("a reading of the last weeks is never spoken as today's, whatever it measur
     "The onion price in Gondal after the rain on 23 December 2026 was ₹22 per kg.",
   ])
     assert.match((await misspoken("ok", answer, "Telugu", judge({ dated: 0.1 }), now)) ?? "", /which day/, answer);
+});
+test("another district than the proven one is never spoken", async () => {
+  const answer = "The PIN code of Karimpur in Nadia district, West Bengal is 741152.";
+  const wrong = "নয়াদিল্লি জেলার করিমপুরের পিন কোড হলো 741152।";
+  const right = "নদিয়া জেলার করিমপুরের পিন কোড হলো 741152।";
+  assert.deepEqual(districtInDoubt(wrong, answer), ["Nadia"]);
+  assert.deepEqual(districtInDoubt(right, answer), []);
+  assert.match((await misspoken(wrong, answer, "Bengali", judge({ district: 0.8 }), now))!, /district is Nadia/);
+  // Only a name that sounds different is put to the judge. Thoothukudi is Tuticorin.
+  assert.equal(await misspoken(right, answer, "Bengali", judge({ district: 0.8 }), now), null);
+  assert.equal(await misspoken(wrong, answer, "Bengali", judge({ district: 0.1 }), now), null);
+  for (const [spoken, name] of [
+    ["திண்டுக்கல் மாவட்டத்தில்", "Dindigul"],
+    ["কোচবিহার জেলায়", "Cooch Behar"],
+    ["పశ్చిమ గోదావరి జిల్లాలో", "West Godavari"],
+    ["उत्तर प्रदेश के सीतापुर जिले में", "Sitapur"],
+    ["It is in the district", ""],
+  ])
+    assert.deepEqual(districtInDoubt(spoken!, name ? `It is in ${name} district.` : "It is at a district."), [], name);
+});
+test("an afternoon train is not spoken as one of the night", () => {
+  const answer = "Shane Punjab leaves Amritsar Junction at 15:10.";
+  assert.match(hourOff("ਇਹ 3:10 ਵਜੇ ਚੱਲਦੀ ਹੈ।", answer)!, /15:10/);
+  assert.match(hourOff("ગુજરાત મેઇલ ૩:૧૦ વાગ્યે ઉપડે છે", answer)!, /15:10/, "Gujarat is not the night");
+  for (const fine of ["ਇਹ 15:10 ਵਜੇ ਚੱਲਦੀ ਹੈ।", "ਇਹ ਦੁਪਹਿਰ 3:10 ਵਜੇ ਚੱਲਦੀ ਹੈ।", "It leaves at 3:10 pm"])
+    assert.equal(hourOff(fine, answer), null, fine);
+  assert.equal(hourOff("It leaves at 5:10", "It leaves at 05:10"), null);
+});
+test("a word that is half English cannot be read aloud", () => {
+  assert.match(otherTongue("ఇది చittoర్ జిల్లాలో ఉంది, పిన్ కోడ్ 517326", languageById("te"))!, /half/);
+  assert.equal(otherTongue("అంగల్లు PINకోడ్ 517326 ఇది చిత్తూరు జిల్లాలో ఉంది", languageById("te")), null);
+});
+test("a caller hears their own language even while the judge is silent", async (t) => {
+  process.env.SARVAM_API_KEY = "test-key";
+  const punjabi = "28 ਦਸੰਬਰ ਨੂੰ ਪੰਜਾਬ ਵਿੱਚ ਪਿਆਜ਼ ਦਾ ਭਾਅ 30 ਰੁਪਏ ਕਿਲੋ ਹੈ।";
+  let says = punjabi;
+  t.mock.method(globalThis, "fetch", async (url: string | URL | Request, init?: RequestInit) => {
+    const body = String(init?.body ?? "");
+    if (/sarvam-105b/.test(body) && /messages/.test(body))
+      return Response.json({ choices: [{ message: { content: says } }], usage: {} });
+    if (/translate/.test(String(url))) return Response.json({ translated_text: says });
+    return new Response("busy", { status: 400 });
+  });
+  const english = "On 28 December the usual price of onion in Punjab is ₹30 per kg.";
+  assert.equal(await inWords(english, languageById("pa")), punjabi);
+  // A changed number is caught without the judge, and the proven English is better than that.
+  says = punjabi.replace("30", "90");
+  assert.equal(await inWords(english, languageById("pa")), english);
 });

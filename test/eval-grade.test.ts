@@ -103,3 +103,34 @@ test("a callback has to be of the right kind, for the right day", async () => {
     "wrong",
   );
 });
+
+test("a proven answer counts only if the caller could follow it", async () => {
+  const train = question("pa", "train");
+  const answer = "Shane Punjab, train 12498, leaves Amritsar Junction at 15:10.";
+  const mark = (spoken: string) =>
+    grade(
+      train,
+      got({ url: "https://etrain.info/train/Shane-Punjab-12498/schedule", quotes: ["15:10"], answer, spoken }),
+      undefined,
+      judge("fits").ask,
+    );
+  assert.match((await mark(answer)).why, /not Punjabi/);
+  assert.match((await mark("ਸ਼ਾਨੇ ਪੰਜਾਬ ਅੰਮ੍ਰਿਤਸਰ ਤੋਂ 3:10 ਵਜੇ ਚੱਲਦੀ ਹੈ।")).why, /15:10/);
+  assert.equal((await mark("ਸ਼ਾਨੇ ਪੰਜਾਬ ਅੰਮ੍ਰਿਤਸਰ ਤੋਂ 15:10 ਵਜੇ ਚੱਲਦੀ ਹੈ।")).result, "right");
+  assert.equal(
+    (
+      await grade(
+        question("en", "train"),
+        got({
+          url: "https://etrain.info/train/Charminar-Express-12760/schedule",
+          quotes: [],
+          answer: "Charminar Express starts from Hyderabad at 18:00.",
+          spoken: "Charminar Express starts from Hyderabad at 18:00.",
+        }),
+        undefined,
+        judge("fits").ask,
+      )
+    ).result,
+    "right",
+  );
+});

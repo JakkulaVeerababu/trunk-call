@@ -158,6 +158,22 @@ export async function fromMemory(before: string, words: string, reply: string, j
   return asks >= 0.75 && fact >= 0.5;
 }
 
+/** "Ring me when it is going to rain" is one call at the right moment, and not a call every morning. */
+export async function wantsEveryDay(said: string, judge: Judge = yesNo): Promise<boolean> {
+  const { daily } = await judge(
+    `The caller said: ${said}`,
+    {
+      daily: {
+        ask: "Does the caller ask for a call again and again, every day at a set time?",
+        yes: "They say every day, daily, each morning, each night or the like, or agree to such an offer",
+        no: "They want a call only when or if something happens, such as rain, a price or a result, or one call at a time",
+      },
+    },
+    { timeoutMs: 1200, retries: 0 },
+  );
+  return daily >= 0.5;
+}
+
 /** "Hang up now, and ring me at nine." Ending the call would lose the second half. */
 export async function wantsMoreThanGoodbye(said: string, judge: Judge = yesNo): Promise<boolean> {
   const { more } = await judge(

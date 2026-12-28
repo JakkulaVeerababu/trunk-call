@@ -3,7 +3,7 @@ import { yesNo } from "../sarvam/prism.ts";
 import { shareIn, tokens } from "../turn-taking.ts";
 import { SHORT_MONTHS } from "../when.ts";
 import type { Judge } from "./gate.ts";
-import { englishLetters } from "./letters.ts";
+import { distance, englishLetters } from "./letters.ts";
 import { numbersOff } from "./numbers.ts";
 import { sound } from "./sound.ts";
 
@@ -33,6 +33,9 @@ export function otherTongue(spoken: string, language: Language): string | null {
   const foreign = letters.filter((letter) => shareIn(letter, language.id) === 0 && /\p{L}/u.test(letter));
   if (foreign.length)
     return `A word was written in the letters of another language: ${foreign.slice(0, 3).join(" ")}. Write every word in the script of ${language.english}.`;
+  // "చittoర్" cannot be read aloud. English with an ending, as in PINకి, can.
+  if (/[\u0900-\u0d7f][a-z]/iu.test(spoken))
+    return `A word was written half in ${language.english} and half in English letters. Write the whole word in the script of ${language.english}.`;
   const small =
     language.id === "te" || language.id === "hi"
       ? new Set(tokens(spoken).filter((word) => ENGLISH_IN[language.id as "te" | "hi"].has(word))).size
@@ -112,6 +115,67 @@ function namesArea(spoken: string, answer: string): boolean {
   return /all[- ]india|whole country/i.test(answer) && /india|barat|bharat|des/.test(heard);
 }
 
+export const anotherDistrict = (districts: string) => ({
+  ask: `The spoken version uses the word for district. Does it name a district other than ${districts}?`,
+  yes: `It names another district, or a made-up name, instead of ${districts}, such as New Delhi for Nadia`,
+  no: `It names ${districts} in another spelling, or by its local or former name, such as Thoothukudi for Tuticorin, or the word belongs to something else, such as a district hospital`,
+});
+
+const DISTRICT = /district|జిల్లా|ज़िल|ज़िल|जिल|மாவட்ட|ಜಿಲ್ಲೆ|ജില്ല|জেলা|જિલ્લ|ਜ਼ਿਲ|ਜ਼ਿਲ|ਜਿਲ|ଜିଲ୍ଲା/iu;
+
+/** Letters that Indian scripts write alike, or that people mix up when they write a name in English. */
+const loose = (word: string) =>
+  sound(word.normalize("NFD"))
+    .replace(/[cq]/g, "k")
+    .replace(/g/g, "k")
+    .replace(/d/g, "t")
+    .replace(/b/g, "p")
+    .replace(/o/g, "u")
+    .replace(/e/g, "i");
+
+/** Nadia in Bengal was spoken as New Delhi. Returns the districts of the answer if none of them can be heard. */
+export function districtInDoubt(spoken: string, answer: string): string[] {
+  if (!DISTRICT.test(spoken)) return [];
+  const named = [...answer.matchAll(/((?:\p{Lu}[\p{L}\p{M}.]+[ -])*\p{Lu}[\p{L}\p{M}.]+)(?= district)/gu)].map(
+    ([name]) => name,
+  );
+  const words = englishLetters(spoken).split(/[^\p{L}\p{M}]+/u);
+  const heard = words.flatMap((word, at) => [word, `${word}${words[at + 1] ?? ""}`]).map(loose);
+  const near = (name: string) => {
+    const wanted = loose(name);
+    // An ending may follow a name, as in Nadiar, but its beginning stays.
+    return heard.some(
+      (one) => distance(one.slice(0, wanted.length + 1), wanted) <= Math.max(1, Math.floor(wanted.length * 0.28)),
+    );
+  };
+  return named.some((name) => near(name) || near(name.split(/[ -]/).at(-1)!)) ? [] : [...new Set(named)];
+}
+
+// Gujarat ends in the word for night in five languages, so each has to start a word.
+const PART_OF_DAY =
+  /\b(?:pm|p\.m|noon|afternoon|evening|night|midnight)\b|(?<![\p{L}\p{M}])(?:दोपहर|शाम|रात|दुपार|संध्याकाळ|सायंकाळ|रात्र|మధ్యాహ్న|సాయంత్ర|రాత్రి|மதிய|பிற்பகல்|மாலை|இரவு|ಮಧ್ಯಾಹ್ನ|ಸಂಜೆ|ಸಾಯಂಕಾಲ|ರಾತ್ರಿ|ഉച്ച|വൈകുന്നേര|വൈകിട്ട്|രാത്രി|দুপুর|বিকেল|বিকাল|সন্ধ্যা|রাত|બપોર|સાંજ|રાત|ਦੁਪਹਿਰ|ਸ਼ਾਮ|ਸ਼ਾਮ|ਰਾਤ|ଅପରାହ୍ନ|ଦ୍ୱିପ୍ରହର|ଦିପହର|ସନ୍ଧ୍ୟା|ରାତି)/iu;
+
+/** 15:10 said as 3:10 sends the caller to the station in the night. */
+export function hourOff(spoken: string, answer: string): string | null {
+  const clocks = (text: string) =>
+    [...text.matchAll(/(?<![\d:.])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/g)].map(
+      ([, hour, minute]) => [Number(hour), minute!] as const,
+    );
+  if (PART_OF_DAY.test(spoken)) return null;
+  const right = clocks(answer);
+  const said = clocks(
+    spoken.normalize("NFC").replace(/(?![0-9])\p{Nd}/gu, (d) => String((d.codePointAt(0)! - 6) & 15)),
+  );
+  for (const [hour, minute] of said) {
+    if (hour > 12 || right.some(([h, m]) => h === hour && m === minute)) continue;
+    const late = right.find(([h, m]) => h > 12 && h - 12 === hour && m === minute);
+    if (late) return `Say ${late[0]}:${late[1]}, or say whether it is afternoon, evening or night.`;
+  }
+  return null;
+}
+
+export const UNCHECKED = "The spoken words could not be checked.";
+
 /**
  * An answer that was proven on the page can still change while it is put into
  * words, so what is about to be spoken is checked too. Returns what is wrong, or null.
@@ -174,22 +238,29 @@ export async function misspoken(
     },
   };
   if (MAUND.test(spoken) && !/maund/i.test(answer)) return "A number was given with the wrong unit.";
-  const off = numbersOff(spoken, answer, now);
+  const off = numbersOff(spoken, answer, now) ?? hourOff(spoken, answer);
   if (off) return off;
   const state = `Today is ${today}.\n${asked ? `The caller's question: ${asked}\n` : ""}Checked answer: ${answer}\nAbout to be spoken in ${language}: ${spoken}`;
+  // The names do not sound alike. It may still be the local name, so the judge decides.
+  const districts = districtInDoubt(spoken, answer).join(" or ");
   try {
-    const result = await judge(state, {
-      ...facts,
-      dated: {
-        ask: "Does the spoken version say which day the information is from?",
-        yes: "It names the date, or says yesterday",
-        no: "It gives no date, or says today",
-      },
-    });
+    const [result, other] = await Promise.all([
+      judge(state, {
+        ...facts,
+        dated: {
+          ask: "Does the spoken version say which day the information is from?",
+          yes: "It names the date, or says yesterday",
+          no: "It gives no date, or says today",
+        },
+      }),
+      districts ? judge(state, { district: anotherDistrict(districts) }) : null,
+    ]);
     if (result.number >= 0.5) return "A number did not match the checked answer.";
     if (result.unit >= 0.5) return "A number was given with the wrong unit.";
     if (result.priceColumn >= 0.5)
       return "Keep each price with its market, grade and column. State estimated proceeds after the listed costs.";
+    if (other && other.district >= 0.5)
+      return `The district is ${districts}. Say its name as it sounds, or leave the district out.`;
     if (result.place >= 0.5) return "It named a place that is not in the checked answer.";
     if (result.scope >= 0.6 && !namesArea(spoken, answer))
       return "It did not say that the price is for the whole state or area.";
@@ -201,6 +272,6 @@ export async function misspoken(
     if (agedAnswer(answer, now) && result.dated < 0.5) return "It did not say which day the information is from.";
     return null;
   } catch {
-    return "The spoken words could not be checked.";
+    return UNCHECKED;
   }
 }

@@ -242,6 +242,58 @@ test("ask which district only when it changes the answer", async () => {
   const state = "https://vegetablemarketprice.com/market/andhrapradesh/today";
   assert.equal(await ask("Price of brinjal in Kothapalli", state), undefined);
 });
+test("a spelling that only exists in another state does not win over the place at home", async () => {
+  const at = (name: string, district: string, state: string) => ({ name, district, state });
+  const lists: Record<string, object[]> = {
+    kalana: [at("Kalana", "Ahmedabad", "Gujarat")],
+    kalna: [at("Kalna", "Mirzapur", "Uttar Pradesh"), at("Kalna", "Bardhaman", "West Bengal")],
+  };
+  const ask = async (home: string[], state: string) => {
+    const ready = await prepare(
+      {
+        goal: "Brinjal price in Kalna",
+        siteId: "prices",
+        item: "Brinjal",
+        search: "Kalna",
+        local: "কালনা",
+        state,
+        home,
+      },
+      {
+        ...answerDeps({ routes: new Routes(null) }),
+        findPlaces: (async (name: string) => lists[name.toLowerCase()] ?? []) as never,
+        findPrice: async () => null,
+      },
+    );
+    return ready.clarify ?? ready.places?.[0]?.state;
+  };
+  // Two states have a Kalna, so the caller chooses between them. Kalana is not offered.
+  assert.match((await ask([], "West Bengal"))!, /Which state is Kalna in, Uttar Pradesh or West Bengal/);
+  assert.match((await ask(["West Bengal"], ""))!, /Which state is Kalna in/);
+  assert.equal(await ask(["Gujarat"], ""), "Gujarat", "at home there is a Kalana");
+  assert.equal(await ask(["Kerala"], ""), "Gujarat", "nothing speaks for either of them");
+  // Jeypore was opened as Jaipur, because that district sounds the same.
+  const jeypore = await prepare(
+    {
+      goal: "Brinjal price in Jeypore, Koraput district",
+      siteId: "prices",
+      item: "Brinjal",
+      search: "Jeypore",
+      local: "ଜୟପୁର",
+      state: "Odisha",
+      home: ["Odisha"],
+    },
+    {
+      ...answerDeps({ routes: new Routes(null) }),
+      findPlaces: (async (name: string) =>
+        name.toLowerCase() === "jeypore"
+          ? [at("Jeypore(K)", "Koraput", "Odisha")]
+          : [at("Jaipur", "Jaipur", "Rajasthan")]) as never,
+      findPrice: async () => null,
+    },
+  );
+  assert.equal(jeypore.places?.[0]?.state, "Odisha");
+});
 test("a silent post office list never turns a village into a town of another district", async () => {
   const at = (district: string, lat: number, importance: number) => ({
     ...spot("Rampur", lat),

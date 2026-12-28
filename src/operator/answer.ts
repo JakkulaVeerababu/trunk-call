@@ -205,12 +205,24 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
     // Launch together, but consume in confidence order. Once the caller's own
     // spelling resolves, a stalled alternate spelling cannot delay the answer.
     const candidates = names.map((name) => deps.findPlaces(name, context, undefined, task.home).catch(() => []));
+    // Which spelling to look under, and not yet which place. Jeypore in Odisha sounds like Jaipur, and that
+    // district has the same name, so a district proves nothing when it sounds like the place itself.
+    const fits = (place: Place) =>
+      place.state === task.state ||
+      !!task.home?.includes(place.state) ||
+      inState(context, place.state) ||
+      (!!place.district &&
+        !names.some((name) => sound(name) === sound(place.district)) &&
+        sound(context).includes(sound(place.district)));
     const listed = (async () => {
+      let elsewhere: Place[] = [];
       for (const candidate of candidates) {
         const matches = await candidate;
-        if (matches.length) return matches;
+        // Kalana in Gujarat is no answer for a Bengali caller, while Kalna in West Bengal is still on the list.
+        if (matches.some(fits)) return matches;
+        if (!elsewhere.length) elsewhere = matches;
       }
-      return [];
+      return elsewhere;
     })();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timed = Promise.race([

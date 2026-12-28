@@ -506,6 +506,40 @@ test("a reminder with a subject is kept when a plain callback is set for the sam
   await line.hangUp();
 });
 
+test("a call when it rains is no call every morning", async () => {
+  const daily = tool("call_me_daily", {
+    say: "",
+    what: "answer",
+    goal: "Will it rain in Gaya tomorrow",
+    about: "rain in Gaya",
+    site_id: "villageweather",
+    search: "Gaya",
+    time: "08:00",
+  });
+  const when = tool("call_me_when", {
+    say: "",
+    goal: "Will it rain in Gaya on the next day",
+    about: "rain in Gaya the next day",
+    site_id: "villageweather",
+    search: "Gaya",
+    test: "answer",
+    number: 0,
+  });
+  for (const [words, wish, about] of [
+    ["call me when it is going to rain in Gaya the next day", 0.04, "rain in Gaya the next day"],
+    ["call me every morning about the rain in Gaya", 0.96, "rain in Gaya"],
+  ] as const) {
+    stub = {
+      judge: () => ({ daily: wish }),
+      operator: (last) => (/do not want a call every day/.test(last) ? when : daily),
+    };
+    const line = phone();
+    await line.listen(await line.turn(words));
+    assert.deepEqual(line.promised(), [about], words);
+    await line.hangUp();
+  }
+});
+
 test("after a lookup that failed, the operator may say so without looking again", async () => {
   stub = {
     operator: (last) =>

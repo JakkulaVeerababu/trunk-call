@@ -35,6 +35,7 @@ import {
   callerAgreed,
   fromMemory,
   moreThanScheme,
+  wantsEveryDay,
   wantsMoreThanGoodbye,
 } from "./operator/gate.ts";
 import { namesPlace, repairPerson } from "./operator/known-names.ts";
@@ -283,7 +284,7 @@ const CALLBACK_TOOLS: Tool[] = [
     function: {
       name: "call_me_when",
       description:
-        "Keep checking a website and ring the caller when something happens: a price goes above or below a number, rain is forecast, a result is announced. Also use it when they want you to find an answer first and then call them with it. Never use for net proceeds on a whole load. Use net_alert after a market comparison for those.",
+        "Keep checking a website and ring the caller when something happens: a price goes above or below a number, rain is forecast for the next day, a result is announced. Also use it when they want you to find an answer first and then call them with it. Never use for net proceeds on a whole load. Use net_alert after a market comparison for those.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -339,7 +340,7 @@ const CALLBACK_TOOLS: Tool[] = [
     function: {
       name: "call_me_daily",
       description:
-        "Ring the caller at the same time every day: with a fresh answer from a website, such as a price or the weather, or with the same reminder, such as a medicine. Use it whenever they want something every day, every morning or every night.",
+        "Ring the caller at the same time every day: with a fresh answer from a website, such as a price or the weather, or with the same reminder, such as a medicine. Use it only if they say every day, every morning or every night. For a call when something happens, such as when it is going to rain, use call_me_when.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -2093,6 +2094,18 @@ export class Call {
       reply = await plan([
         note(
           `They do not only say goodbye. If they also want something that is not done yet, do that first with the right tool instead of ending the call.${this.canRing() ? " For a call at a time or after some minutes that is remind_me, also without a subject. If that call is in the list of callbacks already, end the call." : ""}`,
+        ),
+      ]);
+    // "When it is going to rain the next day, ring me." The model likes to make a daily call of it.
+    if (
+      !this.ended &&
+      !this.extras.letter &&
+      reply.calls[0]?.name === "call_me_daily" &&
+      !(await wantsEveryDay(both).catch(() => true))
+    )
+      reply = await plan([
+        note(
+          "They do not want a call every day. If they want to be rung when something happens, such as rain on the next day, a price or a result, use call_me_when: it checks the website every few hours and rings only then. For one call at a time use remind_me.",
         ),
       ]);
     // Saying okay to a callback without saving one leaves them waiting for a call that never comes.

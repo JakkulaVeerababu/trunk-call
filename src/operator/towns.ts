@@ -21,7 +21,7 @@ const TOWNS: Record<string, string> = {
   Gujarat:
     "Ahmedabad 23.02 72.57, Surat 21.17 72.83, Vadodara 22.31 73.18, Rajkot 22.30 70.80, Bhavnagar 21.76 72.15, Jamnagar 22.47 70.06, Junagadh 21.52 70.46, Gandhinagar 23.22 72.65, Bhuj 23.24 69.67",
   Rajasthan:
-    "Jaipur 26.91 75.79, Jodhpur 26.24 73.02, Udaipur 24.58 73.71, Kota 25.21 75.86, Ajmer 26.45 74.64, Bikaner 28.02 73.31, Alwar 27.55 76.63, Jaisalmer 26.92 70.91, Bharatpur 27.22 77.49",
+    "Jaipur 26.91 75.79, Jodhpur 26.24 73.02, Udaipur 24.58 73.71, Kota 25.21 75.86, Ajmer 26.45 74.64, Bikaner 28.02 73.31, Alwar 27.55 76.63, Jaisalmer 26.92 70.91, Bharatpur 27.22 77.49, Pokaran 26.92 71.92",
   "Uttar Pradesh":
     "Lucknow 26.85 80.95, Kanpur 26.45 80.33, Varanasi 25.32 82.97, Agra 27.18 78.01, Prayagraj 25.44 81.85, Meerut 28.98 77.71, Ghaziabad 28.67 77.45, Noida 28.54 77.39, Gorakhpur 26.76 83.37, Bareilly 28.37 79.43, Aligarh 27.90 78.09, Moradabad 28.84 78.77, Jhansi 25.45 78.57, Ayodhya 26.79 82.19, Mathura 27.49 77.67, Rampur 28.80 79.03",
   Bihar:
@@ -51,6 +51,8 @@ const TOWNS: Record<string, string> = {
 /** Old names and other ways to write them. */
 const ALSO: Record<string, string> = {
   ooty: "Udhagamandalam",
+  pokhran: "Pokaran",
+  pokharan: "Pokaran",
   udagamandalam: "Udhagamandalam",
   bangalore: "Bengaluru",
   mysore: "Mysuru",

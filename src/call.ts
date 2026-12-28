@@ -29,6 +29,7 @@ import {
   morningReport,
   planNow,
 } from "./operator/briefing.ts";
+import { asksFertilizerRules, fertilizerGuide } from "./operator/fertilizer.ts";
 import {
   aboutWaiting,
   anotherQuestion,
@@ -587,7 +588,7 @@ const OFFICIAL_MATTER =
 
 /** A callback without a subject, such as "call back at 9". */
 const JUST_CALL =
-  /^(?:please )?(?:call|ring|phone)(?: (?:me|you|them|the caller))?(?: ?back| again)?(?: (?:at|in|on|after)\b.*)?$/i;
+  /^(?:please )?(?:call|ring|phone)(?: (?:me|you|them|the caller))?(?: ?back| again)?(?: (?:at \d{1,2}(?::\d{2})?(?:\s?[ap]\.?m\.?)?(?: IST)?|(?:in|after) \d+ (?:mins?|minutes?|hours?)))?$/i;
 
 /** Chat templates differ on system messages in mid-conversation, so notes go in as labelled user turns. */
 const note = (text: string): Message => ({
@@ -1753,6 +1754,29 @@ export class Call {
         return;
       }
       const last = this.history.at(-1);
+      // The Telugu word for medicines can also describe farm inputs. A
+      // purchase-procedure question must not become a pharmacy price search.
+      if (asksFertilizerRules(words) && !this.pending && !this.form && !this.secret) {
+        const guide = await fertilizerGuide(words, this.language.id, signal);
+        if (signal.aborted || this.ended || this.stale()) return;
+        if (guide) {
+          this.said = [];
+          this.letters = [];
+          this.replay = null;
+          this.recentAnswer = undefined;
+          this.lastResult = guide.answer;
+          this.history.push(note("They asked how farmers can book fertilizer."), {
+            role: "assistant",
+            content: guide.answer,
+          });
+          const goal = "Check fertilizer booking guidance";
+          this.emit({ type: "task", state: "started", goal, site: "Press Information Bureau", private: true });
+          if (guide.proof) this.emitProof(guide.proof, 1);
+          this.emit({ type: "task", state: guide.proof ? "done" : "failed", goal });
+          await this.say(guide.answer);
+          return;
+        }
+      }
       // The saved guide knows only the scheme, so a sentence that also asks about the rain goes to the planner.
       let evidence = asksMore(words)
         ? null
@@ -2096,13 +2120,12 @@ export class Call {
           `They do not only say goodbye. If they also want something that is not done yet, do that first with the right tool instead of ending the call.${this.canRing() ? " For a call at a time or after some minutes that is remind_me, also without a subject. If that call is in the list of callbacks already, end the call." : ""}`,
         ),
       ]);
+    // A retry can propose a daily call as well. Require the original caller's
+    // words to authorize it, and reuse a single decision across all proposals.
+    let dailyDecision: Promise<boolean> | undefined;
+    const dailyAllowed = () => (dailyDecision ??= wantsEveryDay(words).catch(() => false));
     // "When it is going to rain the next day, ring me." The model likes to make a daily call of it.
-    if (
-      !this.ended &&
-      !this.extras.letter &&
-      reply.calls[0]?.name === "call_me_daily" &&
-      !(await wantsEveryDay(both).catch(() => true))
-    )
+    if (!this.ended && !this.extras.letter && reply.calls[0]?.name === "call_me_daily" && !(await dailyAllowed()))
       reply = await plan([
         note(
           "They do not want a call every day. If they want to be rung when something happens, such as rain on the next day, a price or a result, use call_me_when: it checks the website every few hours and rings only then. For one call at a time use remind_me.",
@@ -2198,6 +2221,16 @@ export class Call {
       );
     if (!this.extras.letter && !offered(call.name)) return this.respond("Please repeat what you want me to look up.");
     if (["call_me_when", "remind_me", "call_me_daily", "stop_waiting"].includes(call.name)) {
+      if (call.name === "call_me_daily") {
+        const authorized = await dailyAllowed();
+        if (this.ended || signal.aborted) return;
+        if (!authorized)
+          return this.shortReply(
+            "No daily call was scheduled. Please say how often to call and at what time in one sentence.",
+            "రోజువారీ కాల్ పెట్టలేదు. ఎప్పుడు, ఎన్ని సార్లు ఫోన్ చేయాలో ఒకే వాక్యంలో చెప్పండి.",
+            "रोज़ की कॉल तय नहीं हुई। कब और कितनी बार कॉल करना है, एक ही वाक्य में बताइए।",
+          );
+      }
       const before = this.promised;
       await this.promise(call.name, call.args, signal);
       // Now the call can end, as they wished.
@@ -3252,9 +3285,13 @@ export class Call {
       .trim()
       .replace(/[.?!]+$/, "")
       .slice(0, 200);
-    const about = /[^\u0000-\u024f\u2000-\u20cf]/.test(written)
+    const subject = /[^\u0000-\u024f\u2000-\u20cf]/.test(written)
       ? (await toEnglish(written, this.language).catch(() => written)).replace(/[.?!]+$/, "")
       : written;
+    // A planner fallback may describe the action as "Call the caller back at 11:02".
+    // A bare callback should open a conversation and ring only once.
+    const justCall = name === "remind_me" && owner.kind === "phone" && !this.extras.letter && JUST_CALL.test(subject);
+    const about = justCall ? CALLBACK_ONLY : subject;
     if (this.ended || signal.aborted) return;
     const base = { owner, language: this.language.id, about };
     let english: string;
@@ -3333,6 +3370,7 @@ export class Call {
               kind: "reminder",
               nextAt: at,
               endsAt: at + 2 * 86_400_000,
+              ...(justCall ? { deadline: at + 5 * 60_000 } : {}),
               ...(letter?.deadline
                 ? { about: "Review your letter and finish its required steps", deadline: letter.deadline }
                 : {}),
@@ -3343,7 +3381,9 @@ export class Call {
         }
         if (letter && saved) letter.scheduled = saved.id;
         english = saved
-          ? `I will ring you on ${clock(saved.nextAt)} to remind you: ${saved.about}.`
+          ? justCall && saved.about === CALLBACK_ONLY
+            ? `I will call you once on ${clock(saved.nextAt)}.`
+            : `I will ring you on ${clock(saved.nextAt)} to remind you: ${saved.about}.`
           : "I could not confirm this reminder. Please check your scheduled calls.";
       }
     } else {

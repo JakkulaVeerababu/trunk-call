@@ -95,6 +95,10 @@ const PARTS: Record<Tongue, string[]> = {
   en: ["at night", "in the morning", "in the morning", "in the afternoon", "in the evening", "at night"],
 };
 const WORD_END = "(?![\\p{L}\\p{M}])";
+// A transcript can already include the minute unit, as in "11:02 నిమిషాలకు".
+// Extract and consume the same suffix so only its grammatical ending survives.
+const TELUGU_AT = `(?:గంటల|నిమిషాల)?(కు|కి)${WORD_END}`;
+const TELUGU_PERIOD = re(`^\\s*([ap])\\.?m\\b(?:\\.(?=\\s*${TELUGU_AT}))?`);
 
 function timeWords(hour: number, minute: number, said: boolean, after: string, tongue: Tongue): string {
   const h = below100(hour % 12 || 12, tongue);
@@ -105,13 +109,13 @@ function timeWords(hour: number, minute: number, said: boolean, after: string, t
   const start = said ? "" : `${part} `;
   if (tongue === "hi") return `${start}${h} ${minute ? `बजकर ${m} मिनट${/^\s*बजे/u.test(after) ? " पर" : ""}` : "बजे"}`;
   // "5:30 కి" and "5:30 గంటలకు" both become "ఐదు గంటల ముప్పై నిమిషాలకు".
-  const ending = re(`^\\s*(?:గంటల)?(కు|కి)${WORD_END}`).exec(after)?.[1];
+  const ending = AFTER_TIME.te.exec(after)?.[1];
   const unit = (joined: string, many: string) =>
-    ending ? `${joined}${ending}` : /^\s*(?:నుంచి|నుండి|వరకు|తర్వాత|లోపు|లోగా)/u.test(after) ? joined : many;
+    ending ? `${joined}${ending}` : /^\s*(?:నిమిషాల\s+)?(?:నుంచి|నుండి|వరకు|తర్వాత|లోపు|లోగా)/u.test(after) ? joined : many;
   return `${start}${h} ${minute ? `గంటల ${m} ${unit("నిమిషాల", "నిమిషాలు")}` : unit("గంటల", "గంటలు")}`;
 }
 const AFTER_TIME: Record<Tongue, RegExp> = {
-  te: re(`^\\s*(?:గంటల)?(?:కు|కి)${WORD_END}|^\\s*గంటలు${WORD_END}`),
+  te: re(`^\\s*(?:${TELUGU_AT}|(?:గంటలు|నిమిషాలు|నిమిషాల)${WORD_END})`),
   hi: re(`^\\s*बजे${WORD_END}`),
   en: /^\s*(?:o'clock|hours)\b/i,
 };
@@ -120,7 +124,7 @@ const AFTER_TIME: Record<Tongue, RegExp> = {
 const LASTS = re(
   "(?:\\b(?:takes?|journey|duration|delay|delayed|late|lasts?)\\b|ప్రయాణ|ఆలస్యం|పడుతుంది|सफर|सफ़र|देरी|देर|यात्रा)[^\\d.]{0,16}$",
 );
-const CLOCK_AFTER = re(`^\\s?(?:(?:గంటల)?(?:కి|కు)${WORD_END}|बजे|पर${WORD_END}|[ap]\\.?m\\b)`);
+const CLOCK_AFTER = re(`^\\s*(?:${TELUGU_AT}|बजे|पर${WORD_END}|[ap]\\.?m\\b)`);
 const HOURS_AFTER = re(`^\\s?(?:hrs?\\b|hours?\\b|घंटे|घंटा|घण्टे|గంటలు${WORD_END}|గంటల${WORD_END})`);
 function durationWords(hours: number, minutes: number, tongue: Tongue): string {
   const h = hours
@@ -175,7 +179,7 @@ const TOKENS = [
   "(?<dmy>[0-3]?\\d[/.-][01]?\\d[/.-]20\\d{2})(?![\\d/-])",
   `₹\\s?(?<r1>${AMOUNT})(?<s1>${SCALE})(?:(?:\\s?[-–—]\\s?₹?\\s?|\\s?(?:to|से|నుంచి)\\s?₹\\s?)(?<r2>${AMOUNT})(?<s2>${SCALE}))?`,
   `(?<h>\\d{1,3}):(?<m>[0-5]\\d)(?!\\d)`,
-  `(?<h3>[01]?\\d|2[0-3])\\.(?<m3>[0-5]\\d)(?=\\s?(?:గంటలక|(?:కి|కు|बजे)${WORD_END}))`,
+  `(?<h3>[01]?\\d|2[0-3])\\.(?<m3>[0-5]\\d)(?=\\s?(?:${TELUGU_AT}|बजे${WORD_END}))`,
   `(?<low>${AMOUNT})\\s?[-–—]\\s?(?<high>${AMOUNT})(?![\\d-])`,
   `(?<n>${AMOUNT})`,
 ].join("|");
@@ -326,8 +330,11 @@ export function numbersAloud(text: string, language: string): string {
           near.test(plain.slice(Math.max(from, start - 28), start)) ||
           near.test(after.slice(0, 16)) ||
           (hour <= 12 && (JUST_SAID.test(before) || /^\s?[ap]\.?m\b/i.test(after)));
-        words = timeWords(hour, minute, said, after, tongue);
-        end += AFTER_TIME[tongue].exec(after)?.[0].length ?? 0;
+        const period = tongue === "te" && hour >= 1 && hour <= 12 ? TELUGU_PERIOD.exec(after) : null;
+        const clockHour = period ? (hour % 12) + (period[1]!.toLowerCase() === "p" ? 12 : 0) : hour;
+        const suffix = after.slice(period?.[0].length ?? 0);
+        words = timeWords(clockHour, minute, period ? JUST_SAID.test(before) : said, suffix, tongue);
+        end += (period?.[0].length ?? 0) + (AFTER_TIME[tongue].exec(suffix)?.[0].length ?? 0);
       }
     } else if (g.low && g.high) {
       if (/^0\d/.test(g.low) || (g.low + g.high).replace(/\D/g, "").length > 14)

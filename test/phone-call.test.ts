@@ -506,6 +506,39 @@ test("a reminder with a subject is kept when a plain callback is set for the sam
   await line.hangUp();
 });
 
+test("a planner fallback distinguishes a plain time from an actual reminder subject", async () => {
+  for (const [about, expected] of [
+    ["Call the caller back at 11:02", "call back"],
+    ["Call me at 11:02 about my fertilizer booking", "Call me at 11:02 about my fertilizer booking"],
+  ]) {
+    stub = { operator: () => tool("remind_me", { say: "", about, in_minutes: 10 }) };
+    const line = phone();
+    try {
+      await line.listen(await line.turn("Could you dial me again in ten minutes?"));
+      assert.deepEqual(line.promised(), [expected]);
+    } finally {
+      await line.hangUp();
+    }
+  }
+});
+
+test("a second daily proposal cannot override a conditional or an unverified request", async () => {
+  for (const words of ["call me when rain is expected", "Call me every morning at nine"]) {
+    stub = {
+      judge: () => Promise.reject(new Error("unavailable")),
+      operator: () => tool("call_me_daily", { what: "reminder", time: "09:00", about: "check the forecast" }),
+    };
+    const line = phone();
+    try {
+      const response = await line.listen(await line.turn(words));
+      assert.match(response.say, /No daily call was scheduled/);
+      assert.deepEqual(line.promised(), []);
+    } finally {
+      await line.hangUp();
+    }
+  }
+});
+
 test("a call when it rains is no call every morning", async () => {
   const daily = tool("call_me_daily", {
     say: "",

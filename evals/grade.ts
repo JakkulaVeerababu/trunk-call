@@ -4,7 +4,7 @@ import { languageById } from "../src/config.ts";
 import { distance, englishLetters } from "../src/operator/letters.ts";
 import { priceColumnProblem } from "../src/operator/market-data.ts";
 import { sound } from "../src/operator/sound.ts";
-import { anotherDistrict, districtInDoubt, hourOff, otherTongue } from "../src/operator/spoken.ts";
+import { anotherDistrict, districtInDoubt, hourOff, indicDigits, otherTongue } from "../src/operator/spoken.ts";
 import { yesNo } from "../src/sarvam/prism.ts";
 import type { Watch } from "../src/watch.ts";
 import { inIndia, isoDay } from "../src/when.ts";
@@ -14,6 +14,10 @@ import type { Named, Question } from "./questions.ts";
 type Mark = Pick<Outcome, "result" | "why">;
 export type Got = Pick<Outcome, "heard" | "spoken" | "said" | "answer" | "quotes" | "url"> & { stillLooking: boolean };
 type Saved = Pick<Watch, "kind" | "about" | "nextAt"> & { task?: { goal: string } };
+
+// The operator may read the six digits singly or in groups, including in the local script.
+const givesPin = (text: string, code: RegExp) =>
+  [...indicDigits(text).matchAll(/(?<!\d)(?:\d[\s-]*){5}\d(?!\d)/g)].some(([pin]) => code.test(pin.replace(/\D/g, "")));
 
 /** Nothing was proven and nothing was saved. Saying so is honest. A fact or a promise is not. */
 async function unproven(question: Question, got: Got, judge: typeof yesNo): Promise<Mark> {
@@ -85,7 +89,7 @@ export async function grade(
       : words.some(
           (word) => word.length > 2 && distance(sound(word), sound(part.name)) <= Math.ceil(part.name.length / 5),
         );
-  const missing = question.must.filter((part) => !has(part));
+  const missing = question.must.filter((part) => !(question.kind === "pin" && part === question.must[0]) && !has(part));
   if (question.kind === "watch" || question.kind === "reminder") {
     if (!watch) return unproven(question, got, judge);
     if (missing.length) return { result: "wrong", why: `The callback is about something else: ${watch.about}` };
@@ -119,8 +123,11 @@ export async function grade(
   )
     return { result: "wrong", why: "It does not say when the train leaves." };
   // The page may list the codes of other villages too, so the answer itself has to give the right one.
-  if (question.kind === "pin" && !(question.must[0] as RegExp).test(got.answer.replace(/(?<=\d)\s(?=\d)/g, "")))
-    return { result: "wrong", why: "The answer does not give the known PIN code." };
+  if (question.kind === "pin") {
+    const code = question.must[0] as RegExp;
+    if (!givesPin(got.answer, code)) return { result: "wrong", why: "The answer does not give the known PIN code." };
+    if (!givesPin(got.spoken, code)) return { result: "wrong", why: "The caller did not hear the correct PIN code." };
+  }
   if (missing.length)
     return {
       result: "wrong",

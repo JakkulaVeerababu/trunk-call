@@ -64,21 +64,33 @@ export async function inWords(plain: string, language: Language, local?: string)
   ];
   let mixed: { words: string; share: number } | undefined;
   let unjudged: string | undefined;
+  const rejected = new Set<string>();
   // A service that fails once mostly works a moment later, and many callers know no English.
   for (const way of [...ways, ...ways]) {
     if (mixed && way === ways[0]) break;
     const words = await way().catch(() => null);
-    if (!words || otherTongue(words, language) || (english !== plain && !keepsName(words, local!))) continue;
+    if (
+      !words ||
+      rejected.has(words) ||
+      otherTongue(words, language) ||
+      (english !== plain && !keepsName(words, local!))
+    )
+      continue;
     const [problem, wrong] = await Promise.all([
       misspoken(words, english, language.english),
       changed(words, english).catch(() => null),
     ]);
-    if (problem === UNCHECKED || (!problem && wrong === null)) {
+    if (wrong || (problem && problem !== UNCHECKED)) {
+      rejected.add(words);
+      if (words === unjudged) unjudged = undefined;
+      if (words === mixed?.words) mixed = undefined;
+      continue;
+    }
+    if (problem === UNCHECKED || wrong === null) {
       // Its numbers, script, times and district passed the checks in plain code. Only the judge was silent.
       if (shareIn(words, language.id) >= 0.7) unjudged ??= words;
       continue;
     }
-    if (problem || wrong) continue;
     // Half of it in English letters is hard to follow by ear. It is only used if nothing better comes.
     const share = shareIn(words, language.id);
     if (share >= 0.7) return words;

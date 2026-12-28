@@ -21,7 +21,9 @@ try {
       tasks: rows.length,
       pending: pending.length,
       ringing: pending.filter((w) => w.state === "ringing").length,
-      imminentPhone: pending.filter((w) => w.owner.kind === "phone" && w.nextAt < Date.now() + 120_000).length,
+      imminentPhone: pending.filter(
+        (w) => w.owner.kind === "phone" && Math.max(w.nextAt, w.pausedUntil ?? 0) < Date.now() + 120_000,
+      ).length,
     }),
   );
 } catch {

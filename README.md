@@ -84,6 +84,8 @@ The film shows the callback. This table shows the lookup, in one of the 110 test
 | “Call me either way before 10 AM. Is the mandi worth the trip?” | [Compares both offers](src/operator/offer.ts) after transport and commission, watches the price, and rings with the result. |
 | “Call me when this phone drops below ₹20,000.” | Checks the full price of that exact model [for up to 14 days](docs/phone.md#when-a-price-falls). |
 | “Remind me tomorrow at 9 AM to submit my PM-KISAN form.” | Rings at 9. **Done** closes it, and **Not yet** brings another call in 15 minutes, twice at most. |
+| “How do I buy urea under the new rules?” | Checks the [Department of Fertilizers notice](https://www.pib.gov.in/PressReleaseIframePage.aspx?PRID=2353304&lang=2&reg=3) and explains the national booking process in Telugu, Hindi or English. The caller still needs to confirm local availability. |
+| “Call me back in five minutes.” | [Saves one callback](src/phone-time.ts), reads the time back and opens the return call by asking how it can help. |
 | “What is this crop medicine for?” | [Finds the brand by its sound](src/sarvam/scout.ts), even when it was misheard, and says which product the answer is about. |
 | “What do I have to do about this letter?” | On the web keypad, [reads a photo or PDF](src/letter.ts) of the letter and can remind you before its deadline. |
 

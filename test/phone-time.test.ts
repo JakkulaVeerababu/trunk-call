@@ -46,6 +46,10 @@ test("relative callbacks use elapsed time, including across midnight IST", () =>
     ["naku 5 nimishala tarvatha call cheyyi", 5],
     ["రెండు గంటలు తర్వాత ఫోన్ చేయండి", 120],
     ["Call me after 2 mins", 2],
+    ["Call me after an hour", 60],
+    ["Call me back in a minute", 1],
+    ["ఒక గంట తర్వాత నాకు ఫోన్ చేయి", 60],
+    ["मुझे आधे घंटे में फ़ोन करना", 30],
     ["Please ring me in half an hour", 30],
     ["నాకు ఐదు నిమిషాల తర్వాత ఫోన్ చేయండి", 5],
     ["కాల్ కట్ చేసి 10 నిమిషాల్లో మళ్ళీ కాల్ చేయి", 10],
@@ -56,6 +60,24 @@ test("relative callbacks use elapsed time, including across midnight IST", () =>
     assert.equal(phoneTime(words, late)?.at, late + minutes * minute, words);
 });
 
+test("Telugu clock suffixes are distinct from an elapsed number of minutes", () => {
+  for (const words of [
+    "11:02 నిమిషాలకు నాకు ఒకసారి ఫోన్ చేయి.",
+    "మళ్లీ నాకు 11:02నిమిషాలకి కాల్ చెయ్యి",
+    "11.02 కి నాకు ఒక్కసారి ఫోన్ చెయ్యండి",
+    "నాకు ఒక సారి ౧౧:౦౨కి ఫోన్ చేయి",
+    "11 గంటల 02 నిమిషాలకు ఫోన్ చేయి",
+  ])
+    assert.deepEqual(phoneTime(words, now), { at: today("11:02"), hangUp: false }, words);
+  assert.deepEqual(phoneTime("ఇప్పుడు ఫోన్ కట్ చేసి 10:45 నిమిషాలకు నాకు ఫోన్ చెయ్యి మళ్ళీ.", now), {
+    at: today("10:45"),
+    hangUp: true,
+  });
+  assert.equal(phoneTime("నాకు 5 నిమిషాలకి ఫోన్ చేయి", now)?.at, now + 5 * minute);
+  assert.equal(phoneTime("నాకు 11:62 నిమిషాలకు ఫోన్ చేయి", now)?.at, null);
+  assert.equal(phoneTime("నాకు 11:02 నిమిషాలకి ఫోన్ చేయవద్దు", now)?.at, null);
+});
+
 test("a negative, invalid or uncertain time does not authorize a callback", () => {
   for (const words of [
     "Naku 5 minutes tarvata call cheyyaku",
@@ -64,6 +86,16 @@ test("a negative, invalid or uncertain time does not authorize a callback", () =
     "Call me at 25:00",
     "Call me at 10:60",
     "Call me at 9 or 10",
+    "Call me at 5, call me 6",
+    "Call me at 5, 6",
+    "Ring me at 9 in the afternoon",
+    "Call me tomorrow at nine o'clock",
+    "మధ్యాహ్నం 9 కి ఫోన్ చేయండి",
+    "मुझे शाम १२ बजे कॉल करो",
+    "Don't call me in half an hour",
+    "Don't ring me at that time",
+    "అరగంటలో కాల్ చేయవద్దు",
+    "आधे घंटे बाद फोन मत करो",
     "Maybe call me at nine",
     "Don't call me at 9",
     "Call me in zero minutes",
@@ -131,6 +163,27 @@ test("the phone reads back the stored time before ending, with no model or real 
   assert.equal(fetch.mock.callCount(), 0);
 });
 
+test("a Telugu hang-up request confirms the same saved clock time exactly once, without network", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: today("10:58") });
+  const api = t.mock.method(globalThis, "fetch", async () => assert.fail("no network"));
+  const line = offlinePhone();
+  t.after(line.finish);
+  const first = await line.turn("11:02 నిమిషాలకు నాకు ఒకసారి ఫోన్ చేయి.", "Telugu");
+  assert.equal(first.status, "listening");
+  assert.match(first.say, /11:02/);
+  const original = line.keeper.of(owner)[0]!;
+  assert.equal(original.nextAt, today("11:02"));
+  t.mock.timers.tick(1700);
+  const last = await line.turn("ఇప్పుడు ఫోన్ కట్ చేసి 11:02 నిమిషాలకు నాకు ఫోన్ చెయ్యి మళ్ళీ.", "Telugu");
+  assert.equal(last.status, "ended");
+  assert.match(last.say, /ఇప్పటికే.*11:02/);
+  assert.deepEqual(
+    line.keeper.of(owner).map((w) => w.id),
+    [original.id],
+  );
+  assert.equal(api.mock.callCount(), 0);
+});
+
 test("repeat, then goodbye, keep the first scheduled call and any distinct scheme reminder", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now });
   const line = offlinePhone();
@@ -188,6 +241,25 @@ test("adjacent minutes remain distinct and failed edits preserve the original re
   assert.equal(updated?.about, "buy rice");
   assert.equal(updated?.deadline, undefined);
   assert.equal(line.keeper.of(owner).length, 2);
+});
+
+test("clock readback keeps the same relative reservation even near a minute boundary", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: today("10:57") + 50_000 });
+  const line = offlinePhone();
+  t.after(line.finish);
+  const first = await line.turn("Call me in 5 minutes");
+  assert.match(first.say, /11:02/);
+  const original = line.keeper.of(owner)[0]!;
+  t.mock.timers.tick(3500);
+  const repeat = await line.turn("Call me at 11:02 am");
+  assert.match(repeat.say, /Already scheduled/);
+  assert.equal(line.keeper.of(owner).length, 1);
+  const another = await line.turn("Call me at 11:03 am");
+  assert.match(another.say, /11:03/);
+  assert.deepEqual(
+    line.keeper.of(owner).map((w) => w.nextAt),
+    [original.nextAt, today("11:03")],
+  );
 });
 
 test("a storage failure never confirms or hangs up with a false promise", async (t) => {

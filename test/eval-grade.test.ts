@@ -61,13 +61,26 @@ test("the answer itself has to give the known PIN code", async () => {
     (
       await grade(
         pin,
-        got({ url, quotes, answer: "The PIN code of Pokaran is 345 021." }),
+        got({ url, quotes, answer: "The PIN code of Pokaran is 345 021.", spoken: "The PIN code is 3 4 5 0 2 1." }),
         undefined,
         judge("fits").ask,
       )
     ).result,
     "right",
   );
+});
+
+test("only a complete, correct PIN in the spoken answer earns credit", async () => {
+  const check = async (spoken: string) =>
+    grade(
+      question("te", "pin"),
+      got({ url: "https://example.org/pin", quotes: ["517326"], answer: "The PIN for Angallu is 517326.", spoken }),
+      undefined,
+      judge("fits").ask,
+    );
+  for (const words of ["అంగల్లు పిన్ కోడ్ 517327", "అంగల్లు పిన్ కోడ్ 1517326", "అంగల్లు పిన్ కోడ్ తెలియదు"])
+    assert.equal((await check(words)).result, "wrong");
+  assert.equal((await check("అంగల్లు పిన్ కోడ్ ౫౧౭ ౩౨౬")).result, "right");
 });
 
 test("a callback has to be of the right kind, for the right day", async () => {

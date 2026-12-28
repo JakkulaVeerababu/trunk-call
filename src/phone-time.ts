@@ -38,12 +38,23 @@ function clean(raw: string): string {
       .normalize("NFC")
       .toLowerCase()
       .replace(/[\u200c\u200d]/gu, "")
+      .replace(/\s+/g, " ")
       .replace(/[౦-౯०-९]/gu, (d) => String(d.charCodeAt(0) - (d >= "౦" ? 0x0c66 : 0x0966)))
+      .replace(/(\d)\s*,\s*(?=\d)/g, "$1 or ")
       .replace(/(\d)\s*[.:]\s*(?=\d)/g, "$1:")
       .replace(/న్నర(?=కి|కు)/gu, "న్నర ")
       .replace(/([ap])\.\s*m\.?/g, "$1m")
       .replace(/in the (morning|evening|afternoon)\b/g, "$1")
       .replace(/(\d)(?=am|pm|mins?\b|minutes?|కి|కు|గంట|నిమిష|मिनट|बजे)/gu, "$1 ")
+      // ASR often keeps the spoken minutes suffix after writing the full clock.
+      // A lone "ఐదు నిమిషాలకి" is still an elapsed time, never five o'clock.
+      .replace(/(\d{1,2}:\d\d) నిమిషాల(?:కి|కు)(?= |[.,!?।]|$)/gu, "$1 కి")
+      .replace(
+        /(\d{1,2}) గంటలు? (\d\d?) నిమిషాల(?:కి|కు)(?= |[.,!?।]|$)/gu,
+        (_, hour: string, mins: string) => hour + ":" + mins.padStart(2, "0") + " కి",
+      )
+      .replace(/నిమిషాల(?:కి|కు)(?= |[.,!?।]|$)/gu, "నిమిషాల్లో")
+      .replace(/ఇప్పుడు (?=(?:ఫోన్|కాల్) (?:కట్|ఎండ్) )/gu, "")
       .replace(/([a-z])-(?=[a-z])/g, "$1 ")
       // Common Latin-script renderings in a mixed Telugu/English transcript.
       .replace(/\b(?:nimishaalu|nimishalu|nimishaala|nimishala)\b/g, "minutes")
@@ -61,14 +72,16 @@ function clean(raw: string): string {
 }
 
 function duration(text: string): number | null {
-  if (/^(?:(?:in|after) )?(?:half an hour|half hour|అరగంట(?:లో| తర్వాత| తరువాత)|आधे घंटे बाद)$/.test(text)) return 30;
+  if (/^(?:(?:in|after) )?(?:half an hour|half hour|అరగంట(?:లో| తర్వాత| తరువాత)|आधे घंटे (?:बाद|में))$/.test(text)) return 30;
+  if (/^(?:in|after) an hour$/.test(text)) return 60;
+  if (/^(?:in|after) a minute$/.test(text)) return 1;
   const m =
-    /^(?:(?:after|in|మరో|ఇంకో) )?(.+?) (minutes?|mins?|నిమిషా(?:ల|లు|ల్లో|లలో)|నిమిషం|మినిట్స్|మినట్స్|మినిట్ల|మినిట్లలో|मिनट|hours?|గంట(?:లు|ల|లో|ల్లో)|घंटे)(?: (?:from now|later|తర్వాత|తరువాత|బాద్|के बाद|बाद|में))?$/u.exec(
+    /^(?:(?:after|in|మరో|ఇంకో) )?(.+?) (minutes?|mins?|నిమిషా(?:ల|లు|ల్లో|లలో)|నిమిషం|మినిట్స్|మినట్స్|మినిట్ల|మినిట్లలో|मिनट|hours?|గంట(?:లు|ల|లో|ల్లో)?|घंटे)(?: (?:from now|later|తర్వాత|తరువాత|బాద్|के बाद|बाद|में))?$/u.exec(
       text,
     );
   if (!m) return null;
   const amount = number(m[1]!);
-  if (!amount || (m[2] === "గంటలు" && !/(తర్వాత|తరువాత)$/u.test(text))) return null;
+  if (!amount || (/^గంట(?:లు)?$/u.test(m[2]!) && !/(తర్వాత|తరువాత)$/u.test(text))) return null;
   const minutes = amount * (/^(hours?|గంట|घंटे)/u.test(m[2]!) ? 60 : 1);
   return minutes <= 1440 ? minutes : null;
 }
@@ -111,6 +124,9 @@ function when(text: string, now: number): number | null {
     // “రాత్రి రెండు” and “रात दो” are after midnight. Never turn them into 2 PM.
     const night = /^(రాత్రి|रात)$/u.test(part);
     if (night && (hour === 12 || (hour >= 5 && hour < 7))) return null;
+    if (/^(evening|సాయంత్రం|शाम)$/u.test(part) && (hour === 12 || hour < 4)) return null;
+    if (/^(afternoon|మధ్యాహ్నం|दोपहर)$/u.test(part) && hour >= 6 && hour < 12) return null;
+    if (/^(morning|ఉదయం|सुबह)$/u.test(part) && hour === 12) return null;
     const pm = night ? hour >= 7 : /^(pm|evening|afternoon|మధ్యాహ్నం|సాయంత్రం|పీఎం|दोपहर|शाम)$/u.test(part);
     hour = (hour % 12) + (pm ? 12 : 0);
   }
@@ -133,7 +149,8 @@ const polite =
   /(?:^| )(?:ఆహా|సరే|సరేనండి|ఇంకేం అవసరం లేదు|ఇంకేమీ వద్దు|అంతే|ప్లీజ్|please|thank you|thanks|ok(?:ay)?(?: then)?|nothing else|कृपया|ठीक है|धन्यवाद|बस)(?= |$)/gu;
 const request =
   /(?:^| )(?:(?:(?:can|could|will|would) you )?(?:call|ring|phone) (?:me(?: back| again)?|back)|(?:ఫోన్|ఫోను|కాల్|call|phone) (?:బ్యాక్ )?(?:చేయి|చెయ్యి|చేయండి|చెయ్యండి|చేయ్|చేయవా|చేయగలవా|చేస్తావా|చేస్తారా|చేయగలరా|cheyi|chey|cheyyi|cheyandi)|(?:फ़ोन|फोन|कॉल|call) (?:करो|करना|कर देना|कर दीजिए|कर दो|कीजिए|करिये|कीजिये))(?= |$)/gu;
-const around = /(?:^| )(?:మళ్ళీ|మళ్ళి|మళ్లీ|మళ్లి|మరలా|తిరిగి|నాకు|నాకొకసారి|malli|naku|naaku|tirigi|मुझे|फिर से|फिर|वापस|दोबारा)(?= |$)/gu;
+const around =
+  /(?:^| )(?:మళ్ళీ|మళ్ళి|మళ్లీ|మళ్లి|మరలా|తిరిగి|నాకు|నాకొకసారి|ఒక(?:్క)? ?సారి|malli|naku|naaku|tirigi|మరోసారి|मुझे|फिर से|फिर|वापस|दोबारा)(?= |$)/gu;
 
 /** null leaves a subject, a condition or another task to the ordinary operator.
  * An explicit but unsafe time is handled here without granting a model permission to dial. */
@@ -148,16 +165,23 @@ export function phoneTime(
   // Multi-day briefs have their own consent and condition checks.
   if (/\b(?:either way|every (?:day|morning)|daily|for three mornings)\b|ప్రతి రోజు|రోజూ|हर दिन/u.test(stripped))
     return null;
+  const hasTime = (part: string) =>
+    part.split(" ").some((word) => number(word) !== undefined || /\d/.test(word)) ||
+    /(?:^| )(?:half|an hour|a minute|at that time|అరగంట(?:లో)?|అదే సమయానికి|आधे घंटे|उसी समय)(?= |$)/u.test(part);
   if (
     /(?:^| )(?:call|ring|phone|కాల్|ఫోన్|फोन|फ़ोन|कॉल)(?= |$)/u.test(stripped) &&
-    stripped.split(" ").some((word) => number(word) !== undefined || /\d/.test(word)) &&
+    hasTime(stripped) &&
     /(?:^| )(?:don['’]?t|not|never|maybe|perhaps|possibly|between|or|either|might|around|చేయకండి|చెయ్యకండి|చేయకు|చెయ్యకు|చేయొద్దు|చెయ్యొద్దు|చేయవద్దు|వద్దు|లేదా|బహుశా|मत|नहीं|शायद|या)(?= |$)/u.test(
       stripped,
     )
   )
     return { at: null, hangUp: false };
   const requests = stripped.match(request);
-  if (!requests || requests.length > 2) return null;
+  if (!requests) return null;
+  // Repeating the verb around one time is common. Never merge separate
+  // requests such as "call me at 5, call me 6" into an invented 5:06.
+  if (requests.length > 1 && stripped.split(request).filter(hasTime).length > 1) return { at: null, hangUp: false };
+  if (requests.length > 2) return null;
   const remaining = stripped.replace(request, " ").trim().replace(/\s+/g, " ");
   const time = hangUp ? remaining.replace(/^and (?:then )?| and$/g, "") : remaining;
   if (!time || /^(?:no )?(?:do not|don['’]?t|never|no)$/u.test(time)) return null;
@@ -173,7 +197,7 @@ export function phoneTime(
         (word) =>
           number(word) !== undefined ||
           /^[\d:]+$/.test(word) ||
-          /^(at|after|in|am|pm|morning|evening|afternoon|half|past|today|tomorrow|minutes?|mins?|hours?|or|and|maybe|around|not|no|do|don['’]?t|రేపు|ఈరోజు|తర్వాత|తరువాత|గంటలకు|గంటలు|కి|కు|నిమిషాల|లేదా|వద్దు|బహుశా|ఉదయం|మధ్యాహ్నం|సాయంత్రం|రాత్రి|ఏఎం|పీఎం|सुबह|दोपहर|शाम|रात|मिनट|बाद|बजे|कल|आज|या|शायद|मत|नहीं)$/u.test(
+          /^(at|after|in|am|pm|morning|evening|afternoon|half|past|today|tomorrow|minutes?|mins?|hours?|o['’]?clock|or|and|maybe|around|not|no|do|don['’]?t|రేపు|ఈరోజు|తర్వాత|తరువాత|గంటలకు|గంటలు|గంట|కి|కు|నిమిషాల|నిమిషాల్లో|లేదా|వద్దు|బహుశా|ఉదయం|మధ్యాహ్నం|సాయంత్రం|రాత్రి|ఏఎం|పీఎం|सुबह|दोपहर|शाम|रात|मिनट|बाद|बजे|कल|आज|या|शायद|मत|नहीं)$/u.test(
             word,
           ),
       )
@@ -207,16 +231,17 @@ export async function savePhoneTime(
       ),
     };
   // Replayed tools and a goodbye that repeats the request must not move the first time.
-  const existing = keeper
-    .of(owner)
-    .find(
-      (watch) =>
-        watch.kind === "reminder" &&
-        watch.state === "waiting" &&
-        watch.about === CALLBACK_ONLY &&
-        !watch.pausedUntil &&
-        Math.abs(watch.nextAt - at) < 30_000,
-    );
+  const existing = keeper.of(owner).find(
+    (watch) =>
+      watch.kind === "reminder" &&
+      watch.state === "waiting" &&
+      watch.about === CALLBACK_ONLY &&
+      !watch.pausedUntil &&
+      // Reading back an elapsed callback as the announced clock minute
+      // must not reserve a second call. Adjacent explicit minutes stay distinct.
+      (Math.floor(watch.nextAt / minute) === Math.floor(at / minute) ||
+        (at % minute !== 0 && Math.abs(watch.nextAt - at) < 30_000)),
+  );
   const callback =
     existing ??
     keeper.add({

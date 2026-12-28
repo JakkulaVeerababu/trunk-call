@@ -52,6 +52,40 @@ test("a scheduled search gets a fresh spending meter, aborts on its own cap and 
   assert.equal(currentMeter.getStore(), undefined);
 });
 
+test("a one-time lookup cannot retry forever after its spending limit, even after restart", async () => {
+  let now = Date.parse("2026-12-27T06:00:00Z");
+  let searches = 0;
+  const keeper = new Keeper({
+    file: null,
+    now: () => now,
+    afford: () => true,
+    answer: async () => {
+      searches++;
+      currentMeter.getStore()!.add("fixture", 3);
+      return done("unverified");
+    },
+    ring: async () => assert.fail("never dial"),
+  });
+  await keeper.loaded;
+  const job = keeper.add({ owner: me, kind: "answer", language: "te", task, about: "rules" })!;
+  for (let i = 0; i < 5; i++) {
+    await turn(keeper);
+    now += 5 * 60_000;
+  }
+  assert.equal(searches, 2);
+  assert.equal(job.state, "ended");
+  assert.equal(job.rings, 0);
+  const pending = keeper.add({ owner: me, kind: "answer", language: "en", task, about: "existing" })!;
+  pending.events = [
+    { at: now - 600000, note: "Check paused at estimated cost limit" },
+    { at: now - 300000, note: "Check timed out" },
+  ];
+  pending.pausedUntil = now + 60000;
+  await turn(keeper);
+  assert.equal(pending.state, "ended");
+  assert.equal(searches, 2);
+});
+
 function setup(answers: TaskResult[], met = false) {
   let now = Date.parse("2026-12-25T06:00:00Z");
   const rang: Watch[] = [];

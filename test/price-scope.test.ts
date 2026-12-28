@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answerTask } from "../src/operator/answer.ts";
+import { answerDeps, answerTask, prepare } from "../src/operator/answer.ts";
 import { currentPricePage, newestAge, priceScopeProblem, statePage, statePriceAnswer } from "../src/operator/prices.ts";
 import { Routes } from "../src/operator/routes.ts";
 
@@ -36,6 +36,8 @@ test("the retail question uses only shop prices and does not open a mandi", asyn
   assert.match(answer.answer, /25 Dec 2026.*retail.*Andhra Pradesh state.*₹35 to ₹42 per kg/);
   assert.doesNotMatch(answer.answer, /₹32/);
   assert.equal(priceScopeProblem(goal, answer.answer, answer.quotes, state, place.state, now), null);
+  const localClaim = answer.answer.replace("Andhra Pradesh state", "Dommeru");
+  assert.ok(priceScopeProblem(goal, localClaim, answer.quotes, state, place.state, now));
   assert.ok(priceScopeProblem(goal, answer.answer, [row], market, place.state, now));
   assert.ok(priceScopeProblem("Brinjal mandi rate", answer.answer, quotes, state, place.state, now));
   assert.ok(priceScopeProblem(goal, answer.answer, quotes, state, "Telangana", now));
@@ -147,4 +149,70 @@ test("the live state page is read with its menu and its rows by size", async () 
   assert.equal(await page("Ginger", live), undefined);
   assert.equal(await page("Brinjal", live.replace("25/Dec", "12/Dec")), undefined);
   assert.equal(await page("Brinjal", live.replace("Andhra Pradesh", "Odisha")), undefined);
+});
+
+test("a partial crop match or mixed table never qualifies as the requested state quote", async () => {
+  const table = (name: string) => text.replace("Brinjal", name);
+  const select = (body: string) =>
+    currentPricePage(place, "Potato", async () => ({ text: body }), now, "potato retail price");
+  for (const name of ["Sweet Potato", "Potato (Sweet)", "Potato powder", "Potato Chips"]) {
+    assert.equal(await select(table(name)), null, name);
+    assert.equal(statePriceAnswer("Potato", table(name), place.state, "", now), null, name);
+  }
+  for (const name of ["Potato Big", "Potato (Big)", "Small Potato"]) {
+    assert.equal((await select(table(name)))?.url, state, name);
+    assert.equal(
+      statePriceAnswer("Potato", table(name), place.state, "", now),
+      null,
+      "preserve the size in the spoken quote",
+    );
+  }
+  for (const body of [
+    table("Potato") + "\n24/Dec/2026",
+    table("Potato") + "\nTelangana today's Vegetable Price",
+    table("Potato").replace(quotes[2]!, ""),
+  ]) {
+    assert.equal(await select(body), null);
+    assert.equal(statePriceAnswer("Potato", body, place.state, "", now), null);
+  }
+});
+
+test("the caller's words decide which prices can answer a request, including mixed-language speech", async () => {
+  const check = async (words: string, goal: string) => {
+    const opened: string[] = [];
+    const ready = await prepare(
+      { goal, words, search: place.name, item: "Brinjal", siteId: "prices" },
+      {
+        ...answerDeps({ routes: new Routes(null) }),
+        findPlaces: async () => [place],
+        findPrice: (chosen, item, _open, _date, requested) =>
+          currentPricePage(
+            chosen,
+            item,
+            async (url) => {
+              opened.push(url);
+              return { text: url === state ? text : "" };
+            },
+            now,
+            requested,
+          ),
+      },
+    );
+    return { opened, ready };
+  };
+  for (const words of ["मंडी में बैंगन का दाम", "వంకాయ మండీ ధర", "వంకాయ క్వింటాల్ ధర", "baingan ka thok bhav"]) {
+    const { opened, ready } = await check(words, "Brinjal price in Dommeru");
+    assert.equal(opened.length, 2, words);
+    assert.ok(!opened.includes(state), words);
+    assert.match(ready.goal, /mandi/);
+  }
+  for (const words of ["Brinjal retail price in Dommeru", "दुकान में बैंगन का दाम", "వంకాయ రిటైల్ ధర"]) {
+    const { opened, ready } = await check(words, "Brinjal price in Dommeru mandi");
+    assert.deepEqual(opened, [state], words);
+    assert.match(ready.goal, /retail/);
+  }
+  for (const words of ["ok, brinjal price in Dommeru", "price near Dommeru mandir"]) {
+    const { opened } = await check(words, "Brinjal price in Dommeru mandi");
+    assert.ok(opened.includes(state), words);
+  }
 });

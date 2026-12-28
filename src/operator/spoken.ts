@@ -136,7 +136,7 @@ const loose = (word: string) =>
 /** Nadia in Bengal was spoken as New Delhi. Returns the districts of the answer if none of them can be heard. */
 export function districtInDoubt(spoken: string, answer: string): string[] {
   if (!DISTRICT.test(spoken)) return [];
-  const named = [...answer.matchAll(/((?:\p{Lu}[\p{L}\p{M}.]+[ -])*\p{Lu}[\p{L}\p{M}.]+)(?= district)/gu)].map(
+  const named = [...answer.matchAll(/((?:\p{Lu}[\p{L}\p{M}.]+[ -])*\p{Lu}[\p{L}\p{M}.]+)(?= [Dd]istrict\b)/gu)].map(
     ([name]) => name,
   );
   const words = englishLetters(spoken).split(/[^\p{L}\p{M}]+/u);
@@ -148,28 +148,39 @@ export function districtInDoubt(spoken: string, answer: string): string[] {
       (one) => distance(one.slice(0, wanted.length + 1), wanted) <= Math.max(1, Math.floor(wanted.length * 0.28)),
     );
   };
-  return named.some((name) => near(name) || near(name.split(/[ -]/).at(-1)!)) ? [] : [...new Set(named)];
+  return [...new Set(named)].filter((name) => !near(name) && !near(name.split(/[ -]/).at(-1)!));
 }
 
-// Gujarat ends in the word for night in five languages, so each has to start a word.
-const PART_OF_DAY =
-  /\b(?:pm|p\.m|noon|afternoon|evening|night|midnight)\b|(?<![\p{L}\p{M}])(?:दोपहर|शाम|रात|दुपार|संध्याकाळ|सायंकाळ|रात्र|మధ్యాహ్న|సాయంత్ర|రాత్రి|மதிய|பிற்பகல்|மாலை|இரவு|ಮಧ್ಯಾಹ್ನ|ಸಂಜೆ|ಸಾಯಂಕಾಲ|ರಾತ್ರಿ|ഉച്ച|വൈകുന്നേര|വൈകിട്ട്|രാത്രി|দুপুর|বিকেল|বিকাল|সন্ধ্যা|রাত|બપોર|સાંજ|રાત|ਦੁਪਹਿਰ|ਸ਼ਾਮ|ਸ਼ਾਮ|ਰਾਤ|ଅପରାହ୍ନ|ଦ୍ୱିପ୍ରହର|ଦିପହର|ସନ୍ଧ୍ୟା|ରାତି)/iu;
+/** All nine Indic digit blocks used here start at code point 0x...6. */
+export const indicDigits = (text: string) =>
+  text.replace(/[०-९০-৯੦-੯૦-૯୦-୯௦-௯౦-౯೦-೯൦-൯]/gu, (d) => String((d.charCodeAt(0) - 6) & 15));
 
-/** 15:10 said as 3:10 sends the caller to the station in the night. */
+// Bind AM/PM to one clock. A qualifier on an arrival must not excuse a wrong departure.
+const afterTime = /^\s*(?:in the |at )?(a\.?m\.?|p\.?m\.?|noon|afternoon|evening|night|midnight|morning)\b/iu;
+const beforeTime =
+  /(?<![\p{L}\p{M}])(morning|noon|afternoon|evening|night|midnight|सुबह|सकाळ|ఉదయ|காலை|ಬೆಳ|രാവിലെ|সকাল|સવાર|ਸਵੇਰ|ସକାଳ|दोपहर|शाम|रात|दुपार|संध्याकाळ|सायंकाळ|రాత్రి|మధ్యాహ్న|సాయంత్ర|மதிய|பிற்பகல்|மாலை|இரவு|ಮಧ್ಯಾಹ್ನ|ಸಂಜೆ|ಸಾಯಂಕಾಲ|ರಾತ್ರಿ|ഉച്ച|വൈകുന്നേര|വൈകിട്ട്|രാത്രി|দুপুর|বিকেল|বিকাল|সন্ধ্যা|রাত|બપોર|સાંજ|રાત|ਦੁਪਹਿਰ|ਸ਼ਾਮ|ਰਾਤ|ଅପରାହ୍ନ|ଦ୍ୱିପ୍ରହର|ଦିପହର|ସନ୍ଧ୍ୟା|ରାତି)[\p{L}\p{M}]{0,5}\s*(?:at\s+)?$/iu;
+const morning = /^(?:a\.?m|morning|midnight|सुबह|सकाळ|ఉదయ|காலை|ಬೆಳ|രാവിലെ|সকাল|સવાર|ਸਵੇਰ|ସକାଳ)/iu;
+const night = /^(?:night|रात|రాత్రి|இரவு|ರಾತ್ರಿ|രാത്രി|রাত|રાત|ਰਾਤ|ରାତି)/iu;
+function clocks(raw: string) {
+  const text = indicDigits(raw.normalize("NFC"));
+  return [...text.matchAll(/(?<![\d:.])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/g)].map((m) => {
+    const hour = Number(m[1]);
+    const part =
+      afterTime.exec(text.slice(m.index + m[0].length))?.[1] ??
+      beforeTime.exec(text.slice(Math.max(0, m.index - 36), m.index))?.[1];
+    const pm = part && !morning.test(part) && !(night.test(part) && (hour === 12 || hour < 5));
+    const normalized = !part || hour > 12 || hour === 0 ? hour : (hour % 12) + (pm ? 12 : 0);
+    return { hour: normalized, minute: m[2]!, label: m[0] + (part ? " " + part : "") };
+  });
+}
+
+/** Compare whole times. Finding the same hour and minutes in two different times is insufficient. */
 export function hourOff(spoken: string, answer: string): string | null {
-  const clocks = (text: string) =>
-    [...text.matchAll(/(?<![\d:.])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/g)].map(
-      ([, hour, minute]) => [Number(hour), minute!] as const,
-    );
-  if (PART_OF_DAY.test(spoken)) return null;
   const right = clocks(answer);
-  const said = clocks(
-    spoken.normalize("NFC").replace(/(?![0-9])\p{Nd}/gu, (d) => String((d.codePointAt(0)! - 6) & 15)),
-  );
-  for (const [hour, minute] of said) {
-    if (hour > 12 || right.some(([h, m]) => h === hour && m === minute)) continue;
-    const late = right.find(([h, m]) => h > 12 && h - 12 === hour && m === minute);
-    if (late) return `Say ${late[0]}:${late[1]}, or say whether it is afternoon, evening or night.`;
+  if (!right.length) return null;
+  for (const { hour, minute } of clocks(spoken)) {
+    if (right.some((clock) => clock.hour === hour && clock.minute === minute)) continue;
+    return "Keep the checked time, including AM or PM. Use " + right.map((clock) => clock.label).join(" or ") + ".";
   }
   return null;
 }
@@ -252,15 +263,18 @@ export async function misspoken(
           yes: "It names the date, or says yesterday",
           no: "It gives no date, or says today",
         },
-      }),
-      districts ? judge(state, { district: anotherDistrict(districts) }) : null,
+      }).catch(() => null),
+      districts ? judge(state, { district: anotherDistrict(districts) }).catch(() => null) : null,
     ]);
+    // A failed independent request cannot erase a positive finding. A doubtful
+    // district is unsafe for the translation fallback until verified.
+    if (districts && (!other || other.district >= 0.5))
+      return `The district is ${districts}. Say its name as it sounds, or leave the district out.`;
+    if (!result) return UNCHECKED;
     if (result.number >= 0.5) return "A number did not match the checked answer.";
     if (result.unit >= 0.5) return "A number was given with the wrong unit.";
     if (result.priceColumn >= 0.5)
       return "Keep each price with its market, grade and column. State estimated proceeds after the listed costs.";
-    if (other && other.district >= 0.5)
-      return `The district is ${districts}. Say its name as it sounds, or leave the district out.`;
     if (result.place >= 0.5) return "It named a place that is not in the checked answer.";
     if (result.scope >= 0.6 && !namesArea(spoken, answer))
       return "It did not say that the price is for the whole state or area.";

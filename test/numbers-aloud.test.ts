@@ -124,6 +124,23 @@ test("amounts, ranges, phone numbers and durations keep their meaning", () => {
   for (const [language, text, words] of all) assert.equal(numbersAloud(text, language), words);
 });
 
+test("Telugu callback times keep one minute unit and the requested part of day", () => {
+  for (const [line, spoken] of [
+    ["సరే, మీకు 11:02 నిమిషాలకు మళ్ళీ ఫోన్ చేస్తాను.", "సరే, మీకు పదకొండు గంటల రెండు నిమిషాలకు మళ్ళీ ఫోన్ చేస్తాను."],
+    ["మీకు ౧౧:౦౨ నిమిషాలకి ఫోన్ చేస్తాను.", "మీకు పదకొండు గంటల రెండు నిమిషాలకి ఫోన్ చేస్తాను."],
+    ["మీకు 11.02 నిమిషాలకి ఫోన్ చేస్తాను.", "మీకు పదకొండు గంటల రెండు నిమిషాలకి ఫోన్ చేస్తాను."],
+    ["11:02 నిమిషాల నుంచి 11:45 నిమిషాల వరకు", "పదకొండు గంటల రెండు నిమిషాల నుంచి పదకొండు గంటల నలభై ఐదు నిమిషాల వరకు"],
+    ["రేపు 11:00 నిమిషాలకు", "రేపు పదకొండు గంటలకు"],
+    ["రేపు 11:02 PM నిమిషాలకు", "రేపు రాత్రి పదకొండు గంటల రెండు నిమిషాలకు"],
+    ["ఉదయం 11:02 a.m. కి", "ఉదయం పదకొండు గంటల రెండు నిమిషాలకి"],
+    ["రేపు 12:00 AM కి", "రేపు రాత్రి పన్నెండు గంటలకి"],
+    ["రేపు 12:00 PM కి", "రేపు మధ్యాహ్నం పన్నెండు గంటలకి"],
+    ["బస్సు సమయం 5:15 pm.", "బస్సు సమయం సాయంత్రం ఐదు గంటల పదిహేను నిమిషాలు."],
+    ["ఒకసారి 5 నిమిషాలకు", "ఒకసారి ఐదు నిమిషాలకు"],
+  ] as const)
+    assert.equal(numbersAloud(line, "te"), spoken, line);
+});
+
 test("names of models and languages that we cannot check stay as they are", () => {
   assert.equal(
     numbersAloud("OnePlus Nord Buds 4 ధర 3,499 రూపాయలు.", "te"),

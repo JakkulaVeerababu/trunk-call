@@ -158,20 +158,70 @@ export async function fromMemory(before: string, words: string, reply: string, j
   return asks >= 0.75 && fact >= 0.5;
 }
 
-/** "Ring me when it is going to rain" is one call at the right moment, and not a call every morning. */
+// Only the caller's current words can grant daily permission. The planner's
+// arguments, a translation and yesterday's saved tasks are not evidence.
+const dailyFrequency = [
+  / (?:daily|(?:every|each) (?:day|morning|afternoon|evening|night)|(?:call|ring|remind) me everyday) /u,
+  / (?:ప్రతి ?(?:రోజు|రోజూ|దినం|ఉదయం|సాయంత్రం|రాత్రి)|రోజూ|రోజుకి ఒక్కసారి|డైలీ|prathi ?roju|prati ?roju|roju|rojuu) /u,
+  / (?:रोज़?(?:ाना)?|हर (?:दिन|सुबह|शाम|रात)|प्रतिदिन|roz|roj|har din|दररोज|रोज सकाळी) /u,
+  / (?:தினமும்|ஒவ்வொரு நாளும்|ಪ್ರತಿದಿನ|ಪ್ರತಿ ದಿನ|ದಿನವೂ|എല്ലാ ദിവസവും|ദിവസവും|ദിനവും) /u,
+  / (?:દરરોજ|રોજ|દર દિવસે|প্রতিদিন|রোজ|প্রতি দিন|ਰੋਜ਼|ਹਰ ਰੋਜ਼|ਹਰ ਦਿਨ|ପ୍ରତିଦିନ|ସବୁଦିନ) /u,
+];
+const dailyAction = [
+  / (?:call|ring|phone|remind) me | (?:set|schedule|give me) (?:me )?(?:a )?(?:daily )?(?:callback|call|reminder) |^ (?:please )?(?:call|ring|phone) (?:daily|every|each) /u,
+  / (?:ఫోన్|కాల్|ఫోను|గుర్తు|call|phone|remind) (?:చేయండి|చెయ్యండి|చేయి|చెయ్యి|చేయ్|చెయ్|చేయవా|చేస్తారా|చేయగలరా|chey|cheyy?i|cheyy?andi) /u,
+  / (?:फ़ोन|फोन|कॉल|याद|call|phone|yaad) (?:करो|करना|करें|कर|करा|कीजिए|कीजिये|दिलाओ|दिलाना|दिलाएं|दिला|करून द्या|karo|karna|dilana) /u,
+  / (?:அழைக்கவும்|அழை|அழையுங்கள்|நினைவூட்டு|போன் செய்யவும்|ಕರೆ ಮಾಡಿ|ನೆನಪಿಸಿ|വിളിക്കുക|വിളിക്കൂ|ഓർമ്മിപ്പിക്കുക) /u,
+  / (?:ફોન કરો|કૉલ કરો|યાદ કરાવો|ফোন করো|ফোন করুন|মনে করিয়ে দাও|ਫੋਨ ਕਰੋ|ਫ਼ੋਨ ਕਰੋ|ਯਾਦ ਕਰਾਓ|ଫୋନ କରନ୍ତୁ|ଫୋନ୍ କରନ୍ତୁ) /u,
+];
+// The daily scheduler cannot enforce a condition, an end date or exceptions.
+const restrictedDaily = [
+  / (?:no|don't|dont|not|never|cancel|stop|skip|maybe|if|when|whenever|only|except|unless|until|till|through|instead|once tomorrow|this week|this month|weekdays|weekends|alternate|limited time|just this once|for (?:the )?(?:next )?\S+ (?:days?|weeks?|months?)) /u,
+  / (?:వద్దు|కాదు|కాకుండా|ఆపు|ఆపండి|రద్దు|మాత్రమే|ఒకవేళ|వరకు|చేయకు|చెయ్యకు|చేయకండి|చెయ్యకండి|చేయొద్దు|చెయ్యొద్దు|చేయవద్దు|రోజులు|vaddu|oddu|cheyy?aku|cheyy?akandi|cheyy?oddu|ayithe|aithe) |(?:తే|ప్పుడు|గానే) /u,
+  / (?:नहीं|नही|ना|मत|बंद|रद्द|सिर्फ|सिर्फ़|केवल|जब|अगर|यदि|तो|तक|होने पर|दिनों|mat|nahi|agar|jab|नको|नाही) /u,
+  / (?:வேண்டாம்|வேண்டியது இல்லை|ಬೇಡ|ಬೇಡಿ|വേണ്ട|નહીં|નથી|ના|না|নয়|ਨਹੀਂ|ਨਾ|ନାହିଁ) /u,
+];
+
+/** A model may reject an explicit daily schedule. It cannot grant one by itself. */
 export async function wantsEveryDay(said: string, judge: Judge = yesNo): Promise<boolean> {
-  const { daily } = await judge(
-    `The caller said: ${said}`,
-    {
-      daily: {
-        ask: "Does the caller ask for a call again and again, every day at a set time?",
-        yes: "They say every day, daily, each morning, each night or the like, or agree to such an offer",
-        no: "They want a call only when or if something happens, such as rain, a price or a result, or one call at a time",
+  const words =
+    " " +
+    said
+      .normalize("NFC")
+      .toLowerCase()
+      .replace(/[\u200c\u200d]/gu, "")
+      .replace(/’/g, "'")
+      .replace(/[^\p{L}\p{M}\p{N}']+/gu, " ")
+      .trim() +
+    " ";
+  if (
+    !dailyFrequency.some((r) => r.test(words)) ||
+    !dailyAction.some((r) => r.test(words)) ||
+    restrictedDaily.some((r) => r.test(words))
+  )
+    return false;
+  // "Call me tomorrow with the daily prices" describes the data, not a repeat.
+  if (
+    / daily (?:prices?|rates?|updates?|news|trains?|forecast|reports?|schedule|results?) /u.test(words) &&
+    !/ (?:every|each) (?:day|morning|afternoon|evening|night) | (?:call|phone|ring|remind) me daily /u.test(words)
+  )
+    return false;
+  try {
+    const { daily } = await judge(
+      `The caller said: ${said}`,
+      {
+        daily: {
+          ask: "Does the caller explicitly request a recurring call or reminder every day?",
+          yes: "The caller wants a phone call every day, unconditionally, with no end date or skipped days.",
+          no: "A single call, event alert, cancellation, uncertainty, limited series, asking about daily data or trains, or agreeing without stating daily recurrence.",
+        },
       },
-    },
-    { timeoutMs: 1200, retries: 0 },
-  );
-  return daily >= 0.5;
+      { timeoutMs: 1200, retries: 0 },
+    );
+    return Number.isFinite(daily) && daily >= 0.75 && daily <= 1;
+  } catch {
+    return false;
+  }
 }
 
 /** "Hang up now, and ring me at nine." Ending the call would lose the second half. */

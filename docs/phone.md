@@ -170,7 +170,7 @@ The server checks the signed callback metadata and matches the [Sarvam outbound 
 
 People stop to think. The voice agent then sends the first half of the sentence, and a second or two later the whole sentence again. It drops our reply to the first half, so nobody hears it. We measured this on our own calls, and [the rules](../src/turn-taking.ts) follow from it:
 
-- A longer reading of the same sentence replaces the first one. A lookup or a callback that began with the half is undone, and an older lookup goes on.
+- A longer reading can replace an incomplete request. A confirmed reminder stays scheduled until the caller changes or cancels it. Repeating the same callback minute does not add another dial.
 - An answer that nobody can have heard yet is given again. An answer that the voice agent did not read out is repeated once.
 - While a website is open or a question waits, words wait two seconds for the rest of their sentence. A yes, a no, a stop or “call me back” waits three, because 20 of the 21 cut sentences in our calls came whole within 2.6 seconds. If the rest still comes too late, the operator says that it has already gone ahead.
 - When a caller asks two things at once, the first answer waits up to 12 seconds for the second, and both come in one reply. The voice agent often leaves out what it gets while the operator is still working.
@@ -198,6 +198,12 @@ The check only reads settings and optional analytics. It checks for one active i
 Analytics covers up to 100 attempts. Only non-debug attempts on the deployed version count. Latency percentiles use provider-reported averages per connected call. No samples means there is no estimate. If optional analytics is unavailable, configuration checks still stand. Keep transcripts, keys and phone numbers out of issues.
 
 For a release, run `npm run verify` locally, then check each installation with `node scripts/schedule-check.ts`. Wait for active calls, imminent dials and ringing tasks to clear before restarting. Verify both services and the voice account again afterwards.
+
+## Understanding a scheduled return call
+
+A request to talk at a given time gets a single dial attempt. On connection the operator asks how it can help. A reminder with a task, such as submitting a form, can ask about completion. For a recurring call the caller must explicitly request a daily schedule. If that check fails, the operator asks for the full request again.
+
+A one-time search stops after two unsuccessful checks, including checks interrupted by the time or cost limit. In that case there may be no call. The schedule keeps the reason for stopping. This limit is separate from the daily service budget. Use `node scripts/schedule-check.ts` to check queue counts without printing caller information.
 
 ## Measuring a response
 

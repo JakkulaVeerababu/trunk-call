@@ -273,6 +273,25 @@ test("a spelling that only exists in another state does not win over the place a
   assert.equal(await ask(["West Bengal"], ""), "West Bengal", "a Bengali caller is not asked which state");
   assert.equal(await ask(["Gujarat"], ""), "Gujarat", "at home there is a Kalana");
   assert.equal(await ask(["Kerala"], ""), "Gujarat", "nothing speaks for either of them");
+  const explicit = await prepare(
+    {
+      goal: "Brinjal price in Kalna, West Bengal",
+      words: "Price of brinjal in Kalna in West Bengal",
+      siteId: "prices",
+      item: "Brinjal",
+      search: "Kalna",
+      local: "কালনা",
+      state: "West Bengal",
+      home: ["Gujarat"],
+    },
+    {
+      ...answerDeps({ routes: new Routes(null) }),
+      findPlaces: (async (name: string) => lists[name.toLowerCase()] ?? []) as never,
+      findPrice: async () => null,
+    },
+  );
+  assert.equal(explicit.clarify, undefined);
+  assert.equal(explicit.places?.[0]?.state, "West Bengal", "the named state overrides the caller's home language");
   // Jeypore was opened as Jaipur, because that district sounds the same.
   const jeypore = await prepare(
     {

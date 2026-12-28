@@ -125,6 +125,16 @@ const TOO_LATE_MS = 2 * HOUR;
 const MOST_MISSED_DAYS = 3;
 const DAILY_FOR_MS = 30 * DAY;
 const MOST_CHECKS = 2;
+const CHECK_COST = "Check paused at estimated cost limit";
+const CHECK_TIMEOUT = "Check timed out";
+
+/** Aborted searches leave no quote or check row. Count their durable events
+ * so a one-off answer cannot spend another allowance every five minutes. */
+function exhaustedAnswer(w: Watch) {
+  if (w.kind !== "answer" || w.state !== "waiting" || w.news) return false;
+  const interrupted = w.events?.filter((e) => e.note === CHECK_COST || e.note === CHECK_TIMEOUT).length ?? 0;
+  return interrupted + w.checks.length >= 2 && interrupted > 0;
+}
 
 const KILOS: Record<Per, number> = { kg: 1, quintal: 100, tonne: 1000, other: 0 };
 
@@ -970,6 +980,15 @@ export class Keeper {
     void this.tick();
   }
 
+  private finishExhausted(watch: Watch, now: number): boolean {
+    if (!exhaustedAnswer(watch)) return false;
+    watch.state = "ended";
+    delete watch.pausedUntil;
+    watch.endsAt = now + DAY;
+    this.record(watch, "Search stopped after two unsuccessful checks. No answer was verified.");
+    return true;
+  }
+
   async tick(): Promise<void> {
     if (this.working) return;
     this.working = true;
@@ -979,6 +998,11 @@ export class Keeper {
       const now = this.deps.now();
       let changed = false;
       for (const watch of this.watches.values()) {
+        // Also cover tasks left waiting by a previous release or a restart.
+        if (!this.checking.has(watch.id) && this.finishExhausted(watch, now)) {
+          changed = true;
+          continue;
+        }
         if (watch.pausedUntil && watch.pausedUntil <= now) {
           delete watch.pausedUntil;
           if (this.active(watch)) this.record(watch, "Monitoring resumed");
@@ -1044,7 +1068,8 @@ export class Keeper {
       await currentMeter.run(meter, () => this.check(watch, signal));
       if (signal.aborted && watch.state === "waiting") {
         watch.nextAt = Math.min(this.deps.now() + 5 * MINUTE, nextLimit);
-        this.record(watch, meter.signal.aborted ? "Check paused at estimated cost limit" : "Check timed out");
+        this.record(watch, meter.signal.aborted ? CHECK_COST : CHECK_TIMEOUT);
+        this.finishExhausted(watch, this.deps.now());
       }
       // A slow lookup or retry must never push the last check past its slot.
       if (watch.state === "waiting") watch.nextAt = Math.min(watch.nextAt, nextLimit);

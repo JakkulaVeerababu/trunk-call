@@ -116,6 +116,34 @@ test("an afternoon train is not spoken as one of the night", () => {
     assert.equal(hourOff(fine, answer), null, fine);
   assert.equal(hourOff("It leaves at 5:10", "It leaves at 05:10"), null);
 });
+test("day periods stay with their own time across scripts and midnight", () => {
+  for (const [heard, right] of [
+    ["03:10 PM", "03:10"],
+    ["ఇది సాయంత్రం 5:40 కి", "05:40"],
+    ["3:10 pm, arriving at 5:40", "15:10 and 17:40"],
+    ["3:10", "3:10 PM"],
+    ["It leaves at 12:10 pm", "00:10"],
+    ["It leaves at 15:40", "15:10 and 17:40"],
+  ] as const)
+    assert.ok(hourOff(heard, right), heard);
+  for (const [heard, right] of [
+    ["രാത്രി 2:30", "02:30"],
+    ["15:10", "3:10 PM"],
+    ["3:10 p.m., arriving at 5:40PM", "15:10 and 17:40"],
+    ["రాత్రి ౧౨:౧౦", "00:10"],
+    ["दोपहर १२:१०", "12:10"],
+  ] as const)
+    assert.equal(hourOff(heard, right), null, heard);
+});
+test("a missing validator cannot let a doubtful district through", async () => {
+  const right = "It is in Chittoor District, Andhra Pradesh.";
+  const wrong = "నెల్లూరు జిల్లా, ఆంధ్రప్రదేశ్";
+  assert.deepEqual(districtInDoubt(wrong, right), ["Chittoor"]);
+  const unavailable = async () => {
+    throw Error("unavailable");
+  };
+  assert.match((await misspoken(wrong, right, "Telugu", unavailable, now))!, /Chittoor/);
+});
 test("a word that is half English cannot be read aloud", () => {
   assert.match(otherTongue("ఇది చittoర్ జిల్లాలో ఉంది, పిన్ కోడ్ 517326", languageById("te"))!, /half/);
   assert.equal(otherTongue("అంగల్లు PINకోడ్ 517326 ఇది చిత్తూరు జిల్లాలో ఉంది", languageById("te")), null);
@@ -136,4 +164,22 @@ test("a caller hears their own language even while the judge is silent", async (
   // A changed number is caught without the judge, and the proven English is better than that.
   says = punjabi.replace("30", "90");
   assert.equal(await inWords(english, languageById("pa")), english);
+});
+test("a rejected translation never becomes the fallback if the fact checker fails", async (t) => {
+  process.env.SARVAM_API_KEY = "test-key";
+  const wrong = "అంగల్లులో వర్షం రావడం లేదు.";
+  let checks = 0;
+  t.mock.method(globalThis, "fetch", async (url: string | URL | Request, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body));
+    if (body.messages) return Response.json({ choices: [{ message: { content: wrong } }], usage: {} });
+    if (/translate/.test(String(url))) return Response.json({ translated_text: wrong });
+    if (body.questions?.wrong) {
+      checks++;
+      return Response.json({ answers: { wrong: { noul: 0.99 } }, usage: {} });
+    }
+    return new Response("busy", { status: 400 });
+  });
+  const english = "It is raining in Angallu.";
+  assert.equal(await inWords(english, languageById("te")), english);
+  assert.equal(checks, 1);
 });

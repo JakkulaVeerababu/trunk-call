@@ -23,7 +23,7 @@ import {
   WEB_LOOKUP_MS,
 } from "./navigator.ts";
 import { closestPlace, type Place, placesNamed, sound } from "./placenames.ts";
-import { currentPricePage, statePage, statePriceAnswer } from "./prices.ts";
+import { currentPricePage, retail, statePage, statePriceAnswer, wholesale } from "./prices.ts";
 import { Routes, worthKeeping } from "./routes.ts";
 import { ANY_SITE, findSite, placeName } from "./sites.ts";
 import { SIDE_BY_SIDE } from "./together.ts";
@@ -124,14 +124,29 @@ const districtSaid = (words: string): string =>
   /\b([A-Z][a-z]+(?: [A-Z][a-z]+)?) (?:district|jilla|zilla)\b/.exec(words)?.[1] ?? "";
 
 /** Only the caller can ask for a wholesale rate. The planner writes "mandi" for any price of a crop. */
-const WHOLESALE = /mandi|manti|mamdi|mandee|whole ?sale|hol ?sel|\bt?h?ok\b|quint|kvint|kuint|modal|apmc/i;
-const asAsked = (goal: string, words = "") =>
-  !words.trim() || WHOLESALE.test(words)
-    ? goal
-    : goal
-        .replace(/\b(?:wholesale|modal|apmc)\s+/gi, "")
-        .replace(/\s+(?:mandi|apmc)\b(?:\s+(?:market|yard))?/gi, "")
-        .replace(/\s+per quintal\b/gi, "");
+const WHOLESALE =
+  /\b(?:(?:mandi|manti|mamdi|mandee)(?:lo|ki|yil)?|whole ?sale|hol ?sel|th?ok|(?:quint|kvint|kuint)\w*|modal|apmc|market yard)\b/i;
+const RETAIL = /\b(?:ritail|ritel|khudara|khudra|dukan(?:anlo|am|amlo)?|parchun|parachun)\b/i;
+function asAsked(goal: string, words = "") {
+  if (!words.trim()) return goal;
+  const spoken = englishLetters(words);
+  const market = WHOLESALE.test(spoken);
+  const shop = retail(spoken) || RETAIL.test(spoken);
+  if (market && shop) return goal;
+  if (market) {
+    const plain = goal
+      .replace(/\b(?:retail|shops?|stores?|consumer price)\b/gi, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    return wholesale(plain) ? plain : plain + " Use a wholesale mandi quote.";
+  }
+  const plain = goal
+    .replace(/\b(?:wholesale|modal|apmc)\s+/gi, "")
+    .replace(/\s+(?:mandi|apmc)\b(?:\s+(?:market|yard))?/gi, "")
+    .replace(/^mandi\s+/i, "")
+    .replace(/\s+per quintals?\b/gi, "");
+  return shop && !retail(plain) ? plain + " Give the shop retail price." : plain;
+}
 
 interface Prepared extends Task {
   clarify?: string;
@@ -233,13 +248,15 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
     const candidates = names.map((name) => deps.findPlaces(name, context, undefined, task.home).catch(() => []));
     // Which spelling to look under, and not yet which place. Jeypore in Odisha sounds like Jaipur, and that
     // district has the same name, so a district proves nothing when it sounds like the place itself.
+    const namedState = task.state && inState(task.words?.trim() || task.said?.trim() || task.goal, task.state);
     const fits = (place: Place) =>
       place.state === task.state ||
-      !!task.home?.includes(place.state) ||
-      inState(context, place.state) ||
-      (!!place.district &&
-        !names.some((name) => sound(name) === sound(place.district)) &&
-        sound(context).includes(sound(place.district)));
+      (!namedState &&
+        (!!task.home?.includes(place.state) ||
+          inState(context, place.state) ||
+          (!!place.district &&
+            !names.some((name) => sound(name) === sound(place.district)) &&
+            sound(context).includes(sound(place.district)))));
     const listed = (async () => {
       let elsewhere: Place[] = [];
       for (const candidate of candidates) {

@@ -45,15 +45,24 @@ void main() {
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
 /** Loads the pictures, builds the shader and calls `paint` for each frame while the canvas can be seen. */
-async function studio(canvas, { source, folder, names, ground, paint, wide }) {
+async function studio(canvas, { source, folder, names, ground, paint, busy = () => false }) {
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "low-power" });
   if (!gl) return null;
+  // Unpacked away from the page's own thread, and no larger than the screen can show.
+  const box = canvas.getBoundingClientRect(),
+    points = Math.max(box.width / canvas.width, box.height / canvas.height) * Math.min(2, devicePixelRatio);
   const pictures = await Promise.all(
     names.map(async (name) => {
-      const image = new Image();
-      image.src = folder + name + ".webp";
-      await image.decode();
-      return image;
+      const response = await fetch(folder + name + ".webp");
+      if (!response.ok) throw Error(name);
+      const blob = await response.blob(),
+        plain = { colorSpaceConversion: "none" };
+      if (points > 0.8 || !points) return createImageBitmap(blob, plain);
+      return createImageBitmap(blob, {
+        ...plain,
+        resizeWidth: Math.round(canvas.width * points),
+        resizeQuality: "high",
+      });
     }),
   );
   const program = gl.createProgram();
@@ -76,15 +85,17 @@ async function studio(canvas, { source, folder, names, ground, paint, wide }) {
   gl.enableVertexAttribArray(at);
   gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-  pictures.forEach((image, i) => {
+  // One picture for each frame of the page, so loading them is never felt while scrolling.
+  for (const [i, picture] of pictures.entries()) {
+    await new Promise((next) => requestAnimationFrame(next));
     gl.activeTexture(gl.TEXTURE0 + i);
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, image);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  });
+  }
   const spots = new Map();
   const set = (kind, name, value) => {
     if (!spots.has(name)) spots.set(name, gl.getUniformLocation(program, name));
@@ -97,7 +108,7 @@ async function studio(canvas, { source, folder, names, ground, paint, wide }) {
     ground.map((v) => v / 255),
   );
   // Draw exactly as many points as the screen shows, up to the size of the photograph.
-  const { naturalWidth, naturalHeight } = pictures[0];
+  const { width: naturalWidth, height: naturalHeight } = pictures[0];
   const size = () => {
     const box = canvas.getBoundingClientRect(),
       need = Math.max(box.width / naturalWidth, box.height / naturalHeight) * Math.min(2, devicePixelRatio);
@@ -106,12 +117,15 @@ async function studio(canvas, { source, folder, names, ground, paint, wide }) {
     canvas.height = Math.round(naturalHeight * part);
     gl.viewport(0, 0, canvas.width, canvas.height);
   };
+  for (const picture of pictures) picture.close();
   let frame = 0,
     seen = true,
     last = performance.now();
   const born = last;
   const draw = (now) => {
     frame = 0;
+    // A slow drift needs only half of the frames. A hand on the light gets all of them.
+    if (!calm.matches && now - last < 30 && !busy()) return wake();
     const step = Math.min(0.05, (now - last) / 1000);
     last = now;
     paint(set, (from, to, speed) => from + (to - from) * (1 - Math.exp(-speed * step)), (now - born) / 1000, now);
@@ -133,7 +147,7 @@ async function studio(canvas, { source, folder, names, ground, paint, wide }) {
   new IntersectionObserver(([entry]) => {
     seen = entry.isIntersecting;
     again();
-  }, wide).observe(canvas);
+  }).observe(canvas);
   document.addEventListener("visibilitychange", again);
   calm.addEventListener("change", again);
   canvas.addEventListener("webglcontextlost", () => canvas.classList.remove("lit"));
@@ -157,6 +171,7 @@ export async function lightPhone(canvas, { map, folder = "/handset/" }) {
     folder,
     names: LIGHTS,
     ground: GROUND,
+    busy: () => performance.now() - state.pointer < 2600 || state.voice > 0,
     paint(set, ease, age, now) {
       let reveal = 1;
       if (calm.matches) Object.assign(state, { at: 1.1, keys: state.wantKeys, lcd: state.wantLcd });
@@ -217,6 +232,7 @@ export async function lightKeys(canvas, { map, folder = "/handset/" }) {
     folder,
     names,
     ground: GROUND,
+    busy: () => performance.now() - hand.touched < 2600,
     paint(set, ease, age, now) {
       if (calm.matches) Object.assign(hand, { x: 0.68, y: 0.42 });
       else {

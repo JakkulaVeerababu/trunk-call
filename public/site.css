@@ -801,6 +801,17 @@ main > footer {
     display: none;
   }
 }
+/* The smallest phones, also when our letters did not load and wider ones took their place. */
+@media (max-width: 360px) {
+  body header.site-head .logo {
+    font-size: 20px;
+  }
+  .site-head .keypad {
+    margin-left: 0;
+    padding: 0 12px;
+    font-size: 15px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

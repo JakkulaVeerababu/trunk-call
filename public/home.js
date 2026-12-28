@@ -93,97 +93,21 @@ const moved = () => document.body.classList.toggle("moved", scrollY > 24);
 addEventListener("scroll", moved, { passive: true });
 moved();
 
-// Eleven languages flow past. Scrolling pushes them along, a pointer carries the light, and the button stops them.
-const tongues = document.querySelector(".tongues");
-if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-  const line = tongues.querySelector(".tongues-line"),
-    list = line.querySelector("ul");
-  const layer = (name) => {
-    const strip = make("div", "", "layer " + name);
-    strip.append(list.cloneNode(true), list.cloneNode(true));
-    return strip;
-  };
-  const dim = layer("tongues-dim"),
-    lit = make("div", "", "tongues-lit"),
-    bright = layer("");
-  lit.append(bright);
-  // The list itself stays for screen readers. What moves is only for the eyes.
-  const spoken = make("div", "", "sr");
-  spoken.append(list);
-  for (const copy of [dim, lit]) copy.setAttribute("aria-hidden", "true");
-  line.replaceChildren(dim, lit);
-  tongues.append(spoken);
-  tongues.classList.add("flowing");
-  // One clock moves both layers, so they always show the same letters in the same place.
-  const STEADY = 0.0156;
-  let part = 0.1,
-    push = 0,
-    held = false,
-    visible = false,
-    frame = 0,
-    last = 0,
-    lastY = scrollY;
-  const flow = (now) => {
-    frame = 0;
-    const gap = Math.min(0.05, (now - last) / 1000);
-    last = now;
-    push *= Math.exp(-4 * gap);
-    part = (part + STEADY * (1 + push) * gap) % 1;
-    const place = `translate3d(${(part * 50 - 50).toFixed(4)}%,0,0)`;
-    dim.style.transform = bright.style.transform = place;
-    start();
-  };
-  const start = () => {
-    if (!frame && visible && !held && !document.hidden) frame = requestAnimationFrame(flow);
-  };
-  const resume = () => {
-    last = performance.now();
-    start();
-  };
-  addEventListener(
-    "scroll",
-    () => {
-      push = Math.min(9, push + Math.abs(scrollY - lastY) / 50);
-      lastY = scrollY;
-    },
-    { passive: true },
-  );
-  const shine = (x) => {
-    lit.style.setProperty("--lx", x);
-    line.style.setProperty("--lx", x);
-  };
-  line.addEventListener("pointermove", (event) => shine((event.clientX / innerWidth) * 100 + "%"), { passive: true });
-  line.addEventListener("pointerleave", () => shine("50%"));
-  const hold = byId("hold-line");
-  hold.hidden = false;
-  hold.onclick = () => {
-    held = !held;
-    hold.setAttribute("aria-pressed", String(held));
-    hold.textContent = held ? "Play" : "Pause";
-    resume();
-  };
-  document.addEventListener("visibilitychange", resume);
-  new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting;
-    resume();
-  }).observe(line);
-}
-
 // Tools: the light on the lines follows the hand, and the digits of a keyboard find their key.
-const grid = document.querySelector(".keys-grid");
+const grid = document.querySelector(".keys-grid"),
+  glow = grid.querySelector(".glow");
 grid.addEventListener(
   "pointermove",
   (event) => {
     const box = grid.getBoundingClientRect();
     grid.classList.add("held");
-    grid.style.setProperty("--mx", ((event.clientX - box.left) / box.width) * 100 + "%");
-    grid.style.setProperty("--my", ((event.clientY - box.top) / box.height) * 100 + "%");
+    glow.style.transform = `translate3d(${event.clientX - box.left}px, ${event.clientY - box.top}px, 0)`;
   },
   { passive: true },
 );
 grid.addEventListener("pointerleave", () => {
   grid.classList.remove("held");
-  grid.removeAttribute("style");
+  glow.style.transform = "";
 });
 let toolsSeen = false;
 new IntersectionObserver(
@@ -214,12 +138,27 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
 }
 
 // The close-up at the end is large, so it loads when someone is about to reach it.
+// Large pictures wait until the page has stopped moving.
+const resting = () =>
+  new Promise((ready) => {
+    let timer;
+    const again = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        removeEventListener("scroll", again);
+        ready();
+      }, 260);
+    };
+    addEventListener("scroll", again, { passive: true });
+    again();
+  });
 const closing = document.querySelector(".closing");
 const nearEnd = new IntersectionObserver(
   ([entry]) => {
     if (!entry.isIntersecting) return;
     nearEnd.disconnect();
-    lightKeys(byId("keys-close"), { map })
+    resting()
+      .then(() => lightKeys(byId("keys-close"), { map }))
       .then((point) => closing.addEventListener("pointermove", point, { passive: true }))
       .catch(() => {
         // The still photograph is already behind the words.

@@ -7,7 +7,7 @@ const origin = "http://localhost:8868";
 
 async function home(
   t: { after: (f: () => unknown) => void },
-  options: { calm?: boolean; width?: number; webgl?: boolean },
+  options: { calm?: boolean; width?: number; webgl?: boolean; saveData?: boolean },
 ) {
   const browser = await chromium.launch({
     executablePath: process.env.BROWSER_PATH || undefined,
@@ -22,7 +22,10 @@ async function home(
   page.setDefaultTimeout(20_000);
   const errors: string[] = [];
   const frames = new Set<number>();
+  const photographs = new Set<number>();
   page.on("pageerror", (error) => errors.push(error.message));
+  if (options.saveData)
+    await page.addInitScript(() => Object.defineProperty(navigator, "connection", { value: { saveData: true } }));
   if (options.webgl === false)
     await page.addInitScript(() => {
       HTMLCanvasElement.prototype.getContext = () => null;
@@ -48,8 +51,8 @@ async function home(
       return route.abort();
     }
     if (url.pathname === "/api/info") return route.fulfill({ json: { ready: false } });
-    const frame = /^\/handset\/film\/(\d+)\.webp$/.exec(url.pathname);
-    if (frame) frames.add(Number(frame[1]));
+    const frame = /^\/handset\/film\/(m\/)?(\d+)\.webp$/.exec(url.pathname);
+    if (frame) (frame[1] ? frames : photographs).add(Number(frame[2]));
     const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
     return route.fulfill({ path: fileURLToPath(new URL("../public/" + file, import.meta.url)) });
   });
@@ -60,7 +63,7 @@ async function home(
       const box = document.querySelector(".film-track")!.getBoundingClientRect();
       scrollTo({ top: box.top + scrollY + p * (box.height - innerHeight), behavior: "instant" });
     }, part);
-  return { page, errors, frames, roll };
+  return { page, errors, frames, photographs, roll };
 }
 
 test("scrolling turns the three steps into a film, forwards and backwards", async (t) => {
@@ -68,36 +71,80 @@ test("scrolling turns the three steps into a film, forwards and backwards", asyn
   if (!(await page.locator(".how.rolling").count())) return t.skip("This computer draws no WebGL");
   const act = (n: number) => page.locator('.how[data-act="' + n + '"]').waitFor();
   const words = page.locator(".film-lcd strong");
+  // The old words leave before the new ones arrive, so wait until the new ones can be seen.
+  const reads = (text: RegExp) => page.locator(".how li.on").filter({ hasText: text, visible: true }).waitFor();
+  await page.evaluate(() => {
+    const watch = () => {
+      const seen = [...document.querySelectorAll(".how li")].filter((step) => {
+        const style = getComputedStyle(step);
+        return style.visibility === "visible" && Number(style.opacity) > 0.05;
+      });
+      if (seen.length > 1) document.body.dataset.twoHeadlines = "yes";
+      requestAnimationFrame(watch);
+    };
+    watch();
+  });
   await roll(0.3);
   await page.locator(".film-stage canvas.lit").waitFor();
   await act(0);
   assert.equal(await words.innerText(), "Listening");
-  assert.match(await page.locator(".how li.on").innerText(), /^Ask/);
+  await reads(/^Ask/);
   await roll(0.65);
   await act(1);
   await page.waitForFunction(() => Number(document.querySelector<HTMLElement>(".film-lcd")!.style.opacity) < 0.05);
-  assert.match(await page.locator(".how li.on").innerText(), /^Hang up/);
+  await reads(/^Hang up/);
   await roll(1);
   await act(2);
   await page.waitForFunction(() => document.querySelector(".film-lcd strong")!.textContent === "5:20 PM");
-  assert.match(await page.locator(".how li.on").innerText(), /may not come/);
+  await reads(/may not come/);
   assert.equal(await page.locator(".how li.on").count(), 1);
   await roll(0.1);
   await act(0);
   assert.equal(await words.innerText(), "Listening");
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  assert.equal(await page.evaluate(() => document.body.dataset.twoHeadlines), undefined, "two headlines at once");
   assert.deepEqual(errors, []);
 });
 
-test("a small screen downloads half of the film", async (t) => {
-  const { page, errors, frames, roll } = await home(t, { width: 390 });
+test("the film moves on light frames and takes one large photograph only when it rests", async (t) => {
+  const { page, errors, frames, photographs, roll } = await home(t, { width: 390 });
+  if (!(await page.locator(".how.rolling").count())) return t.skip("This computer draws no WebGL");
+  await page.evaluate(() => {
+    const box = document.querySelector(".film-track")!.getBoundingClientRect();
+    scrollTo({ top: box.top + scrollY, behavior: "instant" });
+  });
+  await page.locator(".film-stage canvas.lit").waitFor();
+  photographs.clear();
+  // The page never rests for as long as this lasts, so no large picture may be asked for.
+  await page.evaluate(async () => {
+    const box = document.querySelector(".film-track")!.getBoundingClientRect(),
+      top = box.top + scrollY,
+      long = box.height - innerHeight;
+    for (let i = 1; i <= 60; i++) {
+      scrollTo({ top: top + (long * 0.5 * i) / 60, behavior: "instant" });
+      await new Promise((next) => setTimeout(next, 25));
+    }
+  });
+  assert.equal(photographs.size, 0, "large photographs while it moves");
+  const rested = page.waitForResponse((response) => /\/film\/\d+\.webp$/.test(response.url()));
+  await roll(0.5);
+  await rested;
+  assert.ok(photographs.size <= 2, photographs.size + " large photographs");
+  assert.ok(frames.size > 30, frames.size + " light frames");
+  assert.deepEqual(errors, []);
+});
+
+test("a visitor who saves data gets half of the light frames and no large photograph", async (t) => {
+  const { page, errors, frames, photographs, roll } = await home(t, { width: 390, saveData: true });
   if (!(await page.locator(".how.rolling").count())) return t.skip("This computer draws no WebGL");
   await roll(0.5);
   await page.locator(".film-stage canvas.lit").waitFor();
   await page.waitForFunction(
-    () => performance.getEntriesByType("resource").filter((r) => r.name.includes("/film/")).length >= 30,
+    () => performance.getEntriesByType("resource").filter((r) => r.name.includes("/film/m/")).length >= 30,
   );
+  await page.waitForTimeout(700);
   assert.ok(frames.size <= 37, frames.size + " frames");
+  assert.equal(photographs.size, 0);
   assert.deepEqual(errors, []);
 });
 
@@ -126,46 +173,41 @@ test("each language key plays the two notes of its own telephone digit", async (
   assert.deepEqual(errors, []);
 });
 
-test("eleven languages flow from left to right, can be paused and stay readable for a screen reader", async (t) => {
+test("eleven languages flow from left to right without a break and rest under the pointer", async (t) => {
   const { page, errors } = await home(t, {});
-  const line = page.locator(".tongues-line");
-  await line.scrollIntoViewIfNeeded();
-  const places = () =>
-    page.evaluate(() =>
-      [".tongues-dim", ".tongues-lit .layer"].map(
-        (s) => new DOMMatrix(getComputedStyle(document.querySelector(s)!).transform).m41,
-      ),
-    );
-  // The page scrolls smoothly, and the line rests until it can be seen.
-  await page.waitForFunction(() => document.querySelector<HTMLElement>(".tongues-dim")!.style.transform);
-  const before = await places();
+  const row = page.locator(".tongues-line");
+  await page.evaluate(() => {
+    const box = document.querySelector(".tongues")!.getBoundingClientRect();
+    scrollTo({ top: box.top + scrollY - 200, behavior: "instant" });
+  });
+  await page.mouse.move(5, 5);
+  const place = () =>
+    page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector(".strip")!).transform).m41);
+  const before = await place();
   await page.waitForTimeout(600);
-  const after = await places();
-  assert.ok(after[0]! > before[0]! + 5, "moved " + (after[0]! - before[0]!));
-  assert.ok(Math.abs(after[0]! - after[1]!) < 1.5, "both layers show the same place");
-  // It keeps moving, and faster, while the page itself is being scrolled.
-  const steady = after[0]! - before[0]!;
-  const start = (await places())[0]!;
-  for (let i = 0; i < 12; i++) {
-    await page.mouse.wheel(0, i % 2 ? -60 : 60);
-    await page.waitForTimeout(50);
-  }
-  assert.ok((await places())[0]! - start > steady, "scrolling pushes the line along");
-  assert.equal(await page.locator(".tongues .sr li").count(), 11);
-  assert.equal(await page.locator(".tongues-line > [aria-hidden=true]").count(), 2);
-  await page.locator("#hold-line").focus();
-  await page.keyboard.press("Enter");
-  assert.equal(await page.locator("#hold-line").innerText(), "Play");
+  const moved = (await place()) - before;
+  assert.ok(moved > 5, "moved " + moved);
+  // Both copies are the same width and one of them fills the row, so the turn from the last to the first is not seen.
+  const [first, second, shown] = await page.evaluate(() => [
+    ...[...document.querySelectorAll(".strip ul")].map((list) => list.getBoundingClientRect().width),
+    document.querySelector(".tongues-line")!.getBoundingClientRect().width,
+  ]);
+  assert.equal(first, second);
+  assert.ok(first! >= shown!, first + " of " + shown);
+  // A screen reader hears each language once.
+  assert.equal(await page.locator(".strip ul:not([aria-hidden]) li").count(), 11);
+  assert.equal(await page.locator(".strip ul[aria-hidden=true]").count(), 1);
+  await row.hover();
   await page.waitForTimeout(150);
-  const held = await places();
+  const held = await place();
   await page.waitForTimeout(400);
-  assert.deepEqual(await places(), held);
+  assert.equal(await place(), held);
   assert.deepEqual(errors, []);
 });
 
 test("without motion the eleven languages stand still in full view", async (t) => {
   const { page } = await home(t, { calm: true, width: 320 });
   assert.equal(await page.locator(".tongues li:visible").count(), 11);
-  assert.ok(await page.locator("#hold-line").isHidden());
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".strip")!).transform), "none");
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
 });

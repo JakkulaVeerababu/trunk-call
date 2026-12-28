@@ -47,6 +47,21 @@ export const VEGETABLE_HEADING = /\bVegetable\s+Price\s+Retail\s+Price\s+Units?\
 export const MANDI_HEADING = /\bMin(?:imum)?\s+Max(?:imum)?\s+Modal\s+Date\b/i;
 export const QUINTAL = /₹\s*(?:\/|per\s+)\s*quintal\b/i;
 
+/** A date from the state's date picker or heading, never a date in an unrelated news item. */
+export function stateDate(line: string): string | null {
+  const text = line.trim().replace(/^Select Date:\s*<?\s*/i, "");
+  const long = /^([a-z]{3,9}) (\d{1,2}),? (20\d\d)$/i.exec(text);
+  const short = /^(\d{1,2})[/ -]([a-z]{3,9})[/ -](20\d\d)$/i.exec(text);
+  const month = long?.[1] ?? short?.[2],
+    day = long?.[2] ?? short?.[1],
+    year = long?.[3] ?? short?.[3];
+  if (!month || !day || !year) return null;
+  const date = new Date(`${day} ${month} ${year} UTC`);
+  if (date.getUTCDate() !== Number(day)) return null;
+  const expected = date.toLocaleString("en-US", { timeZone: "UTC", month: month.length === 3 ? "short" : "long" });
+  return month.toLowerCase() === expected.toLowerCase() ? date.toISOString().slice(0, 10) : null;
+}
+
 export function vegetableRow(line: string): VegetableRow | null {
   const row = trim(line);
   const match = VEGETABLE.exec(row);

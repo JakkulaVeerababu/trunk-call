@@ -16,6 +16,7 @@ import {
   isPriceQuestion,
   isShopPrice,
   LAST_RESORT_DAYS,
+  priceScopeProblem,
   statePage,
   withKilos,
 } from "./prices.ts";
@@ -420,6 +421,10 @@ export async function runTask(
     why = "",
   ): Promise<{ result: TaskResult } | { problem: string; old: number | null }> => {
     const source = sourceOf(url);
+    if (price || task.item) {
+      const issue = priceScopeProblem(task.goal, answer, quotes, url, task.places?.[0]?.state ?? task.state);
+      if (issue) return { problem: issue, old: null };
+    }
     const proof = await during(
       checkProof(
         {

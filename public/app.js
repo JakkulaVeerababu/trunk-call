@@ -204,12 +204,46 @@ class Voice {
 
 /* ---------- Microphone ---------- */
 
-async function openMic(onChunk) {
+// Time the end of the last voiced sound on the outgoing PCM clock. This is
+// only a measurement. No samples are saved, gated or changed by this detector.
+class SpeechClock {
+  floor = 50;
+  streak = 0;
+  last = 0;
+
+  observe(samples) {
+    const now = performance.now();
+    // 20 ms windows at 16 kHz. Reject isolated clicks and adjust to room noise.
+    for (let end = 320; end <= samples.length; end += 320) {
+      let power = 0;
+      for (let i = end - 320; i < end; i++) power += samples[i] * samples[i];
+      const rms = Math.sqrt(power / 320);
+      if (rms > Math.max(180, 3 * this.floor)) {
+        if (++this.streak >= 3) this.last = now - (samples.length - end) / 16;
+      } else {
+        this.streak = 0;
+        this.floor += (rms - this.floor) * 0.05;
+      }
+    }
+  }
+
+  take(now) {
+    const delay = now - this.last;
+    // Constant noise, no voice, or a stale clip cannot establish an endpoint.
+    const at = this.last > 0 && delay >= 120 && delay <= 12000 ? this.last : null;
+    this.last = this.streak = 0;
+    return at;
+  }
+}
+
+async function openMic(active, onChunk, onLost) {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
   });
   let context;
   try {
+    // A browser permission prompt can outlive the entire call.
+    if (!active()) throw new DOMException("Call closed", "AbortError");
     context = new AudioContext();
     await context.resume();
     await context.audioWorklet.addModule("/mic-worklet.js");
@@ -220,6 +254,8 @@ async function openMic(onChunk) {
     source.connect(worklet);
     source.connect(analyser);
     worklet.port.onmessage = (event) => onChunk(event.data);
+    worklet.onprocessorerror = onLost;
+    for (const track of stream.getAudioTracks()) track.onended = onLost;
     let frame = 0;
     const bins = new Uint8Array(analyser.frequencyBinCount);
     const canvas = $("level");
@@ -482,7 +518,8 @@ async function startCall(firstQuestion, hello = {}) {
     pickLanguage(rung.language);
   }
   lastVoice?.stop();
-  const call = { closeMic: null, clock: 0, open: false, lastProblem: "" };
+  const call = { closeMic: null, clock: 0, open: false, ending: false, lastProblem: "" };
+  const speech = new SpeechClock();
   line = call;
   $("signal").hidden = true;
   $("later-offer").hidden = true;
@@ -518,7 +555,7 @@ async function startCall(firstQuestion, hello = {}) {
     if (line !== call) return;
     $("interrupt").disabled = !playing;
     send({ type: "playback", playing });
-    if (call.open) lcd(playing ? "Operator" : "Listening");
+    if (call.open) lcd(playing ? "Operator" : call.closeMic ? "Listening" : "Mic off");
   });
   lastVoice = voice;
   $("slow-voice").onchange = () => {
@@ -530,33 +567,78 @@ async function startCall(firstQuestion, hello = {}) {
     lcd("Listening", "Go ahead. You can speak or type a correction.");
     if (!call.closeMic) showTyping(true);
   };
+  let micGeneration = 0;
+  let retryTimer;
+  let retried = false;
+  let recovering = false;
+  const stopMic = () => {
+    micGeneration++;
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
+    recovering = false;
+    call.closeMic?.();
+    call.closeMic = null;
+    $("mute").textContent = "Use mic";
+  };
+  const micOff = (message) => {
+    stopMic();
+    lcd("Mic off", message);
+    print("bad", message);
+    showTyping(true);
+  };
+  const recognitionFailed = (retryable) => {
+    if (!call.closeMic) return;
+    speech.take(performance.now());
+    if (!retryable || retried) {
+      micOff("Speech recognition is unavailable. Type your question or press Use mic to try again.");
+      return;
+    }
+    retried = recovering = true;
+    lcd("Reconnecting", "Speech recognition paused. Please wait or type your question.");
+    // Keep the original stream. Never request another microphone or replay lost audio.
+    retryTimer = setTimeout(() => {
+      retryTimer = undefined;
+      if (line === call && !call.ending && call.closeMic) send({ type: "mic_resume" });
+    }, 500);
+  };
   call.toggleMic = async () => {
+    if (call.ending) return;
     if (call.closeMic) {
       // The last words count as finished only after a moment of silence, so send that moment.
-      if (socket.readyState === WebSocket.OPEN) for (let i = 0; i < 10; i++) socket.send(new Int16Array(1600).buffer);
-      call.closeMic();
-      call.closeMic = null;
-      $("mute").textContent = "Use mic";
+      if (!recovering && socket.readyState === WebSocket.OPEN)
+        for (let i = 0; i < 10; i++) socket.send(new Int16Array(1600).buffer);
+      stopMic();
+      lcd("Mic off", "Type your question or press Use mic to speak.");
       showTyping(true);
       return;
     }
     $("mute").disabled = true;
+    const attempt = ++micGeneration;
+    const active = () => line === call && attempt === micGeneration && !call.ending;
     try {
-      const close = await openMic((chunk) => {
-        if (line !== call || !call.closeMic || socket.readyState !== WebSocket.OPEN) return;
-        // Preserve the audio clock while preventing speaker feedback on an open microphone.
-        if (voice.current && $("echo-guard").checked) new Int16Array(chunk).fill(0);
-        socket.send(chunk);
-      });
-      if (line !== call) return close();
+      const close = await openMic(
+        active,
+        (chunk) => {
+          if (!active() || !call.closeMic || retryTimer || socket.readyState !== WebSocket.OPEN) return;
+          const pcm = new Int16Array(chunk);
+          // Preserve the audio clock while preventing speaker feedback on an open microphone.
+          if (voice.current && $("echo-guard").checked) pcm.fill(0);
+          speech.observe(pcm);
+          socket.send(chunk);
+        },
+        () => {
+          if (active()) micOff("Microphone disconnected. Check your device, then press Use mic or type below.");
+        },
+      );
+      if (!active()) return close();
+      send({ type: "mic_resume" });
       call.closeMic = close;
       $("mute").textContent = "Mute mic";
+      if (!voice.current) lcd("Listening", "Go ahead. You can speak or type.");
     } catch {
-      if (line !== call) return;
-      print("bad", "The microphone is off. Allow it in your browser or type below.");
-      showTyping(true);
+      if (active()) micOff("Microphone unavailable. Check your device and browser permission or type below.");
     } finally {
-      if (line === call) $("mute").disabled = false;
+      if (line === call && !call.ending) $("mute").disabled = false;
     }
   };
   call.say = (text) => {
@@ -596,10 +678,11 @@ async function startCall(firstQuestion, hello = {}) {
     };
   }
   call.hangUp = () => {
+    call.ending = true;
+    $("mute").disabled = true;
     send({ type: "hangup" });
     voice.stop();
-    call.closeMic?.();
-    call.closeMic = null;
+    stopMic();
     // On a dead connection the server never says goodbye.
     const done = () => {
       finish("Call ended.");
@@ -619,7 +702,7 @@ async function startCall(firstQuestion, hello = {}) {
     progress(call);
     recordState("Ended");
     $("followups").hidden = true;
-    call.closeMic?.();
+    stopMic();
     if (reason !== "The caller finished.") voice.stop();
     $("voice-tools").hidden = true;
     $("keep").hidden = true;
@@ -639,12 +722,14 @@ async function startCall(firstQuestion, hello = {}) {
   socket.onmessage = ({ data }) => {
     if (line !== call) return;
     const event = JSON.parse(data);
+    if (call.ending && event.type !== "ended") return;
     if (event.type === "caller" || (event.type === "operator" && !event.passing)) hideDigits();
     switch (event.type) {
       case "keypad":
         showDigits(event);
         break;
       case "ready": {
+        if (call.open) break;
         call.open = true;
         recordState("Connected");
         const began = Date.now();
@@ -671,11 +756,24 @@ async function startCall(firstQuestion, hello = {}) {
         $("later-offer").hidden = event.state !== "available";
         if (event.state === "accepted") print("step", "Callback accepted. Check My tasks for delivery.");
         break;
+      case "recognition_ready":
+        if (recovering && call.closeMic) {
+          recovering = false;
+          lcd("Listening", "Speech recognition is back. Please repeat your question.");
+        }
+        break;
       case "partial":
         lcd("Listening", event.text);
         break;
-      case "caller":
-        call.turn = { at: performance.now(), number: (call.turn?.number ?? 0) + 1 };
+      case "caller": {
+        const received = performance.now();
+        const endpoint = event.spoken ? speech.take(received) : null;
+        call.turn = { at: endpoint ?? received, number: (call.turn?.number ?? 0) + 1 };
+        $("signal-origin").textContent = endpoint
+          ? "From estimated end of speech"
+          : event.spoken
+            ? "From transcript arrival · speech end unclear"
+            : "From question acknowledgment";
         $("signal-turn").textContent = "Question " + call.turn.number;
         $("signal-state").textContent = "Listening";
         for (const id of ["signal-audio", "signal-answer", "signal-fact", "signal-count"]) $(id).textContent = "—";
@@ -684,6 +782,7 @@ async function startCall(firstQuestion, hello = {}) {
         print("caller", `You: ${event.text}`);
         lcd(null, event.text);
         break;
+      }
       case "operator":
         print("operator", event.text);
         lcd("Operator", event.text);
@@ -779,12 +878,7 @@ async function startCall(firstQuestion, hello = {}) {
           ? event.message
           : "There was a brief interruption. Please try again.";
         if (event.code === "refused") call.lastProblem = message;
-        if (event.code === "mic" && call.closeMic) {
-          call.closeMic();
-          call.closeMic = null;
-          $("mute").textContent = "Use mic";
-          showTyping(true);
-        }
+        if (event.code === "mic") return recognitionFailed(event.retryable === true);
         print("bad", message);
         break;
       }

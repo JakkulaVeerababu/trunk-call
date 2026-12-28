@@ -1,3 +1,4 @@
+import { profileForCall } from "./desk.js";
 import levels from "./levels.js";
 import { setupTape } from "./listen.js";
 
@@ -68,10 +69,8 @@ function choose(index, explicit = true) {
   const target = "/keypad.html?lang=" + encodeURIComponent(item.id);
   byId("go-live").href = target;
   byId("use-language").href = target;
-  if (explicit) {
-    document.querySelector(".headrow .open").href = target;
-    document.querySelector(".try-row a").href = target + "#tasks";
-  }
+  document.querySelector(".headrow .open").href = target;
+  document.querySelector(".try-row a").href = target + "#tasks";
   byId("languages")
     .querySelectorAll("button[data-index]")
     .forEach((el, i) => el.setAttribute("aria-pressed", String(index === i)));
@@ -188,7 +187,9 @@ try {
   hash.onclick = pickAny;
   byId("languages").append(hash);
   for (const tile of tiles) tile.onclick = () => show(calls.findIndex((item) => item.id === tile.dataset.sample));
-  choose(current, false);
+  const preferred = profileForCall()?.language;
+  const saved = calls.findIndex((item) => item.id === preferred);
+  choose(saved >= 0 ? saved : current, false);
   for (const id of ["hear", "choose", "next-key", "clear-key", "play-key"]) byId(id).disabled = false;
   byId("languages").addEventListener("keydown", (event) => {
     const i = ids.indexOf(event.key);

@@ -130,7 +130,15 @@ export function boardAsk(words: string): BoardAsk | null {
       .replace(/\b(\d+)(?:st|nd|rd|th)\b/g, " ")
       .matchAll(/\d+/g),
   ].map((m) => Number(m[0]));
-  if (number.length > 1 || (number[0] ?? 1) > MOST_READ_OUT) return null;
+  if (number.length > 1) {
+    // A spoken podium often comes through as “top 1, 2, 3”. Other lists
+    // (for example 1 and 4) must not be reinterpreted as a contiguous range.
+    if (number.length <= MOST_READ_OUT && number.every((n,i)=>n===i+1) &&
+        /(?:\btop\b|టాప్|टॉप)\s*1(?:[\s,]+[2-9])+(?!\d)/iu.test(said))
+      return {kind:"top",count:number.length};
+    return null;
+  }
+  if ((number[0] ?? 1) > MOST_READ_OUT) return null;
   const rest = said.replace(BOARD, " ");
   const [first, second, third] = [FIRST, SECOND, THIRD].map((way) => way.test(rest));
   const plain = englishLetters(rest)
@@ -152,6 +160,7 @@ export function boardAsk(words: string): BoardAsk | null {
   if (Number(first) + Number(second) + Number(third) > 1) return { kind: "top", count: third ? 3 : 2 };
   if (second || third) return { kind: "place", place: second ? 2 : 3 };
   if (count && (top || first)) return { kind: "top", count };
+  if (/(?:\btop\s+(?:1|one|place|position|spot|rank)\b|టాప్\s*(?:వన్|1(?!\d)|ప్లేస్(?!లు|ల|ె)|స్థానం(?!లు))|నెంబర్\s*(?:వన్|1(?!\d))|टॉप (?:वन|1(?!\d)))/u.test(rest)) return {kind:"place",place:1};
   if (first && !SEVERAL.test(rest)) return { kind: "place", place: 1 };
   return top ? { kind: "top", count: 3 } : null;
 }
@@ -338,6 +347,7 @@ export function prove(
  * searches, screenshots, user questions, failures or an old snapshot. */
 export class Podium {
   private saved = new Map<string, Extract<Standing, { status: "found" }> & { checkedAt: number }>();
+  private pending = new Map<string,Promise<Standing>>();
   async read(ask: BoardAsk, signal: AbortSignal, lookup: () => Promise<Standing>, now = Date.now) {
     signal.throwIfAborted();
     const key =
@@ -357,12 +367,27 @@ export class Podium {
       isoDay(at) === isoDay(previous.checkedAt)
     )
       return structuredClone(previous);
-    const result = await lookup();
-    signal.throwIfAborted();
-    if (key && result.status === "found" && !result.old && result.ask.kind !== "person") {
-      this.saved.set(key, structuredClone({ ...result, image: "", checkedAt: now() }));
+    const active = key ? this.pending.get(key) : undefined;
+    if (active) {
+      // The other caller can hang up while we wait. Retry independently
+      // when their lookup never produced shareable public evidence.
+      const shared=await bounded(active,signal).catch(()=>null);
+      signal.throwIfAborted();
+      if(shared?.status==="found" && !shared.old && shared.ask.kind!=="person" && isoDay(now())===isoDay(at))
+        return structuredClone({...shared,image:""});
     }
-    return result;
+    const work=lookup();
+    if(key)this.pending.set(key,work);
+    try{
+      const result=await work;
+      signal.throwIfAborted();
+      if (key && result.status === "found" && !result.old && result.ask.kind !== "person") {
+        this.saved.set(key, structuredClone({ ...result, image: "", checkedAt: now() }));
+      }
+      return result;
+    }finally{
+      if(key && this.pending.get(key)===work)this.pending.delete(key);
+    }
   }
 }
 const podium = new Podium();

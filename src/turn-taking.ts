@@ -7,7 +7,7 @@ import type { Language } from "./config.ts";
  * for telling such pieces from a new sentence.
  */
 export interface Pace {
-  /** Words that follow the ones before this soon are the same sentence, now complete. */
+  /** How long to consider a second transcription of the same words. */
   merge: number;
   /** While something is already going on, words wait this long for the rest of their sentence. */
   hold: number;
@@ -63,12 +63,28 @@ export interface Spoken {
   replied?: boolean;
 }
 
-/** A second reading of the same sentence is not shorter, so "hello?" never replaces a question. */
+/** Silence is not an utterance ID. Require a real extension or a strongly
+ * overlapping rewrite of a fragment still in flight. A second request with
+ * different digits (even one digit) is not permission to undo a saved task. */
 export function sameSentence(before: Spoken, words: string, now: number, pace = PACE): boolean {
   const gap = now - before.at;
-  if (gap >= pace.merge * 2) return false;
+  if (gap < 0 || gap >= pace.merge * 2) return false;
+  const a = tokens(before.words), b = tokens(words);
+  if (!a.length || !b.length) return false;
+  const digits = (parts: string[]) => parts.join(" ").match(/\p{N}+/gu) ?? [];
+  const next = digits(b);
+  if (digits(a).some((n, i) => n !== next[i])) return false;
+  const first = letters(before.words);
+  const full = letters(words);
+  if (full.length > first.length && full.startsWith(first) && (a.length > 1 || a[0] === b[0])) return true;
+  if (before.replied || gap >= pace.merge || full.length < first.length * 0.8) return false;
   if (continues(before.words, words)) return true;
-  return (!before.replied || gap < pace.merge) && letters(words).length >= letters(before.words).length * 0.8;
+  if (a[0] !== b[0] || b.length < a.length || a.length < 2) return false;
+  const same = a.filter((word,i) => b[i] === word).length;
+  if (same >= Math.ceil(a.length * 0.75)) return true;
+  // Telugu ASR sometimes changes aspirated consonants and the final sound of a fragment.
+  return b.length > a.length && a.length <= 4 && a.every((word,i) =>
+    i === a.length - 1 || word === b[i] || (word.length >= 3 && word.slice(1) === b[i]!.slice(1)));
 }
 
 /** Speaking takes about a second for 17 letters, and our reply needs about two seconds to reach their ear. */
@@ -141,9 +157,19 @@ export function shareIn(words: string, language: string): number {
  * sentence does it at once, and anything shorter only when it happens twice.
  */
 export function clearlySpeaks(language: Language, words: string): boolean {
+  if (language.id === "te" && romanTelugu(words)) return true;
   const said = new Set(tokens(words));
   if (shareIn(words, language.id) < 0.65) return false;
   return language.id === "en"
     ? said.size >= 3 && [...said].filter((word) => ENGLISH.has(word)).length >= 2
     : said.size >= 4 || (said.size >= 2 && [...said].some((word) => EVERYDAY[language.id]?.has(word)));
+}
+
+/** Require independent language cues. Never switch on a town, name or commodity alone. */
+export function romanTelugu(words: string): boolean {
+  const parts = new Set(tokens(words));
+  if (parts.size < 2 || /[^\p{Script=Latin}\p{N}\p{P}\s]/u.test(words)) return false;
+  const speaker = /^(?:naaku|naku|nenu|meeru|nuvvu|evaru|evaridi|evarunnaru|ela|eppudu|ekkada|enduku|emiti|enti|entha|enta|enni|repu|ivala|eeroju|ippudu|ippude|malli|mallii|inka|okasari|ikkada|akkada|ninna|manaki|maku|maaku|telugu|lo)$/;
+  const intent = /^(?:enthal?u?|enta|entandi|cheppu|cheppandi|cheppara|cheppava|cheppagalara|undi|undhi|undaa?|undiandi|unnaru|untundi|untundhi|unnadi|kavali|kaavali|cheyyi|cheyi|cheyyandi|cheyandi|vastunda|padutunda|padtunda|palukutundi|evaru|evarunnaru|eppudu|ekkada|ivvu|chudu)$/;
+  return [...parts].some(w => intent.test(w) && [...parts].some(other => w !== other && speaker.test(other)));
 }

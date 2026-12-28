@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import https from "node:https";
 import { afterEach, beforeEach, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { Call, type CallEvent } from "../src/call.ts";
@@ -35,6 +37,44 @@ async function until(ready: () => boolean) {
   }
   assert.fail("Timed out waiting for the simulated call");
 }
+
+test("recognition retries only transient failures once and ignores audio in flight after rejection", async (t) => {
+  // Replace the WebSocket TLS handshake itself. No network, provider or audio device.
+  const requests: EventEmitter[] = [];
+  t.mock.method(https, "request", () => {
+    const handshake = Object.assign(new EventEmitter(), { end() {}, abort() {}, setHeader() {} });
+    requests.push(handshake);
+    return handshake;
+  });
+  const pcm = Buffer.alloc(3200);
+  for (const statusCode of [401, 402, 403, 429, 503]) {
+    const events: CallEvent[] = [];
+    const call = new Call(languageById("te"), (event) => events.push(event));
+    try {
+      const reject = async () => {
+        const before = requests.length;
+        call.hear(pcm);
+        assert.equal(requests.length, before + 1);
+        requests.at(-1)!.emit("response", { headers: {}, statusCode, resume() {} });
+        await delay(0);
+        call.hear(pcm);
+        assert.equal(requests.length, before + 1, "late frames must not recreate a paid socket");
+      };
+      await reject();
+      const failures = () => events.filter((e) => e.type === "problem" && e.code === "mic");
+      assert.equal(failures().length, 1);
+      assert.equal("retryable" in failures()[0]!, statusCode === 503);
+      if (statusCode === 503) {
+        call.resumeMic();
+        await reject();
+        assert.equal(failures().length, 2);
+        assert.ok(!("retryable" in failures()[1]!));
+      }
+    } finally {
+      call.end("Test complete", false);
+    }
+  }
+});
 
 test("speech retries a temporary failure once, but stops on rejection or interruption", async () => {
   const en = languageById("en");

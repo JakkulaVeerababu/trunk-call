@@ -13,7 +13,7 @@ import { logError, logInfo } from "./log.ts";
 import { spend } from "./meter.ts";
 import { numbersAloud } from "./numbers-aloud.ts";
 import { warmBrowser } from "./operator/browser.ts";
-import { returnChoice, stopRequest } from "./operator/quick-turn.ts";
+import { namedLanguage, returnChoice, stopRequest } from "./operator/quick-turn.ts";
 import { type HandsetTurn, PhoneLatency, type PhoneLookup } from "./phone-latency.ts";
 import { PrivateTasks, startsPrivate, taskRequest } from "./private-tasks.ts";
 import { Recovery } from "./recover.ts";
@@ -26,6 +26,7 @@ import {
   isListening,
   PACE,
   type Pace,
+  romanTelugu,
   type Spoken,
   sameSentence,
   tooSoon,
@@ -181,8 +182,9 @@ export function languageOf(named: unknown, words: string, before: Language | nul
     .trim()
     .replace(/[.!?।]+$/, "")
     .toLowerCase();
-  const chosen = LANGUAGES.find((language) => only === language.english.toLowerCase() || only === language.native);
+  const chosen = namedLanguage(only);
   if (chosen) return chosen;
+  if (romanTelugu(words)) return languageById("te");
   if (script) return languageById(script);
   return String(named ?? "").trim() || !before ? languageNamed(named) : before;
 }
@@ -213,6 +215,9 @@ const signature = (to: string, watch: string): string =>
  * here, and reads our words out. Setup: docs/phone.md.
  */
 export class PhoneDesk {
+  // A transport retry can arrive before the first response. Share only
+  // identical in-flight work and release references as soon as it settles.
+  private readonly pendingTurns = new Map<string,Promise<PhoneReply>>();
   private members = new MemberLines();
   private farms = new FarmMemory(process.env.PHONE_SECRET ?? "");
   private recovery = new Recovery();
@@ -253,6 +258,17 @@ export class PhoneDesk {
 
   /** The caller said something. */
   async turn(body: Asked): Promise<PhoneReply> {
+    if(!body.interaction_id || !body.words || body.dtmf !== undefined || body.keypad_id !== undefined)
+      return this.runTurn(body);
+    const key=JSON.stringify([body.interaction_id,body.caller,body.language,body.words]);
+    const pending=this.pendingTurns.get(key);
+    if(pending) return pending;
+    const answer=this.runTurn(body);
+    this.pendingTurns.set(key,answer);
+    try {return await answer;} finally {this.pendingTurns.delete(key);}
+  }
+
+  private async runTurn(body: Asked): Promise<PhoneReply> {
     const reply = await this.answer(body);
     const id = String(body.interaction_id ?? "");
     if (reply.status === "ended") this.plain.delete(id);
@@ -572,6 +588,7 @@ export class PhoneDesk {
       .replace(/[.!?।]+$/, "")
       .toLowerCase();
     if (
+      namedLanguage(words)?.id === next.id ||
       named === next.english.toLowerCase() ||
       named === next.native ||
       clearlySpeaks(next, words) ||
@@ -1068,6 +1085,9 @@ const VOICE_AGENTS = "https://apps.sarvam.ai/api/outbounds/v1";
 
 /** True once every setting for placing calls is there. */
 export const canRingPhones = (): boolean =>
+  /^[1-9]\d{0,8}$/.test(process.env.VOICE_AGENT_VERSION ?? "") &&
+  (process.env.PHONE_SECRET?.length ?? 0) >= 20 &&
+  /^https:\/\/[^/?#@\s]+\/?$/i.test(process.env.PUBLIC_URL ?? "") &&
   [
     "VOICE_ORG",
     "VOICE_WORKSPACE",
@@ -1077,7 +1097,7 @@ export const canRingPhones = (): boolean =>
     "VOICE_API_KEY",
     "PUBLIC_URL",
     "PHONE_SECRET",
-  ].every((name) => process.env[name]);
+  ].every((name) => process.env[name]?.trim());
 
 /** Places a call with Sarvam Voice Agents. Returns false when no phone line is set up, or today's limit is reached. */
 export async function ringPhone(
@@ -1111,7 +1131,7 @@ export async function ringPhone(
     body: JSON.stringify({
       app_config: {
         app_id: VOICE_AGENT,
-        app_version: Number(VOICE_AGENT_VERSION ?? 1),
+        app_version: Number(VOICE_AGENT_VERSION),
         connection_config: { connection_id: VOICE_CONNECTION, agent_phone_number: VOICE_NUMBER },
         app_overrides: {
           initial_bot_message: numbersAloud(words, language),

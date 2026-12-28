@@ -1,5 +1,5 @@
 import { OperatorBrowser } from "./browser.ts";
-import { marketSpelling, rupees, VEGETABLE_HEADING, vegetableRow } from "./market-data.ts";
+import { label, mandiRow, marketSpelling, rupees, stateDate, VEGETABLE_HEADING, vegetableRow } from "./market-data.ts";
 import type { Place } from "./placenames.ts";
 import { slug } from "./sites.ts";
 import { ageInDays } from "./spoken.ts";
@@ -29,7 +29,7 @@ const stem = (words: string) =>
     .join(" ");
 
 /** Some tables start each row with a picture, which leaves an empty cell. */
-const firstCell = (line: string) => stem(line.trim().split("\t")[0]!);
+const firstCell = (line: string) => stem(line.trim().split(/[\t₹]/)[0]!);
 const hasWords = (cell: string, name: string) => ` ${cell} `.includes(` ${name} `);
 
 /** One crop has several names, and every website picks another. */
@@ -161,12 +161,49 @@ export const asksAboutPast = (goal: string): boolean =>
 export const statePage = (state: string): string =>
   `https://vegetablemarketprice.com/market/${state.toLowerCase().replace(/[^a-z]/g, "")}/today`;
 
+/** A shop's range and what a farmer gets at a mandi are different prices. */
+const retail = (goal: string) => /\b(?:retail|shops?|stores?|consumer price)\b/i.test(goal);
+const wholesale = (goal: string) => /\b(?:mandi|wholesale|modal|quintals?|apmc)\b/i.test(goal);
+
+/** Verify the date of the actual quote, even if another day is mentioned in the source header. */
+export function priceScopeProblem(
+  goal: string,
+  answer: string,
+  quotes: string[],
+  url: string,
+  state = "",
+  now = new Date(),
+): string | null {
+  if (asksAboutPast(goal)) return null;
+  const local = /^https:\/\/(?:www\.)?mandibhavindia\.in\/en\/mandi\//i.test(url);
+  const statewide = /^https:\/\/(?:www\.)?vegetablemarketprice\.com\/market\//i.test(url);
+  if (!local && !statewide) return null;
+  if (local && (retail(goal) || /\bretail\b/i.test(answer)))
+    return "A mandi table does not show the price a shop charges. Look for the retail range.";
+  if (statewide && (wholesale(goal) || /\b(?:mandi|wholesale|modal)\b/i.test(answer)))
+    return "The state estimate is not a wholesale mandi quote. Find the requested market's own price.";
+  if (statewide && retail(goal) && !/\bretail\b/i.test(answer))
+    return "Give the shop's retail range, not the market column.";
+  if (state) {
+    const path = new URL(url).pathname;
+    if (local ? !path.startsWith(`/en/mandi/${slug(state)}/`) : path !== new URL(statePage(state)).pathname)
+      return `Find a price in ${state}, not a different state.`;
+  }
+  const dates = new Set(quotes.map((line) => (local ? mandiRow(line)?.date : stateDate(line))).filter(Boolean));
+  const [day] = dates;
+  if (!day || dates.size !== 1) return "Quote a single dated price row, including the source date.";
+  const age = ageInDays(day, now);
+  if (age === null || age < 0 || age > CURRENT_DAYS) return "Use a recent dated row, never a future or stale price.";
+  if (ageInDays(answer, now) !== age || (age > 0 && /\btoday\b/i.test(answer)))
+    return `Give the date on the price row, ${day}. Never call an earlier price today's.`;
+  return null;
+}
+
 /** The age in days of the newest line about this crop, or null if there is none. */
 export function newestAge(pageText: string, item: string, now = new Date()): number | null {
-  const names = namesOf(item);
   let newest: number | null = null;
   for (const line of pageText.split("\n")) {
-    if (!/\d/.test(line) || !names.some((name) => hasWords(firstCell(line), name))) continue;
+    if (!/\d/.test(line) || !startsWithCrop(firstCell(line), item)) continue;
     const age = ageInDays(line, now);
     if (age !== null && age >= 0 && (newest === null || age < newest)) newest = age;
   }
@@ -205,6 +242,7 @@ export async function currentPricePage(
   item: string,
   open: Open = openPage,
   now = new Date(),
+  goal = "",
 ): Promise<PricePage | null> {
   const names = namesOf(item);
   if (!names.length) return null;
@@ -227,13 +265,13 @@ export async function currentPricePage(
     },
     {
       url: statePage(place.state),
-      note: `No mandi near ${place.name} has reported ${item} in the last ${CURRENT_DAYS} days. This page has today's usual price in ${place.state}. Its first column of prices, "Vegetable Price", is the market price per kg. Its second, "Retail Price", is what shops charge, from the lower to the higher number. Use only the row called ${item} and nothing more, not one for another kind such as big or small, and call it just ${item}. Give both prices, like this: market price ₹A per kg, retail ₹B to ₹C per kg. Never call the first one retail. Give the date, and say it is the usual price in ${place.state}, not only in ${place.name}. Quote the page's title, its date, the column headings and the row.`,
-      good: (text) =>
-        text.split("\n").some((line) => names.some((name) => hasWords(firstCell(line), name)) && /₹/.test(line)),
+      note: `This is the usual price in ${place.state}, not a local quote. Use the exact crop row, the date, state and unit. The first column is the market price. The second is the shop's retail range. ${retail(goal) ? "Give only the retail range." : "Give both prices with their labels."}`,
+      good: (text) => !!statePriceAnswer(item, text, place.state, goal, now),
     },
   ];
   // Without a district only the state's page can be found.
-  if (!place.district) choices.splice(0, 2);
+  if (wholesale(goal)) choices.pop();
+  if (!place.district || retail(goal)) choices.splice(0, 2);
   const pages = choices.map((choice) => open(choice.url, choice.good).catch((): Opened => ({ text: "" })));
   // A nearer market is better, but not worth a long wait once a price of the state is ready.
   const began = Date.now();
@@ -268,28 +306,43 @@ export async function currentPricePage(
 }
 
 /** The state's usual price of one vegetable, word for word from its row. No model has to copy the columns. */
-export function statePriceAnswer(item: string, text: string): { answer: string; quotes: string[] } | null {
+export function statePriceAnswer(
+  item: string,
+  text: string,
+  expectedState = "",
+  goal = "",
+  now?: Date,
+): { answer: string; quotes: string[] } | null {
   const lines = text.split("\n").map((line) => line.replace(/\s+/g, " ").trim());
   const title = lines.find((line) => /^[A-Z][A-Za-z ]{2,44} today['’]s vegetable price$/i.test(line));
   const heading = lines.find((line) => VEGETABLE_HEADING.test(line) && line.length < 80);
-  const date = /\b(\d{1,2})[/ -]([A-Z][a-z]{2})[a-z]*[/ -,]+(20\d{2})\b|\b([A-Z][a-z]+) (\d{1,2}), (20\d{2})\b/;
-  const day = lines.map((line) => date.exec(line)).find(Boolean);
+  const dates = lines.filter((line) => !!stateDate(line));
+  const day = dates[0];
   const names = namesOf(item);
   const rows = lines
     .map(vegetableRow)
     .filter((row) => row !== null)
     .filter((row) => names.includes(stem(row.item.replace(/\(.*?\)/g, ""))));
   const [row] = rows;
-  if (!title || !heading || !day || !row || rows.length !== 1) return null;
+  if (!title || !heading || !day || !row || rows.length !== 1 || wholesale(goal)) return null;
   const state = title.replace(/ today['’]s vegetable price$/i, "");
-  const when = day[1] ? `${Number(day[1])} ${day[2]} ${day[3]}` : `${day[5]} ${day[4]} ${day[6]}`;
+  if (expectedState && label(state) !== label(expectedState)) return null;
+  if (new Set(dates.map(stateDate)).size > 1) return null;
+  const iso = stateDate(day)!;
+  const age = ageInDays(iso, now);
+  if (now && (age === null || age < 0 || age > CURRENT_DAYS)) return null;
+  const when = new Date(iso).toLocaleDateString("en-GB", {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+  const range = `${rupees(row.low)} to ${rupees(row.high)} per kg`;
   return {
-    answer:
-      `On ${when}, the usual market price of ${item} in ${state} state is ${rupees(row.market)} per kg, and shops charge ${rupees(row.low)} to ${rupees(row.high)} per kg retail.`.replace(
-        /, and shops charge (.*) per kg retail\.$/,
-        ". The retail price in shops is $1 per kg.",
-      ),
-    quotes: [title, day[0], heading, row.row],
+    answer: retail(goal)
+      ? `On ${when}, the usual retail price of ${item} in ${state} state was ${range}.`
+      : `On ${when}, the usual market price of ${item} in ${state} state is ${rupees(row.market)} per kg. The retail price in shops is ${range}.`,
+    quotes: [title, day, heading, row.row],
   };
 }
 

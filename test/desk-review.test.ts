@@ -290,6 +290,8 @@ test("draft handoff, call evidence timings, language switch and callback choice 
     await page.click("#typing .send");
     await page.waitForSelector("#mute:enabled");
     send({ type: "caller", text: "PM-KISAN" });
+    await page.waitForSelector("#signal-origin:visible");
+    assert.match(await page.innerText("#signal-origin"), /acknowledgment/);
     send({ type: "language", language: "en" });
     send({
       type: "proof",
@@ -329,4 +331,145 @@ test("draft handoff, call evidence timings, language switch and callback choice 
   } finally {
     await close();
   }
+});
+
+// No browser permission prompt or real audio device. Feed the actual PCM
+// handler and mock playback events while the page uses its production socket code.
+async function syntheticMic() {
+  const desk = await preview(false);
+  const { page } = desk;
+  await page.evaluate(() => {
+    const status = document.body.dataset;
+    status.opens = status.stops = "0";
+    const track = { stop: () => (status.stops = String(Number(status.stops) + 1)) };
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      value: async () => {
+        status.opens = String(Number(status.opens) + 1);
+        if (status.denied) throw new DOMException("Denied", "NotAllowedError");
+        if (status.pending) await new Promise((resolve) => document.addEventListener("grant", resolve, { once: true }));
+        return { getTracks: () => [track], getAudioTracks: () => [track] };
+      },
+    });
+    let now = 10000;
+    Object.defineProperty(performance, "now", { value: () => now });
+    Object.assign(window, {
+      AudioContext: class {
+        constructor() {
+          status.context = "created";
+        }
+        resume() {}
+        close() {}
+        audioWorklet = { addModule() {} };
+        createAnalyser() {
+          return { frequencyBinCount: 128, getByteFrequencyData() {} };
+        }
+        createMediaStreamSource() {
+          return { connect() {} };
+        }
+      },
+      AudioWorkletNode: class {
+        port = { onmessage: (_event: { data: ArrayBuffer }) => {} };
+        constructor() {
+          document.addEventListener("utterance", () => {
+            const frame = new Int16Array(1600);
+            for (let i = 0; i < frame.length; i++) frame[i] = 5000 * Math.sin(i / 10);
+            this.port.onmessage({ data: frame.buffer });
+            for (let i = 0; i < 9; i++) {
+              now += 100;
+              this.port.onmessage({ data: new ArrayBuffer(3200) });
+            }
+          });
+        }
+      },
+    });
+    HTMLMediaElement.prototype.play = function () {
+      now += 100;
+      this.dispatchEvent(new Event("playing"));
+      this.dispatchEvent(new Event("ended"));
+      return Promise.resolve();
+    };
+  });
+  return desk;
+}
+
+test("reply clock includes recognition and excludes progress, with a clear fallback when audio is unclear", async (t) => {
+  const { page, send, close } = await syntheticMic();
+  t.after(close);
+  await page.click("#call");
+  await page.waitForSelector('#mute:text("Mute mic")');
+  await page.evaluate(() => document.dispatchEvent(new Event("utterance")));
+  send({ type: "caller", spoken: true, text: "Test question" });
+  send({ type: "audio", passing: true, mp3: "AA==" });
+  await page.waitForSelector('#signal-audio:text("1.0s")');
+  assert.equal(await page.innerText("#signal-answer"), "—");
+  assert.match(await page.innerText("#signal-origin"), /end of speech/);
+  send({ type: "audio", mp3: "AA==" });
+  await page.waitForSelector('#signal-answer:text("1.1s")');
+  send({ type: "caller", spoken: true, text: "A second question" });
+  await page.waitForSelector('#signal-origin:text("speech end unclear")');
+  assert.equal(await page.innerText("#signal-answer"), "—");
+});
+
+const outage = { type: "problem", code: "mic", retryable: true, message: "Never display provider details" };
+
+test("a permission grant after hang-up releases the stream before any audio processing", async (t) => {
+  const { page, sent, close } = await syntheticMic();
+  t.after(close);
+  await page.evaluate(() => (document.body.dataset.pending = "yes"));
+  await page.click("#call");
+  await page.waitForSelector('body[data-opens="1"]');
+  await page.click("#end");
+  await page.evaluate(() => document.dispatchEvent(new Event("grant")));
+  await page.waitForSelector('body[data-stops="1"]');
+  assert.equal(await page.getAttribute("body", "data-context"), null);
+  assert.ok(!sent.includes("mic_resume"));
+});
+
+test("temporary recognition outage retries once on the same microphone and then leaves typing available", async (t) => {
+  const { page, send, sent, close } = await syntheticMic();
+  t.after(close);
+  await page.click("#call");
+  await page.waitForSelector('#mute:text("Mute mic")');
+  send(outage);
+  await page.waitForSelector('#lcd-state:text("Reconnecting")');
+  await t.waitFor(() => sent.filter((s) => s === "mic_resume").length === 2, { timeout: 8000 });
+  send({ type: "recognition_ready" });
+  await page.waitForSelector('#lcd-text:text("repeat your question")');
+  assert.equal(await page.getAttribute("body", "data-opens"), "1");
+  send(outage);
+  await page.waitForSelector("#typing:visible");
+  assert.equal(await page.innerText("#mute"), "Use mic");
+  assert.equal(await page.getAttribute("body", "data-stops"), "1");
+  assert.match(await page.innerText("#log"), /Speech recognition is unavailable/);
+  assert.doesNotMatch(await page.innerText("#log"), /provider details/);
+  await page.fill("#say", "Can I type instead?");
+  await page.press("#say", "Enter");
+  await t.waitFor(() => sent.includes("text"), { timeout: 8000 });
+  await page.click("#mute");
+  await page.waitForSelector('#mute:text("Mute mic")');
+  send({ ...outage, retryable: false });
+  await page.waitForSelector('#mute:text("Use mic")');
+  assert.equal(await page.getAttribute("body", "data-stops"), "2");
+});
+
+test("muting cancels a pending retry, late events cannot reopen the mic and permission errors stay local", async (t) => {
+  const { page, send, sent, close } = await syntheticMic();
+  t.after(close);
+  await page.click("#call");
+  await page.waitForSelector('#mute:text("Mute mic")');
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 60_000));
+  send(outage);
+  await page.waitForSelector('#lcd-state:text("Reconnecting")');
+  await page.click("#mute");
+  await page.clock.fastForward(2000);
+  send({ type: "recognition_ready" });
+  send({ type: "ready" });
+  await page.evaluate(() => (document.body.dataset.denied = "yes"));
+  await page.click("#mute");
+  await page.waitForSelector('#lcd-text:text("browser permission")');
+  assert.equal(sent.filter((s) => s === "mic_resume").length, 1);
+  assert.equal(await page.getAttribute("body", "data-opens"), "2");
+  assert.equal(await page.getAttribute("body", "data-stops"), "1");
+  assert.equal(await page.innerText("#mute"), "Use mic");
 });

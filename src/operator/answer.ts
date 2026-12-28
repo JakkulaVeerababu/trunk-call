@@ -80,13 +80,6 @@ export function closestSaid(heard: string, said: string): string | null {
   return best;
 }
 
-/** The caller named its state or district, or their language is spoken there. */
-const meant = (place: Place, task: Task): boolean =>
-  !!task.home?.includes(place.state) ||
-  [place.state, place.district].some(
-    (part) => !!part && sound(`${task.goal} ${task.words ?? ""}`).includes(sound(part)),
-  );
-
 /** What people call a state in one breath. */
 const SHORT_STATES: Record<string, RegExp> = {
   "Andhra Pradesh": /\bandhra\b|\bA\.?P\b/,
@@ -98,6 +91,32 @@ const SHORT_STATES: Record<string, RegExp> = {
   Uttarakhand: /\buttaranchal\b/i,
   Chhattisgarh: /\bchh?att?isgarh\b/i,
 };
+
+const inState = (words: string, state: string) =>
+  !!state &&
+  (sound(words).includes(sound(state)) || !!SHORT_STATES[state]?.test(words.replace(/\bandhra\b/gi, "andhra")));
+
+/** A language or a market that reports prices can rank suggestions. Neither identifies the caller's village. */
+function narrowPlaces(places: Place[], words: string): Place[] {
+  const states = places.filter((place) => inState(words, place.state));
+  const candidates = states.length ? states : places;
+  const districts = candidates.filter(
+    (place) =>
+      place.district && sound(place.name) !== sound(place.district) && sound(words).includes(sound(place.district)),
+  );
+  return districts.length ? districts : candidates;
+}
+
+interface Prepared extends Task {
+  clarify?: string;
+}
+
+function whichPlace(places: Place[]): string {
+  const states = new Set(places.map((place) => place.state));
+  const area = states.size > 1 ? "state" : "district";
+  const names = [...new Set(places.map((place) => place[area]))];
+  return `Which ${area} is ${places[0]!.name} in${names.length === 2 ? ", " + names.join(" or ") : ""}?`;
+}
 /** The model may guess a state for a name that it does not know. That counts only if the caller could mean it. */
 const likelyState = (state: string, heard: string, task: Task): boolean =>
   !task.home?.length ||
@@ -107,7 +126,7 @@ const likelyState = (state: string, heard: string, task: Task): boolean =>
   !!townNamed(heard, state, task.words, task.home);
 
 /** Works out where to start: the real spelling of the place, a page that worked before, or a web search. */
-export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal): Promise<Task> {
+export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal): Promise<Prepared> {
   signal?.throwIfAborted();
   const ready = { ...task };
   if (task.train?.train && asksWhereNow(task.goal)) {
@@ -237,36 +256,27 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
       }
     }
     if (places[0]) {
-      if (task.state && !meant(places[0], task))
-        places = places.toSorted((a, b) => Number(b.state === task.state) - Number(a.state === task.state));
+      const evidence = task.words?.trim() || task.said?.trim() || task.goal;
+      places = narrowPlaces(places, evidence);
       ready.places = places;
       ready.search = task.search.replace(heard, places[0]!.name);
+      if (places.some((place) => place.state !== places[0]!.state)) {
+        return { ...ready, state: "", clarify: whichPlace(places) };
+      }
+      if (task.state && inState(evidence, task.state) && sound(task.state) !== sound(places[0]!.state)) {
+        return { ...ready, state: "", clarify: "Which district and state is that place in?" };
+      }
+      ready.state = places[0]!.state;
     }
   }
   // Which page has a current price changes from day to day, so it is worked out each time.
   if (ready.places?.[0] && task.item && PRICE_SITES.has(task.siteId)) {
     const first = ready.places[0];
-    let page = await deps.findPrice(first, task.item).catch(() => null);
+    const page = await deps.findPrice(first, task.item, undefined, undefined, task.goal).catch(() => null);
     if (signal?.aborted) {
       await page?.browser?.close();
       signal.throwIfAborted();
     }
-    // Two states can have a place of that name. If the first has no market of its own, the other one is probably meant.
-    const other =
-      !meant(first, task) && (!page || page.url === statePage(first.state))
-        ? ready.places.find((one) => one.state !== first.state)
-        : undefined;
-    const market = other && !signal?.aborted ? await deps.findPrice(other, task.item).catch(() => null) : null;
-    if (signal?.aborted) {
-      await Promise.all([page?.browser?.close(), market?.browser?.close()]);
-      signal.throwIfAborted();
-    }
-    if (other && market && market.url !== statePage(other.state)) {
-      void page?.browser?.close();
-      page = market;
-      ready.places = [other, ...ready.places.filter((one) => one !== other)];
-      ready.goal = `${task.goal} The caller means ${other.name} in ${other.district} district, ${other.state}, so name the state.`;
-    } else void market?.browser?.close();
     const { item } = task;
     // The usual price of a state is the same for all its villages. A market is not.
     const [chosen] = ready.places;
@@ -276,8 +286,10 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
       ready.places.some((one) => one.state === chosen!.state && one.district !== chosen!.district) &&
       !sound(`${task.goal} ${task.words ?? ""}`).includes(sound(chosen!.district)) &&
       !townNamed(chosen!.name, chosen!.state, task.words, task.home);
-    if (twin)
-      ready.goal = `${ready.goal} Several places are called ${chosen!.name}. This price is for the one in ${chosen!.district} district, so name that district.`;
+    if (twin) {
+      await page.browser?.close();
+      return { ...ready, clarify: whichPlace(ready.places) };
+    }
     return page
       ? {
           ...ready,
@@ -285,7 +297,7 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
           hint: page.note,
           ...(page.browser ? { page: page.browser } : {}),
           ...(page.url.startsWith("https://vegetablemarketprice.com/")
-            ? { read: (text: string) => statePriceAnswer(item, text) }
+            ? { read: (text: string) => statePriceAnswer(item, text, first.state, task.goal, new Date()) }
             : {}),
         }
       : ready;
@@ -296,7 +308,9 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
     !!best &&
     rest.some((one) => one.state === best.state && one.district !== best.district) &&
     !sound(`${task.goal} ${task.words ?? ""}`).includes(sound(best.district));
-  if (task.siteId === "villageweather" && ready.places?.[0] && !undecided) {
+  if (undecided && ready.places && (task.siteId === "villageweather" || hospital))
+    return { ...ready, clarify: whichPlace(ready.places) };
+  if (task.siteId === "villageweather" && ready.places?.[0]) {
     const page = await deps.findForecast(ready.places[0], signal).catch(() => null);
     if (signal?.aborted) {
       await page?.browser.close();
@@ -322,6 +336,7 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
           : deps.findTown(task.local ?? "", listed.state, undefined, signal).catch(() => null));
     signal?.throwIfAborted();
     if (town) {
+      if (ready.assumed && sound(town.name) !== sound(ready.assumed.split(" in ")[0]!)) delete ready.assumed;
       ready.places = [
         town,
         ...ready.places.filter(
@@ -423,7 +438,8 @@ export async function answerTask(
     hooks.signal,
     AbortSignal.timeout(Math.floor(Math.min(web ? 25_000 : 20_000, duration))),
   ]);
-  let ready: Task;
+  let ready: Prepared;
+  let waiting = 0;
   try {
     ready = await bounded(prepare(task, deps, setup), setup, (late) => void late.page?.close());
   } catch (error) {
@@ -434,7 +450,48 @@ export async function answerTask(
     // A slow directory must not consume the time reserved for reading the actual page.
     ready = { ...task };
   }
-  ready.timeoutMs = duration - (Date.now() - began);
+  let clarified = false;
+  if (ready.clarify && ready.places?.length) {
+    const start = Date.now();
+    const reply = await bounded(hooks.ask(ready.clarify), hooks.signal);
+    waiting = Date.now() - start;
+    hooks.signal.throwIfAborted();
+    const selected = narrowPlaces(ready.places, reply);
+    const first = selected[0]!;
+    const unclear = "I couldn't confirm which place you meant. Please give the village, district and state together.";
+    if (
+      selected.some((one) => one.state !== first.state || one.district !== first.district) ||
+      !(inState(reply, first.state) || (first.district && sound(reply).includes(sound(first.district))))
+    )
+      return { status: "failed", reason: unclear, steps: 0 };
+    const remaining = duration - (Date.now() - began - waiting);
+    if (remaining <= 0) return { status: "failed", reason: "The lookup timed out before a page was ready.", steps: 0 };
+    // Reuse the directory answer. Never re-rank the other states or charge time spent waiting for the caller.
+    const resume = AbortSignal.any([hooks.signal, AbortSignal.timeout(Math.floor(Math.min(20_000, remaining)))]);
+    try {
+      ready = await bounded(
+        prepare(
+          {
+            ...task,
+            state: first.state,
+            words: reply,
+            goal: `${task.goal} The caller confirmed ${first.name}, ${first.district}, ${first.state}.`,
+          },
+          { ...deps, findPlaces: async () => selected },
+          resume,
+        ),
+        resume,
+        (late) => void late.page?.close(),
+      );
+    } catch (error) {
+      hooks.signal.throwIfAborted();
+      if (!resume.aborted) throw error;
+      return { status: "failed", reason: "The lookup timed out before a page was ready.", steps: 0 };
+    }
+    if (ready.clarify) return { status: "failed", reason: unclear, steps: 0 };
+    clarified = true;
+  }
+  ready.timeoutMs = duration - (Date.now() - began - waiting);
   if (web && !ready.start && !ready.leads?.length) {
     await ready.page?.close();
     return {
@@ -447,7 +504,7 @@ export async function answerTask(
     await ready.page?.close();
     return { status: "failed", reason: "The lookup timed out before a page was ready.", steps: 0 };
   }
-  let asked = false;
+  let asked = clarified;
   const result = await runTask(
     ready,
     {

@@ -240,8 +240,9 @@
         <div><dt>Evidence</dt><dd id="signal-fact">—</dd></div>
         <div><dt>Sources</dt><dd id="signal-count">—</dd></div>
       </dl>
+      <small id="signal-origin"></small>
       <div id="signal-source"></div>
-      <details><summary>How timing works</summary><p>Times start when this device receives the recognized question. First audio includes progress. Reply audio starts with the first spoken response or follow-up question after any progress messages. Evidence measures when a source arrives. Cost estimates cover the whole call.</p></details>
+      <details><summary>How timing works</summary><p>For speech, the browser estimates when you finished speaking from microphone levels. If unclear, timing starts when the transcript arrives. Typed questions start at acknowledgment. First audio includes progress. Reply audio starts when the first response or follow-up question plays, excluding progress. Evidence measures when a source arrives. Cost estimates cover the whole call.</p></details>
     </section>
     <div class="callback-ticket" aria-live="polite">
       <span class="ticket-label">Browser callback</span>

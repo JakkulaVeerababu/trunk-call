@@ -25,11 +25,15 @@ export async function lineSettings(
   };
   const { items = [] } = await read("?limit=100");
   const answering = (items as Json[]).filter(
-    (item) => item.channel_direction !== "outbound" && item.status !== "paused",
+    (item) => ["inbound","inbound_outbound"].includes(item.channel_direction) && item.status === "active",
   );
   if (answering.length !== 1)
     throw new Error(`Expected one active line that answers calls, and found ${answering.length}.`);
   const line = await read(`/${encodeURIComponent(answering[0]!.deployment_id)}`);
+  if (line.status !== "active" || line.channel_direction !== answering[0]!.channel_direction ||
+      line.deployment_id !== answering[0]!.deployment_id || !/^[1-9]\d{0,8}$/.test(String(line.app_version)) ||
+      line.connection_configs?.length !== 1)
+    throw new Error("The deployment must have one active inbound connection and a published version.");
   const connection: Json = line.connection_configs?.[0] ?? {};
   const number = connection.agent_phone_number ?? connection.phone_numbers?.[0] ?? answering[0]!.phone_numbers?.[0];
   if (!connection.connection_id || !number || !line.app_id || !line.app_version)

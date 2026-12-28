@@ -37,7 +37,7 @@ import {
   moreThanScheme,
   wantsMoreThanGoodbye,
 } from "./operator/gate.ts";
-import { knownName } from "./operator/known-names.ts";
+import { repairPerson } from "./operator/known-names.ts";
 import {
   type BoardAsk,
   boardAsk,
@@ -48,6 +48,7 @@ import {
   contestPage,
   readBoard,
 } from "./operator/leaderboard.ts";
+import { operatorReply, weatherFollowUp } from "./operator/local-operator.ts";
 import { englishLetters } from "./operator/letters.ts";
 import {
   advantageDraft,
@@ -94,6 +95,7 @@ import { ANY_SITE, findSite, SITES } from "./operator/sites.ts";
 import { sound } from "./operator/sound.ts";
 import { misspoken, otherTongue } from "./operator/spoken.ts";
 import { twoQuestions } from "./operator/two-questions.ts";
+import { CALLBACK_ONLY, phoneTime, savePhoneTime } from "./phone-time.ts";
 import { CHECK_AGAIN_MINUTES, reminderReply } from "./reminder-reply.ts";
 import { type Replay, saveReplay, Tape } from "./replay.ts";
 import { chat, type Message, type Tool } from "./sarvam/chat.ts";
@@ -123,7 +125,8 @@ export type CallEvent =
   | { type: "callback_offer"; state: "available" | "accepted" | "declined" | "closed" }
   | { type: "ready"; language: string }
   | { type: "partial"; text: string }
-  | { type: "caller"; text: string }
+  | { type: "caller"; text: string; spoken?: true }
+  | { type: "recognition_ready" }
   /** `passing` words fill a wait. They need not be said once something newer is ready. */
   /** `result` words are what a lookup found, so they are never dropped before the caller heard them. `turn` is the sentence they answer. */
   /** `soon` ones fill a wait too, but are worth saying at once. */
@@ -150,7 +153,7 @@ export type CallEvent =
   | ({ type: "proof"; official: boolean | null; support: number | null; steps: number; canReplay: boolean } & Evidence &
       Assessment)
   | { type: "meter"; rupees: number; byProduct: Record<string, number> }
-  | { type: "problem"; code: "voice" | "mic" | "lookup" | "turn"; message: string }
+  | { type: "problem"; code: "voice" | "mic" | "lookup" | "turn"; message: string; retryable?: true }
   | { type: "watches"; watches: ReturnType<Keeper["history"]> }
   | { type: "replay"; id: string }
   | { type: "ended"; reason: string };
@@ -612,6 +615,8 @@ export class Call {
   private language: Language;
   private emit: (event: CallEvent) => void;
   private listener: Listener | null = null;
+  private recognitionPaused = false;
+  private recognitionRetried = false;
   private history: Message[];
   private session = crypto.randomUUID();
   private pending: Pending | null = null;
@@ -796,10 +801,19 @@ export class Call {
     });
   }
 
+  /** A late frame after a failed handshake must never start another paid connection. */
+  resumeMic(): void {
+    this.recognitionPaused = false;
+  }
+
   /** Microphone audio: 16 kHz mono 16-bit PCM. */
   hear(pcm: Buffer): void {
-    if (this.ended || pcm.length === 0 || pcm.length > 32_000) return;
-    this.listener ??= this.openListener();
+    if (this.ended || this.recognitionPaused || pcm.length === 0 || pcm.length > 32_000) return;
+    try {
+      this.listener ??= this.openListener();
+    } catch {
+      return this.recognitionFailed(false);
+    }
     this.listener.send(pcm);
     this.inCall(() => recordSpeechSeconds(pcm.length / 32_000));
     this.clip.push(pcm);
@@ -849,7 +863,7 @@ export class Call {
 
   private react(words: string, spoken: boolean, own: AbortController, answeringCompletion: boolean): void {
     if (this.playing || this.voiceJobs) this.interrupt();
-    this.emit({ type: "caller", text: words });
+    this.emit({ type: "caller", text: words, ...(spoken ? { spoken } : {}) });
     const audio = spoken && this.clip.length ? Buffer.concat(this.clip) : null;
     this.clip = [];
     this.clipBytes = 0;
@@ -1344,6 +1358,10 @@ export class Call {
 
   /** The words so far have been read out, for a call where something else speaks them. */
   delivered(): void {
+    // A subsequent transcript may extend a fragment or be a fresh request.
+    // Confirmed reminders now require explicit cancellation in either case.
+    if (this.mark) for (const watch of this.waiting())
+      if (watch.kind === "reminder") this.mark.watches.add(watch.id);
     if (this.untold === "worded") this.untold = "no";
     this.unheard = this.unheard.filter((one) => !one.worded);
   }
@@ -1373,8 +1391,23 @@ export class Call {
     currentMeter.run(this.meter, run);
   }
 
+  private recognitionFailed(temporary: boolean): void {
+    const retryable = temporary && !this.recognitionRetried;
+    if (retryable) this.recognitionRetried = true;
+    this.recognitionPaused = true;
+    this.clip = [];
+    this.clipBytes = 0;
+    this.emit({
+      type: "problem",
+      code: "mic",
+      message: "Speech recognition is unavailable. Type your question or press Use mic to try again.",
+      ...(retryable ? { retryable } : {}),
+    });
+  }
+
   private openListener(): Listener {
     return new Listener(this.language, {
+      onOpen: () => this.emit({ type: "recognition_ready" }),
       onPartial: (text) => {
         this.emit({ type: "partial", text });
         // A clear command cuts in immediately. Otherwise require two words to filter out coughs.
@@ -1387,12 +1420,7 @@ export class Call {
       },
       onFinal: (text) => this.heard(text, true),
       onSpeechStart: () => {},
-      onError: () =>
-        this.emit({
-          type: "problem",
-          code: "mic",
-          message: "I couldn’t hear you. You can type your question or try the microphone again.",
-        }),
+      onError: (_, retryable) => this.recognitionFailed(retryable),
       onClose: () => (this.listener = null),
     });
   }
@@ -1509,7 +1537,7 @@ export class Call {
         const mp3 = await audio;
         if (round === this.speechRound) this.voiceJobs--;
         if (mp3 && round === this.speechRound)
-          this.emit({ type: "audio", mp3, ...(passing ? { passing: true as const } : {}) });
+          this.emit({ type: "audio", mp3, ...(passing || ahead ? { passing: true as const } : {}) });
         this.reportCost();
       });
     }
@@ -1650,6 +1678,40 @@ export class Call {
       this.later = this.later.filter((one) => left(one));
     }
     if (!this.task && !this.extras.letter) {
+      // A plain request for a call at a time is complete in itself. Never let it
+      // take the place of an active lookup, a pending form or a deferred answer.
+      const { owner, keeper } = this.extras;
+      if (
+        owner?.kind === "phone" &&
+        keeper &&
+        !this.pending &&
+        !this.form &&
+        !this.deferred &&
+        !waited &&
+        !this.later.length &&
+        !this.extras.deliveryId &&
+        ["te", "hi", "en"].includes(this.language.id)
+      ) {
+        const scheduled = keeper.of(owner).filter(
+          (one) => one.kind === "reminder" && one.about === CALLBACK_ONLY && one.state === "waiting" && !one.pausedUntil,
+        );
+        const request = phoneTime(words, Date.now(), scheduled.length === 1 ? scheduled[0]!.nextAt : undefined);
+        if (request) {
+          if (signal.aborted || this.stale()) return;
+          this.emit({ type: "private" });
+          const result = await savePhoneTime(request, keeper, owner, this.language.id);
+          if (signal.aborted || this.stale()) return;
+          if (result.saved) {
+            this.promised++;
+            this.schemeReminders.clear();
+            this.reportWatches();
+          }
+          this.history.push({ role: "assistant", content: result.text });
+          await this.say(result.text);
+          if (result.saved && request.hangUp && !this.stale()) this.end("The caller finished.");
+          return;
+        }
+      }
       this.clearDeferred();
       // A scheme name can be the subject of a reminder rather than a lookup.
       // Only the validated response, never the caller's details, enters history.
@@ -1767,7 +1829,24 @@ export class Call {
         if (report.proof) this.emitProof(report.proof, 0);
         return this.shortReply(report.en, report.te, report.hi);
       }
-      const direct = quickTask(words);
+      const local = !this.form && !this.pending && !this.secret && !this.extras.deliveryId && operatorReply(words,this.language.id);
+      if(local) {
+        this.history.push({role:"user",content: words},{role:"assistant",content:local});
+        this.said=[];
+        this.letters=[];
+        this.lastResult=local;
+        this.replay=null;
+        this.recentAnswer=undefined;
+        this.begun(null);
+        await this.say(local,true);
+        return;
+      }
+      const recent = this.recentAnswer;
+      const direct = quickTask(words) ?? (
+        recent && !this.secret && !this.form && this.lastResult && last?.role==="assistant" &&
+        last.content===this.lastResult && Date.now() >= recent.at && Date.now()-recent.at<120_000
+          ? weatherFollowUp(words,recent.goal) : null
+      );
       if (direct) {
         this.history.push({ role: "user", content: words });
         this.keep(words);
@@ -2139,11 +2218,11 @@ export class Call {
       toEnglish(request, this.language).catch(() => request),
       second ? isNew([request, ...queued]) : [],
       call.name === "look_up" && !second && !waited?.alone ? twoQuestions(words) : null,
-      call.name === "look_up" ? knownName(words, request, signal).catch(() => null) : null,
+      call.name === "look_up" ? repairPerson(words, request, signal).catch(() => null) : null,
     ]);
-    if (famous) {
-      goal = `Who is ${famous}?`;
-      args = { site_id: "wikipedia", topic: famous, goal };
+    if (famous && "name" in famous) {
+      goal = famous.goal;
+      args = { site_id: "wikipedia", topic: famous.name, goal };
     }
     if (two && !this.ended && !signal.aborted) {
       // The model took both for one question. Its goal stays if that is only about the first one.
@@ -2166,6 +2245,7 @@ export class Call {
     if (this.ended || signal.aborted) return;
     if (second && apart.every(Boolean)) this.wait(second, true);
     if (call.name === "look_up" && ABOUT_US.test(goal)) return this.respond(WHO_WE_ARE);
+    if (famous && "question" in famous && !two) return this.respond(famous.question);
     const standingAsked = call.name === "look_up" ? boardAsk(goal) : null;
     if (standingAsked) {
       void this.leaderboard(standingAsked).catch((error) => this.trouble(error));

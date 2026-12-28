@@ -648,6 +648,7 @@ function begin(client: WebSocket, request: IncomingMessage, hello: Hello, lang: 
         send({ type: "problem", code: "keypad", message: "That question has closed. Please ask again." });
     } else if (message.type === "text" && typeof message.text === "string") call.heard(message.text, false);
     else if (message.type === "playback") call.playback(message.playing === true);
+    else if (message.type === "mic_resume") call.resumeMic();
     else if (message.type === "save_replay")
       void call.saveReplay().catch(() => {
         send({ type: "problem", code: "replay", message: "I couldn’t save this replay. Please try again." });

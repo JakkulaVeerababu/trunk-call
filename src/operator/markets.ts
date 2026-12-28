@@ -12,6 +12,7 @@ import {
   marketSpelling,
   QUINTAL,
   rupees,
+  stateDate,
   VEGETABLE_HEADING,
   vegetableRow,
 } from "./market-data.ts";
@@ -97,21 +98,6 @@ const MAX_AGE = 3;
 function recent(date: string, now: Date) {
   const age = ageInDays(date, now);
   return age !== null && age >= 0 && age <= MAX_AGE;
-}
-
-/** The state site's date picker and page heading use different formats. */
-function stateDate(line: string): string | null {
-  const text = line.trim().replace(/^Select Date:\s*<?\s*/i, "");
-  const long = /^([a-z]{3,9}) (\d{1,2}),? (20\d\d)$/i.exec(text);
-  const short = /^(\d{1,2})\/([a-z]{3})\/(20\d\d)$/i.exec(text);
-  const month = long?.[1] ?? short?.[2],
-    day = long?.[2] ?? short?.[1],
-    year = long?.[3] ?? short?.[3];
-  if (!month || !day || !year) return null;
-  const date = new Date(`${day} ${month} ${year} UTC`);
-  if (date.getUTCDate() !== Number(day)) return null;
-  const expected = date.toLocaleString("en-US", { timeZone: "UTC", month: month.length === 3 ? "short" : "long" });
-  return month.toLowerCase() === expected.toLowerCase() ? date.toISOString().slice(0, 10) : null;
 }
 
 interface Offer extends MandiRow {

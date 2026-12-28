@@ -528,6 +528,8 @@ test("the settings for ringing are found from three values, without placing a ca
   await assert.rejects(lineSettings("key", "org", "work", sarvam({ key: 401 }).get), /did not accept the key/);
   await assert.rejects(lineSettings("key", "org", "work", sarvam({ probe: 403 }).get), /not place calls/);
   await assert.rejects(lineSettings("key", "org", "work", sarvam({ items: [] }).get), /found 0/);
+  for (const status of ["failed","pending","inactive","paused"])
+    await assert.rejects(lineSettings("key","org","work",sarvam({items:[{...line,status}]}).get),/found 0/);
   await assert.rejects(
     lineSettings(
       "key",

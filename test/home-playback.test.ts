@@ -49,6 +49,14 @@ test("a saved Telugu question plays its answer, supports keyboard replay and rec
       a.currentTime = a.duration - 0.12;
     });
   await page.goto(origin);
+  const checkLinks = async (language: string) => {
+    const target = "/keypad.html?lang=" + language;
+    for (const selector of [".headrow .open", "#go-live", "#use-language"])
+      assert.equal(await page.getAttribute(selector, "href"), target);
+    assert.equal(await page.getAttribute(".try-row a", "href"), target + "#tasks");
+  };
+  await page.waitForSelector("#hear:enabled");
+  await checkLinks("te");
   assert.match(await page.innerText(".intro p"), /confirm a callback/i);
   await page.locator("#hear").press("Enter");
   await playing("te");
@@ -86,6 +94,14 @@ test("a saved Telugu question plays its answer, supports keyboard replay and rec
   assert.ok(await audio.evaluate((a: HTMLAudioElement) => a.paused && !a.hasAttribute("src")));
   await page.locator("#language-list button").first().click();
   await playing("hi");
+  await checkLinks("hi");
   assert.ok(await page.locator("#demo").evaluate((d) => d.clientWidth >= d.scrollWidth - 1));
+  await page.evaluate(() =>
+    localStorage.setItem("trunk-call-preferences-v1", JSON.stringify({ consent: true, language: "kn" })),
+  );
+  await page.reload();
+  await page.waitForSelector("#hear:enabled");
+  await checkLinks("kn");
+  assert.equal(await page.innerText("#chosen"), "Kannada");
   assert.deepEqual(errors, []);
 });

@@ -26,6 +26,7 @@ import { type Advantage, advantageAlert, advantageKey, validAdvantage } from "./
 import { decisionSummary, finalReport } from "./operator/offer-words.ts";
 import { isProduct } from "./operator/prices.ts";
 import { schemeReminderMessage } from "./operator/scheme-reminder.ts";
+import { CALLBACK_ONLY, callbackOpening } from "./phone-time.ts";
 import { CHECK_AGAIN_MINUTES, MAX_CHECK_BACKS, reminderQuestion } from "./reminder-reply.ts";
 import { chat } from "./sarvam/chat.ts";
 import { yesNo } from "./sarvam/prism.ts";
@@ -315,6 +316,10 @@ function lookupDetails(task: Task): Task {
     ...(task.readOnlyWeb || isProduct(siteId, item ?? "") ? { readOnlyWeb: true } : {}),
   };
 }
+
+/** A phone callback at a chosen time, without a task to mark complete. */
+const callbackOnly = (w: Watch) =>
+  w.kind === "reminder" && w.owner.kind === "phone" && w.about === CALLBACK_ONLY && !w.handsetTrial && !w.demo;
 
 /** Keeps every promise to call back: checks websites on a schedule and rings when there is news. */
 export class Keeper {
@@ -774,6 +779,7 @@ export class Keeper {
     return (
       !!w &&
       w.kind === "reminder" &&
+      !callbackOnly(w) &&
       !w.demo &&
       !w.handsetTrial &&
       (w.state === "delivered" || (owner.kind === "phone" && w.state === "ringing" && !!w.news))
@@ -1033,6 +1039,7 @@ export class Keeper {
       return;
     }
     if (watch.kind === "reminder") {
+      if (callbackOnly(watch)) return this.tell(watch, callbackOpening("en"), {}, callbackOpening(watch.language));
       const message = `You asked me to remind you: ${watch.about.replace(/[.]+$/, "")}.`;
       if (watch.handsetTrial || watch.demo) return this.tell(watch, message, { proof: watch.proof });
       const again =
@@ -1436,7 +1443,7 @@ export class Keeper {
     }
     if (watch.kind === "daily" && (watch.rings >= MOST_RINGS[watch.owner.kind] || now > watch.due! + TOO_LATE_MS))
       return this.tomorrow(watch, (watch.missed ?? 0) + 1);
-    if (watch.rings >= (watch.checkBacks ? 1 : MOST_RINGS[watch.owner.kind])) {
+    if (watch.rings >= (watch.checkBacks || callbackOnly(watch) ? 1 : MOST_RINGS[watch.owner.kind])) {
       watch.state = "ended";
       this.record(watch, "No answer after the last attempt");
       return;
@@ -1447,7 +1454,8 @@ export class Keeper {
       return;
     }
     const phone = watch.owner.kind === "phone";
-    const oneShot = phone && (watch.condition?.test === "advantage" || !!watch.checkBacks || !!watch.briefing);
+    const oneShot =
+      phone && (callbackOnly(watch) || watch.condition?.test === "advantage" || !!watch.checkBacks || !!watch.briefing);
     if (watch.handsetTrial) {
       // Reserve the one permitted dial before I/O. An unknown provider response must never trigger a retry.
       if (watch.rings || watch.trialStarted !== undefined || !watch.deadline) return;

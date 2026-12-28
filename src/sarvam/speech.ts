@@ -91,12 +91,17 @@ async function readLine(file: URL, text: string, language: Language, signal?: Ab
 }
 
 export interface ListenerEvents {
+  onOpen?(): void;
   onPartial(text: string): void;
   onFinal(text: string): void;
   onSpeechStart(): void;
-  onError(message: string): void;
+  onError(message: string, retryable: boolean): void;
   onClose(): void;
 }
+
+// Auth, billing, rate limits and unrecognised provider errors require attention.
+// Only temporary connection failures qualify for a single browser retry.
+const temporaryStatus = (status?: number) => [408, 500, 502, 503, 504].includes(status ?? 0);
 
 /** Saaras: a live microphone stream to text. Audio is 16 kHz mono 16-bit PCM. */
 export class Listener {
@@ -119,13 +124,27 @@ export class Listener {
       headers: { "api-subscription-key": apiKey() },
       handshakeTimeout: 10_000,
     });
+    const failed = (retryable: boolean) => {
+      // One broken handshake can emit response, error and close in succession.
+      if (this.closed) return;
+      this.closed = true;
+      this.waiting = [];
+      this.socket.terminate();
+      events.onError("Speech recognition unavailable", retryable);
+      events.onClose();
+    };
+    this.socket.on("unexpected-response", (_request, response) => {
+      response.resume();
+      failed(temporaryStatus(response.statusCode));
+    });
     this.socket.on("open", () => {
       if (this.closed) return this.socket.terminate();
+      events.onOpen?.();
       for (const chunk of this.waiting.splice(0)) this.socket.send(chunk);
     });
     this.socket.on("message", (data) => {
       if (this.closed) return;
-      let message: { event?: string; text?: string; message?: string; is_fatal?: boolean };
+      let message: { event?: string; text?: string; status_code?: number };
       try {
         message = JSON.parse(data.toString());
       } catch {
@@ -136,26 +155,25 @@ export class Listener {
       if (message.event === "transcript.partial" && text) events.onPartial(text);
       else if (message.event === "transcript.final" && text) events.onFinal(text);
       else if (message.event === "vad.speech_start") events.onSpeechStart();
-      else if (message.event === "error") {
-        events.onError("Speech recognition unavailable");
-        if (message.is_fatal) this.socket.terminate();
-      }
+      else if (message.event === "error") failed(temporaryStatus(message.status_code));
     });
-    this.socket.on("error", () => {
-      if (!this.closed) events.onError("Speech recognition unavailable");
+    this.socket.on("error", (error: NodeJS.ErrnoException) => {
+      failed(
+        ["ECONNRESET", "EAI_AGAIN", "ETIMEDOUT", "EPIPE", "ENETUNREACH"].includes(error.code ?? "") ||
+          error.message === "Opening handshake has timed out",
+      );
     });
-    this.socket.on("close", () => {
-      if (!this.closed) events.onClose();
-      this.closed = true;
-    });
+    this.socket.on("close", (code) => failed([1006, 1011, 1012, 1013].includes(code)));
   }
 
   send(pcm: Buffer): void {
+    if (this.closed) return;
     if (this.socket.readyState === WebSocket.OPEN) this.socket.send(pcm);
     else if (this.socket.readyState === WebSocket.CONNECTING && this.waiting.length < 100) this.waiting.push(pcm);
   }
 
   close(): void {
+    if (this.closed) return;
     this.closed = true;
     this.waiting = [];
     if (this.socket.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ event: "end" }));

@@ -235,7 +235,7 @@ test("the map finds a village only when a single place can be meant", async () =
   assert.equal(await placeOnMap(["dommeru"], [], (() => assert.fail("no state to look in")) as never), null);
 });
 
-test("of two places with one name, a price comes from the one that has a market", async () => {
+test("a reporting market in one state cannot choose between two villages of the same name", async () => {
   const odisha = { name: "Gondal", district: "Koraput", state: "Odisha" },
     gujarat = { name: "Gondal", district: "Rajkot", state: "Gujarat" };
   const mandi = "https://mandibhavindia.in/en/mandi/gujarat/rajkot/gondal",
@@ -266,21 +266,22 @@ test("of two places with one name, a price comes from the one that has a market"
         },
       }),
     );
-    return { start: ready.start, goal: ready.goal, first: ready.places?.[0]?.state, asked, closed };
+    return { start: ready.start, clarify: ready.clarify, first: ready.places?.[0]?.state, asked, closed };
   };
   const found = await run({});
-  assert.deepEqual([found.start, found.first, found.closed], [mandi, "Gujarat", ["Odisha"]]);
-  assert.match(found.goal, /Gondal in Rajkot district, Gujarat, so name the state/);
+  assert.deepEqual([found.start, found.asked, found.closed], [undefined, [], []]);
+  assert.match(found.clarify!, /Which state.*Odisha or Gujarat/);
   assert.deepEqual(
     (await run({ goal: "Price of onion in Gondal, Odisha" })).asked,
     ["Odisha"],
     "the caller named the state",
   );
-  assert.deepEqual((await run({ home: ["Odisha"] })).asked, ["Odisha"], "their language is spoken there");
-  assert.deepEqual((await run({ state: "Gujarat" })).asked, ["Gujarat"], "the model knows the state");
+  assert.deepEqual((await run({ home: ["Odisha"] })).asked, [], "language alone is not enough");
+  assert.deepEqual((await run({ state: "Gujarat" })).asked, [], "a model's guess is not enough");
+  assert.deepEqual((await run({ words: "Gondal in Rajkot district" })).asked, ["Gujarat"]);
   const none = await run({}, [odisha, gujarat], false);
-  assert.deepEqual([none.start, none.first, none.closed], [state("odisha"), "Odisha", ["Gujarat"]]);
-  assert.deepEqual((await run({}, [gujarat, odisha])).asked, ["Gujarat"], "a market of its own needs no second look");
+  assert.deepEqual([none.start, none.asked, none.closed], [undefined, [], []]);
+  assert.deepEqual((await run({}, [gujarat, odisha])).asked, [], "independent of directory order");
 });
 
 test("when the post office list is silent, the village is found on the map instead", { timeout: 9000 }, async () => {

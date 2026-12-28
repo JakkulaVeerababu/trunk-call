@@ -306,6 +306,7 @@ test("phone path issues a code, saves an actual PM-KISAN reminder, shields the o
     "VOICE_ORG",
     "VOICE_WORKSPACE",
     "VOICE_AGENT",
+    "VOICE_AGENT_VERSION",
     "VOICE_CONNECTION",
     "VOICE_NUMBER",
     "VOICE_API_KEY",
@@ -315,6 +316,8 @@ test("phone path issues a code, saves an actual PM-KISAN reminder, shields the o
   keys.forEach((k) => {
     process.env[k] = secret;
   });
+  process.env.VOICE_AGENT_VERSION = "1";
+  process.env.PUBLIC_URL = "https://phone.example";
   t.after(() =>
     keys.forEach((k, i) => {
       if (previous[i]) process.env[k] = previous[i];

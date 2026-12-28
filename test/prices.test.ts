@@ -42,7 +42,7 @@ test("knows how old a price is, with its year", () => {
 test("an old mandi price is skipped for the district, then for the whole state", async () => {
   const pages = (district: string) => async (url: string) => ({
     text: url.includes("/today")
-      ? "\tBrinjal\t₹32\t₹35 - 42\t1kg"
+      ? "Andhra Pradesh today's Vegetable Price\n25/Dec/2026\nVegetable Price Retail Price Units\n\tBrinjal\t₹32\t₹35 - 42\t1kg"
       : url.endsWith("west-godavari")
         ? district
         : "Brinjal\tDommeru\t₹750\t30 March 2009",

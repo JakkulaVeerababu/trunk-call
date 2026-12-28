@@ -57,6 +57,52 @@ const languages = [
 ];
 const success = (r) => r.result === "Independent" || r.result === "With help";
 const received = (r) => r.channel === "Handset" && r.ring === "Acknowledged";
+const completed = (r) =>
+  success(r) && r.confirmation === "Confirmed" && (r.ring === "Not requested" || r.ring === "Acknowledged");
+
+// The caller validates the rows and consent before aggregation. No identifiers,
+// raw timings, per-attempt costs or language breakdowns leave this function.
+function timeEvidence(rows, field) {
+  const values = rows
+    .map((r) => Number(r[field]))
+    .filter((n) => n > 0)
+    .sort((a, b) => a - b);
+  const n = values.length;
+  return {
+    timed: n,
+    medianSeconds: n >= 5 ? Math.round((values[(n - 1) >> 1] + values[n >> 1]) * 50) / 100 : null,
+    p95Seconds: n >= 20 ? values[Math.ceil(n * 0.95) - 1] : null,
+  };
+}
+function costs(rows) {
+  const itemised = rows.filter((r) => Number.isSafeInteger(r.receiptPaise));
+  const finished = rows.filter(completed).length;
+  // Include the cost of unsuccessful attempts. An omitted receipt is unknown,
+  // whereas a checked receipt for zero paise is a genuine measurement.
+  return {
+    attempts: rows.length,
+    itemised: itemised.length,
+    completed: finished,
+    perCompletionPaise:
+      finished >= 5 && itemised.length === rows.length
+        ? Math.round(itemised.reduce((sum, r) => sum + r.receiptPaise, 0) / finished)
+        : null,
+  };
+}
+export function impactEvidence(rows) {
+  const finished = rows.filter(completed);
+  const verified = finished.filter((r) => r.checked === "Matches");
+  const calls = rows.filter((r) => r.channel === "Handset" && r.ring !== "Not requested");
+  return {
+    all: costs(rows),
+    verifiedIndependent: verified.filter((r) => r.result === "Independent").length,
+    verifiedAssisted: verified.filter((r) => r.result === "With help").length,
+    firstAudio: timeEvidence(rows, "audibleSeconds"),
+    usefulReply: timeEvidence(finished, "seconds"),
+    callbacks:
+      calls.filter((r) => ["Confirmed", "Not confirmed"].includes(r.confirmation)).length >= 5 ? costs(calls) : null,
+  };
+}
 
 function validateRow(task, row) {
   const callback = task === tasks[2];
@@ -143,18 +189,15 @@ export function reviewStudy(input) {
   const complete = rows.length === 30;
   const count = (f) => rows.filter(f).length;
   const financial = (r) => r.task !== tasks[2];
-  const callbacks = count((r) => !financial(r) && received(r));
+  const callbacks = count((r) => !financial(r) && received(r) && completed(r));
   const independent = count((r) => r.result === "Independent");
   const understood = count((r) => r.teachBack === "Understood" && success(r));
   const errors = count((r) => r.math === "Error");
   const checked = count((r) => r.math === "Correct") + errors;
   const billed = rows.filter((r) => r.receiptPaise !== null);
-  const values = rows
-    .filter((r) => r.seconds !== "" && Number(r.seconds) > 0)
-    .map((r) => Number(r.seconds))
-    .sort((a, b) => a - b);
-  const n = values.length;
-  const median = n >= 24 ? Math.round((values[(n - 1) >> 1] + values[n >> 1]) * 50) / 100 : null;
+  const impact = impactEvidence(rows);
+  const n = impact.usefulReply.timed;
+  const median = n >= 24 ? impact.usefulReply.medianSeconds : null;
   const verdict = (condition) => (!complete ? "Incomplete" : condition ? "Met" : "Missed");
   const goals = {
     independent: { count: independent, outOf: 30, minimum: 28, status: verdict(independent >= 28) },
@@ -189,6 +232,7 @@ export function reviewStudy(input) {
         ? "All internal targets met"
         : "Targets missed or evidence insufficient",
     goals,
+    impact,
     results: Object.fromEntries(
       ["Independent", "With help", "Unanswered", "Incorrect", "Disconnected"].map((result) => [
         result,
@@ -202,4 +246,16 @@ export function reviewStudy(input) {
     limits:
       "Observer-reported pilot. Ten acknowledged callbacks out of ten meet the sample goal only. This cannot establish a 95% population delivery rate.",
   };
+}
+
+// A private planning exercise only. Work in whole paise and round the full
+// projection up once, instead of multiplying a rounded per-task figure.
+export function sponsorEstimate(study, tasksWanted, budgetPaise) {
+  requireValid(Number.isSafeInteger(tasksWanted) && tasksWanted >= 1 && tasksWanted <= 10000);
+  requireValid(Number.isSafeInteger(budgetPaise) && budgetPaise >= 0 && budgetPaise <= 100000000);
+  const report = reviewStudy(study);
+  const { completed, itemised } = report.impact.all;
+  if (report.recorded !== report.planned || itemised !== report.planned || completed < 5) return null;
+  const projectedPaise = Math.ceil((report.receipts.totalPaise * tasksWanted) / completed);
+  return { projectedPaise, remainingPaise: budgetPaise - projectedPaise };
 }

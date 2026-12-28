@@ -10,8 +10,7 @@ export class DialLimit {
   constructor(path: URL | ":memory:") {
     this.path = path;
   }
-  take(limit: number, now = Date.now()): boolean {
-    if (!Number.isSafeInteger(limit) || limit < 1) return false;
+  private open() {
     if (!this.db) {
       if (this.path !== ":memory:") mkdirSync(new URL(".", this.path), { recursive: true });
       const db = new DatabaseSync(this.path);
@@ -20,12 +19,26 @@ export class DialLimit {
       );
       this.db = db;
     }
+    return this.db;
+  }
+  available(limit: number, now = Date.now()): boolean {
+    if (!Number.isSafeInteger(limit) || limit < 1) return false;
+    try {
+      const row = this.open().prepare("SELECT total FROM rings WHERE day=?").get(isoDay(now));
+      return !row || Number(row.total) < limit;
+    } catch {
+      return false;
+    }
+  }
+  take(limit: number, now = Date.now()): boolean {
+    if (!Number.isSafeInteger(limit) || limit < 1) return false;
     const day = isoDay(now);
-    const change = this.db
+    const db = this.open();
+    const change = db
       .prepare("INSERT INTO rings(day,total) VALUES(?,1) ON CONFLICT(day) DO UPDATE SET total=total+1 WHERE total<?")
       .run(day, limit);
     if (change.changes === 1) {
-      this.db.prepare("DELETE FROM rings WHERE day<?").run(isoDay(now - 7 * 86400_000));
+      db.prepare("DELETE FROM rings WHERE day<?").run(isoDay(now - 7 * 86400_000));
       return true;
     }
     return false;

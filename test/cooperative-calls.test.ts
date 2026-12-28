@@ -8,6 +8,45 @@ import { Cooperative, DeskError } from "../src/cooperative-store.ts";
 const mobile = "+919876543210",
   other = "+919876543211";
 const handle = () => randomBytes(32).toString("hex");
+
+test("a private voice handoff needs confirmation, a coordinator and a sourced reply before closure", (t) => {
+  const { a, b, c, view, change, connect } = fixture(t);
+  const call = connect(b);
+  assert.match(call("review price"), /member ID/);
+  call("no");
+  assert.equal(view(b).quota.used, 0);
+  call("review price");
+  assert.match(call("confirm"), /requested/);
+  assert.equal(view(b).quota.used, 1);
+  assert.equal(view(c).requests.length, 0);
+  const { id } = view(a).requests[0]!;
+  assert.throws(() => change(c, "takeReview", { id }), DeskError);
+  assert.throws(() => change(a, "reply", { id, reply: "Test" }), DeskError);
+  change(a, "takeReview", { id });
+  assert.match(call("my reviews"), /Under review/);
+  assert.throws(() => change(a, "reply", { id, reply: "Test", source: "1234567890" }), DeskError);
+  change(a, "reply", { id, reply: "Check again after noon", source: "Auction desk" });
+  assert.match(call("my reviews"), /Auction desk/);
+  assert.throws(() => change(c, "resolveReview", { id, consent: true }), DeskError);
+  assert.match(call("resolved"), /confirm/);
+  call("confirm");
+  assert.equal(view(a).requests[0]!.review, "resolved");
+  assert.equal(view(a).quota.used, 1);
+});
+
+test("human review respects private desk type, sensitive content, consent and deduplication", (t) => {
+  const { b, view, connect, change } = fixture(t);
+  const item = { topic: "Transport", note: "Is the truck leaving today" };
+  assert.throws(() => change(b, "review", item), DeskError);
+  assert.throws(() => change(b, "review", { ...item, note: "Call 9876543210", consent: true }), DeskError);
+  const telugu = connect(b, "te");
+  telugu("లారీ సహాయం");
+  telugu("confirm");
+  assert.equal(view(b).requests[0]?.topic, "Transport");
+  assert.throws(() => change(b, "review", { ...item, consent: true }), DeskError);
+  const group = fixture(t, true);
+  assert.throws(() => group.change(group.b, "review", { ...item, consent: true }), DeskError);
+});
 function fixture(t: TestContext, family = false, quota = 10) {
   let now = Date.parse("2026-12-26T00:00:00Z");
   const db = new Cooperative(":memory:", () => now);

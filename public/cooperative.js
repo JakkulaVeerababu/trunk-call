@@ -1,4 +1,5 @@
 const $ = (id) => document.getElementById(id);
+$("review").hidden = location.hash !== "#review";
 function make(tag, text = "", style = "") {
   const node = document.createElement(tag);
   node.textContent = text;
@@ -139,6 +140,7 @@ $("login").onsubmit = (event) => {
   event.preventDefault();
   if (busy) return;
   token = $("code").value.trim();
+  if (location.hash === "#review") page = "requests";
   send({ action: "view" });
 };
 $("refresh").onclick = () => send({ action: "view" }, "Desk refreshed.");
@@ -395,6 +397,41 @@ function requests(admin) {
   for (const r of view.requests) {
     const p = post(list, r.topic);
     p.append(info((admin ? r.member + " · " : "") + date(r.created)), make("p", r.note));
+    if (r.review) {
+      p.append(
+        notice(
+          "Human review · " +
+            {
+              requested: "Waiting for coordinator",
+              checking: "Being checked",
+              answered: "Reply ready",
+              resolved: "Member confirmed help",
+            }[r.review],
+        ),
+      );
+      if (admin && r.review === "requested")
+        p.append(action("Take this review", { action: "takeReview", id: r.id }, "Assigned to your desk."));
+      if (admin && r.review === "checking") {
+        const f = form(p, { action: "reply", id: r.id }, "Return answer", "Member can now read or hear your reply.");
+        f.field("reply", "What did you find?", "text", { max: 140 });
+        f.field("source", "Source or person’s role, without contact details", "text", { max: 70 });
+      }
+      if (r.reply)
+        p.append(make("p", r.reply), info("Coordinator’s source · " + r.source + " · " + date(r.reviewedAt)));
+      if (!admin) {
+        if (r.review === "answered")
+          p.append(
+            action(
+              "This helped",
+              { action: "resolveReview", id: r.id, consent: true },
+              "Thank you. Review closed.",
+              "Mark this review as helpful?",
+            ),
+          );
+        p.append(erase("request", r.id));
+      }
+      continue;
+    }
     if (r.reply) p.append(notice("Coordinator · " + r.reply));
     else if (admin) {
       const f = form(p, { action: "reply", id: r.id }, "Send reply", "Reply saved to this member’s desk.");
@@ -410,6 +447,28 @@ function requests(admin) {
       ),
     );
   else {
+    if (!view.family) {
+      side.append(make("h3", "Request human review"));
+      const review = form(
+        side,
+        { action: "review" },
+        "Request review",
+        "Sent privately. Check this desk for your reply.",
+      );
+      review.line(
+        "Ask your cooperative coordinator to verify a missing price or another decision. One sponsored request. No transcript is attached. Replies are not guaranteed.",
+      );
+      review.field("topic", "What needs checking?", "select", {
+        "Market price": "Market price",
+        Transport: "Transport",
+        "Buyer offer": "Buyer offer",
+        Harvest: "Harvest",
+        Scheme: "Scheme",
+      });
+      review.field("note", "Crop, area and question in words only", "text", { max: 140 });
+      review.field("consent", "Share these details and my member ID for up to 14 days.", "checkbox");
+      side.append(make("h3", "General question"));
+    }
     const f = form(side, { action: "request" }, "Ask for help", "Question sent. Check this desk later for the reply.");
     f.field("topic", "Topic", "select", {
       "Buyer offer": "Buyer offer",

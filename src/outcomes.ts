@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { impactEvidence } from "../public/field.study.js";
 import { isoDay } from "./when.ts";
 
 // Human observations only. No caller identifier, free text or synthetic attempt
@@ -80,7 +81,7 @@ export function observed(input: unknown) {
         (row.seconds !== "" && !success && row.result !== "Incorrect") ||
         (row.dropStage !== "Not recorded" && row.result !== "Disconnected") ||
         (row.dropStage === "Before audio" && row.audibleSeconds !== "") ||
-        (row.dropStage === "Before callback" && row.ring === "Not requested") ||
+        (row.dropStage === "Before callback" && ["Not requested", "Answered", "Acknowledged"].includes(row.ring)) ||
         (row.dropStage === "During callback" && !["Answered", "Acknowledged"].includes(row.ring)) ||
         (row.audibleSeconds !== "" && row.seconds !== "" && Number(row.audibleSeconds) > Number(row.seconds))
       )
@@ -121,6 +122,7 @@ export function observed(input: unknown) {
     median: medianSeconds(waits),
     ...(extended >= 5
       ? {
+          ...(asked >= 5 ? { impact: impactEvidence(input) } : {}),
           observations: {
             attempts: extended,
             heard: audible.length,

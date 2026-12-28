@@ -1,0 +1,19 @@
+[Unit]
+Description=Stage official market records for review
+ConditionPathExists=/etc/trunk-call-market.env
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=trunkweb
+Group=trunkweb
+EnvironmentFile=/etc/trunk-call-market.env
+WorkingDirectory=/opt/trunk-call-web
+ExecStart=/usr/bin/env node scripts/refresh-markets.ts
+UMask=0077
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/trunk-call-web/data
+TimeoutStartSec=100

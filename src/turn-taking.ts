@@ -32,7 +32,7 @@ export const PACE: Pace = {
   cue: 9000,
   laterCue: 20_000,
   together: 5000,
-  both: 12_000,
+  both: 2500,
 };
 
 const letters = (words: string): string =>

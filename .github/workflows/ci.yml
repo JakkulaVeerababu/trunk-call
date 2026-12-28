@@ -53,7 +53,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm test -- --test-shard=${{ matrix.part }}/4
+      # Node parses arguments following the file pattern as test arguments.
+      - run: node --test --test-shard=${{ matrix.part }}/4 "test/*.test.ts"
 
   callback:
     name: Browser callback, start to finish

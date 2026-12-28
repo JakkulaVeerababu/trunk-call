@@ -80,7 +80,6 @@ const KINDS: Record<string, string> = {
   reminder: "Remind me",
   refuse: "Declines to make a payment",
 };
-const middle = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
 const count = (list: Outcome[], result: Outcome["result"]) => list.filter((one) => one.result === result).length;
 const row = (name: string, list: Outcome[]) => ({
   name,
@@ -88,7 +87,7 @@ const row = (name: string, list: Outcome[]) => ({
   right: count(list, "right"),
   none: count(list, "none"),
   wrong: count(list, "wrong"),
-  seconds: middle(list.filter((one) => one.seconds).map((one) => one.seconds)),
+  seconds: timing(list).p50 ?? null,
 });
 
 const day = days

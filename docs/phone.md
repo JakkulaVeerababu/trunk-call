@@ -52,7 +52,7 @@ Both answer `{"say": "...", "status": "working" | "listening" | "ended"}`.
 
 ## 4. Add the webhook
 
-Send the end-of-call webhook to `PUBLIC_URL/phone/ended` with the same header. It closes the line, marks a promised call as delivered, and rings back missed calls.
+Send the end-of-call webhook to `PUBLIC_URL/phone/ended` with the same header. It closes the line, updates delivery and checks any single-use return permission.
 
 Calls that we place name this webhook too. Sarvam cannot send the header with those, so each one carries a signature made from `PHONE_SECRET` instead. Anything without the header or the signature is refused.
 
@@ -98,13 +98,23 @@ The server prints one line for each request from the phone, without what was sai
 ## Limits
 
 - Only Indian mobile numbers are rung, and only the number that made the request.
-- A missed call is returned at most once an hour for each number. The agent picks up at once, so a "missed" call may last a few seconds, and the caller's own network decides whether that costs them anything.
+- A silent call by itself never grants permission for a return. See [one-use sponsored returns](#one-use-sponsored-returns). An incoming call may still incur normal network charges.
 - Price and weather news rings between 7 in the morning and 9 at night. Reminders and daily calls ring at the time the caller chose.
 - A phone rings at most 3 times for the same news, 20 minutes apart. Pickup price alerts, morning briefs and “Not yet” reminders ring once only.
 - Each caller can have 5 waiting tasks.
 - Each caller can have 2 daily calls. They last 30 days, and stop early after 3 days in a row without an answer.
 - A daily call that would be more than 2 hours late is skipped. If no answer can be proved that day, the call says so.
 - The server places at most `MAX_RINGS_PER_DAY` calls a day (40).
+
+## One-use sponsored returns
+
+The team can cover a return attempt using the existing phone allowance. Enable it only on the phone server with `SPONSORED_MISSED_CALLS=1`. The defaults are three attempts across the service each Indian day and one per caller, with at least an hour between returns even across midnight. The overall dial and credit limits still apply. Normal carrier charges can apply.
+
+1. On a fresh call say **“Enable missed call returns”**, **“మిస్డ్ కాల్ ఆన్ చేయి”** or **“मिस्ड कॉल चालू करो”**.
+2. Listen to the offer. To agree to a single attempt say **“Yes, once”**, **“అవును ఒక్కసారి”** or **“हाँ एक बार”**. Hang up after the confirmation. If the provider cannot verify both turns on the original call, the permission is discarded.
+3. Within 15 minutes, call the same line from the same number. After the operator answers, hang up silently in under 12 seconds. This requires a separate connected inbound call with a provider transcript containing only the agent. An unanswered ring or missing transcript cannot qualify. A fresh spoken request cancels that permission. You can also say **“Cancel missed call returns”**.
+
+Both calls must be identifiable on the same deployment. The [inbound report](https://docs.sarvam.ai/api-reference/deployments/webhooks/webhook-payload) must show the second call began after consent was verified. Missing or inconsistent times on that call prevent a return. The service checks capacity before offering a return and reserves the attempt before dialing. No retries follow a failed attempt. Restarting clears pending permissions. Daily reservations use keyed identifiers in a separate local SQLite file. Provider records are subject to the voice account's retention settings.
 
 ## Private tasks on a shared phone
 

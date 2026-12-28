@@ -21,7 +21,9 @@ A caller can ask in stages. The following wording is also accepted directly in t
 
 > Compare net proceeds for 500 kg of Tomato at Madanapalle, Annamayya, Andhra Pradesh (₹600 per trip, 0% commission) and Mulakalacheruvu, Annamayya, Andhra Pradesh (₹1400 per trip, 2% commission). Use comparable mandi prices.
 
-Wait for a result from the current Indian day. Confirm the crop and grade. Actual quotations and reporting dates vary. If the data is missing, the operator should explain why it cannot compare the markets.
+If several grades match across all destinations on the latest common day, listen to the numbered options. Say “two”, “రెండోది” or “दूसरा” for the second grade, or say “more” to hear the next group when offered. The operator keeps the original load and costs. Picking a grade only compares prices. It gives no permission to schedule a call.
+
+A comparison can use a common quote date up to three days old. The operator gives the date and tells you how many markets match reviewed government records when available. An older snapshot cannot confirm a newer price. Conflicting prices for the same market, day, crop and grade block the ranking. For a pickup alert, wait for quotes from the current Indian day.
 
 > Compare pickup at ₹29 per kg with ₹0 deductions.
 
@@ -87,6 +89,12 @@ npm run import:prices -- /private/mandi-review.json
 If you already reviewed a complete API response or an array of official rows, install it with `npm run import:prices -- --agmarknet-json /private/reviewed-rows.json`. Supply the state, district, market, commodity, variety, grade, arrival date in DD/MM/YYYY and minimum, maximum and modal prices in rupees per quintal. The converter joins variety and grade for matching. It rejects incomplete pages, missing grades, future dates, conflicting units and invalid price ranges. Both import modes accept up to 25,000 rows and 10 MB. For larger or incompatible feeds, use a smaller reviewed export.
 
 The check uses the same crop, market, district, state, grade and market day. Repeating the same row never adds another source. A conflicting comparable modal value blocks the estimate, reuse, target alert and morning ranking. No matching row means only the original market source supports that quote. The government and third-party sites may draw from the same underlying report. The check demonstrates agreement across publications.
+
+### Schedule a report for review
+
+The web server can stage AGMARKNET reports at 06:30 and 14:30 IST, with up to two minutes of variation. Install [the service](../deploy/trunk-market.service) and [timer](../deploy/trunk-market.timer) in `/etc/systemd/system/`, run `systemctl daemon-reload` and enable `systemctl enable --now trunk-market.timer`. The service skips the request while `/etc/trunk-call-market.env` is absent. An operator with an authorized key can place `DATA_GOV_IN_API_KEY` in that root-owned file with mode 0600. Keep it out of Git.
+
+The job accepts only a consistent report whose newest observation is from today or yesterday in India. It writes `data/market-review/pending.json` under the web account. A failed refresh leaves the previous candidate intact. Make a private, timestamped copy before reviewing so the next run cannot change it. Compare it with the official source. Install that exact reviewed copy on each service using the import command above. The timer cannot publish prices or replace the live snapshot.
 
 ## Run and measure
 

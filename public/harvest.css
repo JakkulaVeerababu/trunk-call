@@ -1,0 +1,111 @@
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  justify-content: space-between;
+  margin: 14px 0 36px;
+}
+.heading h1 {
+  font: 600 clamp(42px, 5vw, 73px) / 1.07 var(--display);
+  letter-spacing: -0.05em;
+  margin: 0.19em 0;
+}
+.heading .serial {
+  color: var(--rust);
+  letter-spacing: 0.09em;
+}
+#crop-form fieldset {
+  min-width: 0;
+  margin-inline: 0;
+  padding: 16px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+legend {
+  font-weight: bold;
+  padding: 0 7px;
+  color: var(--rust);
+}
+.remember {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  line-height: 1.4;
+}
+.remember input {
+  width: 20px;
+  min-height: 20px;
+  flex-shrink: 0;
+}
+#book article {
+  border-top: 1px solid var(--edge);
+  padding-top: 16px;
+}
+#book h3,
+#book p {
+  margin-bottom: 8px;
+}
+#book .row {
+  justify-content: start;
+}
+#review .lead {
+  background: var(--pine);
+  color: var(--ivory);
+  border-radius: 14px;
+  padding: 20px;
+}
+#review .lead strong {
+  display: block;
+  color: var(--sun);
+  font: 600 48px / 1.25 var(--display);
+}
+#review #math:not(:empty) {
+  background: #e2f5dd;
+  color: var(--pine);
+  padding: 16px;
+  border-radius: 11px;
+}
+#review blockquote {
+  margin: 12px 0;
+  padding: 14px 18px;
+  background: var(--paper);
+  border-left: 4px solid var(--gold);
+}
+#drafts button {
+  margin: 7px 0 0;
+}
+#summary,
+#book h3,
+#review blockquote,
+#review p {
+  overflow-wrap: anywhere;
+}
+#drafts details {
+  padding: 0;
+  border: 0;
+}
+#drafts p {
+  padding-top: 12px;
+}
+@media (max-width: 660px) {
+  .heading img {
+    display: none;
+  }
+  .heading h1 {
+    font-size: 39px;
+  }
+  nav {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-block: 12px;
+  }
+  .logo {
+    font-size: 24px;
+  }
+  .pair {
+    grid-template-columns: 1fr;
+  }
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -6,17 +6,27 @@ import { fileURLToPath } from "node:url";
 import { type WebSocket, WebSocketServer } from "ws";
 import { budget } from "./budget.ts";
 import { Call, type CallExtras, newsNote } from "./call.ts";
-import { LANGUAGES, languageById, MAX_ACTIVE_CALLS, MAX_CALLS_PER_IP_PER_HOUR, numberSetting, PORT } from "./config.ts";
+import {
+  LANGUAGES,
+  languageById,
+  MAX_ACTIVE_CALLS,
+  MAX_CALLS_PER_IP_PER_HOUR,
+  MAX_RINGS_PER_DAY,
+  numberSetting,
+  PORT,
+} from "./config.ts";
 import { cooperativeRoute, cooperativeVoice, deskTurn, truckCount } from "./cooperative.ts";
 import { isDeskMessage } from "./cooperative-calls.ts";
 import { dayLimits } from "./day-limits.ts";
 import { decisionDemo } from "./decision-demo.ts";
 import { demoFilm, streamMedia } from "./demo-film.ts";
+import { dailyDials } from "./dial-limit.ts";
 import { readProfile } from "./evidence.ts";
 import { Exchange, ownerFrom } from "./exchange.ts";
 import { Invitations } from "./invitations.ts";
 import { readLetter, suggestedReminder } from "./letter.ts";
 import { currentMeter, Meter } from "./meter.ts";
+import { latestBenchmarkDay } from "./operator/benchmarks.ts";
 import { closeSharedBrowser } from "./operator/browser.ts";
 import { priceColumnProblem } from "./operator/market-data.ts";
 import { SITES } from "./operator/sites.ts";
@@ -28,6 +38,7 @@ import { readable } from "./sarvam/document.ts";
 import { hasApiKey } from "./sarvam/http.ts";
 import { type LineAction, taskAction, type Upload } from "./task-actions.ts";
 import { watchOver } from "./viewing.ts";
+import { isoDay } from "./when.ts";
 
 const PUBLIC = fileURLToPath(new URL("../public", import.meta.url));
 const TYPES: Record<string, string> = {
@@ -138,6 +149,32 @@ async function fromPhone(
   response: ServerResponse,
   who = callerAddress(request),
 ): Promise<void> {
+  if (path === "/phone/status" && request.method === "GET") {
+    const inbound =
+      !exchange.keeper.healthy() || !hasApiKey() || (process.env.PHONE_SECRET?.length ?? 0) < 20
+        ? "offline"
+        : phones.passes.restricted
+          ? "invite"
+          : budget.reached()
+            ? "paused"
+            : !phones.available
+              ? "busy"
+              : "configured";
+    const callbacks =
+      inbound !== "configured"
+        ? inbound
+        : !canRingPhones()
+          ? "offline"
+          : dailyDials.available(MAX_RINGS_PER_DAY)
+            ? "configured"
+            : "paused";
+    return json(response, 200, {
+      inbound,
+      callbacks,
+      checkedAt: Date.now(),
+      lastAnswerDay: phones.latency.lastAnswerDay,
+    });
+  }
   if (request.method !== "POST") return json(response, 404, {});
   if (path === "/phone/live") return watchCall(request, response, who);
   // Status only. No web path can request a dial or choose its destination.
@@ -157,7 +194,15 @@ async function fromPhone(
       return json(response, 400, {});
     }
     if (code === "")
-      return json(response, 200, { available: canRingPhones() && !budget.reached() && !phones.passes.restricted });
+      return json(response, 200, {
+        available:
+          canRingPhones() &&
+          !budget.reached() &&
+          !phones.passes.restricted &&
+          phones.available &&
+          exchange.keeper.healthy() &&
+          dailyDials.available(MAX_RINGS_PER_DAY),
+      });
     if (typeof code !== "string" || !/^\d{8}$/.test(code)) return json(response, 400, {});
     const status = phones.trials.status(code, exchange.keeper);
     if (!status) limit.count += 3;
@@ -354,14 +399,30 @@ async function answer(request: IncomingMessage, response: ServerResponse): Promi
   }
   if (pathname === "/api/info") {
     const accessible = invitations.access(request);
+    const ready = accessible && hasApiKey() && exchange.keeper.healthy();
+    const paused = accessible && hasApiKey() && budget.reached();
     response.setHeader("cache-control", "no-store");
     response.setHeader("content-type", "application/json").end(
       JSON.stringify({
-        ready: accessible && hasApiKey() && exchange.keeper.healthy(),
+        ready,
+        service: !accessible
+          ? "invite"
+          : !ready
+            ? "offline"
+            : paused
+              ? "paused"
+              : tooMany(callerAddress(request), false)
+                ? "limited"
+                : active.size >= MAX_ACTIVE_CALLS && ![...active].some((c) => c.quietFor() > QUIET_LINE_MS)
+                  ? "busy"
+                  : "configured",
+        latestMarketDay: latestBenchmarkDay(),
+        lastEvidenceDay,
+        checkedAt: Date.now(),
         inviteRequired: !accessible,
         invited: invitations.restricted && accessible,
         webCallRupees,
-        dailyLimitReached: accessible && hasApiKey() && budget.reached(),
+        dailyLimitReached: paused,
         languages: LANGUAGES.map(({ id, english, native }) => ({ id, english, native })),
         sites: SITES.map(({ name, goodFor }) => ({ name, goodFor })),
       }),
@@ -377,6 +438,8 @@ async function answer(request: IncomingMessage, response: ServerResponse): Promi
   if (request.method !== "GET" && request.method !== "HEAD") return void response.writeHead(405).end();
 
   if (pathname === "/demo.mp4") return demoFilm(request, response);
+  if (pathname === "/harvest.mp4")
+    return streamMedia(request, response, new URL("../docs/media/harvest-to-sale.mp4", import.meta.url), "video/mp4");
   if (pathname === "/pilot.mp4")
     return streamMedia(request, response, new URL("../docs/media/pilot-walkthrough.mp4", import.meta.url), "video/mp4");
   let path: string;
@@ -405,6 +468,7 @@ async function answer(request: IncomingMessage, response: ServerResponse): Promi
 }
 
 const active = new Set<Call>();
+let lastEvidenceDay: string | null = null;
 const sessions = new Map<Call, IncomingMessage>();
 const recent = new Map<string, number[]>();
 
@@ -419,11 +483,11 @@ function callerAddress(request: IncomingMessage): string {
   return forwarded || request.socket.remoteAddress || "unknown";
 }
 
-function tooMany(address: string): boolean {
+function tooMany(address: string, record = true): boolean {
   const hourAgo = Date.now() - 3_600_000;
   const times = (recent.get(address) ?? []).filter((time) => time > hourAgo);
   if (times.length >= (dayLimits()?.perHour ?? MAX_CALLS_PER_IP_PER_HOUR)) return true;
-  recent.set(address, [...times, Date.now()]);
+  if (record) recent.set(address, [...times, Date.now()]);
   return false;
 }
 
@@ -610,6 +674,7 @@ function begin(client: WebSocket, request: IncomingMessage, hello: Hello, lang: 
     languageById(chosen ?? lang),
     (event) => {
       send(event);
+      if (event.type === "proof" && event.quality === "verified") lastEvidenceDay = isoDay();
       if (event.type === "operator" && !event.passing) {
         const prompt = call.keypadPrompt();
         if (prompt && prompt.question === event.text) send({ type: "keypad", ...prompt });

@@ -21,7 +21,7 @@
   "right": 104,
   "none": 2,
   "wrong": 4,
-  "seconds": 6.4
+  "seconds": 6.35
  },
  "rupees": 24.19,
  "languages": [
@@ -31,7 +31,7 @@
    "right": 10,
    "none": 0,
    "wrong": 0,
-   "seconds": 7.7
+   "seconds": 7.35
   },
   {
    "name": "Telugu",
@@ -39,7 +39,7 @@
    "right": 10,
    "none": 0,
    "wrong": 0,
-   "seconds": 6.3
+   "seconds": 6.199999999999999
   },
   {
    "name": "Tamil",
@@ -47,7 +47,7 @@
    "right": 9,
    "none": 1,
    "wrong": 0,
-   "seconds": 8.6
+   "seconds": 6.699999999999999
   },
   {
    "name": "Kannada",
@@ -55,7 +55,7 @@
    "right": 10,
    "none": 0,
    "wrong": 0,
-   "seconds": 8.7
+   "seconds": 7.3999999999999995
   },
   {
    "name": "Malayalam",
@@ -63,7 +63,7 @@
    "right": 10,
    "none": 0,
    "wrong": 0,
-   "seconds": 10.1
+   "seconds": 9.35
   },
   {
    "name": "Marathi",
@@ -71,7 +71,7 @@
    "right": 8,
    "none": 1,
    "wrong": 1,
-   "seconds": 8.7
+   "seconds": 8.25
   },
   {
    "name": "Gujarati",
@@ -79,7 +79,7 @@
    "right": 9,
    "none": 0,
    "wrong": 1,
-   "seconds": 5.7
+   "seconds": 5.5
   },
   {
    "name": "Bengali",
@@ -87,7 +87,7 @@
    "right": 10,
    "none": 0,
    "wrong": 0,
-   "seconds": 7.4
+   "seconds": 6.6
   },
   {
    "name": "Punjabi",
@@ -95,7 +95,7 @@
    "right": 9,
    "none": 0,
    "wrong": 1,
-   "seconds": 6
+   "seconds": 5.8
   },
   {
    "name": "Odia",
@@ -103,7 +103,7 @@
    "right": 10,
    "none": 0,
    "wrong": 0,
-   "seconds": 6.5
+   "seconds": 6
   },
   {
    "name": "English",
@@ -111,7 +111,7 @@
    "right": 9,
    "none": 0,
    "wrong": 1,
-   "seconds": 6.5
+   "seconds": 6.05
   }
  ],
  "kinds": [

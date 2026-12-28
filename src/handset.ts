@@ -102,7 +102,7 @@ export function receivedIn(transcript: unknown): boolean {
   for (const turn of transcript) {
     if (turn?.role !== "user") continue;
     // The original words come first. A translation can lose a "not".
-    const words = typeof turn.text === "string" && turn.text.trim() ? turn.text : turn.en_text;
+    const words = [turn.indic_text, turn.text, turn.en_text].find((s) => typeof s === "string" && s.trim());
     if (typeof words !== "string" || !words.trim()) continue;
     if (acknowledged(words)) return true;
     const plain = clean(

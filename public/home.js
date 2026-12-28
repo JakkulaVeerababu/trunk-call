@@ -222,20 +222,82 @@ async function lineState() {
     const response = await fetch("/api/info", { cache: "no-store", signal: AbortSignal.timeout(5500) });
     if (!response.ok) return;
     const state = await response.json();
-    const live = state.ready && !state.dailyLimitReached && !state.inviteRequired;
+    const live =
+      state.ready &&
+      !state.dailyLimitReached &&
+      !state.inviteRequired &&
+      (!state.service || state.service === "configured");
     statusLink.classList.toggle("live", live);
     byId("line-copy").textContent = live
-      ? "Live calls available"
+      ? "Ready for web calls"
       : state.dailyLimitReached
         ? "Live calls paused"
         : state.inviteRequired
           ? "Invite access"
-          : "Practice keypad";
+          : state.service === "busy"
+            ? "All lines busy"
+            : state.service === "limited"
+              ? "Hourly limit reached"
+              : "Practice keypad";
   } catch {
     byId("line-copy").textContent = "Open keypad";
   }
 }
 void lineState();
+const availability = byId("availability");
+async function checkLines() {
+  const button = byId("recheck");
+  if (button.disabled) return;
+  button.disabled = true;
+  byId("as-of").textContent = "Checking the two services…";
+  const get = async (path) => {
+    try {
+      const r = await fetch(path, { cache: "no-store", signal: AbortSignal.timeout(5000) });
+      return r.ok ? await r.json() : null;
+    } catch {
+      return null;
+    }
+  };
+  const [web, phone] = await Promise.all([get("/api/info"), get("/phone/status")]);
+  const states = new Map(
+    Object.entries({
+      offline: "Unavailable",
+      limited: "Hourly limit reached",
+      configured: "Ready to try",
+      invite: "Invitation required",
+      busy: "All lines busy",
+      paused: "Daily limit reached",
+    }),
+  );
+  const list = byId("services");
+  list.replaceChildren();
+  function row(label, value) {
+    const heading = document.createElement("dt"),
+      detail = document.createElement("dd");
+    heading.textContent = label;
+    detail.textContent = value || "Status unavailable";
+    list.append(heading, detail);
+  }
+  row("Web calls", states.get(web?.service));
+  row("Telephone", states.get(phone?.inbound));
+  row("Phone callbacks", states.get(phone?.callbacks));
+  row("Last checked web answer", web ? web.lastEvidenceDay || "None since startup" : null);
+  row("Last phone reply prepared", phone ? phone.lastAnswerDay || "None since startup" : null);
+  row("Latest official market record", web ? web.latestMarketDay || "No reviewed snapshot" : null);
+  row("Saved demos", "No credits required");
+  byId("as-of").textContent =
+    "Checked at " + new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" }) + " IST";
+  button.disabled = false;
+}
+availability.ontoggle = () => {
+  if (availability.open) void checkLines();
+};
+byId("recheck").onclick = checkLines;
+function showAvailability() {
+  if (location.hash === "#availability") availability.open = true;
+}
+showAvailability();
+window.addEventListener("hashchange", showAvailability);
 window.addEventListener("pageshow", (e) => {
   if (e.persisted) void lineState();
 });

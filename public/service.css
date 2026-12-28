@@ -1,0 +1,75 @@
+.tools {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 12px 30px;
+  flex-wrap: wrap;
+  padding-block: 20px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--pine);
+}
+.tools a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: #617a65;
+}
+.tools a span {
+  color: var(--orange);
+}
+.tools summary {
+  cursor: pointer;
+}
+.tools details[open] {
+  width: 100%;
+  max-width: 820px;
+}
+.tools details[open] summary {
+  text-align: center;
+}
+.tools section {
+  margin: 16px auto 0;
+  border: 1px solid #b6bfaa;
+  border-radius: 18px;
+  padding: clamp(18px, 4vw, 32px);
+  background: #fffdf5;
+}
+.tools .checks {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.tools h2 {
+  font: 600 clamp(24px, 4vw, 34px) / 1.15 var(--serif);
+  margin: 0;
+}
+.tools dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  margin: 14px 0;
+}
+.tools dl > * {
+  padding: 10px 0;
+  border-bottom: 1px solid #d7ded0;
+  margin: 0;
+}
+.tools dt {
+  font-weight: 500;
+}
+.tools dd {
+  text-align: right;
+}
+.tools p {
+  font-size: 14px;
+  font-weight: 450;
+  line-height: 1.5;
+  margin-bottom: 10px;
+}
+.tools a:focus-visible,
+.tools summary:focus-visible {
+  outline: 3px solid var(--orange);
+  outline-offset: 4px;
+}

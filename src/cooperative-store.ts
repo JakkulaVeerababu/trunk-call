@@ -87,6 +87,9 @@ interface Request extends Post {
   topic: string;
   note: string;
   reply?: string;
+  review?: "requested" | "checking" | "answered" | "resolved";
+  reviewedAt?: number;
+  source?: string;
 }
 interface Errand extends Post {
   member: string;
@@ -329,6 +332,44 @@ function mutate(d: Desk, a: Account, input: Input, now: number) {
       }
       break;
     }
+    case "review": {
+      memberOnly();
+      check(!d.family, "Use your cooperative desk for a market review.", 403);
+      requiredConsent(input.consent);
+      const topic = pick(input.topic, ["Market price", "Transport", "Buyer offer", "Harvest", "Scheme"]);
+      check(
+        d.requests.length < 500 && d.requests.filter((r) => r.member === member && !r.reply).length < 3,
+        "Please wait for the coordinator or withdraw a pending question.",
+        409,
+      );
+      check(
+        !d.requests.some((r) => r.member === member && r.review && !r.reply && r.topic === topic),
+        "You have a review open for this topic.",
+        409,
+      );
+      const note = label(input.note, 140);
+      sponsored(d, "help");
+      d.requests.unshift({ ...post(), topic, note, review: "requested" });
+      break;
+    }
+    case "takeReview": {
+      coordinatorOnly();
+      const r = find(d.requests, input.id);
+      check(r.review === "requested" && !r.reply, "Refresh to see the latest review.", 409);
+      r.review = "checking";
+      break;
+    }
+    case "resolveReview": {
+      memberOnly();
+      requiredConsent(input.consent);
+      const r = find(
+        d.requests.filter((x) => x.member === member),
+        input.id,
+      );
+      check(r.review === "answered" && r.reply, "No answer awaiting confirmation.", 409);
+      r.review = "resolved";
+      break;
+    }
     case "request": {
       memberOnly();
       requiredConsent(input.consent);
@@ -348,6 +389,12 @@ function mutate(d: Desk, a: Account, input: Input, now: number) {
       coordinatorOnly();
       const ticket = find(d.requests, input.id);
       check(!ticket.reply, "This request already has a reply.");
+      if (ticket.review) {
+        check(ticket.review === "checking", "Take the review first.", 409);
+        ticket.source = label(input.source, 70);
+        ticket.reviewedAt = now;
+        ticket.review = "answered";
+      }
       countSponsored(d, "answered");
       ticket.reply = label(input.reply, 140);
       break;

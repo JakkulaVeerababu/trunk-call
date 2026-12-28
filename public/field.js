@@ -1,5 +1,24 @@
 const $ = (id) => document.getElementById(id);
 const observations = [];
+function openGuide() {
+  if (location.hash === "#participate") $("participate").open = true;
+  if (location.hash === "#study-setup") $("study-setup").open = true;
+}
+openGuide();
+window.addEventListener("hashchange", openGuide);
+function showReply(text) {
+  const reply = $("private-reply");
+  reply.textContent = text;
+  reply.hidden = false;
+}
+$("volunteer-reply").onclick = () =>
+  showReply(
+    "I’m interested in a Trunk Call trial. Could you explain the tasks, timing, costs and how to withdraw before I decide?",
+  );
+$("sponsor-reply").onclick = () =>
+  showReply(
+    "I’d like to discuss a small pilot. Can we review the people it would serve, the spending limit and what counts as a successful task?",
+  );
 let study,
   studyTools,
   dirty = false;
@@ -179,7 +198,7 @@ $("trial").onsubmit = (e) => {
   }
   if (
     (row.dropStage === "Before audio" && row.audibleSeconds !== "") ||
-    (row.dropStage === "Before callback" && row.ring === "Not requested") ||
+    (row.dropStage === "Before callback" && ["Not requested", "Answered", "Acknowledged"].includes(row.ring)) ||
     (row.dropStage === "During callback" && !["Answered", "Acknowledged"].includes(row.ring))
   ) {
     $("message").textContent = "Check the disconnection stage against the recorded audio and callback.";
@@ -295,6 +314,41 @@ function selectTrial(index) {
   receiptState();
   resetClock();
 }
+const money = (paise) => "₹" + (Math.abs(paise) / 100).toFixed(2);
+function projectCosts() {
+  const target = $("sponsor-target"),
+    budget = $("sponsor-budget"),
+    output = $("sponsor-projection");
+  const result = studyTools.reviewStudy(study);
+  if (
+    result.recorded !== result.planned ||
+    result.impact.all.itemised !== result.planned ||
+    result.impact.all.completed < 5
+  ) {
+    output.textContent =
+      "Waiting for 30 observations, all 30 itemised charges and at least five confirmed tasks. Keep unknown charges blank.";
+    return;
+  }
+  if (!target.value || !budget.value || !target.validity.valid || !budget.validity.valid) {
+    output.textContent = "Enter a whole task count and a budget in rupees to compare.";
+    return;
+  }
+  const estimate = studyTools.sponsorEstimate(study, target.valueAsNumber, Math.round(budget.valueAsNumber * 100));
+  output.textContent =
+    "Estimated provider cost " +
+    money(estimate.projectedPaise) +
+    " for " +
+    target.valueAsNumber +
+    " confirmed tasks. " +
+    money(estimate.remainingPaise) +
+    (estimate.remainingPaise < 0 ? " over budget." : " left in the proposed budget.") +
+    " Study result · " +
+    result.assessment +
+    ".";
+}
+$("sponsor-target").oninput = $("sponsor-budget").oninput = () => {
+  if (study) projectCosts();
+};
 function updateStudy() {
   const result = studyTools.reviewStudy(study);
   $("study-progress").textContent = result.recorded + " / 30";
@@ -333,6 +387,33 @@ function updateStudy() {
     g.usefulReply.timed +
     " timings. " +
     (g.usefulReply.medianSeconds === null ? "More timings needed." : "Median " + g.usefulReply.medianSeconds + " s.");
+  const { all, callbacks, firstAudio, usefulReply } = result.impact;
+  const wait = (measurement, total) =>
+    measurement.timed +
+    "/" +
+    total +
+    " timed" +
+    (measurement.medianSeconds === null ? "" : ", median " + measurement.medianSeconds + " s") +
+    (measurement.p95Seconds === null ? "" : ", P95 " + measurement.p95Seconds + " s");
+  $("study-latency").textContent =
+    "First audio · " +
+    wait(firstAudio, all.attempts) +
+    ". Useful reply on confirmed tasks · " +
+    wait(usefulReply, all.completed) +
+    ". Medians need five positive timings and P95 needs twenty.";
+  $("study-cost").textContent =
+    all.itemised +
+    "/" +
+    all.attempts +
+    " charges checked. " +
+    all.completed +
+    " confirmed tasks. " +
+    (all.perCompletionPaise === null ? "" : money(all.perCompletionPaise) + " per confirmed task. ") +
+    (callbacks?.perCompletionPaise != null
+      ? money(callbacks.perCompletionPaise) + " per completed and acknowledged phone task. "
+      : "") +
+    "Each cost includes failures and needs complete receipts plus five confirmed tasks in that group.";
+  projectCosts();
   $("study-status").textContent = dirty
     ? "Unsaved changes. Save the study before closing this tab."
     : "Study ready. Keep the latest file private.";
@@ -351,7 +432,7 @@ async function startStudy(file) {
     return;
   }
   dirty = !file;
-  $("study-setup").hidden = $("single-results").hidden = true;
+  $("participate").hidden = $("study-setup").hidden = $("single-results").hidden = true;
   $("study-active").hidden = $("study-checks").hidden = $("study-guide").hidden = false;
   $("public-consent").parentElement.hidden = true;
   $("public-consent").checked = false;

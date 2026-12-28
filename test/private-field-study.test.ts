@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright";
-import { createStudy, reviewStudy, validateStudy } from "../public/field.study.js";
+import { createStudy, reviewStudy, sponsorEstimate, validateStudy } from "../public/field.study.js";
 import { observed } from "../src/outcomes.ts";
 
 // Entirely synthetic fixtures for testing validation, never published or installed.
@@ -86,6 +86,24 @@ test("strictly above 90% independent and teach-back, above 95% confirmed callbac
   assert.notEqual(reviewStudy(study).assessment, "All internal targets met");
 });
 
+test("private sponsor planning includes failed costs, requires complete evidence and rounds once", () => {
+  const sample = fixture();
+  assert.equal(sponsorEstimate(sample, 5, 100), null);
+  const rows = sample.people.flatMap((p) => p.trials.map((t) => t.observation!));
+  rows.forEach((r) => {
+    r.receiptPaise = 100;
+  });
+  Object.assign(rows[2]!, { result: "Incorrect", confirmation: "Not confirmed", teachBack: "Did not understand" });
+  const result = reviewStudy(sample);
+  assert.equal(result.goals.handsetReceipts.count, 9);
+  assert.equal(result.impact.usefulReply.timed, 29);
+  assert.equal(result.impact.callbacks?.perCompletionPaise, 111);
+  assert.deepEqual(sponsorEstimate(sample, 10, 1000), { projectedPaise: 1035, remainingPaise: -35 });
+  assert.throws(() => sponsorEstimate(sample, 0.1, 100));
+  assert.throws(() => sponsorEstimate(sample, 2, -1));
+  sample.people[0]!.trials[0]!.observation = null;
+  assert.equal(sponsorEstimate(sample, 10, 1000), null);
+});
 test("first useful reply requires 24 positive measured intervals and includes slow replies", () => {
   const sample = fixture();
   const rows = sample.people.flatMap((p) => p.trials.map((t) => t.observation!));
@@ -169,8 +187,15 @@ test("observer can log a failed attempt, complete three trials, save, resume and
       contentType: type + ";charset=utf-8",
     });
   });
-  await page.goto("http://localhost:8825/field.html");
-  await page.click("#study-setup summary");
+  await page.goto("http://localhost:8825/field.html#participate");
+  assert.equal(await page.isVisible("#volunteer-reply"), true);
+  await page.click("#volunteer-reply");
+  assert.match(await page.innerText("#private-reply"), /how to withdraw/);
+  await page.click("#sponsor-reply");
+  assert.match(await page.innerText("#private-reply"), /spending limit/);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.click('#participate a[href="#study-setup"]');
+  await page.waitForSelector("#new-study:visible");
   await page.click("#new-study");
   await page.waitForSelector("#study-code:visible");
   assert.match(await page.innerText("#study-code"), /^Trial ID · [a-f0-9]{8}$/);
@@ -205,6 +230,9 @@ test("observer can log a failed attempt, complete three trials, save, resume and
   await page.selectOption("#result", "Unanswered");
   await page.click("#trial button");
   assert.equal(await page.innerText("#study-progress"), "3 / 30");
+  await page.click("#sponsor-plan summary");
+  assert.match(await page.innerText("#sponsor-projection"), /Waiting for 30 observations/);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.equal(await page.isVisible("#trial"), false);
   const download = page.waitForEvent("download");
   await page.click("#save-study");
@@ -213,7 +241,7 @@ test("observer can log a failed attempt, complete three trials, save, resume and
   assert.equal(reviewStudy(exported).allThree, 1);
   assert.equal(reviewStudy(exported).goals.handsetReceipts.count, 0);
   await page.reload();
-  await page.click("#study-setup summary");
+  await page.waitForSelector("#resume-study:visible");
   await page.setInputFiles("#resume-study", file);
   await page.waitForSelector("#study-active");
   assert.equal(await page.innerText("#study-progress"), "3 / 30");

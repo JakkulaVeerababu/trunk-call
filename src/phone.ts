@@ -15,6 +15,7 @@ import { numbersAloud } from "./numbers-aloud.ts";
 import { warmBrowser } from "./operator/browser.ts";
 import { namedLanguage, returnChoice, stopRequest } from "./operator/quick-turn.ts";
 import { type HandsetTurn, PhoneLatency, type PhoneLookup } from "./phone-latency.ts";
+import { type PhoneEnd, SponsoredReturns } from "./phone-sponsor.ts";
 import { PrivateTasks, startsPrivate, taskRequest } from "./private-tasks.ts";
 import { Recovery } from "./recover.ts";
 import { hasApiKey } from "./sarvam/http.ts";
@@ -137,12 +138,13 @@ const FIRST_WAIT_MS = 12_000;
 const WAIT_MS = 22_000;
 /** Translated words can come a moment after the operator is done. */
 const LAST_WORDS_MS = 1500;
-const MISSED_CALL_SECONDS = 12;
 /** Their phone needs a moment to be free again. */
 const RING_BACK_AFTER_MS = 5000;
 
 /** Indian mobile numbers only, as +919876543210. */
 export function mobile(raw: unknown): string | null {
+  if (typeof raw !== "string" && !(typeof raw === "number" && Number.isSafeInteger(raw))) return null;
+  if (!/^\+?[\d(][\d ()-]{9,24}$/.test(String(raw).trim())) return null;
   const digits = String(raw ?? "")
     .replace(/\D/g, "")
     .replace(/^0+/, "");
@@ -228,9 +230,7 @@ export class PhoneDesk {
   readonly viewings = new Viewings();
   readonly passes = new PhonePasses();
   private open = new Map<string, Line>();
-  private rungBack = new Map<string, number>();
-  /** The language each number spoke last, so a missed call is returned in it. */
-  private spoke = new Map<string, Language>();
+  private readonly sponsored: SponsoredReturns;
   private exchange: Exchange;
   private most: number;
   private makeCall: typeof newCall;
@@ -247,13 +247,20 @@ export class PhoneDesk {
     makeCall = newCall,
     ringBackAfterMs = RING_BACK_AFTER_MS,
     latency = new PhoneLatency(),
+    sponsored = new SponsoredReturns(() => canRingPhones() && dailyDials.available(MAX_RINGS_PER_DAY)),
   ) {
     this.latency = latency;
+    this.sponsored = sponsored;
     this.exchange = exchange;
     this.most = most;
     this.makeCall = makeCall;
     this.ringBackAfterMs = ringBackAfterMs;
     setInterval(() => this.sweep(), 60_000).unref();
+  }
+
+  /** A slot for another inbound conversation. Reveals no call counts. */
+  get available(): boolean {
+    return this.open.size + this.members.size + this.sponsored.active < this.most;
   }
 
   /** The caller said something. */
@@ -292,7 +299,7 @@ export class PhoneDesk {
   private async answer(body: Asked): Promise<PhoneReply> {
     const began = this.latency.now();
     const id = String(body.interaction_id ?? "");
-    const words = String(body.words ?? "").trim();
+    const words = typeof body.words === "string" ? body.words.trim() : "";
     if (body.dtmf !== undefined || body.keypad_id !== undefined) {
       const live = this.open.get(id);
       const rejected: PhoneReply = { say: "Please answer the current question by voice.", status: "listening" };
@@ -317,6 +324,36 @@ export class PhoneDesk {
     let line = this.open.get(id);
     const number = mobile(body.caller);
     const trialLanguage = languageOf(body.language, words, line?.language).id;
+    if (this.sponsored.handles(id, number, words)) {
+      const allowed =
+        !!number &&
+        !line &&
+        !this.members.handles(id) &&
+        !this.trials.handles(id) &&
+        !this.privateTasks.handled(id) &&
+        !this.trials.hasDemo(number) &&
+        !this.exchange.privateDelivery({ kind: "phone", id: number }) &&
+        !this.exchange.currentDelivery({ kind: "phone", id: number }) &&
+        this.passes.accepts(number) &&
+        !budget.reached() &&
+        !this.finishes.has("in:" + id) &&
+        typeof body.interaction_id === "string";
+      const reply = this.sponsored.turn(id, number, words, trialLanguage, allowed, this.available);
+      if (reply) return reply;
+    }
+    // Silence/noise markers aren't questions, approvals, corrections or task codes.
+    if (/^(?:\[(?:noise|inaudible|silence|unintelligible|unclear|music)\]|<unk>|[.?!…।]+)$/iu.test(words)) {
+      const lang = line?.language.id ?? trialLanguage;
+      return {
+        status: "listening",
+        say:
+          lang === "te"
+            ? "సరిగ్గా వినిపించలేదు. దయచేసి మళ్లీ చెప్పండి."
+            : lang === "hi"
+              ? "साफ़ सुनाई नहीं दिया। कृपया फिर से कहें।"
+              : "I couldn't hear that clearly. Please say it again.",
+      };
+    }
     if (this.members.accepts(id, words)) {
       if (line) {
         line.show.close(true);
@@ -328,7 +365,7 @@ export class PhoneDesk {
         number,
         words,
         trialLanguage,
-        this.passes.accepts(number) && !budget.reached() && this.open.size + this.members.size < this.most,
+        this.passes.accepts(number) && !budget.reached() && this.available,
       );
     }
     const returning = number && !line ? this.exchange.privateDelivery({ kind: "phone", id: number }) : undefined;
@@ -374,10 +411,7 @@ export class PhoneDesk {
         number,
         trialLanguage,
         words,
-        this.passes.accepts(number) &&
-          canRingPhones() &&
-          !budget.reached() &&
-          (!!line || this.open.size + this.members.size < this.most),
+        this.passes.accepts(number) && canRingPhones() && !budget.reached() && (!!line || this.available),
         this.exchange.keeper,
       );
       if (reply) return reply;
@@ -392,8 +426,7 @@ export class PhoneDesk {
         };
       if (budget.reached())
         return { say: "The operator has reached the limit for today. Please call again tomorrow.", status: "ended" };
-      if (this.open.size + this.members.size >= this.most)
-        return { say: "All lines are busy. Please try again in a few minutes.", status: "ended" };
+      if (!this.available) return { say: "All lines are busy. Please try again in a few minutes.", status: "ended" };
       if (!returning && startsPrivate(words)) {
         const issued =
           caller && canRingPhones() && this.privateTasks.issue(id, caller, trialLanguage, this.exchange.keeper);
@@ -408,7 +441,6 @@ export class PhoneDesk {
     const again = !!line.said && sameSentence(line.said, words, now, this.pace);
     const language = this.steady(line, languageOf(body.language, words, line.language), words, again);
     if (language.id !== line.language.id) line.call.speakIn((line.language = language));
-    if (line.owner.id !== "unknown") this.spoke.set(line.owner.id, line.language);
     const recovering = !taskMode && this.recovery.handles(id, words);
     if (taskMode || recovering) {
       const { told, held, said } = line;
@@ -732,15 +764,7 @@ export class PhoneDesk {
   }
 
   /** Sent by Voice Agents when a phone call is over. */
-  async ended(body: {
-    interaction_id?: unknown;
-    attempt_id?: unknown;
-    webhook_config?: unknown;
-    user_phone_number?: unknown;
-    duration?: unknown;
-    interaction_transcript?: unknown;
-    status?: unknown;
-  }): Promise<void> {
+  async ended(body: PhoneEnd): Promise<void> {
     const id = String(body.interaction_id ?? "");
     const ours = ourCall(body);
     const attempt = typeof body.attempt_id === "string" ? body.attempt_id : "";
@@ -786,7 +810,7 @@ export class PhoneDesk {
               if (turn?.role !== "user") return false;
               // Prefer the original words if present. A translation can lose a
               // negation. Never count the operator's own closing instructions.
-              const reply = typeof turn.text === "string" && turn.text.trim() ? turn.text : turn.en_text;
+              const reply = [turn.indic_text, turn.text, turn.en_text].find((s) => typeof s === "string" && s.trim());
               return typeof reply === "string" && acknowledged(reply);
             }));
         const outcome =
@@ -813,31 +837,21 @@ export class PhoneDesk {
         this.exchange.keeper.carrierReport(ours.watch, owner, attempt, String(body.status ?? ""), seconds, heard);
       return;
     }
-    const spoke =
-      Array.isArray(body.interaction_transcript) &&
-      body.interaction_transcript.some((turn: { role?: string }) => turn?.role === "user");
-    if (
-      !line &&
-      number &&
+    if (!number) return;
+    const free = () =>
+      this.available &&
       this.passes.accepts(number) &&
-      !spoke &&
-      !this.trials.handles(id) &&
-      !this.privateTasks.handled(id) &&
+      !budget.reached() &&
       !this.trials.hasDemo(number) &&
-      seconds < MISSED_CALL_SECONDS
-    )
-      await this.returnMissedCall(number);
-  }
-
-  /** A missed call is how people ask to be rung for free. Once an hour for each number. */
-  private async returnMissedCall(number: string): Promise<void> {
-    if (budget.reached()) return;
-    if (Date.now() - (this.rungBack.get(number) ?? 0) < 3_600_000) return;
-    this.rungBack.set(number, Date.now());
-    const language = this.spoke.get(number) ?? languageById(process.env.PHONE_LANGUAGE);
-    await new Promise((resolve) => setTimeout(resolve, this.ringBackAfterMs));
-    const rang = await this.exchange.dial({ kind: "phone", id: number }, language.id, language.greeting);
-    logInfo(`${new Date().toISOString()} A missed call was ${rang ? "rung back" : "not rung back"}`);
+      ![...this.open.values()].some((other) => other.owner.id === number);
+    const result = await this.sponsored.ended(
+      body,
+      number,
+      this.ringBackAfterMs,
+      () => !line && !this.trials.handles(id) && !this.privateTasks.handled(id) && free(),
+      (lang) => this.exchange.dial({ kind: "phone", id: number }, lang, languageById(lang).greeting),
+    );
+    if (result !== undefined) logInfo("Sponsored missed call", result ? "placed" : "unavailable");
   }
 
   private connect(
@@ -879,7 +893,6 @@ export class PhoneDesk {
     line.show.note(event);
     if (event.type === "language") {
       line.language = languageById(event.language);
-      if (line.owner.id !== "unknown") this.spoke.set(line.owner.id, line.language);
     }
     // Where the time of a lookup goes, without a word of what it was about.
     if (event.type === "task" && event.state === "started") line.steps = { from: Date.now(), seen: [] };
@@ -976,8 +989,11 @@ export class PhoneDesk {
   private async next(line: Line, limitMs: number, wait = false, soon = false): Promise<PhoneReply> {
     line.usedAt = Date.now();
     const end = line.usedAt + limitMs;
-    while (!line.ended && (!line.lines.some((one) => !one.passing) || this.holding(line))) {
+    while (!line.ended) {
+      // Check the deadline exactly once. Crossing it between two checks could
+      // strand an already available first answer for an entire poll.
       const holding = this.holding(line);
+      if (!holding && line.lines.some((one) => !one.passing)) break;
       const by = holding ? line.bothBy : Number.POSITIVE_INFINITY;
       const left = Math.min(end, by, this.cueAt(line, soon)) - Date.now();
       if (left <= 0) break;
@@ -1045,6 +1061,7 @@ export class PhoneDesk {
   }
 
   private sweep(): void {
+    this.sponsored.sweep();
     this.recovery.sweep();
     for (const [id, last] of this.plain) if (Date.now() - last.at > 1_800_000) this.plain.delete(id);
     for (const [key, row] of this.heard) if (row.until <= Date.now()) this.heard.delete(key);

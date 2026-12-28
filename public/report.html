@@ -35,8 +35,25 @@
   <section class="slip wide" id="field" aria-labelledby="field-title">
     <div class="intro"><h2 id="field-title">Real-world outcomes</h2><a href="/field.html">Record a trial →</a></div>
     <p id="field-status" role="status">Checking for reviewed participant trials…</p>
+    <div id="field-impact" hidden>
+      <h3>Confirmed tasks</h3>
+      <dl class="numbers" id="field-completions"></dl>
+      <h3>What the caller heard</h3>
+      <dl class="numbers" id="field-timings"></dl>
+      <p id="field-coverage"></p>
+      <h3>Provider charges</h3>
+      <dl class="numbers" id="field-costs"></dl>
+      <p id="field-billing"></p>
+    </div>
     <dl id="field-counts" class="numbers" hidden></dl>
     <p id="field-method">A volunteer tries one task by handset or live web. We include unsuccessful attempts and count help separately. Publication requires consent and at least five participants. Practice and synthetic calls are excluded.</p>
+    <details><summary>How we check completion, speed and cost</summary>
+      <p>Independent means the caller finished without coaching. For a confirmed task, the observer records success and the caller confirms completion. If a callback was requested, the recipient must also acknowledge the message. A source check adds a separate test against the original information.</p>
+      <p>Observers start the clock when the question ends. First audio can be a progress update. Useful reply starts with the answer on a confirmed task. We use positive timings, at least five for a median and twenty for the 95th percentile. These times include human reaction time.</p>
+      <p>Cost per completion divides the provider charges for all attempts, including failures, by confirmed completions. The handset measure includes only tasks requesting a phone callback. Both need a checked, itemised charge for every attempt in that group and five confirmed completions. A dash means there is too little evidence.</p>
+      <p>Observers check sources and receipts. These totals have no independent audit. The private three-task study stays separate. <a href="/field.html#study-setup">Open the private study →</a></p>
+    </details>
+    <p><a href="/field.html#participate">Try a free task or discuss a pilot →</a></p>
   </section>
 </div>
 <main class="report" id="report" hidden>

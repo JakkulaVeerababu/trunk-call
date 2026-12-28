@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en-IN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Harvest planner · Trunk Call</title><meta name="theme-color" content="#fff8e8">
+<link rel="icon" href="/illustrations/mark.svg"><link rel="stylesheet" href="/visit.css"><link rel="stylesheet" href="/harvest.css">
+<script type="module" src="/harvest.js"></script></head>
+<body><header><nav><a href="/" class="logo">Trunk Call</a><a href="/cooperative.html">Share a truck</a><a href="/keypad.html" class="keypad">Keypad ↗</a></nav></header>
+<main class="shell stack">
+<a href="/harvest-film.html">Watch the two-minute farm story →</a>
+<div class="heading"><div><p class="serial">The farm notebook · India</p>
+<h1>From harvest to sale.</h1><p class="sub">Set the price that makes a trip worthwhile. Check the weather, arrange a ride and record what you actually earned.</p></div>
+<img alt="" src="/illustrations/crate.svg" width="180" height="140"></div>
+<p id="message" class="notice" role="status" hidden></p>
+<div class="layout">
+<section class="card"><h2 class="cap serial">01 &nbsp; Plan the load</h2>
+<form id="crop-form" class="pad stack" autocomplete="off">
+<div class="row"><button type="button" id="example">Try 500 kg of tomatoes</button><button type="reset" class="link">Start over</button></div>
+<div class="pair"><label>Harvest date · IST<input type="date" id="date" required></label><label>Crop<select id="crop"><option>Tomato</option><option>Onion</option><option>Brinjal</option><option>Potato</option></select></label></div>
+<div class="pair"><label>Load (kg)<input type="number" min="1" max="100000" required id="kg"></label><label>Extra needed (₹)<input type="number" id="target" min="1" max="99999" required></label></div>
+<div class="pair"><label>Farm pickup (₹/kg)<input id="bid" type="number" min="0.01" max="10000" step="0.01" required></label><label>Total deductions (₹)<input id="charges" type="number" min="0" max="1000000" step="0.01" required></label></div>
+<fieldset class="stack"><legend>Market 1</legend><label>Market, district, state<input maxlength="86" id="first" required placeholder="Chittoor, Chittoor, Andhra Pradesh"></label>
+<div class="pair"><label>Truck fare (₹)<input type="number" min="0" max="1000000" id="first-fare" required></label><label>Commission (%)<input id="first-fee" type="number" min="0" max="100" required step="0.01"></label></div></fieldset>
+<fieldset class="stack"><legend>Market 2</legend><label>Market, district, state<input maxlength="86" id="second" required placeholder="Madanapalle, Annamayya, Andhra Pradesh"></label>
+<div class="pair"><label>Truck fare (₹)<input type="number" min="0" max="1000000" id="second-fare" required></label><label>Commission (%)<input id="second-fee" type="number" min="0" max="100" required step="0.01"></label></div></fieldset>
+<p class="thin">Use a buyer’s offer for the whole load. Enter zero for any waived charge. Omit personal details.</p>
+<button class="loud">Build my plan →</button></form></section>
+<div class="stack">
+<section class="card"><h2 class="cap serial">02 &nbsp; Check the decision</h2>
+<div class="pad stack"><div id="empty"><h3>What is the trip worth?</h3><p>Add your costs or try the sample. You can change the fare and compare the result before leaving.</p></div>
+<div id="review" class="stack" hidden>
+<p id="sample" class="notice" hidden>Illustration with sample inputs. No live quote.</p>
+<p class="serial" id="summary"></p><div class="lead"><span>Take home at least</span><strong id="goal"></strong><p id="pickup"></p></div>
+<form id="quote" class="stack"><label>Try a market rate<select id="destination"><option value="first">First market</option><option value="second">Second market</option></select></label>
+<div class="row"><label>Assumed ₹ per kg<input type="number" required step=".01" min="0.01" max="10000" id="rate"></label><button>Compare</button></div>
+<p id="math" aria-live="polite"></p></form>
+<p class="thin">Estimates assume the whole load sells. Check the grade, date, local price and freight before travel.</p>
+<h3>Ask the operator</h3>
+<div id="drafts" class="stack"></div>
+<p class="thin">Open a draft to review it on the keypad. Starting a live call uses credits. This page never places a call or sets an alert.</p>
+<details><summary>Follow up on the same call</summary>
+<p>After a successful comparison, say the pickup terms. Confirm the readback before asking for a price alert.</p>
+<blockquote id="terms"></blockquote><blockquote id="alert"></blockquote>
+<p class="thin">Confirm every alert separately. Keep the browser tab open to hear a web callback.</p></details>
+<div class="row"><a href="/cooperative.html" target="_blank" rel="noopener">Check shared transport ↗</a><a href="/cooperative.html#review" target="_blank" rel="noopener">Ask a coordinator ↗</a></div>
+</div></div></section>
+<section class="card"><h2 class="cap serial">03 &nbsp; My harvests</h2>
+<div class="pad stack"><p class="thin">Optional on a personal device. Anyone using this browser can read saved crops, trips and sales. Up to 24 entries, removed after 30 days when you open the notebook.</p>
+<label class="remember"><input type="checkbox" id="consent"> Keep this plan and its sale in this browser.</label>
+<button id="save" class="loud" disabled>Save this harvest</button>
+<div class="stack" id="book"></div>
+<button class="link" id="forget" hidden>Forget all harvests</button></div></section>
+</div></div>
+<section class="card" hidden id="complete"><h2 class="cap serial">04 &nbsp; Record a sale</h2><form class="stack pad" id="sold" autocomplete="off">
+<h3 id="close-title"></h3>
+<div class="pair"><label>Accepted weight (kg)<input type="number" id="accepted" min="1" required></label><label>Price (₹/kg)<input type="number" id="actual" step=".01" max="10000" min="0.01" required></label></div>
+<label>Total costs including transport (₹)<input type="number" id="paid" step=".01" min="0" max="1000000" required></label>
+<p class="thin">This is a personal record. No booking, payment, proof of savings or public impact claim is created.</p>
+<div class="row"><button class="loud">Save sale on this device</button><button id="back" type="button">Cancel</button></div>
+</form></section>
+</main></body></html>

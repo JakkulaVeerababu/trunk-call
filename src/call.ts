@@ -53,6 +53,7 @@ import {
 } from "./operator/leaderboard.ts";
 import { englishLetters } from "./operator/letters.ts";
 import { operatorReply, weatherFollowUp } from "./operator/local-operator.ts";
+import { GRADE_PAGE, gradeQuestion, gradeReply, issueWords } from "./operator/market-grade.ts";
 import {
   advantageDraft,
   comparisonDraft,
@@ -248,7 +249,7 @@ interface Reply {
 
 interface Pending {
   keypad?: string;
-  kind: "ask" | "confirm" | "net";
+  kind: "ask" | "confirm" | "net" | "grade";
   question: string;
   resolve(value: Reply | null): void;
   /** The question is said again, so the time to answer begins again. */
@@ -2587,6 +2588,29 @@ export class Call {
     }
   }
 
+  /** A grade choice supplies an input only. It cannot grant permission for a purchase, pickup or callback. */
+  private async chooseMarketGrade(grades: readonly string[], task: AbortController): Promise<string | null> {
+    this.clearDeferred();
+    let offset = 0,
+      missed = 0;
+    while (!this.ended && this.task === task && !task.signal.aborted && missed < 3) {
+      const page = grades.slice(offset, offset + GRADE_PAGE);
+      const more = offset + page.length < grades.length;
+      const english = gradeQuestion(page, more, "en");
+      const prompt = gradeQuestion(page, more, this.language.id);
+      const reply = await this.askAndWait("grade", english, prompt);
+      if (!reply || this.task !== task || task.signal.aborted) return null;
+      const text = reply.from?.whole ?? reply.text;
+      if (stopRequest(text)) return null;
+      const answer = gradeReply(text, page);
+      if (answer === "cancel") return null;
+      if (typeof answer === "object") return answer.grade;
+      if (answer === "more" && more) offset += page.length;
+      else if (!wantsRepeat(text)) missed++;
+    }
+    return null;
+  }
+
   private async revise(args: Record<string, unknown>): Promise<void> {
     if (!this.quotes) return this.respond("Please compare the markets first in this call.");
     const next = reviseMarkets(this.quotes.request, args);
@@ -3128,7 +3152,14 @@ export class Call {
         repeat?.result ??
         revised ??
         (options.comparison
-          ? await compareMarkets(options.comparison, hooks, this.answer)
+          ? await compareMarkets(
+              options.comparison,
+              hooks,
+              this.answer,
+              new Date(),
+              previous?.offers[0]?.grade,
+              (grades) => this.chooseMarketGrade(grades, task),
+            )
           : await answerTask(
               !options.form && !options.journey && !this.extras.letter
                 ? { ...asked, timeoutMs: options.quick ? 28_000 : this.extras.silent ? 32_000 : 42_000 }
@@ -3160,6 +3191,20 @@ export class Call {
       this.deferredExpiry = setTimeout(() => this.clearDeferred(), 60_000).unref();
       this.emit({ type: "callback_offer", state: "available" });
     } else this.clearDeferred();
+    if (result.status === "failed" && result.marketIssue) {
+      this.failed = true;
+      this.asked = null;
+      if (result.marketIssue === "cancelled") this.comparison = undefined;
+      this.emit({
+        type: "task",
+        state: "failed",
+        goal,
+        ...(result.marketIssue === "cancelled" ? { stopped: true } : {}),
+      });
+      this.shortReply(result.reason, ...issueWords[result.marketIssue]);
+      this.turns = this.turns.then(() => this.nextAsked()).catch((error) => this.trouble(error));
+      return;
+    }
     if (result.status === "failed" && this.asked && !personal && !this.secret && this.canRing())
       this.unsolved = { task: this.asked, comparison: options.comparison };
     if (result.status === "done") {
@@ -3170,6 +3215,7 @@ export class Call {
           ? null
           : tape.finish({ question: goal, language: this.language.id, answer, quotes, url, site });
       this.quotes = result.book;
+      if (result.book) this.comparison = result.book.request;
       const checkedAt = repeat?.at ?? result.book?.checkedAt ?? Date.now();
       if (
         options.quick &&
@@ -3759,7 +3805,7 @@ export class Call {
       // The question stays open, and is asked again after the watch code.
       return again();
     }
-    if (pending.kind === "net") {
+    if (pending.kind === "net" || pending.kind === "grade") {
       pending.resolve({ text, audio: null, from });
       return;
     }

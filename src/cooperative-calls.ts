@@ -4,12 +4,16 @@ import { asciiDigits, DIGIT_WORDS } from "./spoken-digits.ts";
 
 type Trip = DeskView["trips"][number];
 type Errand = DeskView["errands"][number];
-type Pending = { action: "join" | "approve" | "leave" | "delegate" | "respond"; id?: string; [key: string]: unknown };
+type Pending = {
+  action: "join" | "approve" | "leave" | "delegate" | "respond" | "review" | "resolveReview";
+  id?: string;
+  [key: string]: unknown;
+};
 type Session = {
   caller: string;
   expires: number;
   credential?: string;
-  section?: "trips" | "errands" | "sales";
+  section?: "trips" | "errands" | "sales" | "reviews";
   selected?: string;
   revision?: number;
   pending?: Pending;
@@ -138,6 +142,19 @@ export class DeskCalls {
         if (!confirm.test(text) || /[?？]/u.test(message.words))
           return listening(say("Nothing changed. Say menu.", "మార్చలేదు. మెనూ అనండి.", "बदला नहीं। मेनू बोलें।"));
         const updated = action({ ...pending, nonce: randomUUID(), consent: true });
+        if (pending.action === "review" || pending.action === "resolveReview") {
+          state.section = "reviews";
+          state.selected = pending.id ?? updated.requests[0]?.id;
+          return listening(
+            pending.action === "review"
+              ? say(
+                  "Review requested. Say my reviews later to check the reply.",
+                  "అభ్యర్థన పంపాం. జవాబు కోసం తర్వాత నా అభ్యర్థనలు అనండి.",
+                  "अनुरोध भेजा। जवाब के लिए बाद में मेरे अनुरोध कहें।",
+                )
+              : say("Review closed.", "అభ్యర్థన ముగిసింది.", "अनुरोध पूरा हुआ।"),
+          );
+        }
         if (pending.action === "join") {
           const trip = updated.trips.find((t) => t.id === pending.id)!;
           state.revision = trip.revision;
@@ -187,7 +204,11 @@ export class DeskCalls {
                 " కుటుంబ రవాణా, కుటుంబ ధర, కుటుంబ పథకం లేదా స్థితి అనండి.",
                 " परिवार वाहन, परिवार भाव, परिवार योजना या स्थिति बोलें।",
               )
-            : "");
+            : say(
+                " For help, say review price, review truck or my reviews.",
+                " ధర సహాయం, లారీ సహాయం లేదా నా అభ్యర్థనలు అనండి.",
+                " भाव सहायता, ट्रक सहायता या मेरे अनुरोध कहें।",
+              ));
       const advance = next.test(text);
       const select = <T extends { id: string }>(items: T[], section: Session["section"]) => {
         const index = advance ? items.findIndex((x) => x.id === state.selected) + 1 : 0;
@@ -196,6 +217,57 @@ export class DeskCalls {
         if (item || !advance) state.selected = item?.id;
         return item;
       };
+      if (!admin && !view.family) {
+        const price = /^(?:review price|price review|ధర సహాయం|भाव सहायता)$/u.test(text);
+        const truck = /^(?:review truck|truck review|లారీ సహాయం|ट्रक सहायता)$/u.test(text);
+        if (price || truck) {
+          const topic = price ? "Market price" : "Transport";
+          const note = price ? "Please help me check the market price" : "Please help me verify transport";
+          return prompt(
+            { action: "review", topic, note },
+            say(
+              "Share your member ID and a " +
+                topic.toLowerCase() +
+                " help request with the cooperative coordinator? One desk request. No call transcript.",
+              "సంఘం ప్రతినిధికి మీ సభ్యత్వ గుర్తింపు, " + (price ? "ధర" : "రవాణా") + " సహాయం కోసం ఒక అభ్యర్థన పంపాలా?",
+              "समिति को आपकी सदस्य पहचान और " + (price ? "भाव" : "वाहन") + " सहायता का एक अनुरोध भेजें?",
+            ),
+          );
+        }
+        if (
+          /^(?:my reviews|review status|నా అభ్యర్థనలు|मेरे अनुरोध)$/u.test(text) ||
+          (advance && state.section === "reviews")
+        ) {
+          const r = select(
+            view.requests.filter((x) => x.review),
+            "reviews",
+          );
+          if (!r) return listening(say("No more reviews.", "ఇంకా అభ్యర్థనలు లేవు.", "और अनुरोध नहीं हैं।"));
+          const status = {
+            requested: say("Waiting for coordinator.", "ప్రతినిధి కోసం వేచి ఉన్నాం.", "जवाब का इंतजार है।"),
+            checking: say("Under review.", "పరిశీలిస్తున్నారు.", "जाँच जारी है।"),
+            answered: say("Say resolved if this helped.", "సహాయం అందితే పూర్తయింది అనండి.", "मदद मिली तो पूरा हुआ बोलें।"),
+            resolved: say("Closed.", "ముగిసింది.", "पूरा हुआ।"),
+          }[r.review!];
+          const reply = r.reply
+            ? say("Coordinator. ", "ప్రతినిధి జవాబు. ", "समिति का जवाब। ") +
+              r.reply +
+              ". " +
+              say("Source ", "ఆధారం ", "स्रोत ") +
+              r.source +
+              ". "
+            : "";
+          return listening(r.topic + ". " + reply + status + say(" Or say next.", " లేదా తర్వాత అనండి.", " या अगला बोलें।"));
+        }
+        if (state.section === "reviews" && /^(?:resolved|పూర్తయింది|पूरा हुआ)$/u.test(text)) {
+          const review = view.requests.find((r) => r.id === state.selected && r.review === "answered");
+          if (review)
+            return prompt(
+              { action: "resolveReview", id: review.id },
+              say("Close this review as helpful?", "సహాయం అందినట్లు నమోదు చేయాలా?", "मदद मिली दर्ज करें?"),
+            );
+        }
+      }
       if (
         !admin &&
         (/^(?:history|my sales|decision history|చరిత్ర|నా అమ్మకాలు|हिसाब|मेरी बिक्री)$/u.test(text) ||

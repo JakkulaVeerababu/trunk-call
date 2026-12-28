@@ -11,7 +11,9 @@
   &nbsp;·&nbsp;
   <a href="https://13-234-200-110.sslip.io/#decision"><strong>Try the 30-second demo</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://13-234-200-110.sslip.io/story.html"><strong>Watch the 1-minute film</strong></a>
+  <a href="https://13-234-200-110.sslip.io/harvest-film.html"><strong>Harvest to sale · 2 min</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://13-234-200-110.sslip.io/story.html"><strong>First call · 1 min</strong></a>
   &nbsp;·&nbsp;
   <a href="https://13-234-200-110.sslip.io/report.html"><strong>Inspect the results</strong></a>
 </p>
@@ -65,6 +67,8 @@ The highest fare that still clears the ₹500 target is **₹1,660**. Change the
 
 ### Choose how to try Trunk Call
 
+[Check service availability](https://13-234-200-110.sslip.io/#availability) before starting a live call. The panel shows web and phone capacity, callback availability and the date of the latest reviewed market record. A ready line still depends on the network and voice provider.
+
 | Experience | What to do | What runs |
 | --- | --- | --- |
 | [Guided Telugu call](https://13-234-200-110.sslip.io/showcase.html) | Listen to the question and answer alongside the timetable. | Saved voices and evidence. Free replay. |
@@ -112,6 +116,12 @@ Choose from 11 languages on the keypad. Telugu, Hindi and English have the most 
 
 ### For farmers and cooperatives
 
+**From harvest to sale.** [Watch the illustrated example](https://13-234-200-110.sslip.io/harvest-film.html) and [try the same decision in the planner](https://13-234-200-110.sslip.io/harvest.html). Choose **Try 500 kg of tomatoes** to start without a live call.
+
+1. **Before loading the truck**, compare pickup with two routes. Try a market price and see the most you can spend on freight while meeting your target.
+2. **Before travelling**, open the drafted question on the keypad and review it. You choose when to start a live call. If the market lists several grades, the operator can ask which one you mean. Members can also [ask their coordinator for a review](https://13-234-200-110.sslip.io/cooperative.html#review).
+3. **After selling**, enter the accepted weight, rate and costs. Compare the actual net with the target. Saving is optional and local to the browser. The notebook keeps up to 24 entries and removes entries aged 30 days when opened. Anyone sharing that browser profile can read them.
+
 **“What will I actually take home?”** Start with **Compare mandis** on the [keypad](https://13-234-200-110.sslip.io/keypad.html). Give the crop, weight, two to four markets with district and state, truck costs and commission. The operator compares [matching varieties, grades and units](src/operator/markets.ts) on a common market day within three days. If it cannot establish a fair comparison, it explains the gap.
 
 <details>
@@ -122,6 +132,7 @@ Choose from 11 languages on the keypad. Telugu, Hindi and English have the most 
 3. **Set a cutoff.** After a fresh comparison, request a minimum advantage and deadline. Add “Call me either way” for a final check 15 minutes before the deadline if the target has yet to be met. Confirm before hanging up. This [pickup alert](docs/pilot.md#try-a-fresh-comparison) uses same-day quotes and allows one phone attempt.
 4. **Combine conditions.** Request a [morning brief](docs/farm-plan.md#get-a-combined-update) for one or three mornings. Include weather, a public truck bulletin or a condition such as “Call if the market pays ₹500 more and rain is at most 2 mm.”
 5. **Pick up where you left off.** [Save a comparison](docs/phone.md#resume-a-market-comparison) and resume once on the same mobile within ten minutes. The operator retrieves the inputs and checks prices again. A separate [farm profile](docs/pilot.md#voice-shortcuts-for-a-personal-mobile) can remember the village, supported crop and transport cost.
+6. **Request one team-funded return call.** [Opt in by voice](docs/phone.md#one-use-sponsored-returns), then call back from the same mobile within 15 minutes. Once connected, hang up silently in under 12 seconds. An unanswered ring alone cannot trigger a return. The team limits attempts to one per caller and three overall per day, subject to the phone budget. Carrier charges may apply.
 
 Market proceeds are estimates. A human still confirms the offer, arranges the truck and agrees to the sale.
 
@@ -258,7 +269,9 @@ The [reliability checks](evals/reliability.ts) add 12,736 generated cases. They 
 
 The [field kit](docs/field-tests.md) gives an observer three tasks to try with each consenting participant. Can someone compare markets independently, explain which option pays more and acknowledge a real callback? Time the first useful **spoken** answer. Keep failures and assisted attempts in the record.
 
-[Record a private trial](https://13-234-200-110.sslip.io/field.html) · [See reviewed outcomes](https://13-234-200-110.sslip.io/report.html#field) · [Check phone response times](docs/phone.md#measuring-a-response)
+[Try a free task or discuss a pilot](https://13-234-200-110.sslip.io/field.html#participate) · [Record a private trial](https://13-234-200-110.sslip.io/field.html) · [See reviewed outcomes](https://13-234-200-110.sslip.io/report.html#field) · [Check phone response times](docs/phone.md#measuring-a-response)
+
+Practice runs and personal notebook entries stay out of public results. The report shows confirmed completions, source checks, response times and cost per completion only when enough eligible observations support each measure.
 
 ## Limits we know about
 

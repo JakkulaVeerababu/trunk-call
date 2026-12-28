@@ -2,6 +2,10 @@
 
 A useful demo starts with a task the caller can finish. Show the source, leave the line, and let the return call demonstrate the outcome.
 
+## Invite a volunteer or sponsor
+
+[Try a free task](https://13-234-200-110.sslip.io/field.html#participate) opens a choice of two practice activities. Visitors can also choose a short message to copy into a private conversation with the person who invited them. The page collects no sign-ups, sends no messages and gives no permission to call. Keep personal information out of public channels. Get separate informed consent for the study, any actual callback and any public aggregate.
+
 ## Run a private study
 
 Open the [field recorder](https://13-234-200-110.sslip.io/field.html#study-setup) in one browser. Expand **Private study** and choose **Start private study** once. A study has ten random participant IDs. The browser assigns three unique trial IDs per person. No call or upload starts here.
@@ -13,6 +17,10 @@ Open the [field recorder](https://13-234-200-110.sslip.io/field.html#study-setup
 5. Save the private JSON file after each person. On return, load the latest file under **Resume private file**. Withdrawal erases observations for that participant in this tab. Replace or remove your earlier saved copies too. Keep the file outside the repository and delete it when the agreed review finishes.
 
 Run `node scripts/field-cohort.ts --pilot /path/to/private-field-study.json` for an aggregate review on the operator's device. This format cannot be sent through the publication command. The internal targets are 28 independent completions and 28 correct explanations out of 30, 10 acknowledged callbacks out of 10, all 20 calculations checked with zero errors and a median useful reply within 10 seconds with at least 24 timings. Ten successful callbacks cannot establish a population-wide delivery rate. Keep slow and failed attempts in the study. Report the number of missing timings and reasons separately.
+
+### Plan a sponsor budget
+
+Open **Review private results** for timing coverage and charges. **Plan a sponsor budget** compares a proposed budget with the provider cost for a requested number of confirmed tasks. It waits for all 30 observations, 30 checked charges including failed tasks, and five confirmed completions. It multiplies total charges by the requested count, divides by observed confirmed completions and rounds up once to the next paisa. This assumes the same task mix, prices and failure rate. Review the actual study targets and any overhead separately. The calculator saves neither input. Review a genuine proposal through the [cooperative desk](cooperative.md#review-a-real-sponsor-proposal).
 
 ## December 27 release checks
 
@@ -44,7 +52,13 @@ No paid handset test was performed for this release. The earlier connected hands
 2. For a disconnection, select the furthest observed stage and leave unavailable timings empty. Count a spoken acknowledgment of a callback separately from the participant confirming their task was completed. Ask whether the task was completed and record the response when available.
 3. Enter a charge only when the provider has itemised that exact task, including any callback. Check it against the receipt before ticking the box. Never enter an installation-wide budget, an estimated cost or a receipt number. An empty field means unknown and is excluded from the mean. The software records the observer’s attestation and cannot independently verify a receipt.
 
-Review the files offline. Check that the attempts came from different people and that none are synthetic or repeated. The software can validate fields and consent flags but cannot independently verify identity or consent. As the web service account, run the following on a private server with the reviewed files.
+Review the files offline. Check that the attempts came from different people and that none are synthetic or repeated. The software checks fields, consent flags and duplicate files. Identity, consent and partial overlap require human review. Preview eligible aggregates without changing any server files.
+
+~~~sh
+node scripts/field-cohort.ts --preview /private/handset.json /private/web.json
+~~~
+
+After review and permission to publish, run the following as the web service account on the private server.
 
 ```sh
 node scripts/field-cohort.ts --reviewed /private/handset.json /private/web.json
@@ -55,6 +69,12 @@ This replaces the complete cohort. Supply at least five consented attempts. Keep
 [The outcomes panel](https://13-234-200-110.sslip.io/report.html#field) reports aggregate independence, assistance, unsuccessful attempts, answered calls, acknowledgements, checked source matches and median wait. Five measured replies are required for timing. A blank cohort has no implied accuracy or user count. The archived synthetic tests remain separate.
 
 Additional metrics appear after five observations using the new form. The median to first audio, participant confirmation rate and mean itemised charge each require at least five corresponding measurements. Earlier exports remain eligible for the original summary only. No public API accepts field observations.
+
+### Interpret the impact panel
+
+- After five participant responses, the dashboard counts a confirmed completion only when the observer saw success and the participant confirmed it. Every requested callback also needs acknowledgment. Independent means unaided. The source-matched figures additionally require the observer to check the answer against the source. These are observer reports without an external audit.
+- First audio includes progress prompts. Useful reply measures the first answer on confirmed tasks. Only positive intervals enter the panel, with at least five timings for a median and twenty for a nearest-rank P95. The separate all-reply median includes incorrect answers. Missing times stay visible in coverage counts.
+- Cost per confirmed task divides all itemised charges, including failures, by confirmed completions. The handset figure restricts both counts to phone callback requests and requires at least five participant responses in that group. Each cost needs all charges in that group and at least five confirmed completions. An older export without charges prevents a complete cost calculation. A recorded zero means the provider itemised a free attempt.
 
 ## Three minutes at the keypad
 

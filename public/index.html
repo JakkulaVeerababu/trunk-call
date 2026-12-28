@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="/home.css">
   <link rel="stylesheet" href="/listen.css">
   <link rel="stylesheet" href="/decision.css">
+  <link rel="stylesheet" href="/service.css">
   <script src="/home.js" type="module"></script>
   <script src="/decision.js" type="module"></script>
 </head>
@@ -96,6 +97,21 @@
    <a href="/schemes.html"><b>02</b> Check a scheme <span>→</span></a>
    <a href="/showcase.html#handset"><b>03</b> Track a callback <span>→</span></a>
  </div></div>
+ <div class="wrap tools">
+   <a href="/harvest.html">Harvest planner <span>→</span></a>
+   <a href="/harvest-film.html">Watch the farm story · 2 min <span>→</span></a>
+   <a href="/field.html#participate">Join the field pilot <span>→</span></a>
+   <details id="availability">
+    <summary>Service status</summary>
+    <section aria-label="Service readiness">
+      <div class="checks"><h2>Can I call now?</h2><button class="quiet" type="button" id="recheck">Refresh</button></div>
+      <dl id="services" aria-live="polite"></dl>
+      <p id="as-of"></p>
+      <p>These checks read local settings and available capacity. They never dial a phone or test the carrier. Official prices cover only matching market records.</p>
+      <a href="#decision">Use the free browser demo →</a>
+    </section>
+   </details>
+ </div>
  <section id="decision" class="wrap" aria-labelledby="decision-title">
   <div class="section-title">
    <div>

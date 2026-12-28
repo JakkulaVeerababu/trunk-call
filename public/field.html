@@ -23,10 +23,33 @@
 </header>
 <main class="shell"><div class="intro"><div><p class="kicker">Field trials &nbsp; / &nbsp; This device only</p><h1>Can someone finish the task?</h1>
 <p class="sub">Record a single observation or follow the private study below. Results stay in this tab. Export a copy before closing or reloading.</p></div><div class="stamp">PRIVATE <br>LOCAL ONLY</div></div>
+<details class="card pad" id="participate">
+<summary>Try a free task or help with a pilot</summary>
+<p>Choose a practice task. Both use sample prices and open in a new tab. Neither places a phone call, spends live credits or counts as a field result.</p>
+<div class="layout">
+<div class="stack">
+<h2>Try the callback</h2>
+<p>Choose a language and the ₹500 target. Confirm and hang up, then answer the browser ring. Was the extra trip worth it?</p>
+<a class="btn loud" href="/#decision" target="_blank" rel="noopener noreferrer">Try the browser ring ↗</a>
+</div>
+<div class="stack">
+<h2>Compare markets</h2>
+<p>Change the Chittoor fare to ₹3,000. Which market leaves more after costs? Try the rain delay and check again.</p>
+<a class="btn" href="/tour.html" target="_blank" rel="noopener noreferrer">Compare two trips ↗</a>
+</div>
+</div>
+<h3>Would you like to take part?</h3>
+<p>For a real trial, an observer records outcomes, timing and any checked charges. Live calls may incur charges and the voice provider may retain audio. You can decline, stop or withdraw. A callback and inclusion in public totals each require separate permission.</p>
+<p class="thin">If someone invited you, you can reply privately in the same conversation. Choose a message below to copy. It expresses interest only. No sign-up or message is sent here. Leave out personal details.</p>
+<div class="row"><button type="button" id="volunteer-reply">Volunteer</button><button type="button" id="sponsor-reply">Discuss sponsorship</button></div>
+<p class="notice" id="private-reply" role="status" hidden></p>
+<p><a href="#study-setup">Coordinators · Open the private study and budget worksheet ↓</a></p>
+</details>
+<br>
 <details id="study-setup" class="card pad">
 <summary>Private study · 10 participants × 3 tasks</summary>
 <p>Each volunteer gets a random ID and three tasks. Ask them to compare two markets, check a pickup offer and receive a handset callback. This recorder never places calls or uploads results.</p>
-<p class="thin">Start once. Save a private file after each person. Use the latest file to resume. Export any earlier single observations before starting.</p>
+<p class="thin">Start once. Save a private file after each person. Use the latest file to resume. Export any earlier single observations before starting. Open “Plan a sponsor budget” inside the study to compare costs after collecting all receipts.</p>
 <div class="pair"><button class="loud" id="new-study" type="button">Start private study</button>
 <label>Resume private file<input type="file" id="resume-study" accept=".json,application/json"></label></div>
 <p role="status" id="study-error" class="warn"></p>
@@ -40,7 +63,18 @@
 <p class="thin">Explain that this is voluntary. The observer records outcomes, timings and any itemised costs for private review. Live calls can use credits and the voice provider may retain audio. Participants can stop or withdraw. Keep names, contact details and recordings out of the file.</p>
 <div class="row"><button id="save-study" class="loud" type="button">Save private file</button><button id="withdraw-person" type="button">Withdraw participant</button></div>
 <details><summary>Review private results</summary><p id="study-review"></p>
+<p id="study-latency" class="thin"></p>
+<p id="study-cost" class="thin"></p>
 <p class="thin">Internal targets require 28 independent completions, 28 correct teach-backs, 10 acknowledged handset callbacks, zero errors across 20 checked calculations and a median useful reply within 10 seconds across at least 24 timings. A perfect 10 out of 10 describes this sample only.</p></details>
+<details id="sponsor-plan"><summary>Plan a sponsor budget</summary>
+<p>Estimate provider charges if the next group has the same mix of tasks, prices and failures. This private worksheet leaves call limits unchanged. No proposal, payment or contact details are saved.</p>
+<div class="pair">
+<label>Confirmed tasks wanted<input type="number" id="sponsor-target" min="1" max="10000" step="1" inputmode="numeric" placeholder="1 to 10,000" autocomplete="off"></label>
+<label>Proposed budget (₹)<input type="number" id="sponsor-budget" min="0" max="1000000" step="0.01" inputmode="decimal" placeholder="Up to ₹10,00,000" autocomplete="off"></label>
+</div>
+<p id="sponsor-projection" class="notice" role="status"></p>
+<p class="thin">Excludes overhead and any charges missing from provider receipts. Discuss a spending cap and success criteria with the sponsor before committing. Record an actual offer separately at the <a href="/cooperative.html">cooperative desk</a>.</p>
+</details>
 <p id="study-status" class="thin" role="status"></p>
 </div></section>
 <br>
@@ -71,7 +105,7 @@
 <label>Actual task charge (₹)<input id="receipt" type="number" inputmode="decimal" step="0.01" min="0" max="10000" placeholder="If itemised"></label>
 <label>Source checked<select id="checked"><option>Not checked</option><option>Matches</option><option>Conflict</option><option>Not applicable</option></select></label></div>
 <label class="check" id="receipt-check" hidden><input type="checkbox" id="receipt-verified"> I checked a provider receipt that covers this specific task, including any callback.</label>
-<p class="thin">Use the timer or enter observed times. Include a spoken progress update in first audio. For useful reply, wait for the answer. Leave unmeasured values blank. Skip names, estimates and receipt details.</p>
+<p class="thin">Include progress prompts in first audio. For useful reply, wait for the answer. Leave unknown values blank. A verified zero charge is valid. Record the cost of failures too. Skip names, estimates and receipt details.</p>
 <label class="check"><input type="checkbox" id="public-consent"> Optional. This is a real participant who separately agreed to include this result in public totals. The attempt will be eligible for private review.</label>
 <button class="loud" type="submit">Add observation</button>
 </form></section>

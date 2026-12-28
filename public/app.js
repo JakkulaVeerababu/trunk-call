@@ -814,6 +814,12 @@ async function startCall(firstQuestion, hello = {}) {
           recordState("Incomplete");
           $("site").textContent = "Lookup incomplete";
           print("bad", "Lookup incomplete", event.goal);
+          const help = document.createElement("a");
+          help.href = "/cooperative.html#review";
+          help.target = "_blank";
+          help.rel = "noopener";
+          help.textContent = "Ask your cooperative to check this ↗";
+          $("site").append(document.createTextNode(" · "), help);
         } else if (event.state === "done") {
           progress(call);
           recordState("Connected");
@@ -1046,6 +1052,21 @@ async function init() {
   if (selected && info.languages.some((entry) => entry.id === selected)) language = selected;
   else if (preferred) language = preferred;
   buildPad();
+  if (location.hash === "#harvest") {
+    history.replaceState(null, "", location.pathname + location.search);
+    try {
+      const key = "trunk.harvest.review",
+        raw = sessionStorage.getItem(key);
+      sessionStorage.removeItem(key);
+      const q = JSON.parse(raw || "null"),
+        age = Date.now() - q?.at;
+      if (typeof q?.text === "string" && q.text.length > 0 && q.text.length <= 600 && age >= 0 && age < 5 * 60000) {
+        draft(q.text);
+      } else lcd("Draft expired", "Reopen your harvest plan to prepare a new draft.");
+    } catch {
+      lcd("Draft unavailable", "Please enter your question on the keypad.");
+    }
+  }
   if (location.hash.startsWith("#draft=")) {
     const text = new URLSearchParams(location.hash.slice(1))
       .get("draft")

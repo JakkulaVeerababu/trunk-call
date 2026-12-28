@@ -1,4 +1,5 @@
 import { JsonFile } from "./store.ts";
+import { isoDay } from "./when.ts";
 
 // Durations only. Neither active nor completed measurements need a caller,
 // interaction, question, URL, language, transcript, price or API key.
@@ -66,6 +67,7 @@ export interface PhoneLookup {
 }
 
 export class PhoneLatency {
+  lastAnswerDay: string | null = null;
   readonly now: () => number;
   private active = new Set<HandsetTurn>();
   private started = 0;
@@ -132,6 +134,7 @@ export class PhoneLatency {
     else if (result === "question") this.questions.push(ms);
     else {
       this.answers.push(ms);
+      this.lastAnswerDay = isoDay();
       if (turn.ready !== undefined) {
         this.ready.push(turn.ready - turn.start);
         this.handoff.push(now - turn.ready);

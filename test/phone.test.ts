@@ -94,7 +94,18 @@ test("digits require a live interaction, current prompt and same caller, once on
 test("only Indian mobile numbers are ever rung", () => {
   assert.equal(mobile("098765 43210"), "+919876543210");
   assert.equal(mobile("+91-98765-43210"), "+919876543210");
-  for (const bad of ["1234567890", "+14155550100", "100", "", null, "+9198765432109"]) assert.equal(mobile(bad), null);
+  for (const bad of [
+    "1234567890",
+    "+14155550100",
+    "100",
+    "",
+    null,
+    "+9198765432109",
+    "call 9876543210",
+    ["9876543210"],
+    -9876543210,
+  ])
+    assert.equal(mobile(bad), null);
 });
 test("the phone line needs its long secret", () => {
   assert.ok(allowed(SECRET, SECRET));
@@ -290,7 +301,7 @@ test("without the settings for placing calls, nothing is promised or rung", asyn
     assert.equal(sent.length, 0);
   });
 });
-test("a missed call is rung back once, in the language they last spoke", async () => {
+test("a previous conversation is not consent to call back on silent hang-ups", async () => {
   const { desk: phone, emits, placed } = desk();
   const missed = { user_phone_number: "9876543210", duration: 3, interaction_transcript: [{ role: "agent" }] };
   const first = phone.turn({ interaction_id: "1", caller: "9876543210", language: "Tamil", words: "வணக்கம்" });
@@ -300,15 +311,29 @@ test("a missed call is rung back once, in the language they last spoke", async (
   assert.equal(placed.length, 0, "a real call is not rung back");
   await phone.ended({ interaction_id: "2", ...missed });
   await phone.ended({ interaction_id: "3", ...missed });
-  assert.equal(placed.length, 1);
-  assert.deepEqual([placed[0]!.to, placed[0]!.language], ["+919876543210", "ta"]);
+  assert.equal(placed.length, 0);
   await phone.ended({
     interaction_id: "4",
     ...missed,
     user_phone_number: "9876500000",
     interaction_transcript: [{ role: "user" }],
   });
-  assert.equal(placed.length, 1, "they spoke, so it was not a missed call");
+  assert.equal(placed.length, 0, "they spoke, so it was not a missed call");
+});
+
+test("unrecognized audio asks for clarification without opening a new task", async () => {
+  const { desk: phone, heard, emits, placed } = desk();
+  for (const [language, words, answer] of [
+    ["te", "[inaudible]", /మళ్లీ/],
+    ["hi", "<unk>", /फिर/],
+    ["en", "...", /say it again/],
+    ["en", "[noise]", /hear that clearly/],
+  ] as const) {
+    const reply = await phone.turn({ interaction_id: "noise", caller: "9876543210", language, words });
+    assert.equal(reply.status, "listening");
+    assert.match(reply["say"], answer);
+  }
+  assert.deepEqual([heard, emits, placed], [[], [], []]);
 });
 test("a promise kept by phone is only closed by our own signed call, and they can ask about the news", () =>
   withPhoneLine(async (sent) => {

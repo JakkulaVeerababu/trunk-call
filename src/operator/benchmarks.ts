@@ -1,5 +1,5 @@
 import { readFileSync, statSync } from "node:fs";
-import { inIndia } from "../when.ts";
+import { inIndia, isoDay } from "../when.ts";
 import { label, marketSpelling, rupees } from "./market-data.ts";
 import type { QuoteBook } from "./markets.ts";
 
@@ -65,7 +65,7 @@ export function parseBenchmarks(input: unknown): Benchmark[] {
 
 export const priceFile = new URL("../../data/market-checks.json", import.meta.url);
 const lookup = (day: string, crop: string, grade: string) => [day, label(crop), label(grade)].join("|");
-let stored: { version: string; rows: Benchmark[]; byProduct: Map<string, Benchmark[]> } | undefined;
+let stored: { version: string; rows: Benchmark[]; newest: string; byProduct: Map<string, Benchmark[]> } | undefined;
 function benchmarkRows(): Benchmark[] {
   const file = statSync(priceFile, { throwIfNoEntry: false });
   if (!file) return [];
@@ -81,7 +81,7 @@ function benchmarkRows(): Benchmark[] {
       if (bucket) bucket.push(row);
       else byProduct.set(key, [row]);
     }
-    stored = { version, rows, byProduct };
+    stored = { version, rows, newest: newestDay(rows), byProduct };
   }
   return stored.rows;
 }
@@ -98,8 +98,29 @@ type Selection = {
   }[];
 };
 
+function newestDay(rows: Benchmark[]): string {
+  let newest = "";
+  for (const row of rows) if (row.date > newest) newest = row.date;
+  return newest;
+}
+
+/** Snapshot coverage only. This never asserts that a particular market was reviewed. */
+export function latestBenchmarkDay(): string | null {
+  try {
+    const rows = benchmarkRows();
+    return stored && rows === stored.rows && stored.newest <= isoDay() ? stored.newest : null;
+  } catch {
+    return null;
+  }
+}
+
 export function crossChecks(book: Selection, rows: Benchmark[]) {
+  return reconcile(book, rows).sources;
+}
+
+function reconcile(book: Selection, rows: Benchmark[]) {
   const matches = [];
+  let matched = 0;
   for (const o of book.offers) {
     const market = marketSpelling(o.market.name, o.market.district, o.market.state);
     const district = label(o.market.district),
@@ -152,26 +173,32 @@ export function crossChecks(book: Selection, rows: Benchmark[]) {
         ],
       });
     }
+    if (seen.size) matched++;
   }
-  return matches;
+  // Count destinations, never publishers or duplicate source records.
+  return { sources: matches, matched };
 }
 
 export function verifyBenchmarks(book: Selection, rows?: Benchmark[]) {
   try {
-    const sources = crossChecks(book, rows ?? benchmarkRows());
+    const records = rows ?? benchmarkRows();
+    const { sources, matched } = reconcile(book, records);
     const issue = sources.find((r) => r.conflict);
     if (issue)
       return {
         sources: [],
+        issue: "conflict" as const,
         problem:
           "The imported price and website disagree for " +
           issue.market +
           " on the same day and grade. I cannot rank these markets.",
       };
-    return { sources, problem: null };
+    const newest = stored && records === stored.rows ? stored.newest : newestDay(records);
+    return { sources, problem: null, review: { matched, newest: newest || null } };
   } catch {
     return {
       sources: [],
+      issue: "unreadable" as const,
       problem: "I cannot read the independent price check. Please verify the quotes before comparing.",
     };
   }

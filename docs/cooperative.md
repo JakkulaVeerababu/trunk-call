@@ -59,12 +59,15 @@ On a new call, say **“Open desk”**, **“డెస్క్ తెరువ�
 | Join a route | Say “trucks” and “next” to find a route. Say “join 500” for 500 kg and review the estimate. Say “confirm” to join. |
 | Review a fare | Say “approve” or “leave” and confirm separately. Changed loads invalidate earlier approvals. A human coordinator still confirms the shares. |
 | Review past decisions | Say “history” and “next” to hear your own recorded settlement compared with your estimate. These amounts are self-reported. |
+| Ask for a private check | Say “review price” or “review truck”, listen to the request and confirm. Say “my reviews” to hear progress and “next” to advance. After a helpful answer, say “resolved” and confirm. |
 | Request family help | A family member says “family transport”, “family price” or “family scheme”. Review and confirm. Say “status” or “withdraw” later. |
 | Respond to a family request | The family coordinator says “status”, then “accept”, “decline” or “done”. Changes require a separate confirmation. The recipient must check the desk. |
 
 The web process owns the desk. Set `TRUNK_BULLETIN_WEB=1` on a separate phone process on the same host. Block `/internal/*` at the public proxy. Only the web account should have access to the desk database.
 
 ### Use the web desk
+
+For a disputed price or route, open [coordinator review](https://13-234-200-110.sslip.io/cooperative.html#review) as a cooperative member. Share only the details needed to check it. The desk sends no call transcript. A coordinator takes the request and includes the source with their reply. The member can then close it as helpful. Each new request uses one group allowance unit. Only one unanswered review per topic is allowed for each member. Requests expire after 14 days. This is an inbox checked by people, so a reply may take time.
 
 1. The coordinator signs in and proposes a route, fare, capacity and closing time in India. Confirm the source. Leave phone publication unchecked for a private proposal.
 2. Two members sign in separately, review the route and opt in with whole kilograms. Refresh the first member’s desk after the second joins. Each person approves their own exact share. Changes in membership reset approval for everyone. After all approvals the coordinator confirms the group shares. All bookings and payments remain with the people involved.

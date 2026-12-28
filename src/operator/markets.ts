@@ -1,7 +1,7 @@
 import type { Watch } from "../watch.ts";
 import { isoDay } from "../when.ts";
 import type { AnswerDeps } from "./answer.ts";
-import { validateBenchmarks, verifyBenchmarks } from "./benchmarks.ts";
+import { type Benchmark, validateBenchmarks, verifyBenchmarks } from "./benchmarks.ts";
 import { OperatorBrowser } from "./browser.ts";
 import { MarketTables } from "./market-cache.ts";
 import {
@@ -38,6 +38,9 @@ export interface QuoteBook {
 export type ComparisonResult = TaskResult & {
   sources?: { site: string; url: string; quotes: string[] }[];
   book?: QuoteBook;
+  review?: { matched: number; newest: string | null };
+  marketIssue?: "cancelled" | "expired" | "conflict" | "unreadable" | "missing" | "unmatched";
+  gradeChoices?: string[];
 };
 
 export interface Comparison {
@@ -55,19 +58,15 @@ const decimal = (v: unknown, limit: number, scale: number): v is number =>
 const marketKey = (s: string) => label(s).replace(/\s+(?:mandi|market)$/, "");
 const sourceKey = (p: Place) => marketSpelling(p.name, p.district, p.state);
 const marketUrl = (p: Place) => findSite("mandis")!.page!({ ...p, name: sourceKey(p) });
+const publishedGrade = (v: unknown): v is string =>
+  typeof v === "string" && /^[a-zA-Z0-9][a-zA-Z0-9 .&·()'/-]{0,59}$/.test(v);
 
 /** Never guess costs or count two spellings of one destination as a comparison. */
 export function validComparison(v: unknown): v is Comparison {
   if (!record(v) || Object.keys(v).some((k) => !["item", "quantityKg", "grade", "markets"].includes(k))) return false;
   if (!name(v.item) || !namesOf(v.item).length || !decimal(v.quantityKg, 1_000_000, 1000) || !v.quantityKg)
     return false;
-  if (
-    v.grade !== undefined &&
-    v.grade !== "" &&
-    !name(v.grade) &&
-    !(typeof v.grade === "string" && /^[A-Z]$/i.test(v.grade))
-  )
-    return false;
+  if (v.grade !== undefined && v.grade !== "" && !name(v.grade) && !publishedGrade(v.grade)) return false;
   if (!Array.isArray(v.markets) || v.markets.length < 2 || v.markets.length > 4) return false;
   const seen = new Set<string>();
   for (const m of v.markets) {
@@ -136,7 +135,7 @@ function matchingRows(text: string, url: string, market: Market, request: Compar
     }
     const [commodity, grade] = cells;
     if (commodity !== "〃") lastItem = commodity!;
-    if (!isCrop(lastItem, request.item) || !grade || !/^[\w .&·()'/-]{1,60}$/.test(grade) || !label(grade)) continue;
+    if (!isCrop(lastItem, request.item) || !publishedGrade(grade)) continue;
     if (request.grade && !` ${label(grade)} `.includes(` ${label(request.grade)} `)) continue;
     const row = mandiRow(line);
     if (!row || !recent(row.date, now)) continue;
@@ -220,6 +219,7 @@ export async function compareMarkets(
   overrides: Partial<AnswerDeps> = {},
   now = new Date(),
   exactGrade?: string,
+  chooseGrade?: (grades: readonly string[]) => Promise<string | null>,
 ): Promise<ComparisonResult> {
   if (!validComparison(request))
     return {
@@ -228,9 +228,16 @@ export async function compareMarkets(
         "I need a crop, quantity in kg and two to four distinct markets with a district, state, trip cost and commission for each.",
       steps: 0,
     };
+  request = structuredClone(request);
   const { markets, item } = request;
   const steps = markets.length;
-  const failed = (reason: string): TaskResult => ({ status: "failed", steps, reason });
+  const started = Date.now();
+  const failed = (reason: string, marketIssue?: ComparisonResult["marketIssue"]): ComparisonResult => ({
+    status: "failed",
+    steps,
+    reason,
+    marketIssue,
+  });
   const open = overrides.navigator?.open ?? (() => OperatorBrowser.open());
   hooks.signal.throwIfAborted();
   const pages = await Promise.all(
@@ -249,6 +256,7 @@ export async function compareMarkets(
   if (missing.length)
     return failed(
       `I could not verify a recent local modal price for ${item} at ${missing.map((m) => m.name).join(", ")}. I cannot rank these markets.`,
+      "missing",
     );
   const byDay = new Map<string, Offer[][]>();
   for (const [index, offers] of pages.entries()) {
@@ -265,13 +273,38 @@ export async function compareMarkets(
     }
   }
   const shared = [...byDay.entries()]
-    .filter(([, group]) => group.every((matches) => matches.length === 1))
-    .sort(([a], [b]) => b.localeCompare(a));
-  if (!shared.length) return failed("I could not match a single verified grade and date across all requested markets.");
-  const latest = shared[0]![1].map((matches) => matches[0]!);
-  if (shared[1]?.[0].slice(0, 10) === latest[0]!.date)
-    return failed("More than one grade is available for that day. Please name one variety and grade.");
-  return estimate(structuredClone({ request, checkedAt: now.getTime(), offers: latest }), hooks, false);
+    .filter(([, group]) => group.every((matches) => matches.length > 0))
+    .sort(([a], [b]) => b.slice(0, 10).localeCompare(a.slice(0, 10)) || a.localeCompare(b));
+  if (!shared.length)
+    return failed("I could not match a single verified grade and date across all requested markets.", "unmatched");
+  const day = shared[0]![0].slice(0, 10);
+  const options = shared.filter(([key]) => key.startsWith(day + "/"));
+  let chosen = options[0]![1];
+  if (options.length > 1) {
+    const grades = options.map(([, group]) => group[0]![0]!.grade);
+    if (!chooseGrade || exactGrade)
+      return {
+        ...failed("More than one grade is available for that day. Please name one variety and grade."),
+        gradeChoices: grades,
+      };
+    const grade = await chooseGrade(grades.slice());
+    hooks.signal.throwIfAborted();
+    const choice = grade && options[grades.indexOf(grade)];
+    if (!choice) return failed("No grade selected. I stopped the comparison.", "cancelled");
+    const elapsed = Date.now() - started;
+    if (elapsed < 0 || elapsed > QUOTE_LIFE_MS || !recent(day, new Date(now.getTime() + elapsed)))
+      return failed("These quotes have expired. Please check the markets again.", "expired");
+    // The same immutable rows, date and costs back the answer and subsequent edits.
+    chosen = choice[1];
+    request = { ...request, grade };
+  }
+  if (chosen.some((rows) => rows.length !== 1))
+    return failed(
+      "I found multiple quotes for the same grade at one market. I cannot rank these markets.",
+      "unmatched",
+    );
+  const offers = chosen.map((matches) => matches[0]!);
+  return estimate(structuredClone({ request, checkedAt: now.getTime(), offers }), hooks, false);
 }
 
 const rank = (book: QuoteBook) =>
@@ -297,8 +330,8 @@ function describe({ item, quantityKg }: Comparison, ranked: ReturnType<typeof ra
 
 function estimate(book: QuoteBook, hooks: TaskHooks, reused: boolean): ComparisonResult {
   const steps = reused ? 1 : book.offers.length;
-  const { problem: mismatch, sources: evidence } = verifyBenchmarks(book);
-  if (mismatch) return { status: "failed", reason: mismatch, steps };
+  const { problem: mismatch, sources: evidence, issue, review } = verifyBenchmarks(book);
+  if (mismatch) return { status: "failed", reason: mismatch, steps, marketIssue: issue };
   if (reused)
     hooks.emit({ type: "step", n: 1, text: "Recalculating from the same dated quotes. No new website request." });
   const ranked = rank(book);
@@ -317,7 +350,8 @@ function estimate(book: QuoteBook, hooks: TaskHooks, reused: boolean): Compariso
   for (const { site, url, quotes } of evidence) sources.push({ site, url, quotes });
   return {
     status: "done",
-    answer: reused ? "Recalculated using the same quotes. " + answer : answer,
+    answer: (reused ? "Recalculated using the same quotes. " : "") + answer + reviewWords(book, review, "en"),
+    review,
     book,
     quotes: winner.quotes,
     sources,
@@ -353,9 +387,11 @@ export function current(book: QuoteBook, now: number): boolean {
       const crop = row.itemAndGrade.slice(0, -grade.length - 1);
       return (
         isCrop(crop === "〃" ? (offer.quotes[4] ?? "") : crop, request.item) &&
+        row.itemAndGrade === offer.itemAndGrade &&
         row.modal === offer.modal &&
         row.date === first.date &&
         offer.date === first.date &&
+        (!request.grade || (" " + label(offer.grade) + " ").includes(" " + label(request.grade) + " ")) &&
         label(offer.grade) === label(first.grade) &&
         identity(offer.market) === identity(request.markets[i]!) &&
         offer.market.transport === request.markets[i]!.transport &&
@@ -366,6 +402,31 @@ export function current(book: QuoteBook, now: number): boolean {
       );
     }) && !validateBenchmarks(book)
   );
+}
+
+/** A publisher may have supplied multiple rows for one destination. Only report coverage of this load. */
+export function reviewWords(book: QuoteBook, review: ComparisonResult["review"], lang: string): string {
+  if (!review) return "";
+  const { matched, newest } = review;
+  const count = book.offers.length;
+  const older = newest && newest < book.offers[0]!.date;
+  if (lang === "te")
+    return older
+      ? " అందుబాటులో ఉన్న ప్రభుత్వ ధరలు పాతవి."
+      : matched
+        ? " " + count + " మార్కెట్లలో " + matched + " ధరలు ప్రభుత్వ రికార్డులతో సరిపోలాయి."
+        : " ఈ ధరలకు సరిపోలే ప్రభుత్వ రికార్డు లేదు.";
+  if (lang === "hi")
+    return older
+      ? " उपलब्ध सरकारी भाव पुराने हैं।"
+      : matched
+        ? " " + count + " में से " + matched + " मंडियों के भाव सरकारी रिकॉर्ड से मिले।"
+        : " इन भावों का मेल किसी उपलब्ध सरकारी रिकॉर्ड से नहीं हुआ।";
+  return older
+    ? " The reviewed government data only goes up to " + newest + "."
+    : matched
+      ? " Reviewed government records match " + matched + " of " + count + " markets."
+      : " No matching government record was available for this check.";
 }
 
 /** Read each destination from the verified calculation rather than translating a list of numbers. */
@@ -412,7 +473,10 @@ export function comparisonWords(result: ComparisonResult, lang: string): string 
       )
       .join(" ");
     const lead = gap ? `${best.market.name}లో రెండో స్థానం కంటే ${money(gap)} ఎక్కువ.` : "అత్యధిక అంచనాలు సమానం.";
-    return `${date} నాటి ధరలు. ${quantityKg} కిలోల ${item}, గ్రేడ్ ${best.grade}. ${figures} ${lead} ఇతర ఖర్చులు ఇందులో లేవు. ధరలు మండీ భావ్ ఇండియా నుంచి తీసుకున్నవి. ఇది ప్రభుత్వ వెబ్‌సైట్ కాదు.`;
+    return (
+      `${date} నాటి ధరలు. ${quantityKg} కిలోల ${item}, గ్రేడ్ ${best.grade}. ${figures} ${lead} ఇతర ఖర్చులు ఇందులో లేవు. ధరలు మండీ భావ్ ఇండియా నుంచి తీసుకున్నవి. ఇది ప్రభుత్వ వెబ్‌సైట్ కాదు.` +
+      reviewWords(book, result.review, lang)
+    );
   }
   const figures = ranked
     .map(
@@ -423,7 +487,10 @@ export function comparisonWords(result: ComparisonResult, lang: string): string 
     )
     .join(" ");
   const lead = gap ? `${best.market.name} का अनुमान दूसरे स्थान से ${money(gap)} ज़्यादा है।` : "सबसे ऊँचे अनुमान बराबर हैं।";
-  return `${date} के भाव। ${quantityKg} किलो ${item}, ग्रेड ${best.grade}। ${figures} ${lead} बाकी खर्च शामिल नहीं हैं। भाव मंडी भाव इंडिया से हैं। यह सरकारी वेबसाइट नहीं है।`;
+  return (
+    `${date} के भाव। ${quantityKg} किलो ${item}, ग्रेड ${best.grade}। ${figures} ${lead} बाकी खर्च शामिल नहीं हैं। भाव मंडी भाव इंडिया से हैं। यह सरकारी वेबसाइट नहीं है।` +
+    reviewWords(book, result.review, lang)
+  );
 }
 
 /** A correction may change weight and charges only. Keep the original proof clock. */
@@ -511,6 +578,7 @@ export function marketAlert(
   watch: Pick<Watch, "task" | "condition" | "about">,
   result: Extract<TaskResult, { status: "done" }>,
   now: Date | number = new Date(),
+  reviewed?: Benchmark[],
 ): PriceDecision | null {
   const { task, condition, about } = watch;
   if (!condition || (condition.test !== "above" && condition.test !== "below")) return null;
@@ -577,22 +645,21 @@ export function marketAlert(
   const rows = lines.map(mandiRow).filter((r) => r && startsWithCrop(r.itemAndGrade, item));
   const row = rows[0];
   if (!row || rows.length !== 1 || !fresh(row.date)) return hold("Waiting for a single recent, dated crop quote.");
-  const full = label(row.itemAndGrade),
-    crop = label(item);
-  if (
-    full.startsWith(crop + " ") &&
-    validateBenchmarks({
-      request: { item },
-      offers: [
-        {
-          market: { name: path[3]!, district: path[2]!, state: path[1]! },
-          grade: full.slice(crop.length + 1),
-          date: row.date,
-          modal: row.modal,
-        },
-      ],
-    })
-  )
+  // Flattened excerpts combine commodity and grade. Match the published crop, not
+  // the caller's spelling ("onions" / "Onion"), and check every plausible split.
+  const itemAndGrade = label(row.itemAndGrade);
+  const market = { name: path[3]!, district: path[2]!, state: path[1]! };
+  const offers = [...itemAndGrade.matchAll(/ /g)]
+    .filter(({ index }) => isCrop(itemAndGrade.slice(0, index), item))
+    .map(({ index }) => ({
+      market,
+      itemAndGrade,
+      grade: itemAndGrade.slice(index + 1),
+      date: row.date,
+      modal: row.modal,
+    }));
+  if (!offers.length) return hold("Waiting for a price that identifies the crop and grade.");
+  if (validateBenchmarks({ request: { item }, offers }, reviewed))
     return hold("I could not confirm this price against the imported market check.");
   const column = /\bmin(?:imum)?\b/i.test(wanted) ? "minimum" : /\bmax(?:imum)?\b/i.test(wanted) ? "maximum" : "modal";
   const value = column === "minimum" ? row.min : column === "maximum" ? row.max : row.modal;

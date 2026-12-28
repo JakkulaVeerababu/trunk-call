@@ -2041,7 +2041,12 @@ export class Call {
               `${one.role === "assistant" ? "Operator" : "Caller"}: ${typeof one.content === "string" ? one.content : ""}`,
           )
           .join("\n")
-          .slice(-2500),
+          .slice(-2500)
+          // What we know about ourselves needs no website.
+          .replace(
+            /^/,
+            `Operator: ${WHO_WE_ARE} I look things up on public websites, remind people and ring them back.\n`,
+          ),
         meaning ? `${words} (${meaning})` : words,
         reply.text,
       ).catch(() => false);
@@ -3334,7 +3339,7 @@ export class Call {
             (result.assumed
               ? `Say first that this is for ${result.assumed}, because the name of the village was not heard clearly. `
               : "") +
-            `Then name the source in two or three words, and no other one: ${result.site}. ` +
+            `End with the source in a short natural phrase, as in "this is from ${result.site}", and name no other source. ` +
             (unofficial
               ? "Add in a few words that it is not a government website. "
               : "Do not say whether it is a government website. ") +

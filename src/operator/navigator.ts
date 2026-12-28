@@ -23,6 +23,7 @@ import {
 import { checkProof } from "./proof.ts";
 import { ANY_SITE, findSite, SITES, sourceOf } from "./sites.ts";
 import { ageInDays } from "./spoken.ts";
+import { eventProofProblem } from "./spoken-events.ts";
 import { type OpenPage, readPages, SIDE_BY_SIDE, SideBySide, unfitFor } from "./together.ts";
 import { asksWhereNow, type TrainWanted } from "./trains.ts";
 import { cleanAddress, mixed, siteOf, turnedAway, turnsRobotsAway, wasTurnedAway } from "./web.ts";
@@ -423,6 +424,8 @@ export async function runTask(
     why = "",
   ): Promise<{ result: TaskResult } | { problem: string; old: number | null }> => {
     const source = sourceOf(url);
+    const mismatch = eventProofProblem(task.goal, answer, quotes, url);
+    if (mismatch) return { problem: mismatch, old: null };
     if (price || task.item) {
       const place = task.places?.[0];
       const issue = priceScopeProblem(
@@ -530,7 +533,10 @@ export async function runTask(
           best = page;
         }
       }
-      for (let seen = await during(pages.next()); seen.length; seen = await during(pages.next())) {
+      // Phone lookups already open independent sources concurrently. Start
+      // checking the first available batch promptly. Keep later pages as backups.
+      const nextBatch = () => during(pages.next(task.light && web ? 300 : undefined));
+      for (let seen = await nextBatch(); seen.length; seen = await nextBatch()) {
         log(`Opened ${seen.map((page) => nameOf(page.url)).join(", ")}`);
         show(seen[0]!);
         let problem = "";

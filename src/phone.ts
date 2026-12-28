@@ -16,7 +16,7 @@ import { logError, logInfo } from "./log.ts";
 import { spend } from "./meter.ts";
 import { numbersAloud } from "./numbers-aloud.ts";
 import { warmBrowser } from "./operator/browser.ts";
-import { namedLanguage, returnChoice, stopRequest } from "./operator/quick-turn.ts";
+import { namedLanguage, questionAfterStop, returnChoice, stopRequest } from "./operator/quick-turn.ts";
 import { type HandsetTurn, PhoneLatency, type PhoneLookup } from "./phone-latency.ts";
 import { type PhoneEnd, SponsoredReturns } from "./phone-sponsor.ts";
 import { PrivateTasks, startsPrivate, taskRequest } from "./private-tasks.ts";
@@ -32,6 +32,7 @@ import {
   type Pace,
   romanTelugu,
   type Spoken,
+  sameRetry,
   sameSentence,
   tooSoon,
 } from "./turn-taking.ts";
@@ -114,13 +115,15 @@ interface Line {
   quietAt: number;
   /** Counts the caller's sentences. */
   turn: number;
+  /** An explicit stop invalidates even replies still in translation. */
+  ignoreBefore: number;
   /** The sentence that the running lookup came from. */
   taskTurn: number;
   said?: Spoken;
   /** The last sentence that the operator really got. Only that one can be taken back. */
   given: number;
   /** A sentence that still waits for its second half. */
-  held?: { words: string; local: boolean };
+  held?: { words: string; local: boolean; cancel: () => void };
   /** What the voice agent got last. It is not certain that the caller heard it. */
   told?: { at: number; lines: Said[]; reply: PhoneReply; lost?: boolean; again?: boolean };
   /** When the steps of the running lookup came. */
@@ -136,6 +139,8 @@ interface Line {
   giveUp: (() => void) | null;
   usedAt: number;
 }
+
+const justStopped = (line: Line) => line.ignoreBefore === line.turn && !!line.said && stopRequest(line.said.words);
 
 const FIRST_WAIT_MS = 12_000;
 const WAIT_MS = 22_000;
@@ -222,7 +227,7 @@ const signature = (to: string, watch: string): string =>
 export class PhoneDesk {
   // A transport retry can arrive before the first response. Share only
   // identical in-flight work and release references as soon as it settles.
-  private readonly pendingTurns = new Map<string, Promise<PhoneReply>>();
+  private readonly pendingTurns = new Map<string, { answer: Promise<PhoneReply>; boundary: number }>();
   private members = new MemberLines();
   private farms = new FarmMemory(process.env.PHONE_SECRET ?? "");
   private recovery = new Recovery();
@@ -273,21 +278,26 @@ export class PhoneDesk {
   async turn(body: Asked): Promise<PhoneReply> {
     if (!body.interaction_id || !body.words || body.dtmf !== undefined || body.keypad_id !== undefined)
       return this.runTurn(body);
+    const boundary = () => this.open.get(String(body.interaction_id))?.ignoreBefore ?? 0;
     const key = JSON.stringify([body.interaction_id, body.caller, body.language, body.words]);
     const pending = this.pendingTurns.get(key);
-    if (pending) return pending;
+    if (pending && pending.boundary === boundary()) return pending.answer;
     const answer = this.runTurn(body);
-    this.pendingTurns.set(key, answer);
+    this.pendingTurns.set(key, { answer, boundary: boundary() });
     try {
       return await answer;
     } finally {
-      this.pendingTurns.delete(key);
+      if (this.pendingTurns.get(key)?.answer === answer) this.pendingTurns.delete(key);
     }
   }
 
   private async runTurn(body: Asked): Promise<PhoneReply> {
-    const reply = await this.answer(body);
     const id = String(body.interaction_id ?? "");
+    const response = this.answer(body);
+    const boundary = this.open.get(id)?.ignoreBefore ?? 0;
+    const reply = await response;
+    // A queued response may already have resolved as the caller said stop.
+    if ((this.open.get(id)?.ignoreBefore ?? 0) > boundary) return { say: "", status: "working" };
     // Do not cache or replay a private readback through the general operator.
     if (this.messenger?.line.owns(id)) {
       this.plain.delete(id);
@@ -550,13 +560,55 @@ export class PhoneDesk {
       if (response.status === "ended") line.call.end("Private task access ended.", false);
       return response;
     }
+    // A retry immediately after "working" is a poll, not another question.
+    // Only use this while that same question is active or has just been answered.
+    // Never infer a confirmation, answer a form or replay a private readback.
+    const stop = stopRequest(words);
+    if (
+      !stop &&
+      !line.owner.taskKey &&
+      line.owner.id === (number ?? "unknown") &&
+      line.said &&
+      line.given === line.turn &&
+      sameRetry(line.said, words, now, this.pace) &&
+      !line.call.waitingForCaller() &&
+      !line.call.deciding?.(words)
+    ) {
+      if (line.lines.some((one) => !one.passing)) {
+        line.giveUp?.();
+        return this.next(line, 0, true);
+      }
+      if (line.busy || line.call.working()) return { say: "", status: "working" };
+      if (line.told?.reply.status === "listening" && line.told.lines.some((one) => one.found)) return line.told.reply;
+    }
+    // A stop overrides both an unheard answer and a partial decision. Do not
+    // feed either back through settle(), even if the gateway reported a loss.
+    if (stop || questionAfterStop(words)) {
+      line.giveUp?.();
+      line.wake = line.giveUp = null;
+      line.held?.cancel();
+      line.held = line.told = undefined;
+      line.lines = [];
+      line.kept = [];
+      line.bothBy = line.quietAt = 0;
+      line.said = { words, at: now };
+      line.ignoreBefore = line.given = ++line.turn;
+      this.farms.forgetTurn(id);
+      this.startTurn(line, began);
+      line.call.heard(words, false, line.turn);
+      return this.next(line, FIRST_WAIT_MS);
+    }
+    const afterStop = justStopped(line);
     const undone = this.settle(line, words, again, now);
     // While a website is open or a question waits, half a sentence could stop or answer the wrong thing.
     const deciding = !!line.call.deciding?.(words);
-    const risky = line.busy || deciding || line.call.waitingForCaller() || (!again && line.call.working());
-    const urgent = stopRequest(words) && line.call.filling?.();
-    const pause = deciding || stopRequest(words) || returnChoice(words) ? this.pace.decide : this.pace.hold;
-    const rest = !undone?.took && risky && !urgent && !line.call.watchCommand?.(words) && this.hold(line, words, pause);
+    const risky =
+      line.busy ||
+      deciding ||
+      (line.call.waitingForCaller() && !line.call.clarifiesSubject?.(words)) ||
+      (!again && !afterStop && line.call.working());
+    const pause = deciding || returnChoice(words) ? this.pace.decide : this.pace.hold;
+    const rest = !undone?.took && risky && !line.call.watchCommand?.(words) && this.hold(line, words, pause);
     if (rest && (await rest)) return { say: "", status: "working" };
     if (line.ended) return this.next(line, 0);
     // An answer they have not heard yet is read out first, together with the reply to these words.
@@ -698,7 +750,11 @@ export class PhoneDesk {
     const older = question && line.busy && line.taskTurn < line.turn;
     const undone =
       again && line.given === line.turn ? (line.call.retract?.(words) ?? { took: false, stopped: true }) : null;
-    if (restore && told && (undone?.took || told.lost || tooSoon(told.at, words, now, this.pace)))
+    if (
+      restore &&
+      told &&
+      (undone?.took || told.lost || (!line.call.clarifiesSubject?.(words) && tooSoon(told.at, words, now, this.pace)))
+    )
       line.lines.unshift(
         ...told.lines.filter(
           (one) =>
@@ -737,14 +793,18 @@ export class PhoneDesk {
   private hold(line: Line, words: string, ms: number, local = false): Promise<boolean> | false {
     if (!ms) return false;
     const { turn } = line;
-    line.held = { words, local };
     line.giveUp?.();
-    return new Promise((resolve) =>
-      setTimeout(() => {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
         if (line.turn === turn) line.held = undefined;
         resolve(line.turn !== turn);
-      }, ms),
-    );
+      }, ms);
+      const cancel = () => {
+        clearTimeout(timer);
+        resolve(true);
+      };
+      line.held = { words, local, cancel };
+    });
   }
 
   /** Nothing new was said: waits for the operator's next words. */
@@ -777,7 +837,7 @@ export class PhoneDesk {
       !line.lines.length &&
       !line.ended &&
       !line.busy &&
-      !line.call.working()
+      (justStopped(line) || !line.call.working())
     ) {
       told.again = true;
       told.at = line.usedAt = Date.now();
@@ -919,6 +979,7 @@ export class PhoneDesk {
       lines: [],
       kept: [],
       turn: 0,
+      ignoreBefore: 0,
       taskTurn: 0,
       given: 0,
       spokeAt: 0,
@@ -940,6 +1001,8 @@ export class PhoneDesk {
   }
 
   private note(id: string, line: Line, event: CallEvent): void {
+    if (event.type === "operator" && (event.turn ?? (event.result ? line.taskTurn : line.turn)) < line.ignoreBefore)
+      return;
     line.show.note(event);
     if (event.type === "language") {
       line.language = languageById(event.language);
@@ -1088,7 +1151,9 @@ export class PhoneDesk {
         ? { keypad_id: prompt.id }
         : {};
     const question = !line.ended && !kept.length && line.call.waitingForCaller();
-    const more = kept.length > 0 || line.busy || line.call.working();
+    // An aborted planner may be unwinding. A stop acknowledgement should
+    // return the microphone immediately, without a 22-second empty poll.
+    const more = !justStopped(line) && (kept.length > 0 || line.busy || line.call.working());
     const status = line.ended ? "ended" : question || !more ? "listening" : "working";
     // Some planner acknowledgements precede a task without a passing flag.
     // A lookup in progress is never the final answer to the caller.

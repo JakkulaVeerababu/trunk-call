@@ -1,6 +1,7 @@
 import { LANGUAGES, type Language } from "../config.ts";
-import { tokens } from "../turn-taking.ts";
+import { clearlySpeaks, tokens } from "../turn-taking.ts";
 import { englishLetters } from "./letters.ts";
+import { localForecast, nativeWeather } from "./native-weather.ts";
 import type { Task } from "./navigator.ts";
 
 const scheduledDays = [
@@ -12,13 +13,12 @@ const scheduledDays = [
 /** Localize only our own exact timetable and forecast sentences. Any new
  * format goes through the ordinary checked translation path. */
 export function quickWords(checked: string, lang: string, source: string): string | null {
-  if (lang !== "te" && lang !== "hi") return null;
   const te = lang === "te";
   const timetable =
     /^([a-zA-Z .()-]{1,70}), train (\d{5}), leaves ([a-zA-Z .()-]{1,95}) at ((?:[01]\d|2[0-3]):[0-5]\d)\. It runs (daily|on [a-zA-Z, ]+)\.$/.exec(
       checked,
     );
-  if (timetable && source === "etrain.info") {
+  if ((te || lang === "hi") && timetable && source === "etrain.info") {
     const [, name, number, place, clock, weekly] = timetable;
     const days = weekly!
       .slice(3)
@@ -54,6 +54,7 @@ export function quickWords(checked: string, lang: string, source: string): strin
     );
   if (forecast && source.startsWith("Yr,")) {
     const [, date, mm, place, low, high] = forecast;
+    if (!te && lang !== "hi") return localForecast(lang, date!, mm, place!, low!, high!);
     return te
       ? date +
           "న " +
@@ -90,6 +91,14 @@ const accents: Record<string, string[]> = {
   te: ["తెలుగులో", "తెలుగు లో", "तेलुगु", "telugulo", "telugu lo", "telugu lone", "telugu mein", "telugu me"],
   hi: ["हिंदी", "हिन्दी में", "हिंदी में", "हिंदी मे", "హిందీ", "హిందీలో", "hindi mein", "hindi me"],
   en: ["अंग्रेज़ी", "अंग्रेजी", "इंग्लिश", "ఇంగ్లీషులో", "ఇంగ్లీష్", "ఇంగ్లీష్ లో", "ఇంగ్లీష్‌లో", "english lo"],
+  ta: ["தமிழில்", "தமிழ்ல"],
+  kn: ["ಕನ್ನಡದಲ್ಲಿ"],
+  ml: ["മലയാളത്തിൽ"],
+  mr: ["मराठीत", "मराठीमध्ये"],
+  gu: ["ગુજરાતીમાં"],
+  bn: ["বাংলায়", "বাংলাতে"],
+  pa: ["ਪੰਜਾਬੀ ਵਿੱਚ", "ਪੰਜਾਬੀ ਚ"],
+  od: ["ଓଡ଼ିଆରେ", "ଓଡିଆରେ"],
 };
 
 /** Only a complete language request changes the voice by name. A query about
@@ -102,10 +111,12 @@ export function namedLanguage(words: string): Language | undefined {
     )
     .replace(/(?: please| ప్లీజ్| అండి)$/, "")
     .replace(
-      /(?: చెప్పండి| చెప్పు| మాట్లాడు| మాట్లాడండి| మాట్లాడగలరా| में बोलो| बोलो| बोलिए| बताइए| chep+u| chep+andi| matladu| matladandi| maatlaadandi| bolo| boliye)$/,
+      /(?: చెప్పండి| చెప్పు| మాట్లాడు| మాట్లాడండి| మాట్లాడగలరా| में बोलो| बोलो| बोलिए| बताइए| chep+u| chep+andi| matladu| matladandi| maatlaadandi| bolo| boliye| பேசுங்கள்| பேசுங்க| சொல்லுங்க| ಮಾತನಾಡಿ| ಹೇಳಿ| സംസാരിക്കൂ| പറയൂ| बोला| सांगा| બોલો| કહો| বলুন| বলো| ਬੋਲੋ| ਦੱਸੋ| କୁହନ୍ତୁ)$/u,
       "",
     );
-  return LANGUAGES.find((l) => [l.english.toLowerCase(), l.native, ...(accents[l.id] ?? [])].includes(name));
+  return LANGUAGES.find((l) =>
+    [l.english.toLowerCase(), l.native, ...(accents[l.id] ?? [])].some((alias) => alias.normalize("NFC") === name),
+  );
 }
 
 /** Distinct scripts with more than a place name. Hindi and Marathi share
@@ -128,13 +139,17 @@ export function writtenLanguage(words: string, current: Language): Language | un
           dominates(/\p{Script=Latin}/u)
         ? "en"
         : undefined;
-  return id && id !== current.id ? LANGUAGES.find((l) => l.id === id) : undefined;
+  if (id) return id !== current.id ? LANGUAGES.find((l) => l.id === id) : undefined;
+  if (dominates(/\p{Script=Devanagari}/u) && /(?:आहे|सांगा|पाऊस|किती|होईल|कोणत्या)/u.test(words))
+    return current.id !== "mr" ? LANGUAGES.find((l) => l.id === "mr") : undefined;
+  // For other unique scripts use the same threshold as the phone line. Two
+  // named places in the same script are not a request to change languages.
+  return LANGUAGES.find(
+    (l) => l.id !== current.id && !["en", "te", "hi", "mr"].includes(l.id) && clearlySpeaks(l, words),
+  );
 }
 
-export const stopRequest = (text: string) =>
-  /^(?:please )?(?:stop(?: now| searching| looking| the search| that| talking)?|cancel (?:the |this )?(?:lookup|search)|ఆపు|ఆపండి|వెతకడం ఆపండి|రద్దు చేయండి|रुको|रुकिए|बंद करो|बस करो|खोज रोकें|ఆగు|aapu|aapandi|ruk jao)$/u.test(
-    plain(text),
-  );
+export { questionAfterStop, stopRequest } from "./interruptions.ts";
 
 const wordSet = (words: string) => new Set(tokens(words));
 const CALL = wordSet("call calls phone ring callback కాల్ ఫోన్ ఫోను ఫోన్లు కాల్బ్యాక్ कॉल फोन फ़ोन कॉलबैक");
@@ -227,6 +242,8 @@ const localNames = new Map([
   ["చిత్తూరు", "Chittoor"],
   ["మదనపల్లె", "Madanapalle"],
   ["గుంటూరు", "Guntur"],
+  ["జంగారెడ్డిగూడెం", "Jangareddigudem"],
+  ["ఏలూరు", "Eluru"],
   ["दिल्ली", "Delhi"],
   ["नई दिल्ली", "New Delhi"],
   ["मुंबई", "Mumbai"],
@@ -309,6 +326,8 @@ export function quickTask(input: string): Task | null {
     .replace(/[?!.।]+$/u, "")
     .replace(/\s+/g, " ");
   if (s.length > 145) return null;
+  const regional = nativeWeather(s);
+  if (regional) return regional;
   // Code-switched day and place. Resolve only known towns and complete questions.
   // Multiple dates, reminders and conditional calls must keep their full context.
   const mixedWeather =

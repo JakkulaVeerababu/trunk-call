@@ -4,6 +4,7 @@ import { OperatorBrowser } from "./browser.ts";
 import { distance, englishLetters } from "./letters.ts";
 import { bounded } from "./navigator.ts";
 import { sound } from "./sound.ts";
+import { asksRank, mentionsHackathon, mentionsSarvamEvent, namesAnotherHost } from "./spoken-events.ts";
 
 export const contestPage = "https://www.sarvam.ai/year-end-hackathon";
 export const contestName = "Sarvam Year-End Hackathon";
@@ -113,6 +114,25 @@ const WHO_IN_LETTERS = /\b(?:evar\w*|kaun|sthan\w*|place|rank)\b/;
 /** All that may stand next to "leaderboard" when they only want to hear it. */
 const PLAIN =
   /^(?:who|is|are|on|in|at|the|of|show|me|tell|read|now|live|current|year|end|please|iyar|end|lo|la|loni|evar\w*|unn\w*|cheppu\w*|kaun|hai|haim|hain|par|mem|men|me|ka|ke|ki|batao|bataie)$/;
+/** A planner can choose the board only for a request grounded in the caller's
+ * own event and rank words. Don't infer the host from our system prompt. */
+export function namesContest(words: string): boolean {
+  const letters = englishLetters(words.normalize("NFKC").toLowerCase());
+  return (
+    !namesAnotherHost(words) &&
+    (mentionsSarvamEvent(words) || (CONTEST.test(letters) && (HACKATHON.test(letters) || mentionsHackathon(words))))
+  );
+}
+
+export function boardRequested(words: string): boolean {
+  if (!namesContest(words)) return false;
+  if (boardAsk(words)) return true;
+  // A person's or team's score needs the planner. Preserve the same
+  // exclusions as the direct parser, except for possessive pronouns.
+  const rest = words.toLowerCase().replace(/\b(?:my|our|mine)\b|నా |మా |मेर[ाीे]|हमार[ाीे]/gu, "");
+  return asksRank(words) && !NOT_NOW.test(rest) && !/\b(?!2026)\d{4}\b/u.test(rest);
+}
+
 /** Common ways to ask who leads right now, understood without a language model. Null leaves it to the planner. */
 export function boardAsk(words: string): BoardAsk | null {
   const said = words
@@ -123,7 +143,7 @@ export function boardAsk(words: string): BoardAsk | null {
     .replace(/\s+/g, " ")
     .trim();
   const letters = englishLetters(said);
-  if (!CONTEST.test(letters) || !HACKATHON.test(letters) || NOT_NOW.test(said)) return null;
+  if (!namesContest(said) || NOT_NOW.test(said) || /\b(?!2026)\d{4}\b/u.test(said)) return null;
   const number = [
     ...said
       .replace(/\b2026\b/g, "")

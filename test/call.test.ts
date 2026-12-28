@@ -464,7 +464,7 @@ test("a second question asked during a lookup is answered after the first", asyn
       told = true;
       return say("I will check the train next.");
     },
-    () => say("I could not get the price."),
+    // Failed searches now give a local reply. No model turn is consumed.
     (body) => {
       assert.match(JSON.stringify(body.messages.at(-1)), /when does the train leave/);
       return say("Which train do you mean?");
@@ -475,6 +475,7 @@ test("a second question asked during a lookup is answered after the first", asyn
   await until("task", started("Tomato price"));
   call.heard("And when does the train leave?", false);
   await until("operator", (e) => e.text.includes("Which train do you mean?"));
+  assert.ok(events.some((e) => e.type === "operator" && e.text.includes("could not verify")));
   assert.deepEqual(
     events.filter((e) => e.type === "problem"),
     [],
@@ -533,14 +534,11 @@ test("hanging up before the result was read out still brings it by phone, and he
   for (const heard of [false, true]) {
     const keeper = new Keeper({ file: null });
     const { call, until } = dial("en", { silent: true, keeper, owner });
-    operator = [
-      () => callTool("look_up", { say: "Checking.", goal: "Tomato price", site_id: "prices" }),
-      () => say("I could not get the price."),
-    ];
+    operator = [() => callTool("look_up", { say: "Checking.", goal: "Tomato price", site_id: "prices" })];
     navigator = [() => callTool("give_up", { reason: "Not there" })];
     call.start();
     call.heard("tomato price", false);
-    await until("operator", (e) => e.text.includes("could not get the price"));
+    await until("operator", (e) => !!e.result && e.text.includes("could not verify"));
     if (heard) call.delivered();
     call.end("You hung up.");
     assert.equal(keeper.of(owner).length, heard ? 0 : 1);

@@ -155,7 +155,7 @@ test("the caller is not told to speak before the second question is answered too
       /right after this/.test(last)
         ? say("I will check that right after this.")
         : /could not get it/.test(last)
-          ? say("I could not find who it is. Now the scheme.")
+          ? say("I couldn’t verify who that is.")
           : /scheme/.test(last)
             ? say("Which scheme do you mean?")
             : lookUp("Checking.", "Who is the collector of Chittoor"),
@@ -168,7 +168,7 @@ test("the caller is not told to speak before the second question is answered too
   assert.deepEqual(line.heard, [
     "Checking.",
     "I will check that right after this.",
-    "I could not find who it is. Now the scheme.",
+    "I couldn’t verify who that is.",
     "Which scheme do you mean?",
   ]);
   await line.hangUp();
@@ -181,7 +181,7 @@ test("each of several extra questions gets its turn, also when one of them fails
       /right after this/.test(last)
         ? say("Right after this.")
         : /could not get it/.test(last)
-          ? say("I could not find who it is.")
+          ? say("I couldn’t verify who that is.")
           : /train/.test(last)
             ? say("Which train?")
             : /mayor/.test(last)
@@ -199,7 +199,7 @@ test("each of several extra questions gets its turn, also when one of them fails
   await until(() => line.events.some((event) => event.type === "operator" && event.text.includes("Which school?")));
   const spoken = line.events.flatMap((event) => (event.type === "operator" ? [event.text] : []));
   assert.ok(
-    spoken.indexOf("Which train?") > spoken.indexOf("I could not find who it is."),
+    spoken.indexOf("Which train?") > spoken.indexOf("I couldn’t verify who that is."),
     "the first answer comes first",
   );
   assert.equal(line.calls[0]!.working(), false);
@@ -278,7 +278,7 @@ test("a result that is ready while the caller says they will wait is told once, 
     },
     operator: (last) =>
       /could not get it/.test(last)
-        ? say("I could not find who it is.")
+        ? say("I couldn’t verify who that is.")
         : /will wait/.test(last)
           ? assert.fail("the planner must not see the raw result")
           : lookUp("Checking.", "Who is the collector of Chittoor"),
@@ -291,7 +291,7 @@ test("a result that is ready while the caller says they will wait is told once, 
   await until(() => line.events.some((event) => event.type === "task" && event.state !== "started"));
   release();
   await line.listen(await reply);
-  assert.deepEqual(line.heard, ["Checking.", "I could not find who it is."]);
+  assert.deepEqual(line.heard, ["Checking.", "I couldn’t verify who that is."]);
   await line.hangUp();
 });
 
@@ -299,7 +299,11 @@ test("a result that is ready while the caller says they will wait is told once, 
 const twoAtOnce = (also: string) => ({
   operator: (last: string) =>
     /could not get it/.test(last)
-      ? say(/check the other thing/.test(last) ? "No forecast. Now the school." : "I could not find it.")
+      ? say(
+          /check the other thing/.test(last)
+            ? "I couldn’t verify the forecast. Now the school."
+            : "I could not find it.",
+        )
       : /school/.test(last) && !/rain/.test(last)
         ? lookUp("Checking the school.", "When does the school in Gaya open")
         : tool("look_up", { say: "Checking the rain.", goal: "Will it rain in Gaya tomorrow", site_id: "any", also }),
@@ -326,7 +330,7 @@ test("two questions in one sentence are both looked up, one after the other", as
 /** Both lookups find nothing, and the caller is told so in different words. */
 function twoAnswers(school: object = lookUp("Checking the school.", "When does the school in Gaya open")): Stub {
   const two = twoAtOnce("when does the school in Gaya open");
-  const answers = ["No forecast.", "No opening time."];
+  const answers = ["I couldn’t verify the forecast.", "I couldn’t verify the opening time."];
   return {
     judge: () => ({ apart: 0.95 }),
     operator: (last) =>
@@ -358,7 +362,10 @@ test("two answers come in one reply, because the voice agent may leave out what 
   assert.deepEqual(line.heard, ["Checking the rain."], "the first answer waits");
   line.searches.shift()!();
   assert.equal((await both).status, "listening");
-  assert.deepEqual(line.heard, ["Checking the rain.", "No forecast. No opening time."]);
+  assert.deepEqual(line.heard, [
+    "Checking the rain.",
+    "I couldn’t verify the forecast. I couldn’t verify the opening time.",
+  ]);
   await line.hangUp();
 });
 
@@ -368,12 +375,16 @@ test("the first answer does not wait for ever for a slow second one", async () =
   const all = line.listen(line.reply);
   await until(() => line.heard.length === 2);
   assert.ok(Date.now() - began < 2500);
-  assert.match(line.heard[1]!, /^No forecast\./);
+  assert.match(line.heard[1]!, /^I couldn’t verify the forecast\./);
   await until(() => line.searches.length > 0);
   line.searches.shift()!();
   await all;
-  assert.equal(line.heard.filter((words) => /No forecast/.test(words)).length, 1, "it is not said twice");
-  assert.match(line.heard.at(-1)!, /No opening time\.$/);
+  assert.equal(
+    line.heard.filter((words) => /I couldn’t verify the forecast/.test(words)).length,
+    1,
+    "it is not said twice",
+  );
+  assert.match(line.heard.at(-1)!, /I couldn’t verify the opening time\.$/);
   await line.hangUp();
 });
 
@@ -381,12 +392,12 @@ test("a caller who says something small meanwhile gets the first answer at once"
   const line = await firstAnswered(20_000);
   await until(() => line.searches.length > 0);
   const reply = await line.turn("okay");
-  assert.match(reply.say, /^No forecast\./);
+  assert.match(reply.say, /^I couldn’t verify the forecast\./);
   assert.equal(reply.status, "working");
   line.searches.shift()!();
   await line.listen(reply);
-  assert.equal(line.heard.filter((words) => /No forecast/.test(words)).length, 1);
-  assert.match(line.heard.at(-1)!, /No opening time\.$/);
+  assert.equal(line.heard.filter((words) => /I couldn’t verify the forecast/.test(words)).length, 1);
+  assert.match(line.heard.at(-1)!, /I couldn’t verify the opening time\.$/);
   await line.hangUp();
 });
 
@@ -403,7 +414,7 @@ test("one question is answered as fast as before, and so is a second one that ne
   const began = Date.now();
   await one.listen(reply);
   assert.ok(Date.now() - began < 1500);
-  assert.deepEqual(one.heard, ["Checking.", "I could not find it."]);
+  assert.deepEqual(one.heard, ["Checking.", "I couldn’t verify who that is."]);
   await one.hangUp();
 
   stub = twoAnswers(say("Schools open at nine."));
@@ -414,14 +425,14 @@ test("one question is answered as fast as before, and so is a second one that ne
   const from = Date.now();
   await line.listen(first);
   assert.ok(Date.now() - from < 3000, "nothing is left to wait for");
-  assert.deepEqual(line.heard, ["Checking the rain.", "No forecast. Schools open at nine."]);
+  assert.deepEqual(line.heard, ["Checking the rain.", "I couldn’t verify the forecast. Schools open at nine."]);
   await line.hangUp();
 });
 
 test("a second question that the planner forgets is found in the caller's words", async () => {
   const [RAIN, SCHOOL] = ["will it rain in Gaya tomorrow", "when does the school in Gaya open"];
   for (const goal of ["Will it rain in Gaya tomorrow", "Will it rain in Gaya tomorrow and when does the school open"]) {
-    const answers = ["No forecast.", "No opening time."];
+    const answers = ["I couldn’t verify the forecast.", "I couldn’t verify the opening time."];
     stub = {
       judge: (_said, state) => ({
         own: 0.97,
@@ -448,7 +459,7 @@ test("a second question that the planner forgets is found in the caller's words"
       e.type === "task" && e.state === "started" ? [e.goal.toLowerCase()] : [],
     );
     assert.deepEqual(goals, [RAIN.toLowerCase(), SCHOOL.toLowerCase()]);
-    assert.equal(line.heard.at(-1), "No forecast. No opening time.");
+    assert.equal(line.heard.at(-1), "I couldn’t verify the forecast. I couldn’t verify the opening time.");
     await line.hangUp();
   }
 });
@@ -724,7 +735,7 @@ test("a question back to the caller goes out with the first answer, also when it
 });
 
 test("with three requests nothing between the two answers gets lost", async () => {
-  const answers = ["No forecast.", "No opening time."];
+  const answers = ["I couldn’t verify the forecast.", "I couldn’t verify the opening time."];
   stub = {
     judge: second(/remind|school/),
     operator: (last) =>
@@ -748,7 +759,10 @@ test("with three requests nothing between the two answers gets lost", async () =
   await until(() => line.searches.length > 0);
   line.searches.shift()!();
   await all;
-  assert.equal(line.heard.at(-1), "No forecast. At what time should I remind you? No opening time.");
+  assert.equal(
+    line.heard.at(-1),
+    "I couldn’t verify the forecast. At what time should I remind you? I couldn’t verify the opening time.",
+  );
   await line.hangUp();
 });
 
@@ -759,7 +773,7 @@ test("a third question while the first answer waits brings that answer at once",
   const began = Date.now();
   const reply = await line.turn("and when does the bus leave");
   assert.ok(Date.now() - began < 2000);
-  assert.match(reply.say, /^No forecast\./);
+  assert.match(reply.say, /^I couldn’t verify the forecast\./);
   assert.equal(reply.status, "working");
   await line.hangUp();
 });
@@ -861,7 +875,7 @@ test("after a hang-up every unheard answer follows by phone, and never the calle
       /right after this/.test(last)
         ? say("Right after this.")
         : /could not get it/.test(last)
-          ? say("I could not find who it is.")
+          ? say("I couldn’t verify who that is.")
           : /scheme/.test(last)
             ? lookUp("Checking the scheme.", "What does the PM Kisan scheme pay")
             : lookUp("Checking.", "Who is the collector of Chittoor"),
@@ -894,7 +908,7 @@ test("when the words for an answer cannot be made, it is still told and the line
     const reply = await line.turn("who is the collector of Chittoor");
     line.searches.shift()!();
     await line.listen(reply);
-    assert.match(line.heard.at(-1)!, /I could not find it\./);
+    assert.match(line.heard.at(-1)!, /I couldn’t verify who that is\./);
     await line.hangUp();
   }
 });
@@ -957,7 +971,7 @@ test("stop watching works while a website is open, in any words, and the lookup 
     assert.match(line.heard.join(" "), /Nobody can watch this call any more/);
     line.searches.shift()!();
     await line.listen(reply);
-    assert.match(line.heard.at(-1)!, /could not find who it is/, "the answer still comes");
+    assert.match(line.heard.at(-1)!, /couldn’t verify who that is/, "the answer still comes");
     assert.equal(seen.at(-1)?.type, "ended");
     await line.hangUp();
   }
@@ -1093,7 +1107,7 @@ test("a name on the leaderboard is read by Prism first, and the podium is not", 
   };
   const line = phone();
   const seen = watchWith(line, await line.turn("watch code"));
-  await line.turn("I am Lakshmi Devi from Kondapur, what is my rank");
+  await line.turn("I am Lakshmi Devi from Kondapur, what is my rank in the Sarvam hackathon");
   await until(() => seen.some((sight) => sight.type === "private"));
   assert.doesNotMatch(JSON.stringify(seen), /Lakshmi/);
   await line.turn("who is in first place in the Sarvam hackathon");
@@ -1148,7 +1162,7 @@ test("a question that waited does not open the call again after stop watching", 
       /right after this/.test(last)
         ? say("Right after this.")
         : /could not get it/.test(last)
-          ? say("I could not find who it is.")
+          ? say("I couldn’t verify who that is.")
           : /scheme/.test(last)
             ? say("Which scheme?")
             : collector(last),
@@ -1419,7 +1433,7 @@ test("a question that was asked after everybody was sent away stays hidden, howe
       /right after this/.test(last)
         ? say("Right after this.")
         : /could not get it/.test(last)
-          ? say("I could not find who it is.")
+          ? say("I couldn’t verify who that is.")
           : /piles/.test(last)
             ? lookUp("Checking.", "Where can people get treated for piles in Guntur?")
             : collector(last),

@@ -46,10 +46,12 @@ import {
   type BoardAsk,
   boardAsk,
   boardAskFrom,
+  boardRequested,
   boardTool,
   boardWords,
   contestName,
   contestPage,
+  namesContest,
   readBoard,
 } from "./operator/leaderboard.ts";
 import { englishLetters } from "./operator/letters.ts";
@@ -97,6 +99,7 @@ import {
   asksForCall,
   changedSubject,
   namedLanguage,
+  questionAfterStop,
   quickTask,
   quickWords,
   refusesCall,
@@ -110,7 +113,18 @@ import { asksMore, mayAskMore, schemeAnswer } from "./operator/schemes.ts";
 import { ANY_SITE, findSite, SITES } from "./operator/sites.ts";
 import { sound } from "./operator/sound.ts";
 import { misspoken, otherTongue } from "./operator/spoken.ts";
+import { type CropQuestion, cropMismatch, cropQuestion, resolveCrop } from "./operator/spoken-crops.ts";
+import {
+  confirmEvent,
+  type EventPrompt,
+  eventMismatch,
+  eventSearch,
+  mentionsHackathon,
+  mentionsSarvamEvent,
+  normalizeEvent,
+} from "./operator/spoken-events.ts";
 import { twoQuestions } from "./operator/two-questions.ts";
+import { failedWords, stoppedWords } from "./operator/voice-replies.ts";
 import { CALLBACK_ONLY, phoneTime, savePhoneTime } from "./phone-time.ts";
 import { placeQuestion } from "./place-question.ts";
 import { CHECK_AGAIN_MINUTES, reminderReply } from "./reminder-reply.ts";
@@ -233,6 +247,7 @@ interface Mark {
   dropOffer: number;
   dropAnswer: string;
   priceDraft?: PriceDraft;
+  clarification?: CropQuestion | EventPrompt;
   /** Starts the lookup from before again. */
   rerun?: () => void;
   /** It allowed a step that cannot be taken back. */
@@ -644,6 +659,7 @@ export class Call {
   private history: Message[];
   private session = crypto.randomUUID();
   private pending: Pending | null = null;
+  private clarification?: CropQuestion | EventPrompt;
   private task: AbortController | null = null;
   private lastStep = "";
   /** What is being looked up now, in English. */
@@ -871,6 +887,7 @@ export class Call {
         dropOffer: this.dropOffer,
         dropAnswer: this.dropAnswer,
         priceDraft: this.priceDraft,
+        clarification: this.clarification,
         deliveryId: this.extras.deliveryId,
         rerun: this.task ? this.rerun : undefined,
         task: this.task,
@@ -900,10 +917,19 @@ export class Call {
     const audio = spoken && this.clip.length ? Buffer.concat(this.clip) : null;
     this.clip = [];
     this.clipBytes = 0;
-    if (!this.pending && this.form && stopRequest(words)) {
+    // A stop is never a positive answer to a pending form or call. A fresh
+    // question in the same breath starts only after the old request is closed.
+    const fresh = questionAfterStop(words);
+    if (fresh || stopRequest(words)) {
+      const restricted = !!this.pending || this.form || answeringCompletion || !!this.extras.letter;
+      this.pending?.resolve(null);
       this.form = false;
-      this.stopSearch();
-      return;
+      if (!fresh || restricted) {
+        this.stopSearch();
+        return;
+      }
+      this.stopSearch(false, true);
+      words = fresh;
     }
     const offered = this.offering > Date.now() ? offerReply(words) : null;
     this.offering = 0;
@@ -977,10 +1003,7 @@ export class Call {
           return;
         }
       }
-      if (stopRequest(words)) {
-        this.stopSearch();
-        return;
-      }
+      // Standalone stops and combined corrections are handled before consent.
       // Only if the answer was the last thing that was said. After a code or a promise they mean that one.
       const line = this.history.findLast((one) => one.role === "assistant" && !!one.content)?.content;
       if (
@@ -1123,6 +1146,7 @@ export class Call {
     this.dropOffer = before.dropOffer;
     this.dropAnswer = before.dropAnswer;
     this.priceDraft = before.priceDraft;
+    this.clarification = before.clarification;
     if (answered && before.pending!.kind === "net")
       this.history.push(
         note(
@@ -1135,6 +1159,7 @@ export class Call {
       !this.task &&
       before.rerun &&
       !stopRequest(whole) &&
+      !questionAfterStop(whole) &&
       returnChoice(whole) !== "accept"
     ) {
       this.history.push(note("The lookup from before goes on."));
@@ -1218,7 +1243,13 @@ export class Call {
 
   /** An explicit stop preempts a planner, browser or speech job. It never
    * grants permission to submit a form or dial a phone. */
-  private stopSearch(announce = true): void {
+  private stopSearch(announce = true, replaced = false): void {
+    this.clarification = undefined;
+    this.offering = 0;
+    this.lastResult = this.unsolved = undefined;
+    this.recentAnswer = undefined;
+    this.replay = null;
+    this.asides = [];
     this.closePriceOffer();
     this.schemeReminders.clear();
     this.farmCallback.clear();
@@ -1239,12 +1270,12 @@ export class Call {
       this.emit({
         type: "task",
         state: "failed",
-        goal: announce ? "Stopped at your request" : "Deferred for a callback",
+        goal: announce || replaced ? "Stopped at your request" : "Deferred for a callback",
         stopped: true,
       });
     }
     this.history.push(note("That lookup was stopped. Do not resume it or act on it."));
-    if (announce) this.inCall(() => this.shortReply("I’ve stopped.", "ఆపాను.", "रोक दिया।"));
+    if (announce) this.inCall(() => this.localReply(stoppedWords(this.language.id)));
   }
 
   /** Never rely on a generated promise. Confirm persistence before saying that
@@ -1421,9 +1452,28 @@ export class Call {
       );
   }
 
+  /** Only local read-only subject choices may skip the telephone hold.
+   * Form fields, scheduled calls and other commitments still need full turns. */
+  clarifiesSubject(words: string): boolean {
+    const q = this.clarification;
+    return (
+      !!q &&
+      !this.form &&
+      !this.pending &&
+      !this.task &&
+      !this.extras.deliveryId &&
+      ("task" in q ? !!confirmEvent(q, words) : !!resolveCrop(q, words))
+    );
+  }
+
   /** True while the operator has asked something and waits for the answer. */
   waitingForCaller(): boolean {
-    return (this.pending !== null || this.farmCallback.pending()) && !this.reading;
+    return (
+      (this.pending !== null ||
+        this.farmCallback.pending() ||
+        (!!this.clarification && Date.now() - this.clarification.at < 60_000)) &&
+      !this.reading
+    );
   }
 
   /** Only a specific market read-back is eligible. Never interpret bare spoken
@@ -1751,6 +1801,12 @@ export class Call {
   }
 
   /** `watching` is what they said about the watch code, and `shared` tells that it was done already. */
+  private localReply(text: string): void {
+    if (this.stale()) return;
+    this.history.push({ role: "assistant", content: text });
+    void this.say(text, true);
+  }
+
   private async turn(
     heard: string,
     watching: WatchWish | null = null,
@@ -1760,7 +1816,52 @@ export class Call {
   ): Promise<void> {
     if (this.ended) return;
     const signal = whole ? AbortSignal.any([this.planAbort.signal, whole]) : this.planAbort.signal;
-    const words = clearly(heard, this.language.id);
+    const lang = this.language.id;
+    let words = normalizeEvent(clearly(heard, lang));
+    const pending = this.clarification;
+    this.clarification = undefined;
+    let eventTask: Task | null = null;
+    if (
+      !this.task &&
+      !this.form &&
+      !this.pending &&
+      !this.extras.letter &&
+      !this.extras.deliveryId &&
+      !this.secret &&
+      !this.farmCallback.pending() &&
+      !waited &&
+      !watching &&
+      !this.later.length
+    ) {
+      if (pending && !("task" in pending)) {
+        const resolved = resolveCrop(pending, words);
+        if (!resolved && Date.now() - pending.at < 60_000 && (offerReply(words) === "yes" || wantsRepeat(words))) {
+          this.clarification = pending;
+          this.localReply(pending.prompt);
+          return;
+        }
+        words = resolved ?? words;
+      }
+      if (pending && "task" in pending) {
+        eventTask = confirmEvent(pending, words);
+        if (!eventTask && Date.now() - pending.at < 60_000 && offerReply(words) === "no")
+          return this.localReply(failedWords(lang, pending.task.goal));
+      }
+      const request = eventTask ?? cropQuestion(words, lang) ?? eventSearch(words, lang);
+      if (request && "prompt" in request) {
+        this.closePriceOffer();
+        this.clearDeferred();
+        this.lastResult = this.unsolved = undefined;
+        this.said = [];
+        this.letters = [];
+        this.clarification = request;
+        this.history.push({ role: "user", content: words });
+        this.localReply(request.prompt);
+        return;
+      }
+      eventTask = request;
+      if (eventTask && pending && "task" in pending) words = eventTask.goal;
+    }
     // Only the immediate answer to the price question can reuse the model.
     // Resolve this before quick replies, before a website opens and before
     // the next question can arrive while that website is still loading.
@@ -2060,6 +2161,7 @@ export class Call {
       }
       const recent = this.recentAnswer;
       const direct =
+        eventTask ??
         quickTask(words) ??
         (recent &&
         !this.secret &&
@@ -2277,10 +2379,11 @@ export class Call {
         : [];
     if (this.pickup && this.quotes && !this.task)
       previous.push(note("Confirmed pickup for this comparison only, in rupees. " + JSON.stringify(this.pickup)));
+    const allowBoard = boardRequested(words);
     const tools = this.extras.letter
       ? LETTER_TOOLS
       : [
-          ...TOOLS,
+          ...TOOLS.filter((tool) => tool !== boardTool || allowBoard),
           ...(this.quotes
             ? [reviseMarketsTool, pickupTool, ...(this.canRing() ? [netAlertTool, advantageTool] : [])]
             : []),
@@ -2338,7 +2441,12 @@ export class Call {
     signal.throwIfAborted();
     let reply = await plan();
     // Now and then the model asks for a tool that does not exist.
-    if (!this.ended && !this.extras.letter && !offered(reply.calls[0]?.name)) {
+    if (
+      !this.ended &&
+      !this.extras.letter &&
+      !offered(reply.calls[0]?.name) &&
+      reply.calls[0]?.name !== boardTool.function.name
+    ) {
       console.warn("The planner asked for an unknown tool:", reply.calls[0]!.name.replace(/\W/g, "").slice(0, 40));
       reply = await plan([
         note(
@@ -2443,6 +2551,25 @@ export class Call {
     // Only an active offer can consume a bare amount. Build the final watch
     // from the proven item and parsed number, never free-form tool text.
     const call = reply.calls[0];
+    // Verify the *original words* before speaking the suggested preamble,
+    // saving a tool response, or opening a contest-specific website.
+    if (
+      !this.task &&
+      !this.extras.letter &&
+      ((call?.name === boardTool.function.name && !allowBoard) ||
+        (call?.name === "look_up" &&
+          ((call.args.site_id === "hackathon" && !namesContest(words)) ||
+            eventMismatch(words, String(call.args.goal ?? "")) ||
+            (!!boardAsk(String(call.args.goal ?? "")) && !allowBoard))) ||
+        (!call && !namesContest(words) && mentionsSarvamEvent(reply.text) && mentionsHackathon(words)))
+    )
+      return this.shortReply(
+        "Which hackathon do you mean? Please say the organizer or event name.",
+        "మీరు ఏ హ్యాకథాన్ గురించి అడుగుతున్నారు? సంస్థ పేరు లేదా కార్యక్రమం పేరు చెప్పండి.",
+        "आप किस हैकाथॉन की बात कर रहे हैं? आयोजक या कार्यक्रम का नाम बताइए।",
+      );
+    if (call?.name === "look_up" && cropMismatch(words, [call.args.item, call.args.goal].join(" ")))
+      return this.shortReply("Which crop price should I check?", "ఏ పంట ధర కావాలో చెప్పండి.", "किस फसल का दाम देखूँ?");
     if (threshold !== null) {
       const item = offerModel(this.dropAnswer);
       if (
@@ -2612,7 +2739,16 @@ export class Call {
     if (second && apart.every(Boolean)) this.wait(second, true);
     if (call.name === "look_up" && ABOUT_US.test(goal) && !A_WORK.test(goal)) return this.respond(WHO_WE_ARE);
     if (famous && "question" in famous) return this.respond(famous.question);
-    const standingAsked = call.name === "look_up" ? boardAsk(goal) : null;
+    if (
+      call.name === "look_up" &&
+      (eventMismatch(words, goal) ||
+        (args.site_id === "hackathon" && !namesContest(words)) ||
+        (!allowBoard && boardAsk(goal)) ||
+        cropMismatch(words, [args.item, goal].join(" ")))
+    ) {
+      return this.localReply(failedWords(this.language.id, words));
+    }
+    const standingAsked = call.name === "look_up" && allowBoard ? boardAsk(goal) : null;
     if (standingAsked) {
       void this.leaderboard(standingAsked).catch((error) => this.trouble(error));
       return;
@@ -3868,7 +4004,7 @@ export class Call {
                   : this.answers++
                     ? "Ask nothing after that."
                     : "Then ask in two or three words if they need anything else.")
-        : "Tell the caller honestly in one short sentence that you could not get it. Then ask for the one thing that would help most, such as the full name, the place or the work of that person. Never tell them to call again.",
+        : "",
     );
     // Use the exact calculated amounts. There is nothing for a language model to estimate.
     // Structured single-day weather and departure results already have checked
@@ -3886,7 +4022,7 @@ export class Call {
     const from = this.history.findLastIndex((one) => one.role === "user" && !String(one.content).startsWith("[Note"));
     const about = [this.history[0]!, note(`They asked: ${goal}`), ...this.history.slice(Math.max(1, from))];
     const reply =
-      result.book || direct
+      result.status !== "done" || result.book || direct
         ? null
         : await chat({
             model: "sarvam-105b-conversations",
@@ -3922,8 +4058,8 @@ export class Call {
           : (localized ??
             comparisonWords(result, this.language.id) ??
             (await inWords(verified, this.language, this.asked?.local).catch(() => verified)))
-        : reply?.text ||
-          (await toCaller(`I could not find it. ${result.reason}`, this.language).catch(() => result.reason));
+        : failedWords(this.language.id, goal, !!this.later.length);
+    if (signal.aborted || this.stale() || this.untold !== "wording") return;
     if (this.ended || signal.aborted || this.untold !== "wording") return;
     // The caller must hear which village was taken, or they cannot object.
     const village = result.status === "done" ? result.assumed : undefined;
@@ -3933,6 +4069,7 @@ export class Call {
       if (this.ended || signal.aborted || this.untold !== "wording") return;
       if (first) line = `${first} ${line}`;
     }
+    if (signal.aborted || this.stale() || this.untold !== "wording") return;
     this.history.push({ role: "assistant", content: line });
     if (result.status === "done" && !this.secret && !this.form) this.lastResult = line;
     this.untold = this.extras.silent ? "worded" : "no";

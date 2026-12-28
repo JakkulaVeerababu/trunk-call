@@ -63,6 +63,25 @@ export interface Spoken {
   replied?: boolean;
 }
 
+/** Retransmissions can arrive just after the gateway discarded a progress
+ * response. A retry must never retract the in-flight work. Ignore spacing
+ * and sentence endings but preserve punctuation inside amounts and times. */
+export function sameRetry(before: Spoken, words: string, now: number, pace = PACE): boolean {
+  const age = now - before.at;
+  if (!before.replied || age < 0 || age >= pace.merge) return false;
+  const key = (text: string) =>
+    text
+      .normalize("NFC")
+      .toLowerCase()
+      .replace(/[\u200c\u200d]/g, "")
+      .trim()
+      .replace(/[.?!।…]+$/u, "")
+      .replace(/\s+/gu, " ")
+      .trimEnd();
+  const previous = key(before.words);
+  return !!previous && previous === key(words);
+}
+
 /** Silence is not an utterance ID. Require a real extension or a strongly
  * overlapping rewrite of a fragment still in flight. A second request with
  * different digits (even one digit) is not permission to undo a saved task. */

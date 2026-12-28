@@ -31,7 +31,7 @@ test("a saved Telugu question plays its answer, supports keyboard replay and rec
     if (url.pathname === "/api/info") return route.fulfill({ json: { ready: false } });
     if (failAnswer && url.pathname === "/samples/train-reply.mp3") return route.fulfill({ status: 503, body: "" });
     const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
-    if (!/^(?:[\w-]+\/)*[\w-]+\.(?:css|js|html|json|woff2|svg|mp3)$/.test(file)) {
+    if (!/^(?:[\w-]+\/)*[\w-]+\.(?:css|js|html|json|woff2|svg|mp3|jpg)$/.test(file)) {
       errors.push("Unexpected resource " + url.pathname);
       return route.abort();
     }
@@ -57,6 +57,39 @@ test("a saved Telugu question plays its answer, supports keyboard replay and rec
   };
   await page.waitForSelector("#hear:enabled");
   await checkLinks("te");
+  const toggle = page.locator("#menu-toggle");
+  await toggle.press("Enter");
+  assert.equal(await page.locator("#menu a:focus").getAttribute("href"), "#examples");
+  await page.keyboard.press("Escape");
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  assert.ok(await toggle.evaluate((el) => el === document.activeElement));
+  await toggle.press("Space");
+  await page.locator("#menu a").last().press("Tab");
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 390, 751, 1051, 1280]) {
+    await page.setViewportSize({ width, height: 780 });
+    const fits = await page.evaluate(() => {
+      const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+      return [...document.querySelectorAll<HTMLButtonElement>("#languages [data-index]")].every((button) => {
+        button.click();
+        const chooser = box("#choose");
+        return (
+          chooser.width >= 44 &&
+          chooser.right <= box(".listen").right + 1 &&
+          box(".film").right <= innerWidth &&
+          box(".headrow .open").height < 55 &&
+          document.documentElement.scrollWidth <= innerWidth + 1
+        );
+      });
+    });
+    assert.ok(fits, "Language and keypad controls must fit at " + width);
+  }
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.locator("#clear-key").click();
+  await page.locator("#choose").click();
+  assert.equal(await page.locator('#language-list [aria-current="true"] span').innerText(), "Telugu");
+  await page.keyboard.press("Escape");
   assert.match(await page.innerText(".intro p"), /confirm a callback/i);
   await page.locator("#hear").press("Enter");
   await playing("te");

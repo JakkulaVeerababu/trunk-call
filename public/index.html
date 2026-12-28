@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#fff8e8">
+  <meta name="theme-color" content="#fffbf4">
   <meta name="description" content="Ask about trains, crop prices or public schemes from a basic phone. For longer searches, confirm a callback and Trunk Call can ring you with the answer.">
   <title>Trunk Call · The internet, one call away</title>
   <meta property="og:type" content="website">
@@ -17,6 +17,7 @@
   <meta property="og:image:alt" content="A keypad phone that says hello in Telugu, in front of a village at sunrise">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/illustrations/mark.svg">
+  <link rel="preload" as="image" href="/illustrations/valley.jpg" fetchpriority="high">
   <link rel="preload" as="font" href="/fonts/fraunces.woff2" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/type.css">
   <link rel="stylesheet" href="/home.css">
@@ -43,6 +44,8 @@
   <symbol id="truck-mark" viewBox="0 0 24 24"><path d="M3 17H2V5h12v12H8m6-9h4l4 5v4h-1m-5 0h-2"/><circle cx="5.5" cy="17" r="2.5"/><circle cx="18.5" cy="17" r="2.5"/></symbol>
   <symbol id="book-mark" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5ZM9 8h4m-4 4h6m-6 4h6"/></symbol>
   <symbol id="grid-mark" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+  <symbol id="tick" viewBox="0 0 20 20"><path d="m4 10 4 4 8-9"/></symbol>
+  <symbol id="bell" viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 8h18c0-1-3-1-3-8M10 21h4M12 2v1"/></symbol>
 </svg>
 <a href="#main" class="skip">Skip to demo</a>
 <header class="topbar">
@@ -52,8 +55,9 @@
   <strong id="workspace-title" hidden></strong>
   <nav id="menu" aria-label="Main">
    <a href="#examples">Sample calls</a>
+   <a href="#how">How it works</a>
+   <a href="/connect.html">Family Connect</a>
    <a href="/showcase.html">Guided demo</a>
-   <a href="/connect.html">Family</a>
   </nav>
   <button type="button" id="desk-switch" aria-label="Explore all tools" aria-haspopup="dialog" aria-controls="tool-menu"><svg aria-hidden="true"><use href="#grid-mark"/></svg><span>All tools</span></button>
   <a class="pill open" href="/keypad.html?lang=te"><svg><use href="#keypad"/></svg><span>Open keypad</span></a>
@@ -111,26 +115,26 @@
 </dialog>
 <main id="main">
  <section class="hero" aria-labelledby="headline">
-  <svg class="air" viewBox="0 0 860 540" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="sunrise"><stop stop-color="#ff863d" stop-opacity="0"/><stop offset=".33" stop-color="#fb8942"/><stop offset=".73" stop-color="#f3682d"/><stop offset="1" stop-color="#695db1"/></linearGradient></defs><g id="air-lines" fill="none" stroke="url(#sunrise)"></g></svg>
   <div class="land" aria-hidden="true"></div>
   <div class="wrap scene">
    <div class="intro">
     <div class="eyebrow"><svg aria-hidden="true"><use href="#waves"/></svg> Voice AI for India <i></i> Powered by Sarvam</div>
     <h1 id="headline">The internet,<br><em>one call away.</em></h1>
-    <p>Ask once in your language. Confirm a callback and hang up. Trunk Call checks the details and rings you with the answer. <a class="try-task" href="#decision">Try a 30-second task →</a></p>
+    <p>Ask in your language from any phone. Confirm a callback, hang up, and we’ll ring you with the answer.</p>
     <div class="actions">
      <div class="listen">
-      <button class="pill sample" id="hear" type="button" disabled><svg><use href="#handset"/></svg><span id="listen-label">Hear Telugu</span></button>
+      <button class="pill sample" id="hear" type="button" aria-haspopup="dialog" disabled><svg aria-hidden="true"><use href="#play"/></svg><span id="listen-label"><span class="action-verb">Hear </span><span id="sample-lang">Telugu</span> sample</span></button>
       <button id="choose" aria-label="Choose another sample language" aria-haspopup="dialog" type="button" disabled><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
      </div>
-     <a class="film" href="/story.html"><span><svg><use href="#play"/></svg></span>Watch film <small>1:00</small></a>
+     <a class="film" href="/story.html"><span><svg aria-hidden="true"><use href="#play"/></svg></span>Watch film <small>1:00</small></a>
     </div>
-    <div class="benefits"><span>11 languages</span><i></i><span>No app</span><i></i><span>No mobile data</span></div>
+    <div class="benefits"><span><svg aria-hidden="true"><use href="#tick"/></svg>11 languages</span><span><svg aria-hidden="true"><use href="#tick"/></svg>No app</span><span><svg aria-hidden="true"><use href="#tick"/></svg>No mobile data</span></div>
    </div>
    <div class="prop">
     <div class="hint" aria-hidden="true">Try the keys
-     <svg viewBox="0 0 108 50"><path d="M103 4Q98 48 6 32m13-8L5 32l12 11"/></svg>
+     <svg viewBox="0 0 108 50"><path d="M6 4Q10 48 103 32M90 23l14 9-13 11"/></svg>
     </div>
+    <svg class="signal" aria-hidden="true" viewBox="0 0 64 72"><path d="M7 50q6-12 0-23"/><path d="M21 58q14-20 1-39"/><path d="M35 66Q58 37 36 10"/></svg>
     <section class="device" aria-label="Sample keypad. Choose a language, then press the green phone key.">
      <div class="speaker"><i></i><b></b></div>
      <div class="glass">
@@ -150,26 +154,20 @@
   </div>
  </section>
  <p id="offline" role="status" hidden>Sample audio is unavailable. <a href="/tour.html">Try the price comparison</a> or <a href="/story.html">watch the film</a>.</p>
- <div class="demo-strip"><div class="wrap">
-   <a href="/keypad.html?lang=te" id="go-live"><span class="dot"></span><strong id="line-copy">Open keypad</strong> <span>↗</span></a>
-   <a href="#decision"><b>01</b> Try a task · 30s <span>→</span></a>
-   <a href="/schemes.html"><b>02</b> Check a scheme <span>→</span></a>
-   <a href="/showcase.html#handset"><b>03</b> Track a callback <span>→</span></a>
- </div></div>
- <div class="wrap tools">
-   <a href="/harvest.html">Harvest planner <span>→</span></a>
-   <a href="/harvest-film.html">Watch the farm story · 2 min <span>→</span></a>
-   <a href="/field.html#participate">Join the field pilot <span>→</span></a>
-   <details id="availability">
-    <summary>Service status</summary>
-    <section aria-label="Service readiness">
-      <div class="checks"><h2>Can I call now?</h2><button class="quiet" type="button" id="recheck">Refresh</button></div>
-      <dl id="services" aria-live="polite"></dl>
-      <p id="as-of"></p>
-      <p>These checks read local settings and available capacity. They never dial a phone or test the carrier. Official prices cover only matching market records.</p>
-      <a href="#decision">Use the free browser demo →</a>
-    </section>
-   </details>
+ <section class="wrap examples" id="examples" aria-labelledby="example-title">
+   <div class="section-title"><h2 id="example-title">What would you like to <em>ask?</em></h2><button class="quiet" id="all" type="button"><svg><use href="#globe"/></svg>Explore 11 languages<svg><use href="#arrow"/></svg></button></div>
+   <div class="collection">
+    <a class="scene-card market" href="/tour.html"><div><small>MARKET PRICES</small><h3>Which mandi<br>pays more?</h3><span><svg><use href="#arrow"/></svg> Compare prices</span></div></a>
+    <button type="button" class="scene-card railway" data-sample="te"><div><small>TRAIN TIMES</small><h3>When’s my<br>train?</h3><span><svg><use href="#play"/></svg> Telugu sample</span></div></button>
+    <button type="button" class="scene-card rain" data-sample="ta"><div><small>LOCAL WEATHER</small><h3>Will it rain<br>tomorrow?</h3><span><svg><use href="#play"/></svg> Tamil sample</span></div></button>
+   </div>
+   <p class="note">Sample prices and recorded calls. No sign-in or microphone needed.</p>
+ </section>
+ <div class="wrap demo-strip">
+   <a href="#decision"><svg aria-hidden="true"><use href="#bell"/></svg>Try a task · 30s</a>
+   <a href="/schemes.html"><svg aria-hidden="true"><use href="#book-mark"/></svg>Check a scheme</a>
+   <a href="/showcase.html#handset"><svg aria-hidden="true"><use href="#handset"/></svg>Track a callback</a>
+   <a href="/keypad.html?lang=te" id="go-live"><span class="dot"></span><strong id="line-copy">Open keypad</strong> <svg aria-hidden="true"><use href="#out"/></svg></a>
  </div>
  <section class="wrap family-call" aria-labelledby="family-title">
   <div class="family-copy">
@@ -269,19 +267,10 @@
    <a class="quiet" href="/tour.html#pickup">Compare your own offer <svg aria-hidden="true"><use href="#arrow"/></svg></a>
   </div>
  </section>
- <section class="wrap examples" id="examples">
-   <div class="section-title"><h2>What would you like to ask?</h2><button class="quiet" id="all" type="button"><svg><use href="#globe"/></svg>All 11 languages<svg><use href="#arrow"/></svg></button></div>
-   <div class="collection">
-    <a class="scene-card market" href="/tour.html"><div><small>MARKET PRICES</small><h3>Which mandi<br>pays more?</h3><span>Compare prices <svg><use href="#arrow"/></svg></span></div><img src="/illustrations/crate.svg" alt="" width="168" height="148"></a>
-    <button type="button" class="scene-card railway" data-sample="te"><div><small>TRAIN TIMES</small><h3>When’s my<br>train?</h3><span><svg><use href="#play"/></svg> Telugu sample</span></div><img src="/illustrations/engine.svg" alt="" width="168" height="148"></button>
-    <button type="button" class="scene-card rain" data-sample="ta"><div><small>LOCAL WEATHER</small><h3>Will it rain<br>tomorrow?</h3><span><svg><use href="#play"/></svg> Tamil sample</span></div><img src="/illustrations/umbrella.svg" alt="" width="168" height="148"></button>
-   </div>
-   <p class="note">Explore saved calls and sample prices. No microphone or sign-in needed.</p>
- </section>
  <section class="how" id="how">
   <div class="wrap">
    <p class="track">Sarvam Hackathon · Stop Procrastinating</p>
-   <div class="section-title"><h2>How Trunk Call gets it done</h2><a class="quiet" href="/watch">Watch with a code <svg><use href="#out"/></svg></a></div>
+   <div class="section-title"><h2>How Trunk Call works</h2><a class="quiet" href="/watch">Watch with a code <svg><use href="#out"/></svg></a></div>
    <ol class="steps">
     <li><b>01</b><div><h3>Ask from any phone</h3><p>“When does the Godavari Express leave Visakhapatnam?” Ask in Telugu, even on a basic keypad phone.</p></div></li>
     <li><b>02</b><div><h3>Leave the search to us</h3><p>If the lookup takes time, say “Call me back with the answer.” Wait for confirmation before you hang up.</p></div></li>
@@ -291,9 +280,42 @@
   </div>
  </section>
 </main>
-<footer class="wrap base">
- <a class="brand" href="/"><img width="34" height="34" alt="" src="/illustrations/mark.svg">Trunk Call</a>
- <span>Built with Sarvam AI</span><a href="/showcase.html">Guided demo</a><a href="/tour.html#pickup">Buyer offer</a><a href="/cooperative.html">Shared transport</a><a href="/field.html">Field notes</a><a href="/report.html">Test results</a>
+<footer class="base">
+ <div class="wrap directory">
+  <div>
+   <a class="brand" href="/"><img width="36" height="36" alt="" src="/illustrations/mark.svg">Trunk Call</a>
+   <p>The internet, one call away.</p>
+  </div>
+  <div><h3>Get started</h3>
+   <a href="/showcase.html">Guided demo</a>
+   <a href="/connect.html">Family Connect</a>
+   <a href="/story.html">Watch the film</a>
+  </div>
+  <div><h3>For growers</h3>
+   <a href="/harvest.html">Harvest planner</a>
+   <a href="/tour.html#pickup">Buyer offer</a>
+   <a href="/cooperative.html">Shared transport</a>
+  </div>
+  <div><h3>About the project</h3>
+   <a href="/field.html#participate">Join the field pilot</a>
+   <a href="/report.html">Test results</a>
+   <a href="/harvest-film.html">Farm story · 2 min</a>
+  </div>
+ </div>
+ <div class="wrap tools">
+  <span>Built with Sarvam AI</span>
+  <details id="availability">
+    <summary>Service status</summary>
+    <section aria-label="Service readiness">
+      <div class="checks"><h2>Can I call now?</h2><button class="quiet" type="button" id="recheck">Refresh</button></div>
+      <dl id="services" aria-live="polite"></dl>
+      <p id="as-of"></p>
+      <p>These checks read local settings and available capacity. They never dial a phone or test the carrier. Official prices cover only matching market records.</p>
+      <a href="#decision">Use the free browser demo →</a>
+    </section>
+   </details>
+  <a href="#main">Back to top <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+ </div>
 </footer>
 <dialog id="demo" aria-labelledby="demo-title">
  <div class="modal-head"><h2 id="demo-title">Sample calls</h2><button class="x" aria-label="Close" data-close>×</button></div>

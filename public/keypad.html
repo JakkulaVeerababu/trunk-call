@@ -14,9 +14,10 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="A keypad phone that says hello in Telugu, in front of a village at sunrise">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#fff8e8">
+<meta name="theme-color" content="#fffbf4">
 <meta name="description" content="Call, speak your language, and an AI operator uses real websites for you.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23ffcb05'/><path d='M8 7l5-1 2 6-3 2c1 3 3 5 6 6l2-3 6 2-1 5c-9 2-19-8-17-17z' fill='%23161410'/></svg>">
+<link rel="icon" href="/illustrations/mark.svg">
+<link rel="preload" as="font" href="/fonts/dm-sans.woff2" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/type.css">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/desk.css">
@@ -30,11 +31,9 @@
     <p>The whole internet,<br>one phone call away.</p>
   </div>
   <nav aria-label="Your desk">
-    <a href="#tasks">Tasks <span id="task-count">0</span></a>
+    <a href="#tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-3"/><rect x="8" y="3" width="8" height="5" rx="1.5"/><path d="m8 14 2.5 2.5L16 11"/></svg>Tasks <span id="task-count">0</span></a>
     <button type="button" id="edit-profile" aria-haspopup="dialog">Preferences</button>
-    <a href="/watch">Watch a call</a>
-    <a href="/story.html" target="_blank" rel="noopener">Our story <span aria-hidden="true">↗</span></a>
-    <a href="/report.html">Report card</a>
+    <a href="/watch"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v3m-4 0h8M7 10.5h2l2-3 2 6 2-3h2"/></svg>Watch a call</a>
     <a id="access" href="/invite.html" hidden>Enter invitation</a>
   </nav>
 </header>
@@ -82,6 +81,7 @@
   <div class="workspace">
     <section class="window" aria-label="Operator" id="operator">
       <div class="bar">
+        <svg class="operator-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-3a8 8 0 0 1 16 0v5a5 5 0 0 1-5 5h-3"/><rect x="3" y="10" width="4.5" height="7" rx="2"/><rect x="16.5" y="10" width="4.5" height="7" rx="2"/></svg>
         <span id="site">Operator</span><span id="url"></span>
         <span id="mode"></span>
         <button type="button" id="reset-view" hidden>Back to questions</button>
@@ -126,6 +126,7 @@
           </div>
           <div id="picker">
             <div class="idle-title"><h2>Try asking</h2><span id="lang-now"></span></div>
+            <p class="question-hint">Select a question to start a live call.</p>
             <ul id="asks"></ul>
           </div>
           <div class="tools">
@@ -139,7 +140,10 @@
             </button>
           </div>
           <details id="site-list"><summary>Where does the operator look?</summary><p id="sites"></p></details>
-          <p><a href="/harvest.html">Plan a harvest</a> · <a href="/cooperative.html#review" rel="noopener" target="_blank">Ask a coordinator ↗</a></p>
+          <div class="more-actions">
+            <a href="/harvest.html">Plan a harvest <span aria-hidden="true">→</span></a>
+            <a href="/cooperative.html#review" rel="noopener" target="_blank">Ask a coordinator <span aria-hidden="true">↗</span></a>
+          </div>
         </div>
       </div>
       <article id="proof" class="proof" aria-label="Answer and evidence" hidden>
@@ -215,7 +219,7 @@
       </div>
       <p id="demo-detail">Free browser demo · No phone number or microphone needed</p>
       <details class="routine-box" id="farm-watch-box">
-        <summary>Watch a mandi price</summary>
+        <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v16h18M6 14l4-4 4 3 6-7m-5 0h5v5"/></svg>Watch a mandi price</summary>
         <form id="farm-watch">
           <label>Market<select id="farm-town">
             <option>Madanapalle</option><option>Mulakalacheruvu</option><option>Chittoor</option><option>Tirupati</option><option>Gondal</option>
@@ -235,7 +239,7 @@
         </form>
       </details>
       <details class="routine-box">
-        <summary>Set a daily reminder</summary>
+        <summary><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2.5"/><path d="M8 3v4m8-4v4M4 10h16m-11 5 2 2 4-4"/></svg>Set a daily reminder</summary>
         <form id="routine">
           <label>Remind me to
             <select id="routine-choice"><option value="0">Review market prices</option><option value="1">Check the forecast</option><option value="2">Review travel plans</option></select>
@@ -282,12 +286,12 @@
     </div>
     <ol id="log" role="log" aria-label="Conversation and checks" tabindex="0">
       <li class="empty">
-        <svg viewBox="0 0 128 46" aria-hidden="true"><path d="M1 23h20m5-5v10m7-17v24m7-30v36m7-22v8m7-16v24m7-19v14m7-27v40m7-31v22m7-12v2m7-14v26m7-20v14m7-10v6m6-3h18"/></svg>
+        <svg viewBox="0 0 128 46" preserveAspectRatio="xMinYMid meet" aria-hidden="true"><path d="M1 23h20m5-5v10m7-17v24m7-30v36m7-22v8m7-16v24m7-19v14m7-27v40m7-31v22m7-12v2m7-14v26m7-20v14m7-10v6m6-3h18"/></svg>
         <strong>One call, 11 languages</strong>
         <div class="how">
-          <span>Choose a language on the keypad.</span>
-          <span>Ask the operator to check a website.</span>
-          <span>Check the reply against its source.</span>
+          <span>Choose your language on the keypad.</span>
+          <span>Press Call to speak or # to type.</span>
+          <span>Read the answer and check its source.</span>
         </div>
         <a href="/story.html" target="_blank" rel="noopener">See how it works ↗</a>
         <span class="receipt-end" aria-hidden="true"></span>
@@ -305,6 +309,8 @@
 
 <footer class="foot">
   <strong>Trunk Call · Built with Sarvam AI</strong>
+  <a href="/story.html" target="_blank" rel="noopener">Our story <span aria-hidden="true">↗</span></a>
+  <a href="/report.html">Report card</a>
   <a href="/field.html" target="_blank" rel="noopener">Log a field test privately ↗</a>
   <span>Keep your passwords, PINs and one-time codes private. For emergencies in India, call 112.</span>
 </footer>

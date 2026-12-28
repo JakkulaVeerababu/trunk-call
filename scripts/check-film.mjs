@@ -42,84 +42,96 @@ try {
   await page.waitForFunction(() => document.querySelector("#audio").paused);
   console.log("Audio pause, seek, replay and dismiss passed.");
   await page.click(".film");
-  await page.waitForSelector("#film");
-  await page.waitForSelector(".chapter");
-  await page.evaluate(() => document.fonts.ready);
+  // Home keeps navigation and incoming calls alive while the film runs in a frame.
+  async function storyFrame() {
+    await page.waitForURL(base + "/#story");
+    const view = page.frameLocator("#workspace-frame");
+    await view.locator("#film").waitFor();
+    return (await page.locator("#workspace-frame").elementHandle()).contentFrame();
+  }
+  let story = await storyFrame();
+  await story.waitForSelector("#film");
+  await story.waitForSelector(".chapter");
+  await story.evaluate(() => document.fonts.ready);
   console.log(
-    await page.evaluate(() => {
+    await story.evaluate(() => {
       const v = document.querySelector("#film");
       return [v.duration, v.error?.message, v.canPlayType('video/mp4; codecs="avc1.42E01E"'), v.currentSrc];
     }),
   );
-  await page.waitForFunction(() => document.querySelector("#film").duration === 60);
-  assert.equal(await page.innerText("#runtime"), "01:00");
-  assert.equal(await page.locator(".chapter").count(), 7);
-  await page.waitForFunction(() => document.querySelector("#film").readyState >= 1);
+  await story.waitForFunction(() => document.querySelector("#film").duration === 60);
+  assert.equal(await story.innerText("#runtime"), "01:00");
+  assert.equal(await story.locator(".chapter").count(), 7);
+  await story.waitForFunction(() => document.querySelector("#film").readyState >= 1);
   await page.waitForTimeout(320);
 
-  await page.locator(".chapter").nth(2).click();
-  await page.waitForFunction(
+  await story.locator(".chapter").nth(2).click();
+  await story.waitForFunction(
     () =>
       document.querySelector("#film").currentTime > 10.6 &&
       document.querySelector("#film").textTracks[0].activeCues?.length === 1,
   );
-  await page.evaluate(() => document.querySelector("#film").pause());
-  console.log("English", await page.evaluate(() => document.querySelector("#film").textTracks[0].activeCues[0].text));
-  await page.selectOption("#language", "te");
-  await page.waitForFunction(() => document.querySelector("#film").textTracks[1].activeCues?.length === 1);
-  console.log("Telugu", await page.evaluate(() => document.querySelector("#film").textTracks[1].activeCues[0].text));
-  await page.selectOption("#language", "");
+  await story.evaluate(() => document.querySelector("#film").pause());
+  console.log("English", await story.evaluate(() => document.querySelector("#film").textTracks[0].activeCues[0].text));
+  await story.selectOption("#language", "te");
+  await story.waitForFunction(() => document.querySelector("#film").textTracks[1].activeCues?.length === 1);
+  console.log("Telugu", await story.evaluate(() => document.querySelector("#film").textTracks[1].activeCues[0].text));
+  await story.selectOption("#language", "");
   assert.ok(
-    await page.evaluate(() => [...document.querySelector("#film").textTracks].every((t) => t.mode === "disabled")),
+    await story.evaluate(() => [...document.querySelector("#film").textTracks].every((t) => t.mode === "disabled")),
   );
   for (let i = 0; i < 7; i++) {
-    await page.locator(".chapter").nth(i).click();
-    await page.waitForFunction(
+    await story.locator(".chapter").nth(i).click();
+    await story.waitForFunction(
       (i) =>
         document.querySelectorAll(".chapter")[i].getAttribute("aria-current") === "true" &&
         !document.getElementById("film").seeking,
       i,
     );
-    await page.evaluate(() => document.getElementById("film").pause());
+    await story.evaluate(() => document.getElementById("film").pause());
   }
-  await page.click("summary");
-  await page.selectOption("#trans-lang", "te");
-  await page.waitForFunction(() => document.querySelector("#text p span")?.lang === "te");
-  assert.equal(await page.locator("#text button").count(), 18);
-  await page.locator("#text button").nth(9).click();
-  await page.waitForFunction(
+  await story.click("summary");
+  await story.selectOption("#trans-lang", "te");
+  await story.waitForFunction(() => document.querySelector("#text p span")?.lang === "te");
+  assert.equal(await story.locator("#text button").count(), 18);
+  await story.locator("#text button").nth(9).click();
+  await story.waitForFunction(
     () => document.querySelector("#film").currentTime >= 29.88 && document.querySelector("#film").currentTime <= 32.5,
   );
-  await page.evaluate(() => document.querySelector("#film").pause());
-  await page.click("summary");
-  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  await story.evaluate(() => document.querySelector("#film").pause());
+  await story.click("summary");
+  await story.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
   for (const width of [320, 360, 390, 430, 750, 821, 980, 1034, 1240, 1440, 1920]) {
     await page.setViewportSize({ width, height: 860 });
     assert.equal(
-      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      await story.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       true,
       "overflow at " + width,
     );
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
-  await page.waitForSelector("#runtime:visible");
-  await page.evaluate(() => document.fonts.ready);
+  story = await storyFrame();
+  await story.waitForSelector("#runtime:visible");
+  await story.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(300);
 
   assert.ok(
-    await page.locator("#film").evaluate((v) => v.currentSrc.includes("film-720.mp4") && v.videoHeight === 720),
+    await story.locator("#film").evaluate((v) => v.currentSrc.includes("film-720.mp4") && v.videoHeight === 720),
   );
-  assert.match(await page.locator("#save-film").getAttribute("href"), /film-720\.mp4/);
-  await page.locator(".chapter").last().click();
-  await page.evaluate(() => {
+  assert.match(await story.locator("#save-film").getAttribute("href"), /film-720\.mp4/);
+  await story.locator(".chapter").last().click();
+  await story.evaluate(() => {
     document.querySelector("#film").currentTime = 59.5;
   });
-  await page.waitForSelector("#next-step:visible");
-  await page.click("#next-step a");
-  await page.waitForSelector("#test-ring");
-  assert.match(await page.innerText("#demo-detail"), /Godavari Express/);
-  assert.equal(new URL(page.url()).searchParams.get("sample"), "train");
+  await story.waitForSelector("#next-step:visible");
+  await story.click("#next-step a");
+
+  await page.waitForURL(base + "/#keypad/te/train");
+  const keypad = page.frameLocator("#workspace-frame");
+  await keypad.locator("#test-ring").waitFor();
+  assert.match(await keypad.locator("#demo-detail").innerText(), /Godavari Express/);
+  assert.match(await page.locator("#workspace-frame").getAttribute("src"), /sample=train/);
   console.log("All chapters, 18 entries, 11 widths and play controls passed.", res);
   assert.deepEqual(issues, []);
 } finally {

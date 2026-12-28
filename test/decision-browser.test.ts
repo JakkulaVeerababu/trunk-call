@@ -32,7 +32,7 @@ test("the farmer demo uses isolated decisions, rings once, explains outcomes and
         return route.fulfill({ json: decisionDemo(url.searchParams) });
       }
       const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
-      if (/^(?:[\w-]+\/)*[\w-]+\.(?:js|css|json|woff2|html|svg)$/.test(file))
+      if (/^(?:[\w-]+\/)*[\w-]+\.(?:js|css|json|woff2|html|svg|jpg)$/.test(file))
         return route.fulfill({ path: fileURLToPath(new URL("../public/" + file, import.meta.url)) });
     }
     errors.push("Unexpected request " + url.pathname);

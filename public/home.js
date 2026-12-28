@@ -27,7 +27,15 @@ function menuOpen(open) {
   menu.classList.toggle("expanded", open);
   toggle.setAttribute("aria-expanded", String(open));
 }
-toggle.onclick = () => menuOpen(!menu.classList.contains("expanded"));
+toggle.onclick = (event) => {
+  const open = !menu.classList.contains("expanded");
+  menuOpen(open);
+  if (open && event.detail === 0) menu.querySelector("a").focus();
+};
+document.addEventListener("focusin", ({ target }) => {
+  if (menu.classList.contains("expanded") && !menu.contains(target) && !toggle.contains(target)) menuOpen(false);
+});
+matchMedia("(max-width: 1050px)").addEventListener("change", () => menuOpen(false));
 document.addEventListener("click", (e) => {
   if (!toggle.contains(e.target)) menuOpen(false);
 });
@@ -56,7 +64,11 @@ function choose(index, explicit = true) {
   byId("hello").lang = htmlLang(item.id);
   byId("hello").textContent = greetings[item.id];
   byId("chosen").textContent = item.language;
-  byId("listen-label").textContent = "Hear " + item.language;
+  byId("sample-lang").textContent = item.language;
+  for (const [i, option] of [...byId("language-list").children].entries()) {
+    if (i === index) option.setAttribute("aria-current", "true");
+    else option.removeAttribute("aria-current");
+  }
   if (explicit && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
     byId("hello").animate(
       [
@@ -211,16 +223,6 @@ try {
   for (const tile of tiles) tile.disabled = true;
 }
 
-const lines = byId("air-lines");
-for (let i = 0; i < 33; i++) {
-  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  p.setAttribute(
-    "d",
-    `M0 ${280 + i * 2} C225 ${290 + i * 6} 226 ${40 + i * 6} 423 ${140 + i * 5} S685 ${275 - i * 8} 882 ${62 + i * 2}`,
-  );
-  p.style.setProperty("--i", String(i));
-  lines.append(p);
-}
 const statusLink = byId("go-live");
 async function lineState() {
   try {

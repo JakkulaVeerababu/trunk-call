@@ -1,36 +1,63 @@
 .tools {
   display: flex;
-  align-items: baseline;
-  justify-content: center;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px 30px;
   flex-wrap: wrap;
   padding-block: 20px;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--pine);
 }
 .tools a {
   color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  text-decoration-color: #617a65;
+  text-decoration: none;
 }
-.tools a span {
+
+.tools > a,
+.tools summary {
+  padding-block: 12px;
+}
+.tools > a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tools > a svg {
+  width: 17px;
+  transform: rotate(-90deg);
+}
+.tools summary:hover {
   color: var(--orange);
 }
+.tools section > a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 620px) {
+  .tools {
+    font-size: 14px;
+    gap: 4px 10px;
+  }
+  .tools > span {
+    width: 100%;
+  }
+}
+
 .tools summary {
   cursor: pointer;
 }
 .tools details[open] {
   width: 100%;
-  max-width: 820px;
+  order: 1;
 }
 .tools details[open] summary {
   text-align: center;
 }
 .tools section {
   margin: 16px auto 0;
-  border: 1px solid #b6bfaa;
+  max-width: 820px;
+  border: 1px solid var(--line);
   border-radius: 18px;
   padding: clamp(18px, 4vw, 32px);
   background: #fffdf5;

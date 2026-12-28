@@ -45,7 +45,7 @@
 }
 .headrow #menu {
   gap: clamp(18px, 2.1vw, 34px);
-  margin-right: clamp(8px, 2vw, 34px);
+  margin-right: auto;
 }
 #tool-menu {
   width: min(920px, 94vw);
@@ -196,6 +196,11 @@ body.using-tool {
   border: none;
   padding-inline: 10px;
   background: transparent;
+}
+.using-tool #workspace-home:focus-visible {
+  outline: 2px solid #a43c11;
+  outline-offset: -2px;
+  background: #fff1e1;
 }
 .using-tool #workspace-home:hover {
   color: #ad4217;
@@ -368,7 +373,7 @@ body.using-tool {
   border: 1px solid #1825471c;
   background: #fffdfa;
   color: #16263f;
-  margin-block: clamp(16px, 3vw, 42px) clamp(35px, 5vw, 80px);
+  margin-block: clamp(32px, 4.5vw, 68px) 8px;
   box-shadow: 0 12px 48px #54210305;
 }
 .family-copy {
@@ -406,23 +411,16 @@ body.using-tool {
 .family-scene {
   position: relative;
   isolation: isolate;
-  background:
-    radial-gradient(circle at 68% 60%, #ffecaf 0 12%, transparent 12.3%), linear-gradient(#d6e6ff, #fbd7bd 57%, #fedc94);
+  background: #365481 url("/illustrations/homecoming.jpg") center / cover no-repeat;
   min-height: 330px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-direction: column;
   gap: 16px;
-  padding: 28px 6% 86px;
+  padding: 24px 6% 102px;
 }
-.family-scene::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 25% 0 0;
-  background: url("/illustrations/countryside.svg") center bottom / cover no-repeat;
-}
+
 .note-out,
 .note-in {
   position: relative;
@@ -478,9 +476,10 @@ body.using-tool {
 .family-lang a:hover {
   background: #fce4ce;
 }
-@media (max-width: 980px) {
+@media (max-width: 1050px) {
   .headrow #menu {
     margin: 0;
+    gap: 0;
   }
   .headrow {
     gap: 10px;
@@ -510,8 +509,8 @@ body.using-tool {
     font-size: 14px;
   }
   #desk-switch {
-    width: 42px;
-    height: 42px;
+    width: 44px;
+    height: 44px;
     padding: 0;
   }
   #desk-switch span {
@@ -593,11 +592,9 @@ body.using-tool {
   .headrow .open {
     font-size: 12px;
     padding-inline: 10px;
-    min-height: 41px;
+    min-height: 44px;
   }
-  #menu-toggle {
-    width: 32px;
-  }
+
   .wrap.headrow {
     gap: 5px;
   }
@@ -636,5 +633,24 @@ body.using-tool {
   #workspace[aria-busy]::before {
     animation: none;
     width: 100%;
+  }
+}
+
+@media (max-width: 359px) {
+  body:not(.using-tool) .headrow .brand img {
+    width: 24px;
+    height: 24px;
+  }
+  body:not(.using-tool) .headrow .brand {
+    font-size: 17px;
+    gap: 4px;
+  }
+  body:not(.using-tool) .wrap.headrow {
+    width: 96%;
+    gap: 2px;
+  }
+  body:not(.using-tool) #desk-switch {
+    border-color: transparent;
+    background: transparent;
   }
 }

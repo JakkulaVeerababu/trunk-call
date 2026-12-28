@@ -1,17 +1,19 @@
 <h1 align="center"><img src="public/illustrations/mark.svg" width="56" height="56" alt=""><br>Trunk Call</h1>
 
 <p align="center">
-  <strong>Everyday internet tasks, done by one phone call from a basic phone.</strong><br>
-  Say what you need in one of 11 languages. An AI operator opens real websites,<br>
-  checks its answer against the page, and calls you back when the task takes time.
+  <strong>The internet, one call away.</strong><br>
+  Call from a basic phone and ask in your own language. An AI operator checks public websites,<br>
+  reads the answer aloud and, with your permission, calls back when the task takes time.
 </p>
 
 <p align="center">
   <a href="https://13-234-200-110.sslip.io/"><strong>Open the live app</strong></a>
   &nbsp;·&nbsp;
+  <a href="https://13-234-200-110.sslip.io/#decision"><strong>Try the 30-second demo</strong></a>
+  &nbsp;·&nbsp;
   <a href="https://13-234-200-110.sslip.io/story.html"><strong>Watch the 1-minute film</strong></a>
   &nbsp;·&nbsp;
-  <a href="#run-it-yourself"><strong>Run it yourself</strong></a>
+  <a href="https://13-234-200-110.sslip.io/report.html"><strong>Inspect the results</strong></a>
 </p>
 
 <p align="center">
@@ -21,83 +23,169 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-ffce65" alt="MIT license"></a>
 </p>
 
-People put a task off when it needs a website they cannot open, read or type into. With Trunk Call they say it once, on any phone, and hang up. The operator does the browsing and rings back. In India, a trunk call was a long-distance call that an operator connected for you. This operator connects you to the internet.
-
-<a href="https://13-234-200-110.sslip.io/"><img src="docs/media/trunk-call-home.png" width="100%" alt="The Trunk Call home page. A keypad phone greets the caller in Telugu while a train crosses farmland at sunrise."></a>
+<a href="https://13-234-200-110.sslip.io/"><img src="docs/media/trunk-call-home.png" width="100%" alt="Trunk Call greets a caller in Telugu on a keypad phone as a train crosses farmland at sunrise."></a>
 
 <p align="center">
-  <strong>Sarvam Year-End Hackathon 2026</strong> · Track: Stop&nbsp;Procrastinating · Team ELITE&nbsp;FORCES<br>
-  <sub><a href="#one-call-start-to-finish">One call</a> · <a href="#try-it-now">Try it now</a> · <a href="#quick-answers">Quick answers</a> · <a href="#how-it-works">How it works</a> · <a href="#built-on-sarvam">Built on Sarvam</a> · <a href="#results">Results</a> · <a href="#limits-we-know-about">Limits</a></sub>
+  <strong>Sarvam Year-End Hackathon 2026</strong> · Stop&nbsp;Procrastinating · Team ELITE&nbsp;FORCES<br>
+  <sub><a href="#try-it-now">Try it</a> · <a href="#one-call-start-to-finish">One call</a> · <a href="#what-people-can-ask">Features</a> · <a href="#how-it-works">Architecture</a> · <a href="#built-on-sarvam">Sarvam</a> · <a href="#results">Results</a> · <a href="#limits-we-know-about">Limits</a> · <a href="#run-it-yourself">Quickstart</a></sub>
 </p>
+
+In India, a trunk call once meant asking an operator to connect you to another town. **This operator connects you to the web.** The server handles the browsing and keeps checking after you hang up. All you need is a voice connection. No smartphone, app, typing or mobile data required.
+
+## Try it now
+
+> “Will I earn at least ₹500 more if I take my tomatoes to Chittoor? Call me either way before 10 AM. I need to book the truck.”
+
+[Open the market demo](https://13-234-200-110.sslip.io/#decision), choose a target and select **Confirm & hang up**. Keep the tab open. The page runs the comparison with sample prices, a fast clock and saved speech. It uses no microphone, phone number or AI credits.
+
+| Choose a scenario | What happens on the sample day | Why it matters |
+| --- | --- | --- |
+| Keep the **₹500** target | At 8:30 AM the market is **₹760 ahead** after costs. | The farmer has time to negotiate a fare. |
+| Raise the target to **₹800** | At 9:45 AM the market is **₹40 short of the target**. | The farmer still gets an answer before the deadline. |
+| Choose **Try a day with no verified prices** | The operator explains which evidence is missing. | The farmer knows to check with the buyer. |
+
+<a href="https://13-234-200-110.sslip.io/#decision"><img src="docs/media/market-decision.png" width="100%" alt="The tomato demo with sample prices. The market reached the target of ₹500 extra, so the page rings. After changing the truck to ₹2,200, selling at the farm pays ₹40 more."></a>
+
+<details>
+<summary><strong>Check the arithmetic and change the truck fare</strong></summary>
+
+The buyer collects all 500 kg at ₹29/kg, leaving **₹14,500**. The mandi, a wholesale market, offers ₹34/kg. The farmer pays a 2% commission and transport.
+
+| Choice | Gross sale | Commission | Transport | Take home | Compared with pickup |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sell at the farm | ₹14,500 | ₹0 | ₹0 | **₹14,500** | — |
+| Go to Chittoor | ₹17,000 | ₹340 | ₹1,400 | **₹15,260** | **₹760 more** |
+| Go after a fare increase | ₹17,000 | ₹340 | ₹2,200 | **₹14,460** | **₹40 less** |
+
+The highest fare that still clears the ₹500 target is **₹1,660**. Change the fare to ₹2,200 and the better choice flips to pickup. Both estimates assume the whole load sells at the quoted rate.
+
+[Walk through the calculation](docs/farm-plan.md) · [Try the buyer worksheet](https://13-234-200-110.sslip.io/tour.html#pickup) · [Watch the pilot walkthrough](docs/media/pilot-walkthrough.mp4)
+
+</details>
+
+### Choose how to try Trunk Call
+
+| Experience | What to do | What runs |
+| --- | --- | --- |
+| [Guided Telugu call](https://13-234-200-110.sslip.io/showcase.html) | Listen to the question and answer alongside the timetable. | Saved voices and evidence. Free replay. |
+| [Browser callback](https://13-234-200-110.sslip.io/keypad.html?lang=te&sample=train#tasks) | Select **My tasks → Ring me in 1 min**. Leave the tab open, **Answer**, then **Mark done** and check **History**. | Real timer and browser ring with a saved train answer. Free, even without a microphone. |
+| [Live web call](https://13-234-200-110.sslip.io/keypad.html) | Select a language and press **Call**. Speak or press <kbd>#</kbd> to type. | Live AI and website lookups as needed. Uses the team’s shared credits. |
+| [Handset callback](https://13-234-200-110.sslip.io/showcase.html#handset) | From your own Indian mobile, dial the line shared in the judging notes. Say **“Callback demo”** and confirm. | One return attempt to the same mobile with a sample train time. Requires phone service and available credits. Normal carrier charges may apply. |
 
 ## One call, start to finish
 
 <a href="https://13-234-200-110.sslip.io/story.html"><img src="docs/media/trunk-call.gif" width="100%" alt="A caller asks in Telugu when the Godavari Express leaves. The task is saved, the browser phone rings by itself, and the answer is 5:20 PM."></a>
 
-<p align="center"><sub>Scenes from <a href="https://13-234-200-110.sslip.io/story.html">our film</a>, with sound and captions in English and Telugu. Synthetic voices, a saved timetable and a shortened wait.</sub></p>
+<p align="center"><sub>The <a href="https://13-234-200-110.sslip.io/story.html">one-minute film</a> shows the browser callback with synthetic voices, a saved timetable and a shortened wait.</sub></p>
 
-The film shows the callback. This table shows the lookup, in one of the 110 test calls we saved on 25 December 2026. A computer voice asks, and the website is live.
+Here is the lookup behind the example. On 25 December 2026 a synthetic caller asked a question in Telugu. The operator opened the timetable during the test.
 
-| | |
+| Step | Recorded example |
 | --- | --- |
 | **The caller asks** | “గోదావరి ఎక్స్‌ప్రెస్ విశాఖపట్నం నుంచి ఎన్ని గంటలకు బయలుదేరుతుంది?”<br><sub>What time does the Godavari Express leave Visakhapatnam?</sub> |
 | **The operator opens** | The timetable of train 12727 on etrain.info |
 | **It finds the proof** | “VISAKHAPATNAM 0 kms” · “17:20 (Day 1)” · “Platform: 8” · “Running Days: Daily”<br><sub>Copied from the page, word for word.</sub> |
 | **It answers in Telugu**<br><sub>Here in English</sub> | The Godavari Express (12727) leaves Visakhapatnam at 17:20 (5:20 pm), daily, from platform 8. |
-| **Time and cost** | 19.4 seconds to the written answer, and ₹0.23 of Sarvam credits without web searches |
+| **Time and cost** | 19.4 seconds to the written answer, and ₹0.23 in estimated Sarvam usage, excluding web search costs |
 
-<sub>Check the current timetable before you travel. <a href="public/report-2026-12-25.json">The records of that day</a> and <a href="https://13-234-200-110.sslip.io/report.html">our latest test calls</a> are public, the wrong ones too.</sub>
+<sub>Check the current timetable before you travel. <a href="public/report-2026-12-25.json">The original test records</a> and <a href="https://13-234-200-110.sslip.io/report.html">our latest test calls</a> include incorrect answers.</sub>
 
-## What makes it different
-
-| | |
-| --- | --- |
-| **Any phone will do** | A voice call is enough. The caller needs no smartphone, app, typing or mobile data. |
-| **It works after you hang up** | It keeps watching a price, a train or the weather, and [rings you](src/watch.ts) when it matters. |
-| **No proof, no answer** | Every quoted piece must be on the opened page, word for word. [Code checks that](src/operator/proof.ts), not a model. Without proof, the operator says that it could not find out. This stops invented quotes, but not every mistake, so we [publish the wrong answers too](#results). |
-| **It asks first** | It rings only the number that asked for it, and sends no form [without a clear yes](src/operator/gate.ts). It never asks for passwords, card numbers or one-time codes. |
-| **Private on a shared phone** | Say “Start private tasks” first. [Those callbacks](docs/phone.md#private-tasks-on-a-shared-phone) then need a code before any detail is spoken. |
-
-## Try it now
-
-| Try this | What is real | You need |
-| --- | --- | --- |
-| **[Decide where to sell your tomatoes](https://13-234-200-110.sslip.io/#decision)**<br>Set a target and confirm. The page rings you with the result. 30 seconds. | The comparison is our real code. The prices are samples, and the clock runs fast. | Nothing |
-| **[Get a callback in your browser](https://13-234-200-110.sslip.io/keypad.html?lang=te&sample=train#tasks)**<br>Choose **Ring me in 1 min** and keep the tab open. | The timer and the ring are real. The train answer was saved on 25 December. | Nothing |
-| **[Hear a Telugu call](https://13-234-200-110.sslip.io/showcase.html)**<br>The question and the answer, next to the timetable. 1 minute. | A saved example with two computer voices. | Sound |
-| **[Ask your own question](https://13-234-200-110.sslip.io/keypad.html)**<br>Press **Call** and speak, or press <kbd>#</kbd> to type. 1 minute. | **All of it.** Live Sarvam models and live websites. | A microphone or a keyboard. Uses our shared credits. |
-| **[Let it ring your own phone](https://13-234-200-110.sslip.io/showcase.html#handset)**<br>Call the line, say “Callback demo” and agree to one call. 3 minutes. | The phone call and the callback are real. The train answer is saved. | The dial-in number. Judges find it in our submission notes. |
-
-## Quick answers
-
-| | |
-| --- | --- |
-| **Is it live?** | Yes. The web app and the phone line run on our server. We do not print the phone number here, because every call spends our credits. |
-| **Why not a chat app?** | A chat app needs a smartphone, mobile data, and somebody who can read and type. Trunk Call needs only a voice, and it rings back when the task is done. |
-| **Who pays?** | Today our team pays for the AI, up to a [daily limit](src/budget.ts). The caller pays only the normal price of a phone call. A cooperative can [cover the requests of its members](docs/cooperative.md), but nobody has paid for this yet. |
+**How to verify a phone callback.** Keep the handset demo’s receipt code private. During the return call, say “received”, “అందింది” or “मिल गया” after hearing the answer. Check the [receipt](https://13-234-200-110.sslip.io/showcase.html#handset) within 15 minutes. It distinguishes a connection from a spoken acknowledgment. [See the delivery rules](docs/phone.md#one-time-callback-demonstration).
 
 ## What people can ask
 
-| They say | Trunk Call does |
-| --- | --- |
-| “What is the first train from Lucknow to Delhi tomorrow morning?” | Reads the [timetable](src/operator/between.ts) for that route and day. It can also [ring if a train runs late](src/operator/journey.ts). |
-| “Call me either way before 10 AM. Is the mandi worth the trip?” | [Compares both offers](src/operator/offer.ts) after transport and commission, watches the price, and rings with the result. |
-| “Call me when this phone drops below ₹20,000.” | Checks the full price of that exact model [for up to 14 days](docs/phone.md#when-a-price-falls). |
-| “Remind me tomorrow at 9 AM to submit my PM-KISAN form.” | Rings at 9. **Done** closes it, and **Not yet** brings another call in 15 minutes, twice at most. |
-| “How do I buy urea under the new rules?” | Checks the [Department of Fertilizers notice](https://www.pib.gov.in/PressReleaseIframePage.aspx?PRID=2353304&lang=2&reg=3) and explains the national booking process in Telugu, Hindi or English. The caller still needs to confirm local availability. |
-| “Call me back in five minutes.” | [Saves one callback](src/phone-time.ts), reads the time back and opens the return call by asking how it can help. |
-| “What is this crop medicine for?” | [Finds the brand by its sound](src/sarvam/scout.ts), even when it was misheard, and says which product the answer is about. |
-| “What do I have to do about this letter?” | On the web keypad, [reads a photo or PDF](src/letter.ts) of the letter and can remind you before its deadline. |
-
-**One example: is the market worth the trip?** A farmer has 500 kg of tomatoes. A buyer offers ₹29/kg at the farm. The market pays ₹34/kg, minus a 2% commission and the truck. With a truck for ₹1,400, the market pays ₹760 more. With a truck for ₹2,200, the farm pays ₹40 more. [See every step](docs/farm-plan.md#the-sample-trip-step-by-step).
-
-<a href="https://13-234-200-110.sslip.io/#decision"><img src="docs/media/market-decision.png" width="100%" alt="The tomato demo with sample prices. The market reached the target of ₹500 extra, so the page rings. After changing the truck to ₹2,200, selling at the farm pays ₹40 more."></a>
-
 <p align="center"><strong>हिन्दी · తెలుగు · தமிழ் · ಕನ್ನಡ · മലയാളം · मराठी · ગુજરાતી · বাংলা · ਪੰਜਾਬੀ · ଓଡ଼ିଆ · English</strong></p>
+
+Choose from 11 languages on the keypad. Telugu, Hindi and English have the most extensive support for spoken numbers and task controls. Coverage varies by language and source.
+
+| Everyday task | Ask in your own words | What the operator does |
+| --- | --- | --- |
+| **Find a train** | “What’s the first train from Lucknow to Delhi tomorrow morning?” | Checks the [route and timetable](src/operator/between.ts). It can also remind you before departure or [watch for a reported delay](src/operator/journey.ts) on a specific service. |
+| **Plan around rain** | “Will it rain in my village tomorrow?” | Looks up a [forecast](src/operator/forecast.ts), identifies the place it used and can watch for a change. |
+| **Check prices** | “How much are onions at my mandi?” | Looks for a dated local quote. A state estimate, a national retail average and a wholesale rate have different meanings and units. |
+| **Find local services** | “Where’s the nearest hospital?” | Searches for [nearby facilities](src/operator/hospitals.ts). Other lookups cover post offices, PIN codes, village details and Jan Aushadhi stores. |
+| **Understand a notice** | “How do I buy urea under the new rules?” | Checks the [national guidance](src/operator/fertilizer.ts) and explains it in Telugu, Hindi or English. Local availability needs a separate check. |
+| **Identify a product** | “What is this crop medicine for?” | The [search assistant](src/sarvam/scout.ts) can look for a brand by sound. Confirm the product name against its label. |
+| **Track a product** | “Call me when this phone drops below ₹20,000.” | Watches the [exact model and full price](docs/phone.md#when-a-price-falls) for up to 14 days, excluding monthly instalments. |
+| **Finish a task** | “Remind me tomorrow at 9 AM to submit my PM-KISAN form.” | Asks about completion. **Done** closes it. **Not yet** requests another reminder in 15 minutes, up to twice within the deadline. |
+| **Come back later** | “Call me back in five minutes.” | Schedules [one return attempt](docs/phone.md#understanding-a-scheduled-return-call) to the requesting mobile. On connection the operator asks how it can help. |
+
+### For farmers and cooperatives
+
+**“What will I actually take home?”** Start with **Compare mandis** on the [keypad](https://13-234-200-110.sslip.io/keypad.html). Give the crop, weight, two to four markets with district and state, truck costs and commission. The operator compares [matching varieties, grades and units](src/operator/markets.ts) on a common market day within three days. If it cannot establish a fair comparison, it explains the gap.
+
+<details>
+<summary><strong>Compare pickup, negotiate a fare and get a morning update</strong></summary>
+
+1. **Confirm the buyer’s offer.** Say “Compare pickup at ₹29 per kg with ₹0 deductions.” Check the readback for the entire load. The buyer’s terms come from you.
+2. **Test alternatives.** Ask “What should I ask the buyer?”, “What if 5% spoils?” or “కిరాయి ౧౪౦౦ అయితే?” (What if the fare is ₹1,400?). Try **Plan B** if pickup falls through. The [negotiation guide](docs/negotiation.md) shows how to rehearse a counteroffer.
+3. **Set a cutoff.** After a fresh comparison, request a minimum advantage and deadline. Add “Call me either way” for a final check 15 minutes before the deadline if the target has yet to be met. Confirm before hanging up. This [pickup alert](docs/pilot.md#try-a-fresh-comparison) uses same-day quotes and allows one phone attempt.
+4. **Combine conditions.** Request a [morning brief](docs/farm-plan.md#get-a-combined-update) for one or three mornings. Include weather, a public truck bulletin or a condition such as “Call if the market pays ₹500 more and rain is at most 2 mm.”
+5. **Pick up where you left off.** [Save a comparison](docs/phone.md#resume-a-market-comparison) and resume once on the same mobile within ten minutes. The operator retrieves the inputs and checks prices again. A separate [farm profile](docs/pilot.md#voice-shortcuts-for-a-personal-mobile) can remember the village, supported crop and transport cost.
+
+Market proceeds are estimates. A human still confirms the offer, arranges the truck and agrees to the sale.
+
+</details>
+
+<details>
+<summary><strong>Split transport, coordinate with family and compare estimates with sales</strong></summary>
+
+[Try the public fare calculator](https://13-234-200-110.sslip.io/cooperative.html). A ₹2,000 truck shared by farmers carrying 500, 700 and 800 kg costs them **₹500, ₹700 and ₹800** respectively.
+
+| With a privately provisioned desk | How it works |
+| --- | --- |
+| **Shared truck** | A coordinator proposes a route, capacity and fare. Members approve their own shares. Changing the loads resets approvals. |
+| **Buyer offers** | A coordinator can publish selected offers and routes to a [public phone bulletin](docs/cooperative.md#public-phone-bulletin). Private membership and loads stay off the bulletin. |
+| **Family help** | Members can request help with transport, prices or schemes. The coordinator checks the desk, accepts or declines, and can mark a request done. |
+| **Sale review** | Record the accepted weight, rate and deductions. Compare the actual take-home amount with the estimate. Self-reported outcomes stay separate from those a coordinator checked against a receipt. |
+| **Sponsored pilot** | A group can set a request allowance and review costs. The desk handles accounting only. It collects no money and books no vehicle. |
+
+[Set up a group](docs/cooperative.md#start-a-pilot) · [Use a private desk by phone](docs/cooperative.md#use-a-private-phone-session) · [Plan a sponsor trial](docs/cooperative.md#review-a-real-sponsor-proposal)
+
+</details>
+
+### For households and shared phones
+
+<details>
+<summary><strong>Manage reminders, missed calls and private tasks</strong></summary>
+
+- **Slow search.** Accept the callback offer and wait for confirmation before hanging up. A one-time public search stops after two unsuccessful checks and may produce no call. Forms, letters and requests for private details stay on the original call.
+- **Schedules.** Daily calls require an explicit request and can run for up to 30 days. Price and weather checks normally run every three hours for up to 14 days. Phone alerts for these conditions ring between 7 AM and 9 PM IST. [See timing and retry rules](docs/phone.md#limits).
+- **Reminders.** Use **Snooze** for 5 minutes to 24 hours. Snooze and **Not yet** share a limit of two postponements. Silence schedules no extra reminder.
+- **Shared mobile.** Say **“Start private tasks”** at the start of a call. Tasks created in that session need the same mobile and the private task code. The return call uses a generic greeting until you unlock it.
+- **Missed result.** Say **“I missed your call”**, **“మీ కాల్ మిస్ అయ్యాను”** or **“आपका कॉल छूट गया”**. The [private task menu](docs/phone.md#private-tasks-on-a-shared-phone) supports status, replay, moving eligible reminders, changing a target, cancelling, marking done and forgetting closed tasks.
+
+</details>
+
+<details>
+<summary><strong>Read a letter, prepare an application or share a public lookup</strong></summary>
+
+- **Read my letter.** On the web keypad, try a fictional photo or PDF. [Document AI extracts the text](src/letter.ts). The operator explains the request, quotes the deadline and offers a checklist. A reminder requires a matching date excerpt. Check the exact time on the paper.
+- **Scheme guides.** [PM-KISAN, crop insurance and Ujjwala](https://13-234-200-110.sslip.io/schemes.html) have dated checklists in English, Hindi and Telugu. A saved guide works offline. Calls and original links require a connection.
+- **Practice form.** The [sample complaint desk](https://13-234-200-110.sslip.io/practice.html) demonstrates form filling and confirmation. Nothing goes to a real agency.
+- **Personal browser.** Save or forget language, village, district, state, market and station preferences. Correct a lookup mid-call with “Actually, I meant Guntur.” Review source excerpts, timestamps and callback history on the keypad.
+- **Watch together.** Say **“watch code”** on the phone and share the temporary code with a trusted viewer at [Watch a call](https://13-234-200-110.sslip.io/watch). The [viewer](src/viewing.ts) shows public lookup steps and evidence. It hides private lookups, forms and reminders. Say **“Stop watching”** or hang up to end access.
+
+</details>
+
+## What makes it different
+
+**You can check the answer.** For a web lookup, [code checks quoted text](src/operator/proof.ts) against the opened page. Further checks cover figures, units, place names and how the answer is [spoken](src/operator/spoken.ts). The [evidence panel](src/evidence.ts) distinguishes **Verified**, **Estimate**, **Older information** and **Limited evidence**. A matching quotation can still be misinterpreted. We publish the [mistakes](#results) alongside correct answers.
+
+**You decide what happens next.** Trunk Call asks before [submitting a form](src/operator/gate.ts). Hanging up alone never authorizes a callback. Confirm the request and listen for the scheduled time. Telephone callbacks go only to the Indian mobile that made the request. Browser callbacks require the original tab to stay open.
+
+## Quick answers
+
+| Question | Answer |
+| --- | --- |
+| **Can I try it without an account?** | The public examples work without signing up. Live requests depend on service availability, rate limits and remaining credits. Private group desks require access from a coordinator or administrator. |
+| **Who pays?** | Our team covers live AI usage within [spending limits](src/budget.ts). Normal phone charges may apply. The free demos remain available when the AI budget runs out. |
+| **What can it look up?** | [15 built-in starting points](src/operator/sites.ts) include Indian Railways, the India Meteorological Department, Yr, Mandi Bhav India, OpenStreetMap and the practice desk. The operator can also search other public sites. |
+| **What happens to my data?** | Sarvam processes speech and may retain provider records. Our server stores callbacks and saved replays. Processed letters stay in memory for 15 minutes. A person using the same browser profile may see task history. [Review the data flow](docs/engineering.md) before sharing a replay. |
 
 ## How it works
 
-A phone call and a web call reach the same [operator](src/call.ts). It plans with Sarvam 105B. When it reads a fact on a website, code checks the quote against the page before the caller hears the answer.
+The phone line and web keypad share an [operator](src/call.ts). It uses a dedicated reader for familiar tasks and a Playwright browser for other public pages. The [scheduler](src/watch.ts) keeps working after an agreed handoff.
 
 <img src="docs/media/how-it-works.svg" width="100%" alt="During the call: the caller speaks, Sarvam voice turns it into text, the operator plans with Sarvam 105B, a real browser opens the website, and a proof check asks if every quote is on the page. If yes, the caller hears the answer. If no, the operator says so. After the call: the saved task is checked again when it is due, and the phone rings.">
 
@@ -107,7 +195,7 @@ A phone call and a web call reach the same [operator](src/call.ts). It plans wit
 | Stage | Where it happens |
 | --- | --- |
 | **Listen** | The [phone line](src/phone.ts) or the [web call](src/server.ts) passes on each sentence. [Turn handling](src/turn-taking.ts) joins sentences that were cut in half and keeps a new question apart from the last one. |
-| **Plan** | The [operator](src/call.ts) picks a tool: look up, compare, remind, watch, fill in a form. Page text never gives it instructions. |
+| **Plan** | The [operator](src/call.ts) chooses whether to look up a fact, compare options, set a reminder, watch a condition or fill a form. It treats page content as data. |
 | **Look up** | Readers for [trains](src/operator/trains.ts), [weather](src/operator/forecast.ts), [prices](src/operator/prices.ts) and [hospitals](src/operator/hospitals.ts) go straight to the right page. For everything else, a [search agent](src/sarvam/scout.ts) finds pages and [a real browser](src/operator/browser.ts) opens them. |
 | **Prove** | [Evidence checks](src/operator/proof.ts) compare quotes and figures with the page. The [spoken words](src/operator/spoken.ts) are checked against the proven answer once more. |
 | **Follow through** | The [scheduler](src/watch.ts) keeps agreed tasks in [SQLite](src/store.ts), and the [exchange](src/exchange.ts) rings the same phone or browser again. |
@@ -116,23 +204,25 @@ A phone call and a web call reach the same [operator](src/call.ts). It plans wit
 
 ## Built on Sarvam
 
-Ten Sarvam products do a clear job inside the app. The eleventh, Dubbing, translates our walkthrough video.
+The app integrates ten Sarvam products. We use Dubbing separately for the walkthroughs. Each task uses only the services it needs.
 
 | Sarvam product | Its job here | Code |
 | --- | --- | --- |
 | **Voice Agents** | Answers the phone line and places the calls back | [phone.ts](src/phone.ts) |
 | **Saaras** | Turns live speech into text on web calls, mixed languages included | [speech.ts](src/sarvam/speech.ts) |
-| **Bulbul** | Speaks every reply on web calls | [speech.ts](src/sarvam/speech.ts) |
+| **Bulbul** | Synthesizes live replies on web calls | [speech.ts](src/sarvam/speech.ts) |
 | **Sarvam 105B** | Understands the caller, picks the tool and words the answer | [call.ts](src/call.ts) |
 | **Managed Agents** | Searches the web for pages worth opening | [scout.ts](src/sarvam/scout.ts) |
 | **Token Factory** | GLM and Gemma, hosted by Sarvam, read pages and screenshots | [navigator.ts](src/operator/navigator.ts) |
-| **Prism** | Yes-or-no judgement: does the quote support the answer, is this question private? | [prism.ts](src/sarvam/prism.ts) |
+| **Prism** | Checks whether a quote supports an answer and flags private questions | [prism.ts](src/sarvam/prism.ts) |
 | **Mayura** | Translates questions and proven answers | [text.ts](src/sarvam/text.ts) |
 | **Document AI** | Reads letters and notices | [document.ts](src/sarvam/document.ts) |
 | **Dictate** | Turns a spoken answer into the one value that a form needs | [dictate.ts](src/sarvam/dictate.ts) |
 | **Dubbing** | Makes the [Telugu](docs/media/proof-te.mp4) and [Hindi](docs/media/proof-hi.mp4) versions of our [walkthrough](docs/media/proof-en.mp4) | [dubbing.ts](src/sarvam/dubbing.ts) |
 
 ## Results
+
+**What we measured.** The clock starts at the end of each synthetic question and stops at the final written response. These timings exclude voice playback and the phone network. The [report card](docs/report-card.md) identifies the build, grading method and individual failures.
 
 <!-- numbers -->
 We asked 110 spoken questions, ten in each of 11 languages, and marked every answer. 77 of them need a website. The other 33 set a reminder, set an alert or ask for a payment that the operator must refuse, and they are easier.
@@ -153,48 +243,51 @@ We asked 110 spoken questions, ten in each of 11 languages, and marked every ans
 - The wait ends at the last text of the operator, before it is spoken. Calls that ran out of time after 100 seconds are left out: 3 on 25 December 2026 and 0 on 28 December 2026. [The wait on a telephone](docs/phone.md#measuring-a-response) is measured separately.
 <!-- /numbers -->
 
-[Open every call](https://13-234-200-110.sslip.io/report.html) · [Method and mistakes](docs/report-card.md) · [Questions](evals/questions.ts) · [Grading rules](evals/grade.ts), stricter than on 25 December · [Raw records](public/report.json)
+[Review the test calls](https://13-234-200-110.sslip.io/report.html) · [Questions](evals/questions.ts) · [Grading rules](evals/grade.ts) · [Raw records](public/report.json)
 
-**What we check before release**
+<details>
+<summary><strong>What we check before release</strong></summary>
 
 Run `npm run verify` without API keys. It runs the [test suite](test), 660 [language checks](evals/offline.ts), 793 [price and deadline cases](evals/pilot.ts), and a [review of past mistakes](evals/audit.ts). GitHub runs these checks on Node.js 24 and 26.
 
 The [reliability checks](evals/reliability.ts) add 12,736 generated cases. They cover every minute of the next day in India, spoken requests and refusals written in three scripts, similar requests with different times, and retail prices beside wholesale figures. [Simulated calls](test/phone-load.test.ts) also check overlapping conversations and a server restart during a callback. These checks measure how the code handles text and stored tasks. [Handset measurements](docs/phone.md#measuring-a-response) are separate.
 
+</details>
+
+### From a test call to a field trial
+
+The [field kit](docs/field-tests.md) gives an observer three tasks to try with each consenting participant. Can someone compare markets independently, explain which option pays more and acknowledge a real callback? Time the first useful **spoken** answer. Keep failures and assisted attempts in the record.
+
+[Record a private trial](https://13-234-200-110.sslip.io/field.html) · [See reviewed outcomes](https://13-234-200-110.sslip.io/report.html#field) · [Check phone response times](docs/phone.md#measuring-a-response)
+
 ## Limits we know about
 
-- **No independent field study yet.** Our results come from synthetic callers. The [study kit](docs/field-tests.md) is ready, and the [public page](https://13-234-200-110.sslip.io/report.html#field) stays empty until real people have agreed to share theirs.
-- **Callbacks to a real phone need more tests.** In one test a real phone rang and the listener heard “5:20 PM”. Our server could only record that the call connected, not that the answer was heard. We made this test before our latest changes.
-- **Eight languages still need a native check on the phone.** In Telugu, Hindi and English we write every number in words before the voice reads it. In the other eight we only split long prices, such as “69 thousand 999”, so there are fewer digits to get wrong.
-- **Many market prices come from non-government websites.** The operator names its source. An [official export](docs/pilot.md#review-an-official-daily-report) can confirm a price.
-- **Some websites refuse robots or cloud servers.** We respect that, so a few questions stay unanswered.
-- **Cost is capped.** Each server stops taking paid calls at a [daily limit](src/budget.ts). The free demos keep working.
-
-**Your data.** Sarvam turns your voice into text. Saved callbacks stay in files on our server. Letters go to Document AI, and our server keeps them in memory for 15 minutes. Never say a password, a bank detail or a one-time code on a call.
-
-This is not an emergency service. In an emergency in India, call 112.
+- **Field evidence.** We have no independent study of real callers or evidence that a sponsor will pay yet. The field kit and cost calculator are tools for testing those questions.
+- **Handset delivery.** In an earlier test the listener reported hearing “5:20 PM”. The server recorded a connection without a spoken acknowledgment. A single call cannot establish a delivery rate.
+- **Speech coverage.** Eight languages still need a native-speaker check on the phone. The operator spells out numbers in Telugu, Hindi and English. It splits long prices into shorter parts in the other eight.
+- **Source quality.** Mandi lookups often start with third-party data. An operator can [review and import official reports](docs/pilot.md#review-an-official-daily-report) for matching dates and grades. Some public sites block cloud access. Check the date and location before travelling.
+- **Sensitive requests.** The operator refuses payments and stops at protected steps such as CAPTCHAs. Never share passwords, bank details or one-time passwords. Trunk Call cannot provide emergency assistance.
 
 ## Run it yourself
 
-You need [Node.js 24 or newer](https://nodejs.org/). The demos, the film and the browser callback work without any key.
+Use [Node.js 24 or newer](https://nodejs.org/). You can run the examples, film and browser callback without an API key.
 
 ```bash
 git clone https://github.com/JakkulaVeerababu/trunk-call.git
 cd trunk-call
 npm ci
-npm run setup           # downloads Chromium
-cp .env.example .env    # PowerShell: Copy-Item .env.example .env
+npm run setup
 npm start
 ```
 
-Open [http://127.0.0.1:8787](http://127.0.0.1:8787/#decision). On Linux, run `npx playwright install-deps chromium` once.
+Setup downloads Chromium. On Linux, install its system dependencies with `npx playwright install-deps chromium` if needed. Open the [local demo](http://127.0.0.1:8787/#decision) or [test the browser ring](http://127.0.0.1:8787/keypad.html?lang=te&sample=train#tasks).
 
 | Next step | How |
 | --- | --- |
-| **Make live web calls** | Put your `SARVAM_API_KEY` in `.env` and restart. Calls use your credits, and the first web search creates a `trunk-call-scout` agent in your account. |
-| **Connect a phone number** | Follow the [phone guide](docs/phone.md). |
-| **Keep it running day and night** | Follow the [server guide](docs/server.md). One small server is enough. |
-| **Check everything** | `npm run verify` runs the types, the linter, every test and the offline checks in about two minutes. `npm run test:callback` waits for a real one-minute callback. |
+| **Check the build** | Run `npm run verify` for types, lint, tests and offline evaluations. Run `npm run test:callback` for an isolated browser test that waits a full minute. Both work without credits. |
+| **Make live web calls** | Copy [`.env.example`](.env.example) to `.env`, set `SARVAM_API_KEY` and restart. Live calls use credits. The first general web search can create a `trunk-call-scout` agent in your account. |
+| **Connect a telephone line** | Follow the [phone guide](docs/phone.md) to configure Voice Agents, callback permissions and the return number. |
+| **Operate a deployment** | Review [access and spending controls](docs/server.md), [backup and recovery](docs/recovery.md) and the [engineering guide](docs/engineering.md) before exposing a server. |
 
 <details>
 <summary><strong>Find your way around the code</strong></summary>
@@ -209,7 +302,7 @@ Open [http://127.0.0.1:8787](http://127.0.0.1:8787/#decision). On Linux, run `np
 | [`docs/`](docs/README.md) | Guides for phone setup, servers, farmers and field tests |
 | [`deploy/`](deploy) | Scripts that install and update a server |
 
-The app has two dependencies: [Playwright](https://playwright.dev/) for the browser and [ws](https://github.com/websockets/ws) for live audio.
+The app uses [Playwright](https://playwright.dev/) for the browser and [ws](https://github.com/websockets/ws) for live audio.
 
 </details>
 

@@ -31,14 +31,14 @@ test("a saved Telugu question plays its answer, supports keyboard replay and rec
     if (url.pathname === "/api/info") return route.fulfill({ json: { ready: false } });
     if (failAnswer && url.pathname === "/samples/train-reply.mp3") return route.fulfill({ status: 503, body: "" });
     const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
-    if (!/^(?:[\w-]+\/)*[\w-]+\.(?:css|js|html|json|woff2|svg|mp3|jpg)$/.test(file)) {
+    if (!/^(?:[\w-]+\/)*[\w-]+\.(?:css|js|html|json|woff2|svg|mp3|webp)$/.test(file)) {
       errors.push("Unexpected resource " + url.pathname);
       return route.abort();
     }
     return route.fulfill({ path: fileURLToPath(new URL("../public/" + file, import.meta.url)) });
   });
   const audio = page.locator("#audio");
-  const control = page.locator("#listen-toggle");
+  const hear = page.locator("#hear");
   const playing = (file: string) =>
     page.waitForFunction((name) => {
       const a = document.querySelector<HTMLAudioElement>("#audio")!;
@@ -48,87 +48,111 @@ test("a saved Telugu question plays its answer, supports keyboard replay and rec
     audio.evaluate((a: HTMLAudioElement) => {
       a.currentTime = a.duration - 0.12;
     });
+  const quiet = () => page.waitForFunction(() => !document.querySelector("#audio")!.hasAttribute("src"));
   await page.goto(origin);
+  await page.waitForSelector("#hear:enabled");
   const checkLinks = async (language: string) => {
     const target = "/keypad.html?lang=" + language;
-    for (const selector of [".headrow .open", "#go-live", "#use-language"])
+    for (const selector of [".headrow .open", "#go-live", "#catalog-keypad"])
       assert.equal(await page.getAttribute(selector, "href"), target);
     assert.equal(await page.getAttribute(".try-row a", "href"), target + "#tasks");
   };
-  await page.waitForSelector("#hear:enabled");
   await checkLinks("te");
-  const toggle = page.locator("#menu-toggle");
-  await toggle.press("Enter");
-  assert.equal(await page.locator("#menu a:focus").getAttribute("href"), "#examples");
-  await page.keyboard.press("Escape");
-  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
-  assert.ok(await toggle.evaluate((el) => el === document.activeElement));
-  await toggle.press("Space");
-  await page.locator("#menu a").last().press("Tab");
-  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  assert.match(await page.innerText(".intro p"), /confirm a callback/i);
+
+  // Every language key fits on the phone, can be pressed and changes the links.
   await page.evaluate(() => document.fonts.ready);
   for (const width of [320, 390, 751, 1051, 1280]) {
     await page.setViewportSize({ width, height: 780 });
-    const fits = await page.evaluate(() => {
-      const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
-      return [...document.querySelectorAll<HTMLButtonElement>("#languages [data-index]")].every((button) => {
-        button.click();
-        const chooser = box("#choose");
-        return (
-          chooser.width >= 44 &&
-          chooser.right <= box(".listen").right + 1 &&
-          box(".film").right <= innerWidth &&
-          box(".headrow .open").height < 55 &&
-          document.documentElement.scrollWidth <= innerWidth + 1
-        );
-      });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const problems = await page.evaluate(() => {
+      const stage = document.querySelector(".stage")!.getBoundingClientRect();
+      const keys = [...document.querySelectorAll<HTMLButtonElement>("#languages [data-index]")];
+      const out = keys.length === 11 ? [] : ["keys " + keys.length];
+      for (const key of keys) {
+        const box = key.getBoundingClientRect();
+        if (box.width < 40 || box.height < 24 || box.left < stage.left || box.bottom > stage.bottom)
+          out.push(key.getAttribute("aria-label") + " " + Math.round(box.width) + "x" + Math.round(box.height));
+      }
+      if (document.documentElement.scrollWidth > innerWidth + 1) out.push("too wide");
+      return out;
     });
-    assert.ok(fits, "Language and keypad controls must fit at " + width);
+    assert.deepEqual(problems, [], "Phone keys at " + width);
   }
   await page.setViewportSize({ width: 320, height: 760 });
-  await page.locator("#clear-key").click();
-  await page.locator("#choose").click();
-  assert.equal(await page.locator('#language-list [aria-current="true"] span').innerText(), "Telugu");
-  await page.keyboard.press("Escape");
-  assert.match(await page.innerText(".intro p"), /confirm a callback/i);
-  await page.locator("#hear").press("Enter");
+
+  // Twelve tools sit on twelve keys, and a keyboard digit finds its key.
+  const tools = page.locator(".keys-grid a");
+  assert.equal(await tools.count(), 12);
+  assert.deepEqual(
+    await tools.evaluateAll((links) => links.map((a) => (a as HTMLElement).dataset.digit).join("")),
+    "123456789*0#",
+  );
+  await page.locator(".keys-grid").scrollIntoViewIfNeeded();
+  await page.waitForFunction(
+    () => document.querySelector(".keys-grid")!.getBoundingClientRect().top < innerHeight * 0.6,
+  );
+  await page.waitForTimeout(150);
+  await page.keyboard.press("5");
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("href")), "/decision.html");
+
+  // The question, then the saved spoken answer. The phone and the caption follow.
+  await hear.press("Enter");
   await playing("te");
-  assert.match(await page.innerText("#audio-stage"), /1 of 2/);
+  assert.match(await page.innerText("#caption-words"), /గోదావరి/);
+  assert.equal(await page.innerText("#listen-label"), "Stop");
   await finish();
   await playing("train-reply");
-  assert.match(await page.innerText("#audio-stage"), /2 of 2/);
-  await control.press("Space");
-  assert.ok(await audio.evaluate((a: HTMLAudioElement) => a.paused));
-  await page.locator("#scrub").press("Home");
-  await control.press("Enter");
-  await playing("train-reply");
-  await finish();
-  await page.waitForSelector('[aria-label="Replay call"]');
-  await control.press("Enter");
+  assert.match(await page.innerText("#caption-words"), /17:20/);
+  assert.match(await page.innerText("#hello"), /5:20/);
+  await hear.press("Space");
+  await quiet();
+  assert.equal(await page.innerText("#listen-label"), "Hear a call");
+  assert.equal(await page.innerText("#hello"), "నమస్తే!");
+
+  // One player for the page: a row stops the hero, opens its answer and can be stopped again.
+  await hear.press("Enter");
   await playing("te");
-  await page.locator("#another").click();
+  const rows = page.locator("#calls > li");
+  assert.equal(await rows.count(), 11);
+  assert.equal(await rows.locator("visible=true").locator(".ask").count(), 3);
+  const tamil = page.locator('[data-sample="ta"]');
+  await tamil.locator(".ask").click();
   await playing("ta");
-  assert.match(await page.innerText("#audio-stage"), /Written reply/);
-  await finish();
-  await page.waitForSelector('[aria-label="Replay question"]');
-  await page.keyboard.press("Escape");
-  await page.waitForFunction(() => !document.querySelector("#audio")!.hasAttribute("src"));
+  assert.equal(await page.innerText("#listen-label"), "Hear a call");
+  assert.equal(await tamil.locator(".ask").getAttribute("aria-expanded"), "true");
+  await tamil.locator(".said").waitFor();
+  assert.match(await tamil.locator(".said").innerText(), /மழை/);
+  await tamil.locator(".ask").press("Enter");
+  await quiet();
+
+  // A lost sound file leaves the written answer and a way to retry.
   failAnswer = true;
-  await page.locator(".railway").click();
+  const telugu = page.locator('[data-sample="te"]');
+  await telugu.locator(".ask").click();
   await playing("te");
   await finish();
-  await page.locator("#audio-error").waitFor();
-  assert.match(await page.innerText("#reply"), /గోదావరి/);
+  await telugu.locator(".problem").waitFor();
+  assert.match(await telugu.locator(".said").innerText(), /గోదావరి/);
   failAnswer = false;
-  await control.press("Enter");
+  await telugu.locator(".ask").click();
+  await playing("te");
+  assert.ok(await telugu.locator(".problem").isHidden());
+  await finish();
   await playing("train-reply");
-  assert.ok(await page.isHidden("#audio-error"));
-  await page.locator("#change-language").click();
-  assert.ok(await audio.evaluate((a: HTMLAudioElement) => a.paused && !a.hasAttribute("src")));
-  await page.locator("#language-list button").first().click();
-  await playing("hi");
+  await telugu.locator(".ask").click();
+  await quiet();
+
+  // Keys choose a language, the red key returns to Telugu, and a saved preference wins.
+  await page.locator('#languages [aria-label="Hindi"]').click();
   await checkLinks("hi");
-  assert.ok(await page.locator("#demo").evaluate((d) => d.clientWidth >= d.scrollWidth - 1));
+  assert.equal(await page.innerText("#listen-label"), "Hear Hindi");
+  await page.locator("#play-key").click();
+  await playing("hi");
+  await page.locator("#clear-key").click();
+  await quiet();
+  await page.locator("#clear-key").click();
+  await checkLinks("te");
   await page.evaluate(() =>
     localStorage.setItem("trunk-call-preferences-v1", JSON.stringify({ consent: true, language: "kn" })),
   );

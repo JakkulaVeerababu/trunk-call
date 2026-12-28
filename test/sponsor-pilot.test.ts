@@ -241,7 +241,7 @@ test("coordinator records and locally exports a proposal, then sign-out clears i
       return route.fulfill({ json: desk.action(auth, req.postDataJSON()) });
     }
     if (
-      !/^\/(cooperative\.(html|js|css)|(visit|type)\.css|illustrations\/[\w-]+\.svg|fonts\/[\w-]+\.woff2)$/.test(
+      !/^\/(cooperative\.(html|js|css)|(visit|type|site)\.css|illustrations\/[\w-]+\.(svg|jpg)|fonts\/[\w-]+\.woff2)$/.test(
         url.pathname,
       )
     ) {
@@ -281,6 +281,8 @@ test("coordinator records and locally exports a proposal, then sign-out clears i
   await page.waitForSelector("text=Payment reported · ₹9.5");
   for (const width of [320, 390, 768, 1200]) {
     await page.setViewportSize({ width, height: 850 });
+    // The rules for the new width apply from the next frame.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     assert.ok(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
       "overflow at " + width,

@@ -74,7 +74,7 @@ test("the farmer demo uses isolated decisions, rings once, explains outcomes and
     });
   });
   await page.clock.install();
-  await page.goto(origin + "/#decision");
+  await page.goto(origin + "/decision.html");
   const submit = page.locator("#decision-form [type=submit]"),
     next = page.locator("#decision-next");
   const reset = page.locator("#decision-reset"),

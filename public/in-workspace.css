@@ -43,3 +43,13 @@ html[data-tool] body > header nav:empty {
     gap: 6px 15px;
   }
 }
+/* Inside the shared site the outer bar already leads everywhere, so only a tool's own controls stay. */
+html[data-tool] body > header.site-head a {
+  display: none;
+}
+html[data-tool] body > header.site-head:not(:has(select, button)) {
+  display: none;
+}
+html[data-tool] .banner {
+  margin-top: 20px !important;
+}

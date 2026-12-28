@@ -1,14 +1,15 @@
 // Scope is /schemes.html. Cache only the public guide and its assets, never credentials, calls or query strings.
-const key = "trunk-schemes-v2";
+const key = "trunk-schemes-v4";
 const files = [
   "/schemes.html",
   "/schemes.css",
   "/schemes.json",
   "/schemes.js",
   "/type.css",
+  "/site.css",
   "/illustrations/mark.svg",
-  "/fonts/dm-sans.woff2",
-  "/fonts/fraunces.woff2",
+  "/fonts/anek-latin.woff2",
+  "/fonts/anek-rupee.woff2",
 ];
 self.addEventListener("install", (event) =>
   event.waitUntil(

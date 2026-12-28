@@ -37,7 +37,7 @@ test("one home opens family practice and the keypad without starting a paid call
       if (url.pathname === "/api/info" && !request.frame().url().includes("connect.html"))
         return route.fulfill({ json: { ready: false, languages: LANGUAGES, sites: [] } });
       const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
-      if (/^(?:[\w-]+\/)*[\w-]+\.(?:html|css|js|json|woff2|svg|mp3|jpg)$/.test(file))
+      if (/^(?:[\w-]+\/)*[\w-]+\.(?:html|css|js|json|woff2|svg|mp3|webp)$/.test(file))
         return route.fulfill({ path: fileURLToPath(new URL("../public/" + file, import.meta.url)) });
     }
     errors.push("Unexpected request " + url.pathname);

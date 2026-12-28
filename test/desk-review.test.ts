@@ -85,14 +85,14 @@ async function preview(inviteRequired = true, dailyLimitReached = false) {
       });
     }
     const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
-    if (/^(?:illustrations\/mark\.svg|fonts\/(?:dm-sans|fraunces|fraunces-i)\.woff2)$/.test(file)) {
+    if (/^(?:illustrations\/mark\.svg|fonts\/(?:anek|names)-[a-z]+\.woff2)$/.test(file)) {
       return route.fulfill({
         body: await readFile(new URL("../public/" + file, import.meta.url)),
         contentType: file.endsWith(".svg") ? "image/svg+xml" : "font/woff2",
       });
     }
     if (
-      !/^(?:(index|keypad|field)\.html|(type|secondary|console|visit)\.css|(app|outcomes|field|timing)\.js|desk\.(css|js)|style\.css|report\.(js|css|html))$/.test(
+      !/^(?:(index|keypad|field)\.html|(type|secondary|console|visit|site|call)\.css|(app|outcomes|field|timing)\.js|desk\.(css|js)|style\.css|report\.(js|css|html))$/.test(
         file,
       )
     )

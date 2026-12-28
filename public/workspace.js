@@ -14,6 +14,7 @@ const tools = new Map([
   ["report", "Test results"],
   ["field", "Field pilot"],
   ["practice", "Practice form"],
+  ["decision", "Price callback"],
 ]);
 const langs = new Set("te hi en ta kn ml mr gu bn pa od".split(" "));
 const byId = (id) => document.getElementById(id);
@@ -23,8 +24,7 @@ const shell = byId("workspace"),
 const title = byId("workspace-title"),
   notice = byId("workspace-notice");
 const menu = byId("tool-menu"),
-  explore = byId("desk-switch"),
-  sample = byId("demo");
+  explore = byId("desk-switch");
 const originalTitle = document.title;
 let current = "",
   restoreY = 0,
@@ -61,11 +61,12 @@ function entry(key) {
   const [name, path] = entries.get(key);
   return { name, path, hash: "#" + key };
 }
-const fromHash = () => {
-  if (entries.has(location.hash.slice(1))) return entry(location.hash.slice(1));
-  const m = /^#([a-z-]+)(?:\/([a-z]{2}))?$/.exec(location.hash);
+const routeOf = (hash) => {
+  if (entries.has(hash.slice(1))) return entry(hash.slice(1));
+  const m = /^#([a-z-]+)(?:\/([a-z]{2}))?$/.exec(hash);
   return m ? routeFor(m[1], m[2]) : null;
 };
+const fromHash = () => routeOf(location.hash);
 function message(text) {
   clearTimeout(timer);
   notice.textContent = text;
@@ -175,10 +176,9 @@ function navigate(next, target, anchor = "", discard = false) {
   }
   if (!current && next) {
     restoreY = scrollY;
-    origin = menu.open || sample.open ? explore : target;
+    origin = menu.open ? explore : target;
   }
   if (menu.open) menu.close();
-  if (sample.open) sample.close();
   if (!current && !next) return;
   const hash = next?.hash ?? (anchor || "");
   if (location.hash !== hash) history.pushState(null, "", location.pathname + location.search + hash);
@@ -234,6 +234,12 @@ function follow(event) {
     return;
   }
   if (url.pathname === "/" || url.pathname === "/index.html") {
+    const shared = routeOf(url.hash);
+    if (shared) {
+      event.preventDefault();
+      navigate(shared, link);
+      return;
+    }
     if (!current) return;
     event.preventDefault();
     navigate(null, link, url.hash);
@@ -251,7 +257,8 @@ function follow(event) {
   if (!tool || [...url.searchParams.keys()].some((k) => k !== "lang")) return;
   // Private handoffs stay on the standalone route. Do not promote their
   // payloads into a top-level link or copy data out of their document.
-  if (url.hash && !/^#(?:tasks|handset|participate|pickup|examples|results|demo|home|about)$/.test(url.hash)) return;
+  if (url.hash && !/^#(?:tasks|journey|handset|participate|pickup|examples|results|demo|home|about)$/.test(url.hash))
+    return;
   event.preventDefault();
   navigate(tool, link, url.hash);
 }
@@ -310,10 +317,8 @@ function loadTool(next, anchor, target, id) {
 }
 function mount(next, anchor = "") {
   if (menu.open) menu.close();
-  if (byId("menu-toggle").getAttribute("aria-expanded") === "true") byId("menu-toggle").click();
   const active = !!next;
   if (active) {
-    if (sample.open) sample.close();
     byId("audio").pause();
     window.dispatchEvent(new Event("toolchange"));
   }
@@ -355,7 +360,8 @@ function mount(next, anchor = "") {
     const detail = { lang: url.searchParams.get("lang"), train: url.searchParams.get("sample") === "train" };
     padDoc().dispatchEvent(new CustomEvent("keypadroute", { detail }));
     const dest = padDoc().getElementById(url.hash.slice(1));
-    if (dest) dest.scrollIntoView();
+    if (dest?.id === "journey") dest.click();
+    else if (dest) dest.scrollIntoView();
     else keypad.contentWindow.scrollTo({ top: 0, behavior: "instant" });
   } else {
     shell.setAttribute("aria-busy", "true");

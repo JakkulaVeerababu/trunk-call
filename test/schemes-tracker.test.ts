@@ -17,7 +17,9 @@ test("scheme tracker separates self-reported steps from eligibility and only exp
         url.origin !== origin ||
         url.search ||
         route.request().method() !== "GET" ||
-        !/^\/(schemes\.(html|js|json|css)|type\.css|illustrations\/mark\.svg|fonts\/[\w-]+\.woff2)$/.test(url.pathname)
+        !/^\/(schemes\.(html|js|json|css)|(type|site)\.css|illustrations\/mark\.svg|fonts\/[\w-]+\.woff2)$/.test(
+          url.pathname,
+        )
       ) {
         errors.push(url.pathname);
         return route.abort();
@@ -56,6 +58,8 @@ test("scheme tracker separates self-reported steps from eligibility and only exp
       assert.ok(report.split("\r\n").every((line) => Buffer.byteLength(line) <= 75));
       for (const width of [320, 390, 775, 1150]) {
         await page.setViewportSize({ width, height: 770 });
+        // The rules for the new width apply from the next frame.
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
         assert.ok(
           await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
           width + " " + lang,

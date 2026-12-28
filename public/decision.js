@@ -259,11 +259,6 @@ next.onclick = () => {
 };
 window.addEventListener("pagehide", cancel);
 window.addEventListener("toolchange", cancel);
-// A different sample call takes over audio and cancels an unfinished demo.
-document.getElementById("demo").addEventListener("beforetoggle", (event) => {
-  if (event.newState === "open" && ticket.dataset.state) cancel();
-});
-
 async function json(path, signal) {
   const response = await fetch(path, { signal });
   if (!response.ok) throw Error("Sample unavailable");

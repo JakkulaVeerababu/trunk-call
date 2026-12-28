@@ -154,6 +154,17 @@ function render(report, audited) {
   }
   const records = calls.map(record);
   $("calls").append(...records);
+  // Twelve calls are enough to start with. A filter or the button shows the rest.
+  const more = make("button", "Show all " + calls.length + " calls");
+  more.type = "button";
+  more.id = "more";
+  more.onclick = () => {
+    $("calls").classList.remove("short");
+    more.hidden = true;
+    records[12]?.querySelector("summary").focus({ preventScroll: true });
+  };
+  $("calls").classList.add("short");
+  $("calls").after(more);
   function apply() {
     const selected = calls.filter((call, i) => {
       const show =
@@ -164,6 +175,10 @@ function render(report, audited) {
       records[i].hidden = !show;
       return show;
     });
+    if (selected.length < calls.length) {
+      $("calls").classList.remove("short");
+      more.hidden = true;
+    }
     const t = timing(selected);
     $("count").textContent = selected.length + " of " + calls.length;
     $("subset").textContent = selected.length

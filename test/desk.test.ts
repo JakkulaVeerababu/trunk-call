@@ -68,6 +68,7 @@ async function desk(ready = true, lateAnswer = false) {
         "index.html",
         "keypad.html",
         "console.css",
+        "call.css",
         "type.css",
         "app.js",
         "style.css",

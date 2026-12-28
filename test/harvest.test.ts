@@ -35,7 +35,7 @@ test("a farmer can compare a trip and keep a sale privately without a live API o
       url = new URL(req.url());
     if (url.origin === origin && req.method() === "GET") {
       if (url.pathname === "/keypad.html") return r.fulfill({ body: "Draft handoff", contentType: "text/html" });
-      if (/^\/(?:[\w-]+\/)*[\w.-]+\.(?:html|js|css|svg|woff2)$/.test(url.pathname))
+      if (/^\/(?:[\w-]+\/)*[\w.-]+\.(?:html|js|css|svg|jpg|woff2)$/.test(url.pathname))
         return r.fulfill({ path: fileURLToPath(new URL("../public" + url.pathname, import.meta.url)) });
     }
     errors.push(req.url());
@@ -50,6 +50,8 @@ test("a farmer can compare a trip and keep a sale privately without a live API o
   assert.ok(await page.isDisabled("#save"));
   for (const width of [320, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 800 });
+    // The rules for the new width apply from the next frame.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "overflow " + width);
   }
   await page.fill("#first-fare", "2200");

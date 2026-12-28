@@ -79,7 +79,10 @@ test("field clock requires consent and keeps itemised charges separate from simu
     const request = route.request();
     if (request.method() !== "GET") writes.push(request.method());
     const url = new URL(request.url());
-    if (url.origin !== "http://localhost:8825" || !/^\/(?:field\.(?:html|js)|(?:visit|type)\.css)$/.test(url.pathname))
+    if (
+      url.origin !== "http://localhost:8825" ||
+      !/^\/(?:field\.(?:html|js)|(?:visit|type|site)\.css|illustrations\/[\w-]+\.(?:svg|jpg))$/.test(url.pathname)
+    )
       return route.abort();
     const type = url.pathname.endsWith("js")
       ? "text/javascript"

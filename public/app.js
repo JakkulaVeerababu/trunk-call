@@ -1115,6 +1115,7 @@ async function init() {
     if (info.languages.some((entry) => entry.id === lang)) pickLanguage(lang);
     tasks.sample(train);
   });
+  if (location.hash === "#journey") $("journey").click();
   if (location.hash === "#harvest") {
     history.replaceState(null, "", location.pathname + location.search);
     try {

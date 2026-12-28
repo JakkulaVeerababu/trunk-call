@@ -50,7 +50,7 @@ test("farm tour works offline with three mandis, edits, forecasts and verifiable
       if (
         url.origin !== origin ||
         route.request().method() !== "GET" ||
-        !/^\/(tour\.(html|js)|(farm|visit|type)\.css|illustrations\/[\w-]+\.svg|fonts\/[\w-]+\.woff2)$/.test(
+        !/^\/(tour\.(html|js)|(farm|visit|type|site)\.css|illustrations\/[\w-]+\.(svg|jpg)|fonts\/[\w-]+\.woff2)$/.test(
           url.pathname,
         )
       ) {
@@ -119,6 +119,8 @@ test("farm tour works offline with three mandis, edits, forecasts and verifiable
     assert.equal(comparisonDraft((await page.textContent("#draft"))!)!.item, "Potato");
     for (const width of [320, 360, 390, 430, 560, 740, 871, 930, 1200, 1440]) {
       await page.setViewportSize({ width, height: 800 });
+      // The rules for the new width apply from the next frame.
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
       assert.ok(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
         "Overflow at " + width,

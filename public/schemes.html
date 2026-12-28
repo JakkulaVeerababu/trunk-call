@@ -21,37 +21,31 @@
   <link rel="stylesheet" href="/type.css">
   <link rel="stylesheet" href="/schemes.css">
   <script src="/schemes.js" defer></script>
+<link rel="stylesheet" href="/site.css">
 </head>
 <body>
-<header>
-  <nav>
-    <a class="brand" href="/"><img alt="" width="35" height="35" src="/illustrations/mark.svg">Trunk Call</a>
+<header class="site-head">
+  <nav aria-label="Main">
+    <a class="logo" href="/"><img src="/illustrations/mark.svg" width="38" height="38" alt="">Trunk Call</a>
+    <a href="/tour.html">Prices</a>
+    <a href="/connect.html">Family</a>
+    <a href="/harvest.html">Harvest</a>
+    <a href="/schemes.html" aria-current="page">Schemes</a>
     <select id="language" aria-label="Language">
       <option lang="en" value="en">English</option>
       <option lang="te" value="te">తెలుగు</option>
       <option lang="hi" value="hi">हिन्दी</option>
     </select>
-    <a id="keypad" class="pill" href="/keypad.html">Open keypad</a>
+    <a id="keypad" class="keypad" href="/keypad.html">Open keypad</a>
   </nav>
 </header>
 <main>
-  <section class="hero">
+  <section class="hero banner">
     <div>
       <div class="eyebrow" id="eyebrow">Public schemes · India</div>
       <h1 id="title">Which scheme might fit?</h1>
       <p id="privacy">Check the basics on this device. Keep Aadhaar numbers, bank details and one-time codes private.</p>
     </div>
-    <svg class="papers" viewBox="0 0 225 148" aria-hidden="true" fill="none" stroke="#103b30" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
-      <circle cx="114" cy="79" r="65" stroke="none" fill="#ffbf36"/>
-      <path d="M12 135h193M63 142h89M165 142h15"/>
-      <path d="M58 125 39 30 105 16 125 125Z" fill="#f17539"/>
-      <path d="M87 123 103 5 180 16 165 132Z" fill="#fffdf5"/>
-      <path d="m114 24 40 6m-41 2 24 3m-27 11 5 5 10-9m6 9 29 4m-52 6 5 5 10-9m6 9 29 4m-53 7 5 6 10-9m6 9 30 4"/>
-      <path d="M36 135 25 65H62L81 88H194L180 135Z" fill="#217658"/>
-      <path d="M36 135 52 86H204L180 135Z" fill="#83ba89"/>
-      <rect x="90" y="98" width="55" height="19" rx="3" fill="#fffdf5"/>
-      <path d="M100 107h35M203 36v16m-8-8h16M17 11v19M8 20h19"/>
-    </svg>
   </section>
   <div id="picker" role="group" aria-label="Schemes"></div>
   <p id="loading" role="status">Loading saved guidance…</p>

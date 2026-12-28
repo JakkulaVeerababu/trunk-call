@@ -14,14 +14,15 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="A keypad phone that says hello in Telugu, in front of a village at sunrise">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#fffbf4">
+<meta name="theme-color" content="#fbfbfa">
 <meta name="description" content="Call, speak your language, and an AI operator uses real websites for you.">
 <link rel="icon" href="/illustrations/mark.svg">
-<link rel="preload" as="font" href="/fonts/dm-sans.woff2" type="font/woff2" crossorigin>
+<link rel="preload" as="font" href="/fonts/anek-latin.woff2" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/type.css">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/desk.css">
 <link rel="stylesheet" href="/console.css">
+<link rel="stylesheet" href="/call.css">
 </head>
 <body class="exchange console">
 <a class="skip" href="#tasks">Skip to tasks</a>
@@ -69,7 +70,7 @@
       <button type="button" id="allow-later">Call me back</button>
       <button type="button" id="deny-later">No callback</button>
     </div>
-    <div class="pad" id="pad" role="radiogroup" aria-label="Language"></div>
+    <div class="pad names" id="pad" role="radiogroup" aria-label="Language"></div>
     <form id="typing" class="typing" hidden>
       <label for="say">Type a question or correction</label>
       <div><input id="say" maxlength="600" autocomplete="off" required><button class="send" type="submit">Say it</button></div>
@@ -99,24 +100,6 @@
                 <span class="eyebrow">Mandi demo · Sample prices</span>
                 <h2>Which market<br><em>pays more?</em></h2>
               </div>
-              <svg class="lorry" viewBox="0 0 224 131" aria-hidden="true" fill="none" stroke="#103b30" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round">
-                <circle cx="146" cy="45" r="37" fill="#ed6336" stroke="none"/>
-                <path d="M19 86Q45 42 92 73Q130 28 191 77Q200 68 219 64V104H11Z" fill="#abcc8f" stroke="none"/>
-                <path d="M184 58V31m-14 8q5-13 14-8 4-14 15-10M176 18q8 0 8 13 11-4 17 6M48 39v13m-5-8q1-5 5-5 3-4 7-2M23 112h176M6 112h7m193 0h10"/>
-                <path d="M57 72V51h79v21" fill="#ffdc61"/>
-                <g stroke-width="2.4" fill="#eb482a">
-                  <circle cx="71" cy="52" r="8"/><circle cx="85" cy="52" r="8"/><circle cx="99" cy="52" r="8"/><circle cx="113" cy="52" r="8"/><circle cx="127" cy="52" r="8"/><circle cx="79" cy="41" r="8"/><circle cx="93" cy="41" r="8"/><circle cx="107" cy="41" r="8"/><circle cx="121" cy="41" r="8"/>
-                  <path d="m75 33 4 2 3-5m20 2 4 3 3-4m9 4 4-3" fill="none"/>
-                </g>
-                <path d="M66 96H46V55h90v41z" fill="#e86a35"/>
-                <path d="M45 57h90v7H45zm0 29h91v7H45z" fill="#fdd34c"/>
-                <path d="M54 70h74M54 79h74M65 65v20m49-20v20"/>
-                <path d="M135 96V45h32l13 25 9 6v20z" fill="#ffcd36"/>
-                <path d="M145 53h17l9 17h-26z" fill="#b2deec"/>
-                <path d="M144 77h7m32 7h5m-2 13H33m-15-21h16m-8 9h10"/>
-                <circle cx="69" cy="100" r="12" fill="#fff8dd"/><circle cx="163" cy="100" r="12" fill="#fff8dd"/>
-                <circle cx="69" cy="100" r="4" fill="#102f56"/><circle cx="163" cy="100" r="4" fill="#102f56"/>
-              </svg>
             </div>
             <p>Compare two markets for 500 kg of tomatoes. Change the trip cost and see which one leaves you with more.</p>
             <div class="tour-buttons">
@@ -293,8 +276,6 @@
           <span>Press Call to speak or # to type.</span>
           <span>Read the answer and check its source.</span>
         </div>
-        <a href="/story.html" target="_blank" rel="noopener">See how it works ↗</a>
-        <span class="receipt-end" aria-hidden="true"></span>
       </li>
     </ol>
     <div class="slip-total"><span>Estimated credits</span><strong id="cost">₹0.00</strong></div>
@@ -309,9 +290,7 @@
 
 <footer class="foot">
   <strong>Trunk Call · Built with Sarvam AI</strong>
-  <a href="/story.html" target="_blank" rel="noopener">Our story <span aria-hidden="true">↗</span></a>
   <a href="/report.html">Report card</a>
-  <a href="/field.html" target="_blank" rel="noopener">Log a field test privately ↗</a>
   <span>Keep your passwords, PINs and one-time codes private. For emergencies in India, call 112.</span>
 </footer>
 

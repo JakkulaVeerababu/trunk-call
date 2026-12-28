@@ -57,7 +57,7 @@ test("checklists work offline, keep choices local and hand off only the selected
     requested.push(req.method + " " + page.pathname);
     if (
       req.method !== "GET" ||
-      !/^\/(?:schemes\.(?:html|js|css|json|worker\.js)|type\.css|fonts\/[\w.-]+\.woff2|illustrations\/mark\.svg)$/.test(
+      !/^\/(?:schemes\.(?:html|js|css|json|worker\.js)|(?:type|site)\.css|fonts\/[\w.-]+\.woff2|illustrations\/mark\.svg)$/.test(
         page.pathname,
       )
     )
@@ -115,6 +115,8 @@ test("checklists work offline, keep choices local and hand off only the selected
   assert.equal(await state(), "start");
   for (const width of [320, 390, 780, 1440]) {
     await page.setViewportSize({ width, height: 775 });
+    // The rules for the new width apply from the next frame.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     for (const lang of ["te", "hi", "en"]) {
       await page.selectOption("#language", lang);
       for (const id of ["kisan", "bima", "ujjwala"]) {

@@ -25,13 +25,6 @@
   padding-inline: 12px;
   font-size: 14px;
 }
-#rain::before {
-  content: "";
-  width: 15px;
-  height: 18px;
-  background: url("/illustrations/umbrella.svg") center / contain no-repeat;
-  margin-right: 6px;
-}
 #third {
   border: 1px dashed #799080;
   background: #f3f5e9;

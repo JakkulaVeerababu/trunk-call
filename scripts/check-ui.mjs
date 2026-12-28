@@ -33,7 +33,7 @@ try {
     if (
       u.origin !== base.origin ||
       req.method() !== "GET" ||
-      (u.pathname.startsWith("/api/") && u.pathname !== "/api/info")
+      (u.pathname.startsWith("/api/") && !["/api/info", "/api/report", "/api/field-outcomes"].includes(u.pathname))
     ) {
       errors.push(req.method() + " " + u.pathname);
       return r.abort();
@@ -48,85 +48,55 @@ try {
     socket.close();
   });
   const layout = async (width) => {
-    const overflow = await page.evaluate(() => {
-      const sheet = document.getElementById("demo");
-      return Math.max(
-        document.documentElement.scrollWidth - innerWidth,
-        sheet.open ? sheet.scrollWidth - sheet.clientWidth : 0,
-      );
-    });
+    // A busy computer can need a few frames to apply the rules of a new width. A real overflow stays.
+    const fits = () => document.documentElement.scrollWidth <= innerWidth + 1;
+    await page.waitForFunction(fits, undefined, { timeout: 2000 }).catch(() => {});
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert.ok(overflow <= 1, width + "px viewport overflows by " + overflow);
   };
   await page.goto(base.href);
   await page.waitForSelector("#hear:enabled");
   await page.evaluate(() => document.fonts.ready);
   assert.equal(await page.locator("#languages [data-index]").count(), 11);
-  assert.equal(await page.locator("#language-list button").count(), 11);
+  await page.click("#all");
+  assert.equal(await page.locator("#calls > li:visible").count(), 11);
   for (const width of widths) {
     await page.setViewportSize({ width, height: 800 });
     await layout(width);
-    await page.click("#all");
+    await page.click("#desk-switch");
     await layout(width);
     await page.keyboard.press("Escape");
-    await page.waitForSelector("#demo", { state: "hidden" });
-    await page.click("#hear");
-    await layout(width);
-    await page.keyboard.press("Escape");
-    await page.waitForSelector("#demo", { state: "hidden" });
+    await page.waitForSelector("#tool-menu", { state: "hidden" });
   }
-  console.log("Home, language picker and saved reply fit " + widths.length + " viewport widths.");
+  console.log("Home, all 11 calls and the menu fit " + widths.length + " viewport widths.");
   await page.setViewportSize({ width: 320, height: 664 });
   for (const [i, item] of examples.entries()) {
     await page.click('#languages [data-index="' + i + '"]');
     assert.equal(await page.textContent("#chosen"), item.language);
     assert.ok(
-      await page.$eval(
-        "#hello",
-        (el) =>
-          el.scrollWidth <= el.clientWidth + 1 && el.clientHeight < parseFloat(getComputedStyle(el).lineHeight) * 1.2,
-      ),
+      await page.$eval("#hello", (el) => el.scrollWidth <= el.parentElement.clientWidth - 16),
       "greeting overflow in " + item.language,
     );
-    await page.click("#play-key");
+    assert.equal(await page.getAttribute("#go-live", "href"), "/keypad.html?lang=" + item.id);
+    const row = page.locator('[data-sample="' + item.id + '"]');
+    await row.locator(".ask").click();
     await page.waitForFunction((id) => {
       const a = document.getElementById("audio");
       return a.currentSrc.endsWith("/" + id + ".mp3") && a.readyState >= 2 && a.currentTime > 0;
     }, item.id);
-    assert.equal(await page.textContent("#asked"), item.says);
-    assert.equal(await page.textContent("#reply"), item.spoken);
-    assert.equal(await page.getAttribute("#source", "href"), item.url);
+    assert.equal(await row.locator(".ask b").textContent(), item.says);
+    assert.equal(await row.locator(".said").textContent(), item.spoken);
+    assert.equal(await row.locator(".source a").getAttribute("href"), item.url);
     assert.equal(new URL(item.url).protocol, "https:");
-    assert.equal(await page.getAttribute("#use-language", "href"), "/keypad.html?lang=" + item.id);
+    if (item.id !== "en") assert.equal(await row.locator(".answer").textContent(), item.answer);
     await layout(320);
-    if (item.id !== "en") {
-      await page.click("#toggle-translation");
-      assert.equal(await page.textContent("#reply"), item.answer);
-      await layout(320);
-      await page.click("#toggle-translation");
-      assert.equal(await page.textContent("#reply"), item.spoken);
-    } else assert.ok(await page.isHidden("#toggle-translation"));
-    await page.click("[data-close]");
+    await row.locator(".ask").click();
   }
-  console.log("11 audio files played, 11 source links and replies matched, 10 translations toggled.");
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.click("#menu-toggle");
-  assert.ok(await page.isVisible("#menu"));
-  await page.click('#menu a[href="#examples"]');
-  assert.ok(await page.isHidden("#menu"));
-  await page.click(".railway");
-  assert.equal(await page.textContent("#current"), "Telugu");
-  await page.click("#another");
-  assert.equal(await page.textContent("#current"), "Tamil");
-  await page.click("#change-language");
-  await page.locator("#language-list button").nth(3).click();
-  assert.equal(await page.textContent("#current"), "Kannada");
-  await page.mouse.click(2, 2);
-  await page.waitForSelector("#demo", { state: "hidden" });
-  await page.click(".rain");
-  assert.equal(await page.textContent("#current"), "Tamil");
+  console.log("11 audio files played. 11 questions, answers and source links matched.");
+  await page.click('#languages [data-index="2"]');
   enteringKeypad = true;
-  await page.click("#use-language");
-  await page.waitForSelector("#demo", { state: "hidden" });
+  await page.click("#desk-switch");
+  await page.click("#catalog-keypad");
   const keypad = page.frameLocator("#workspace-frame");
   await keypad.locator('#pad [aria-checked="true"]').waitFor();
   assert.equal(await keypad.locator("#lcd-language").textContent(), "Tamil");
@@ -134,8 +104,21 @@ try {
   await page.click("#workspace-home");
   await page.waitForSelector("#workspace-frame", { state: "hidden" });
   await page.waitForSelector("#hear:enabled");
+  await page.setViewportSize({ width: 1280, height: 860 });
+  for (const link of await page.locator(".keys-grid a").all()) {
+    const name = await link.locator("h3").textContent();
+    await link.click();
+    const frame = page.locator("#workspace-frame");
+    await frame.waitFor();
+    await frame.contentFrame().locator("h1:visible, main:visible, form:visible").first().waitFor();
+    assert.ok((await page.textContent("#workspace-title")).length > 2, name + " has no title");
+    if (name === "Trains") await keypad.locator("dialog[open]").waitFor();
+    await page.click("#workspace-home");
+    await page.waitForSelector("#workspace-frame", { state: "hidden" });
+  }
+  console.log("All 12 tools opened inside the site and led back home.");
   assert.deepEqual(errors, []);
-  console.log("Mobile menu, cards, language switching, keypad handoff and return home passed.");
+  console.log("Menu, language switching, keypad handoff and return home passed.");
 } finally {
   await browser.close();
 }

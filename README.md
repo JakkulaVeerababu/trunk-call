@@ -25,14 +25,16 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-ffce65" alt="MIT license"></a>
 </p>
 
-<a href="https://13-234-200-110.sslip.io/"><img src="docs/media/trunk-call-home.png" width="100%" alt="Trunk Call greets a caller in Telugu on a keypad phone as a train crosses farmland at sunrise."></a>
+<a href="https://13-234-200-110.sslip.io/"><img src="docs/media/trunk-call-home.png" width="100%" alt="A navy keypad phone in a dark studio says hello in Telugu. Its keys carry the names of eleven languages. The headline reads: The internet, one call away."></a>
 
 <p align="center">
   <strong>Sarvam Year-End Hackathon 2026</strong> · Stop&nbsp;Procrastinating · Team ELITE&nbsp;FORCES<br>
   <sub><a href="#try-it-now">Try it</a> · <a href="#one-call-start-to-finish">One call</a> · <a href="#what-people-can-ask">Features</a> · <a href="#how-it-works">Architecture</a> · <a href="#built-on-sarvam">Sarvam</a> · <a href="#results">Results</a> · <a href="#limits-we-know-about">Limits</a> · <a href="#run-it-yourself">Quickstart</a></sub>
 </p>
 
-Open **All tools** on the [homepage](https://13-234-200-110.sslip.io/) to switch between the keypad, family messages, farm planning, field trials and films. Choose **Home** to return to your place. Finish a live call before switching tools.
+The [home page](https://13-234-200-110.sslip.io/) has **Tools**, twelve jobs on the twelve keys of a phone. Pick one with a click, or press its number on your keyboard. Choose **Home** to return to your place. Finish a live call before switching tools.
+
+<a href="https://13-234-200-110.sslip.io/#tools"><img src="docs/media/tools.png" width="100%" alt="Twelve tools laid out like the keys of a phone: call, my tasks, trains, prices, price call, harvest, transport, family, schemes, forms, watch and results."></a>
 
 In India, a trunk call once meant asking an operator to connect you to another town. **This operator connects you to the web.** The server handles the browsing and keeps checking after you hang up. All you need is a voice connection. No smartphone, app, typing or mobile data required.
 
@@ -80,9 +82,9 @@ The highest fare that still clears the ₹500 target is **₹1,660**. Change the
 
 ## One call, start to finish
 
-<a href="https://13-234-200-110.sslip.io/#story"><img src="docs/media/trunk-call.gif" width="100%" alt="A caller asks in Telugu when the Godavari Express leaves. The task is saved, the browser phone rings by itself, and the answer is 5:20 PM."></a>
+<a href="https://13-234-200-110.sslip.io/#story"><img src="docs/media/trunk-call.gif" width="100%" alt="The home page film. A keypad phone comes close and listens in Telugu, turns away into the dark when the caller hangs up, then swings back, rings and shows 5:20 PM, platform 8."></a>
 
-<p align="center"><sub>The <a href="https://13-234-200-110.sslip.io/#story">one-minute film</a> shows the browser callback with synthetic voices, a saved timetable and a shortened wait.</sub></p>
+<p align="center"><sub>Scroll the <a href="https://13-234-200-110.sslip.io/">home page</a> to turn this film yourself. The <a href="https://13-234-200-110.sslip.io/#story">one-minute film</a> shows the browser callback with synthetic voices, a saved timetable and a shortened wait.</sub></p>
 
 Here is the lookup behind the example. On 25 December 2026 a synthetic caller asked a question in Telugu. The operator opened the timetable during the test.
 

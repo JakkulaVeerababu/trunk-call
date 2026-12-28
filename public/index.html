@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#fffbf4">
+  <meta name="theme-color" content="#07080b">
   <meta name="description" content="Ask about trains, crop prices or public schemes from a basic phone. For longer searches, confirm a callback and Trunk Call can ring you with the answer.">
   <title>Trunk Call · The internet, one call away</title>
   <meta property="og:type" content="website">
@@ -14,97 +14,56 @@
   <meta property="og:image" content="https://13-234-200-110.sslip.io/share.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="A keypad phone that says hello in Telugu, in front of a village at sunrise">
+  <meta property="og:image:alt" content="A navy keypad phone with eleven Indian languages on its keys, lit from one side">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/illustrations/mark.svg">
-  <link rel="preload" as="image" href="/illustrations/valley.jpg" fetchpriority="high">
-  <link rel="preload" as="font" href="/fonts/fraunces.woff2" type="font/woff2" crossorigin>
+  <link rel="preload" as="font" href="/fonts/anek-latin.woff2" type="font/woff2" crossorigin>
+  <link rel="preload" as="image" href="/handset/still.webp" fetchpriority="high">
   <link rel="stylesheet" href="/type.css">
   <link rel="stylesheet" href="/home.css">
-  <link rel="stylesheet" href="/listen.css">
-  <link rel="stylesheet" href="/decision.css">
-  <link rel="stylesheet" href="/service.css">
   <link rel="stylesheet" href="/workspace.css">
   <script src="/workspace.js" type="module"></script>
   <script src="/home.js" type="module"></script>
-  <script src="/decision.js" type="module"></script>
 </head>
 <body>
-<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-  <symbol id="handset" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M4 2q2-1 3 1l2.6 4.6q.6 1.2-.4 2.2l-1.6 1.6q1.8 3.6 5 5.1l1.8-1.7q1-1.1 2.5-.3l4.3 2.4q1.7.9.6 3.1-2.1 4.3-9.6.8A22 22 0 0 1 3 11Q0 4.3 4 2"/></symbol>
-  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
-  <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
-  <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 4q0-2 2-1l13 8q1.7 1 0 2L8 21q-2 1-2-1z"/></symbol>
-  <symbol id="waves" viewBox="0 0 24 24"><path d="M2 10v4m4-9v14m4-17v20m4-15v10m4-13v16m4-10v4"/></symbol>
-  <symbol id="keypad" viewBox="0 0 24 24"><path stroke-width="3.7" d="M5 5h.1M12 5h.1M19 5h.1M5 12h.1M12 12h.1M19 12h.1M5 19h.1M12 19h.1M19 19h.1"/></symbol>
-  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.7" ry="10"/><path d="M2 12h20"/></symbol>
-  <symbol id="family-mark" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 6 0 0 1 14 0v1M15 5a3.5 3.5 0 0 1 0 6.6M18 14a6 6 0 0 1 4 6"/></symbol>
-  <symbol id="crate-mark" viewBox="0 0 24 24"><path d="m2 8 10-5 10 5v9l-10 5-10-5ZM2 8l10 5 10-5m-10 5v9M7 5.5l10 5"/></symbol>
-  <symbol id="leaf-mark" viewBox="0 0 24 24"><path d="M6 18C2 8 11 5 21 3c0 11-4 19-15 15Zm-3 3 12-12"/></symbol>
-  <symbol id="truck-mark" viewBox="0 0 24 24"><path d="M3 17H2V5h12v12H8m6-9h4l4 5v4h-1m-5 0h-2"/><circle cx="5.5" cy="17" r="2.5"/><circle cx="18.5" cy="17" r="2.5"/></symbol>
-  <symbol id="book-mark" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5ZM9 8h4m-4 4h6m-6 4h6"/></symbol>
-  <symbol id="grid-mark" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
-  <symbol id="tick" viewBox="0 0 20 20"><path d="m4 10 4 4 8-9"/></symbol>
-  <symbol id="bell" viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 8h18c0-1-3-1-3-8M10 21h4M12 2v1"/></symbol>
+<svg class="symbols" aria-hidden="true">
+<symbol id="handset" viewBox="0 0 24 24"><path d="M5.2 4h3.3l1.8 4.6-2.2 1.6a12 12 0 0 0 5.7 5.7l1.6-2.2 4.6 1.8v3.3a1.7 1.7 0 0 1-1.8 1.7A15.8 15.8 0 0 1 3.5 5.8 1.7 1.7 0 0 1 5.2 4Z"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M7 4.6v14.8L19.5 12Z"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></symbol>
+<symbol id="menu-mark" viewBox="0 0 24 24"><path d="M4 8.5h16M4 15.5h16"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
 </svg>
-<a href="#main" class="skip">Skip to demo</a>
+<a href="#main" class="skip">Skip to main content</a>
 <header class="topbar">
  <div class="wrap headrow">
-  <a href="/" class="brand" aria-label="Trunk Call home"><img src="/illustrations/mark.svg" width="42" height="42" alt="">Trunk Call</a>
+  <a href="/" class="brand" aria-label="Trunk Call home"><svg class="mark" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#ffb81f"/><path transform="translate(5 5)" fill="#0b1326" d="M5.2 4h3.3l1.8 4.6-2.2 1.6a12 12 0 0 0 5.7 5.7l1.6-2.2 4.6 1.8v3.3a1.7 1.7 0 0 1-1.8 1.7A15.8 15.8 0 0 1 3.5 5.8 1.7 1.7 0 0 1 5.2 4Z"/></svg>Trunk Call</a>
   <button id="workspace-home" type="button" hidden><svg aria-hidden="true"><use href="#arrow"/></svg> Home</button>
   <strong id="workspace-title" hidden></strong>
   <nav id="menu" aria-label="Main">
-   <a href="#examples">Sample calls</a>
-   <a href="#how">How it works</a>
-   <a href="/connect.html">Family Connect</a>
-   <a href="/showcase.html">Guided demo</a>
+   <a href="#tools">Tools</a>
+   <a href="/tour.html">Prices</a>
+   <a href="/connect.html">Family</a>
+   <a href="/harvest.html">Harvest</a>
+   <a href="/schemes.html">Schemes</a>
   </nav>
-  <button type="button" id="desk-switch" aria-label="Explore all tools" aria-haspopup="dialog" aria-controls="tool-menu"><svg aria-hidden="true"><use href="#grid-mark"/></svg><span>All tools</span></button>
-  <a class="pill open" href="/keypad.html?lang=te"><svg><use href="#keypad"/></svg><span>Open keypad</span></a>
-  <button type="button" id="menu-toggle" aria-label="Menu" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24"><path d="M2 7h20M2 17h20"/></svg></button>
+  <a class="btn btn-light open" href="/keypad.html?lang=te">Open keypad</a>
+  <button type="button" id="desk-switch" aria-label="Open the menu" aria-haspopup="dialog" aria-controls="tool-menu"><svg aria-hidden="true"><use href="#menu-mark"/></svg></button>
  </div>
 </header>
 <dialog id="tool-menu" aria-labelledby="explore-heading">
- <div class="catalog-top">
-  <div><span class="desk-kicker">Trunk Call</span><h2 id="explore-heading">What do you need?</h2></div>
-  <button id="catalog-close" type="button" aria-label="Close tools" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
- </div>
- <div class="catalog-columns">
-  <section>
-   <h3>Calls &amp; family</h3>
-   <a href="/keypad.html?lang=te" id="catalog-keypad"><svg><use href="#handset"/></svg><span>Open keypad<small>Speak or type a question</small></span></a>
-   <a href="/connect.html"><svg><use href="#family-mark"/></svg><span>Message family<small>Practise sending a private reply</small></span></a>
-   <a href="/watch"><svg><use href="#waves"/></svg><span>Watch a call<small>Follow with a private code</small></span></a>
-   <a href="/practice.html"><svg><use href="#book-mark"/></svg><span>Practice form<small>Try a complaint without sending</small></span></a>
-  </section>
-  <section>
-   <h3>Daily tasks</h3>
-   <a href="/tour.html"><svg><use href="#crate-mark"/></svg><span>Compare prices<small>Check your take-home amount</small></span></a>
-   <a href="/harvest.html"><svg><use href="#leaf-mark"/></svg><span>Plan a harvest<small>Choose a market and a day</small></span></a>
-   <a href="/cooperative.html"><svg><use href="#truck-mark"/></svg><span>Share transport<small>Coordinate a pickup</small></span></a>
-   <a href="/schemes.html"><svg><use href="#book-mark"/></svg><span>Find a scheme<small>Check eligibility and documents</small></span></a>
-  </section>
-  <section>
-   <h3>See it in action</h3>
-   <a href="/showcase.html"><svg><use href="#keypad"/></svg><span>Guided demo<small>Follow a callback</small></span></a>
-   <a href="/story.html"><svg><use href="#play"/></svg><span>Watch the films<small>One-minute story and farm film</small></span></a>
-   <a href="/field.html"><svg><use href="#globe"/></svg><span>Field pilot<small>Take part in the study</small></span></a>
-   <a href="/report.html"><svg><use href="#book-mark"/></svg><span>Test results<small>Review the evidence</small></span></a>
-  </section>
- </div>
- <div class="catalog-foot"><span>Choose a tool to get started.</span><a href="/harvest-film.html">Watch the farm film · 2 min <svg><use href="#arrow"/></svg></a></div>
+ <div class="catalog-top"><h2 id="explore-heading">Tools</h2><button id="catalog-close" type="button" aria-label="Close the menu" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+ <nav class="catalog" aria-label="Tools"><a href="/keypad.html?lang=te" id="catalog-keypad"><b aria-hidden="true">1</b>Call</a><a href="/keypad.html#tasks"><b aria-hidden="true">2</b>My tasks</a><a href="/keypad.html#journey"><b aria-hidden="true">3</b>Trains</a><a href="/tour.html"><b aria-hidden="true">4</b>Prices</a><a href="/decision.html"><b aria-hidden="true">5</b>Price call</a><a href="/harvest.html"><b aria-hidden="true">6</b>Harvest</a><a href="/cooperative.html"><b aria-hidden="true">7</b>Transport</a><a href="/connect.html"><b aria-hidden="true">8</b>Family</a><a href="/schemes.html"><b aria-hidden="true">9</b>Schemes</a><a href="/practice.html"><b aria-hidden="true">*</b>Forms</a><a href="/watch"><b aria-hidden="true">0</b>Watch</a><a href="/report.html"><b aria-hidden="true">#</b>Results</a></nav>
 </dialog>
 <dialog id="callback-alert" class="handoff" aria-labelledby="callback-heading" aria-describedby="callback-description">
- <span class="desk-kicker"><svg aria-hidden="true"><use href="#handset"/></svg> Trunk Call</span>
  <h2 id="callback-heading">Incoming callback</h2>
  <p id="callback-description">Your requested call is ready. Your place here will be kept.</p>
- <div><button type="button" id="callback-decline" autofocus>Not now</button><button type="button" id="callback-answer" class="go">Answer</button></div>
+ <div><button type="button" id="callback-decline" class="btn btn-line" autofocus>Not now</button><button type="button" id="callback-answer" class="btn go">Answer</button></div>
 </dialog>
 <dialog id="study-guard" class="handoff" aria-labelledby="guard-heading" aria-describedby="guard-description">
- <span class="desk-kicker">Private field study</span>
  <h2 id="guard-heading">Keep your changes?</h2>
  <p id="guard-description">Your study is only in this tab. Download a private copy before leaving, or discard these changes.</p>
- <div><button type="button" id="guard-stay" autofocus>Keep editing</button><button type="button" id="guard-save" class="go">Download study</button><button type="button" id="guard-leave">Discard and leave</button></div>
+ <div><button type="button" id="guard-stay" class="btn btn-line" autofocus>Keep editing</button><button type="button" id="guard-save" class="btn go">Download study</button><button type="button" id="guard-leave" class="btn btn-line">Discard and leave</button></div>
 </dialog>
 <section id="workspace" hidden aria-labelledby="workspace-title">
  <div id="workspace-content"></div>
@@ -114,246 +73,109 @@
  <div id="callback-head"><span role="status" id="callback-status">Your callback</span><button id="callback-return" type="button">Return</button></div>
 </dialog>
 <main id="main">
- <section class="hero" aria-labelledby="headline">
-  <div class="land" aria-hidden="true"></div>
-  <div class="wrap scene">
+ <section class="hero" aria-labelledby="headline" data-stage="ready">
+  <div class="wrap hero-in">
    <div class="intro">
-    <div class="eyebrow"><svg aria-hidden="true"><use href="#waves"/></svg> Voice AI for India <i></i> Powered by Sarvam</div>
-    <h1 id="headline">The internet,<br><em>one call away.</em></h1>
-    <p>Ask in your language from any phone. Confirm a callback, hang up, and we’ll ring you with the answer.</p>
+    <h1 id="headline">The internet,<br>one call away.</h1>
+    <p>Ask from any phone, in your own language. Confirm a callback, hang up, and we ring you with the answer.</p>
     <div class="actions">
-     <div class="listen">
-      <button class="pill sample" id="hear" type="button" aria-haspopup="dialog" disabled><svg aria-hidden="true"><use href="#play"/></svg><span id="listen-label"><span class="action-verb">Hear </span><span id="sample-lang">Telugu</span> sample</span></button>
-      <button id="choose" aria-label="Choose another sample language" aria-haspopup="dialog" type="button" disabled><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
-     </div>
-     <a class="film" href="/story.html"><span><svg aria-hidden="true"><use href="#play"/></svg></span>Watch film <small>1:00</small></a>
+     <button class="btn btn-light" id="hear" type="button" disabled><svg aria-hidden="true"><use href="#play"/></svg><svg aria-hidden="true"><use href="#pause"/></svg><span id="listen-label">Hear a call</span></button>
+     <a class="btn btn-ghost" id="go-live" href="/keypad.html?lang=te"><svg aria-hidden="true"><use href="#handset"/></svg><span>Call live</span></a>
     </div>
-    <div class="benefits"><span><svg aria-hidden="true"><use href="#tick"/></svg>11 languages</span><span><svg aria-hidden="true"><use href="#tick"/></svg>No app</span><span><svg aria-hidden="true"><use href="#tick"/></svg>No mobile data</span></div>
+    <p id="line-copy" role="status"></p>
+    <div class="caption" aria-live="polite"><p id="caption-words"></p><p id="caption-english"></p></div>
    </div>
-   <div class="prop">
-    <div class="hint" aria-hidden="true">Try the keys
-     <svg viewBox="0 0 108 50"><path d="M6 4Q10 48 103 32M90 23l14 9-13 11"/></svg>
+   <div class="stage">
+    <img class="still" src="/handset/still.webp" width="1350" height="1890" alt="A navy keypad phone. Its keys carry the names of eleven Indian languages.">
+    <canvas id="phone" width="1350" height="1890" aria-hidden="true"></canvas>
+    <div class="lcd" id="lcd" aria-hidden="true">
+     <div class="lcd-top"><svg viewBox="0 0 18 10"><path d="M0 7h3v3H0zM5 5h3v5H5zM10 2.5h3V10h-3zM15 0h3v10h-3z"/></svg><span id="lcd-time">Trunk Call</span><svg viewBox="0 0 22 10"><path fill-rule="evenodd" d="M0 0h19v10H0zM2 2v6h15V2zM20 3h2v4h-2z"/><path d="M3.5 3.5h3v3h-3zM8 3.5h3v3H8z"/></svg></div>
+     <strong id="hello" class="names" lang="te">నమస్తే!</strong>
+     <span id="chosen">Telugu</span>
+     <div id="wave"></div>
     </div>
-    <svg class="signal" aria-hidden="true" viewBox="0 0 64 72"><path d="M7 50q6-12 0-23"/><path d="M21 58q14-20 1-39"/><path d="M35 66Q58 37 36 10"/></svg>
-    <section class="device" aria-label="Sample keypad. Choose a language, then press the green phone key.">
-     <div class="speaker"><i></i><b></b></div>
-     <div class="glass">
-      <div class="tiny"><svg viewBox="0 0 22 12"><path d="M2 10v-1M6 10V7m4 3V5m4 5V3m4 7V1"/></svg><span>TRUNK CALL</span><svg viewBox="0 0 24 14"><rect x="1" y="2" width="19" height="10" rx="1"/><path d="M23 6v2M5 5v4m4-4v4m4-4v4m4-4v4"/></svg></div>
-      <div class="greet" aria-live="polite"><strong id="hello" lang="te">నమస్తే!</strong><span id="chosen">Telugu</span></div>
-      <div id="wave" aria-hidden="true"></div>
-     </div>
-     <div class="dial-row">
-      <button class="dial" type="button" id="play-key" aria-label="Open selected sample" disabled><svg><use href="#handset"/></svg></button>
-      <button class="round-key" type="button" id="next-key" aria-label="Next language" disabled><svg><use href="#waves"/></svg></button>
-      <button class="dial stop" type="button" id="clear-key" aria-label="Reset language to Telugu" disabled><svg><use href="#handset"/></svg></button>
-     </div>
-     <div class="numkeys" id="languages" role="group" aria-label="Sample language"></div>
-     <div class="vent"></div>
-    </section>
+    <div class="phone-keys" role="group" aria-label="Phone. Choose a language, then press the green key.">
+     <button type="button" id="play-key" data-key="call" aria-label="Hear the selected call" disabled></button>
+     <button type="button" id="next-key" data-key="nav" aria-label="Next language" disabled></button>
+     <button type="button" id="clear-key" data-key="end" aria-label="Stop, or go back to Telugu" disabled></button>
+     <div id="languages"></div>
+    </div>
    </div>
   </div>
  </section>
- <p id="offline" role="status" hidden>Sample audio is unavailable. <a href="/tour.html">Try the price comparison</a> or <a href="/story.html">watch the film</a>.</p>
- <section class="wrap examples" id="examples" aria-labelledby="example-title">
-   <div class="section-title"><h2 id="example-title">What would you like to <em>ask?</em></h2><button class="quiet" id="all" type="button"><svg><use href="#globe"/></svg>Explore 11 languages<svg><use href="#arrow"/></svg></button></div>
-   <div class="collection">
-    <a class="scene-card market" href="/tour.html"><div><small>MARKET PRICES</small><h3>Which mandi<br>pays more?</h3><span><svg><use href="#arrow"/></svg> Compare prices</span></div></a>
-    <button type="button" class="scene-card railway" data-sample="te"><div><small>TRAIN TIMES</small><h3>When’s my<br>train?</h3><span><svg><use href="#play"/></svg> Telugu sample</span></div></button>
-    <button type="button" class="scene-card rain" data-sample="ta"><div><small>LOCAL WEATHER</small><h3>Will it rain<br>tomorrow?</h3><span><svg><use href="#play"/></svg> Tamil sample</span></div></button>
-   </div>
-   <p class="note">Sample prices and recorded calls. No sign-in or microphone needed.</p>
+
+ <section class="tongues" aria-label="Trunk Call speaks 11 languages">
+  <div class="tongues-line names">
+   <ul><li lang="hi">हिन्दी</li><li lang="te">తెలుగు</li><li lang="ta">தமிழ்</li><li lang="kn">ಕನ್ನಡ</li><li lang="ml">മലയാളം</li><li lang="en">English</li><li lang="mr">मराठी</li><li lang="gu">ગુજરાતી</li><li lang="bn">বাংলা</li><li lang="pa">ਪੰਜਾਬੀ</li><li lang="or">ଓଡ଼ିଆ</li></ul>
+  </div>
+  <button type="button" id="hold-line" aria-pressed="false" hidden>Pause</button>
  </section>
- <div class="wrap demo-strip">
-   <a href="#decision"><svg aria-hidden="true"><use href="#bell"/></svg>Try a task · 30s</a>
-   <a href="/schemes.html"><svg aria-hidden="true"><use href="#book-mark"/></svg>Check a scheme</a>
-   <a href="/showcase.html#handset"><svg aria-hidden="true"><use href="#handset"/></svg>Track a callback</a>
-   <a href="/keypad.html?lang=te" id="go-live"><span class="dot"></span><strong id="line-copy">Open keypad</strong> <svg aria-hidden="true"><use href="#out"/></svg></a>
- </div>
- <section class="wrap family-call" aria-labelledby="family-title">
-  <div class="family-copy">
-    <span class="desk-kicker"><svg aria-hidden="true"><use href="#family-mark"/></svg> Trunk Call Connect</span>
-    <h2 id="family-title">“Tell Mom I’ll<br>be home <em>late.”</em></h2>
-    <p>Leave a message in your language. Hear her reply on your phone. Real calls are private and require permission from both people.</p>
-    <div class="family-try"><a class="pill" href="/connect.html">Try both sides <svg><use href="#arrow"/></svg></a><span>Free text demo</span></div>
-  </div>
-  <div class="family-scene">
-   <div class="note-out"><span>You</span> I’ll be home late.</div>
-   <div class="note-in"><span>Mom</span> Come home safely.</div>
-   <div class="family-lang"><a href="/connect.html?lang=en" lang="en">English</a><a href="/connect.html?lang=te" lang="te">తెలుగు</a><a href="/connect.html?lang=hi" lang="hi">हिन्दी</a></div>
-  </div>
- </section>
- <section id="decision" class="wrap" aria-labelledby="decision-title">
-  <div class="section-title">
-   <div>
-    <p class="eyebrow"><svg aria-hidden="true"><use href="#waves"/></svg>30-second demo <i></i> Sample prices</p>
-    <h2 id="decision-title">Call me <em>either way.</em></h2>
-   </div>
-   <label class="decision-voice">Callback voice
-    <select id="decision-language">
-     <option value="te" lang="te">తెలుగు · Telugu</option>
-     <option value="hi" lang="hi">हिन्दी · Hindi</option>
-     <option value="en">English</option>
-    </select>
-   </label>
-  </div>
-  <div class="decision-ticket">
-   <div class="decision-paper">
-    <form id="decision-form">
-     <img src="/illustrations/crate.svg" width="130" height="115" alt="">
-     <h3>Is Chittoor worth the trip?</h3>
-     <p>A buyer offers ₹29/kg to collect all 500 kg of tomatoes from your farm.</p>
-     <label for="decision-minimum">How much more should the mandi pay after costs?</label>
-     <div class="decision-target">
-      <button type="button" data-minimum="500" aria-pressed="true">₹500</button>
-      <button type="button" data-minimum="800" aria-pressed="false">₹800</button>
-      <div>₹<input id="decision-minimum" type="number" inputmode="numeric" min="1" max="99999" step="1" placeholder="Custom" aria-label="Custom minimum extra earnings in rupees"></div>
-     </div>
-     <label class="decision-outage"><input id="decision-unavailable" type="checkbox"> Try a day with no verified prices</label>
-     <button type="submit" class="pill" disabled><svg aria-hidden="true"><use href="#handset"/></svg>Confirm &amp; hang up</button>
-     <noscript><p>This demo needs JavaScript.</p></noscript>
-    </form>
-    <div id="decision-history" hidden>
-     <div class="decision-label">Chittoor · Sample market checks</div>
-     <h3 id="decision-goal"></h3>
-     <ol id="decision-log" aria-label="Market checks in India time" aria-live="polite"></ol>
-     <details id="decision-math" hidden>
-      <summary>How the numbers add up</summary>
-      <p>These tomato prices are examples for the same grade. Farm pickup earns ₹29 × 500 kg = ₹14,500.</p>
-      <div id="decision-equation"></div>
-     </details>
-     <section id="decision-plan" aria-labelledby="decision-whatif" hidden>
-      <h4 id="decision-whatif">What if the driver changes the deal?</h4>
-      <div role="group" aria-label="Try another load or fare">
-       <button type="button" aria-pressed="true">Original trip</button>
-       <button type="button" aria-pressed="false">₹2,200 fare</button>
-       <button type="button" aria-pressed="false">Only 300 kg</button>
-      </div>
-      <p id="decision-bid" aria-live="polite"></p>
-      <small>Changing the fare or load only changes this estimate. The original sample call stays the same.</small>
-     </section>
-    </div>
-   </div>
-   <div class="decision-line">
-    <div id="decision-preview">
-     <div class="decision-label">Your instructions</div>
-     <p>“Call if I can take home <strong id="decision-amount">₹15,000</strong> or more. Otherwise, update me at <strong>9:45 AM</strong> before I book the truck.”</p>
-     <dl>
-      <div><dt>Farm pickup</dt><dd>₹14,500</dd></div>
-      <div><dt>Truck to Chittoor</dt><dd>₹1,400</dd></div>
-      <div><dt>Mandi commission</dt><dd>2%</dd></div>
-     </dl>
-    </div>
-    <div id="decision-run" hidden>
-     <div class="decision-bar">
-      <span class="decision-label"><svg aria-hidden="true"><use href="#handset"/></svg>Browser call</span>
-      <span id="decision-clock"></span>
-     </div>
-     <h3 id="decision-state" role="status"></h3>
-     <p id="decision-explain"></p>
-     <div id="decision-reply" hidden>
-      <p id="decision-caption"></p>
-      <p id="decision-english"></p>
-      <p id="decision-audio-status" role="status"></p>
-     </div>
-     <div class="decision-controls">
-      <button class="pill" id="decision-next" type="button">Skip to call</button>
-      <button class="quiet" id="decision-reset" type="button">Cancel demo</button>
-     </div>
-    </div>
-   </div>
-  </div>
-  <div class="decision-foot">
-   <p>Fast clock · Sample quotes · Browser ring and saved Sarvam voice. No microphone, phone number or credits needed.</p>
-   <a class="quiet" href="/tour.html#pickup">Compare your own offer <svg aria-hidden="true"><use href="#arrow"/></svg></a>
-  </div>
- </section>
- <section class="how" id="how">
+
+ <section class="tools" id="tools" aria-labelledby="tools-title">
   <div class="wrap">
-   <p class="track">Sarvam Hackathon · Stop Procrastinating</p>
-   <div class="section-title"><h2>How Trunk Call works</h2><a class="quiet" href="/watch">Watch with a code <svg><use href="#out"/></svg></a></div>
-   <ol class="steps">
-    <li><b>01</b><div><h3>Ask from any phone</h3><p>“When does the Godavari Express leave Visakhapatnam?” Ask in Telugu, even on a basic keypad phone.</p></div></li>
-    <li><b>02</b><div><h3>Leave the search to us</h3><p>If the lookup takes time, say “Call me back with the answer.” Wait for confirmation before you hang up.</p></div></li>
-    <li><b>03</b><div><h3>Pick up the answer</h3><p>Trunk Call checks the timetable and calls your mobile back. Using the web keypad? Keep the tab open to hear it ring.</p></div></li>
+   <div class="tools-head"><h2 id="tools-title">Tools</h2><p>Twelve keys. Each one does a job. Press a number on your keyboard to jump to it.</p></div>
+   <ol class="keys-grid">
+    <li><a href="/keypad.html?lang=te" data-digit="1"><b aria-hidden="true">1</b><h3>Call</h3><p>Ask anything by voice or by typing</p></a></li>
+    <li><a href="/keypad.html#tasks" data-digit="2"><b aria-hidden="true">2</b><h3>My tasks</h3><p>Reminders and calls you asked for</p></a></li>
+    <li><a href="/keypad.html#journey" data-digit="3"><b aria-hidden="true">3</b><h3>Trains</h3><p>Plan a trip or watch for a delay</p></a></li>
+    <li><a href="/tour.html" data-digit="4"><b aria-hidden="true">4</b><h3>Prices</h3><p>See which market leaves you more</p></a></li>
+    <li><a href="/decision.html" data-digit="5"><b aria-hidden="true">5</b><h3>Price call</h3><p>Set a target and let it ring you</p></a></li>
+    <li><a href="/harvest.html" data-digit="6"><b aria-hidden="true">6</b><h3>Harvest</h3><p>Pick the day, the market and the fare</p></a></li>
+    <li><a href="/cooperative.html" data-digit="7"><b aria-hidden="true">7</b><h3>Transport</h3><p>Share a truck and split the fare</p></a></li>
+    <li><a href="/connect.html" data-digit="8"><b aria-hidden="true">8</b><h3>Family</h3><p>Send word home and hear the reply</p></a></li>
+    <li><a href="/schemes.html" data-digit="9"><b aria-hidden="true">9</b><h3>Schemes</h3><p>Check the rules and the papers</p></a></li>
+    <li><a href="/practice.html" data-digit="*"><b aria-hidden="true">*</b><h3>Forms</h3><p>Practise a form. Nothing is sent</p></a></li>
+    <li><a href="/watch" data-digit="0"><b aria-hidden="true">0</b><h3>Watch</h3><p>Follow a call live with a code</p></a></li>
+    <li><a href="/report.html" data-digit="#"><b aria-hidden="true">#</b><h3>Results</h3><p>Read every test answer, right or wrong</p></a></li>
    </ol>
-   <div class="try-row"><span><strong>Want to try the ringtone?</strong> Set a one-minute reminder in this browser.</span><a href="/keypad.html?lang=te#tasks" class="pill">Try a reminder <svg><use href="#arrow"/></svg></a></div>
   </div>
+ </section>
+
+ <section class="how" id="how" aria-labelledby="how-title">
+  <h2 id="how-title" class="sr">How it works</h2>
+  <div class="film-track">
+   <div class="film-view">
+    <div class="wrap">
+     <ol>
+      <li><h3>Ask</h3><p>Say it in your own words, on the phone you already have. No app, no typing, no mobile data.</p></li>
+      <li><h3>Hang up</h3><p>If the search takes time, agree to a callback and put the phone away.</p></li>
+      <li><h3>Pick up</h3><p>The same phone rings with the answer. If we find no proof, the call may not come.</p></li>
+     </ol>
+     <div class="film-stage" aria-hidden="true">
+      <canvas width="1040" height="1300"></canvas>
+      <div class="film-lcd lcd"><strong>Listening</strong><span>in Telugu</span><div><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+     </div>
+     <div class="film-wire" aria-hidden="true"><i></i></div>
+    </div>
+   </div>
+  </div>
+  <div class="wrap try-row"><a class="link" href="/keypad.html?lang=te#tasks">Let this browser ring you in one minute <svg aria-hidden="true"><use href="#arrow"/></svg></a></div>
+ </section>
+
+ <section class="asks" id="examples" aria-labelledby="asks-title">
+  <div class="wrap">
+   <h2 id="asks-title">Ask it the way<br>you would say it.</h2>
+   <ul id="calls" aria-busy="true"><li class="wait"></li><li class="wait"></li><li class="wait"></li></ul>
+   <p id="offline" role="status" hidden>The saved calls did not load. Check your connection and reload the page.</p>
+   <button type="button" class="link" id="all" hidden>Hear all 11 languages</button>
+   <audio id="audio" preload="none"></audio>
+  </div>
+ </section>
+
+ <section class="closing" aria-labelledby="closing-title">
+  <canvas id="keys-close" width="2600" height="1300" aria-hidden="true"></canvas>
+  <div class="wrap"><h2 id="closing-title">One call.<br>One less task.</h2><a class="btn btn-light" href="/keypad.html"><svg aria-hidden="true"><use href="#handset"/></svg><span>Open keypad</span></a></div>
  </section>
 </main>
 <footer class="base">
- <div class="wrap directory">
-  <div>
-   <a class="brand" href="/"><img width="36" height="36" alt="" src="/illustrations/mark.svg">Trunk Call</a>
-   <p>The internet, one call away.</p>
-  </div>
-  <div><h3>Get started</h3>
-   <a href="/showcase.html">Guided demo</a>
-   <a href="/connect.html">Family Connect</a>
-   <a href="/story.html">Watch the film</a>
-  </div>
-  <div><h3>For growers</h3>
-   <a href="/harvest.html">Harvest planner</a>
-   <a href="/tour.html#pickup">Buyer offer</a>
-   <a href="/cooperative.html">Shared transport</a>
-  </div>
-  <div><h3>About the project</h3>
-   <a href="/field.html#participate">Join the field pilot</a>
-   <a href="/report.html">Test results</a>
-   <a href="/harvest-film.html">Farm story · 2 min</a>
-  </div>
- </div>
- <div class="wrap tools">
-  <span>Built with Sarvam AI</span>
-  <details id="availability">
-    <summary>Service status</summary>
-    <section aria-label="Service readiness">
-      <div class="checks"><h2>Can I call now?</h2><button class="quiet" type="button" id="recheck">Refresh</button></div>
-      <dl id="services" aria-live="polite"></dl>
-      <p id="as-of"></p>
-      <p>These checks read local settings and available capacity. They never dial a phone or test the carrier. Official prices cover only matching market records.</p>
-      <a href="#decision">Use the free browser demo →</a>
-    </section>
-   </details>
-  <a href="#main">Back to top <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+ <div class="wrap">
+  <a class="brand" href="/"><svg class="mark" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#ffb81f"/><path transform="translate(5 5)" fill="#0b1326" d="M5.2 4h3.3l1.8 4.6-2.2 1.6a12 12 0 0 0 5.7 5.7l1.6-2.2 4.6 1.8v3.3a1.7 1.7 0 0 1-1.8 1.7A15.8 15.8 0 0 1 3.5 5.8 1.7 1.7 0 0 1 5.2 4Z"/></svg>Trunk Call</a>
+  <nav aria-label="More"><a href="/report.html">Test results</a><a href="https://github.com/JakkulaVeerababu/trunk-call" rel="noopener">Source code</a></nav>
+  <details id="availability"><summary>Service status</summary>
+   <section aria-label="Service status"><dl id="services" aria-live="polite"></dl><button class="link" type="button" id="recheck">Check again</button><p id="as-of"></p><p>This reads local settings and free capacity. It never dials a phone.</p></section>
+  </details>
+  <p>Built with Sarvam AI. For emergencies in India, call 112.</p>
  </div>
 </footer>
-<dialog id="demo" aria-labelledby="demo-title">
- <div class="modal-head"><h2 id="demo-title">Sample calls</h2><button class="x" aria-label="Close" data-close>×</button></div>
- <div id="choices" hidden><p>Hear both voices in Telugu. Other samples pair a spoken question with a written reply.</p><div id="language-list"></div></div>
- <div id="playback">
-  <div class="two-sides">
-   <section class="question" aria-labelledby="asked">
-    <div class="topline"><span class="smallcap"><i></i> Caller</span>
-     <button class="quiet" id="change-language" type="button"><svg><use href="#globe"/></svg><span id="current"></span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
-    </div>
-    <div class="quote"><p id="asked"></p><p id="translation"></p></div>
-    <audio id="audio" preload="none" aria-label="Saved sample"></audio>
-    <div class="sample-player">
-    <p id="audio-stage" role="status"></p>
-    <div class="tape">
-     <button type="button" id="listen-toggle" aria-label="Play question">
-      <svg><use href="#play"/></svg><svg viewBox="0 0 24 24"><path stroke-width="5" stroke-linecap="butt" d="M7 4v16M17 4v16"/></svg>
-     </button>
-     <div class="position">
-      <div id="graph" aria-hidden="true"></div>
-      <input type="range" id="scrub" min="0" max="1000" step="1" value="0" aria-label="Seek in question">
-     </div>
-     <output id="duration" aria-live="off">0:00</output>
-    </div>
-    </div>
-    <p id="audio-error" role="status" hidden>The audio couldn’t play. Press play to retry or read the example.</p>
-   </section>
-   <section class="answer" aria-labelledby="oplabel">
-    <div class="topline"><span id="oplabel" class="smallcap"><svg><use href="#waves"/></svg> Operator</span>
-     <button type="button" id="toggle-translation" class="quiet"></button>
-    </div>
-    <p id="reply" aria-live="polite"></p>
-    <div class="source"><span>Source</span><a href="#" id="source" target="_blank" rel="noreferrer"></a></div>
-   </section>
-  </div>
-  <div class="meta"><span>Saved <time id="date"></time> · Synthetic audio</span><span>Check current details before you travel or sell.</span></div>
-  <div class="modal-foot"><button id="another" type="button" class="quiet">Next example <svg><use href="#arrow"/></svg></button><a class="pill" id="use-language" href="/keypad.html?lang=te">Open keypad <svg><use href="#keypad"/></svg></a></div>
- </div>
-</dialog>
 </body>
 </html>

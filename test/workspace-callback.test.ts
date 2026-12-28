@@ -82,7 +82,7 @@ async function workspace(t: TestContext, hash = "", mockPickup = false) {
       if (url.pathname === "/api/info")
         return route.fulfill({ json: { ready: mockPickup, languages: LANGUAGES, sites: [] } });
       const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
-      if (/^(?:[\w-]+\/)*[\w.-]+\.(?:html|css|js|json|woff2|svg|mp3|jpg)$/.test(file))
+      if (/^(?:[\w-]+\/)*[\w.-]+\.(?:html|css|js|json|woff2|svg|mp3|webp)$/.test(file))
         return route.fulfill({ path: fileURLToPath(new URL("../public/" + file, import.meta.url)) });
     }
     errors.push("Unexpected request " + url.pathname);
@@ -93,8 +93,9 @@ async function workspace(t: TestContext, hash = "", mockPickup = false) {
   const tool = page.frameLocator("#workspace-frame");
   const ring = () => channels.at(-1)?.send(JSON.stringify({ type: "ring", ...watch, demo: !mockPickup }));
   const study = async () => {
-    await page.click("#desk-switch");
-    await page.click('#tool-menu [href="/field.html"]');
+    await page.evaluate(() => {
+      location.hash = "field";
+    });
     await tool.locator("#study-setup summary").first().click();
     await tool.locator("#new-study").click();
     await tool.locator("html[data-unsaved-study]").waitFor();

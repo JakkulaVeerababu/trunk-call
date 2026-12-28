@@ -25,23 +25,7 @@ await page.route("**/*", (r) =>
 try {
   await page.goto(base);
   await page.waitForSelector("#hear:enabled");
-  await page.click("#choose");
-  await page.locator("#language-list button").nth(1).click();
-  await page.waitForFunction(() => document.querySelector("#audio").currentTime > 0.22);
-  await page.click("#listen-toggle");
-  await page.waitForFunction(() => document.querySelector("#audio").paused);
-  assert.ok((await page.locator("#graph .heard").count()) > 0);
-  await page.locator("#scrub").focus();
-  await page.keyboard.press("End");
-  await page.waitForFunction(() => document.querySelector("#audio").currentTime > 3.5);
-  await page.click("#listen-toggle");
-  await page.waitForFunction(
-    () => !document.querySelector("#audio").paused && document.querySelector("#audio").currentTime < 2,
-  );
-  await page.keyboard.press("Escape");
-  await page.waitForFunction(() => document.querySelector("#audio").paused);
-  console.log("Audio pause, seek, replay and dismiss passed.");
-  await page.click(".film");
+  await page.goto(base + "/#story");
   // Home keeps navigation and incoming calls alive while the film runs in a frame.
   async function storyFrame() {
     await page.waitForURL(base + "/#story");

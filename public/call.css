@@ -1,0 +1,227 @@
+/* The keypad in the look of the home page: a dark phone, plain white panels and one yellow light. */
+body.console {
+  --ivory: #fbfbfa;
+  --ink: #0b1326;
+  --yellow: #ffb81f;
+  --orange: #0b1326;
+  --accent: #0b1326;
+  --muted: #545e70;
+  --paper: #fff;
+  --blue: #1d2a47;
+  --rule: #e3e6ec;
+  --shadow: none;
+  --print: var(--sans);
+  background: var(--ivory);
+}
+.console :focus-visible {
+  outline: 2px solid var(--ink);
+}
+.console .mast p,
+.console .slip::before,
+.console .receipt-end,
+.console .lorry,
+.console .eyebrow {
+  display: none;
+}
+.console .mast h1 {
+  font: 580 22px / 1 var(--sans);
+  letter-spacing: -0.02em;
+}
+.console .mast h1 img {
+  width: 34px;
+  height: 34px;
+}
+.console .mast nav :is(a, button) {
+  font-size: 17px;
+  font-weight: 500;
+}
+.console .mast nav :is(a, button):hover {
+  background: #f0f1f4;
+}
+.console #task-count {
+  background: #e8eaef;
+}
+
+/* Phone */
+.console .phone {
+  border: 0;
+  background: #0e1930;
+  box-shadow:
+    inset 0 1.5px 0 #6f80a3,
+    inset 0 0 0 1px #2b3a58,
+    inset 0 0 0 6px #111e38,
+    0 34px 50px -34px #0b1326b3;
+  color: #f4f5f7;
+}
+.console .speaker span {
+  width: 74px;
+  height: 7px;
+  background: #04070d;
+  box-shadow: 0 0 0 1.5px #5d6b86;
+}
+.console .speaker::after {
+  display: none;
+}
+.console .lcd {
+  border: 10px solid #020306;
+  border-radius: 20px;
+  background: #d3dfac;
+  box-shadow: inset 0 2px 0 #b4c089;
+  color: #171f0a;
+}
+.console .ringing .lcd {
+  background: #ffe08a;
+}
+.console .phone .lcd-top,
+.console #lcd-language {
+  font-size: 14px;
+}
+.console .key,
+.console .pad button {
+  border: 0;
+  box-shadow:
+    inset 0 1px 0 #4a5a7c,
+    0 3px 0 #050a15;
+}
+.console .pad button:not([aria-checked="true"]):not([aria-pressed="true"]) {
+  background: #1a2947;
+  color: #eef1f6;
+}
+.console .pad button:is([aria-checked="true"], [aria-pressed="true"]) {
+  background: var(--yellow);
+  color: #1c1300;
+}
+.console .pad span {
+  color: inherit;
+}
+.console .key.call {
+  background: #17834a;
+  box-shadow:
+    inset 0 1px 0 #5cc18b,
+    0 3px 0 #050a15;
+}
+.console .key.end {
+  background: #b8301f;
+  box-shadow:
+    inset 0 1px 0 #ec8a7d,
+    0 3px 0 #050a15;
+}
+.console .key:disabled,
+.console .key.end:disabled,
+.console .send:disabled {
+  background: #1a2947;
+  color: #a9b4c8;
+  box-shadow: 0 3px 0 #050a15;
+}
+.console .letter,
+.console .voice-tools button {
+  border-color: #46567a;
+  background: none;
+}
+
+/* Panels */
+.console .window,
+.console .paper,
+.console .slip {
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  background: #fff;
+  filter: none;
+  clip-path: none;
+}
+.console .bar {
+  border-bottom: 1px solid var(--rule);
+  background: #fff;
+  color: var(--ink);
+}
+.console .bar :is(#url, #mode) {
+  color: var(--muted);
+}
+.console .operator-icon {
+  color: var(--ink);
+}
+.console h2,
+.console .slip-head strong,
+.console .illustrated h2,
+.console .slip .empty strong {
+  font-family: var(--sans);
+  font-weight: 560;
+  letter-spacing: -0.02em;
+}
+.console .illustrated h2 em {
+  color: inherit;
+  font-style: normal;
+}
+.console #lang-now,
+.console .status[data-state="waiting"],
+.console #task-filters button[aria-pressed="true"],
+.console #followups button {
+  background: #f0f1f4;
+  color: var(--ink);
+}
+.console #lang-now:empty {
+  display: none;
+}
+.console .tools button,
+.console.guest .tools button {
+  border-color: var(--rule);
+  background: #f6f7f9;
+}
+.console .tools button:hover,
+.console.guest .tools button:hover,
+.console .idle li button:hover,
+.console #followups button:hover,
+.console #try-sample:hover {
+  border-color: var(--ink);
+  background: #fff;
+}
+.console .tour-buttons .demo-link {
+  border: 0;
+  border-radius: 12px;
+  background: var(--ink);
+  box-shadow: none;
+  color: #fff;
+  font-weight: 540;
+}
+.console .tour-buttons .demo-link:hover {
+  background: #1d2a47;
+}
+.console .paper #test-ring {
+  border-radius: 12px;
+  background: var(--ink);
+}
+.console .paper #test-ring:disabled {
+  background: #e8eaef;
+  color: #5b6577;
+}
+.console .slip {
+  padding: 24px;
+}
+.console .slip .empty svg {
+  stroke: var(--ink);
+}
+.console .how span::before {
+  background: #f0f1f4;
+  color: var(--ink);
+}
+.console .slip-head,
+.console .slip-total {
+  border-style: solid;
+  border-color: var(--rule);
+}
+.console dialog button.primary {
+  border-radius: 12px;
+}
+.console dialog::backdrop {
+  background: #07080bb8;
+  backdrop-filter: none;
+}
+.console .slip-head {
+  border-width: 0 0 1px;
+}
+.console .slip-total {
+  border-width: 1px 0 0;
+}
+.console #tasks-title svg {
+  color: var(--ink);
+}

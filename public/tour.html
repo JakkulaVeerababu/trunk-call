@@ -19,40 +19,26 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="/visit.css">
   <link rel="stylesheet" href="/farm.css">
+<link rel="stylesheet" href="/site.css">
 </head>
 <body>
-<header>
+<header class="site-head">
   <nav aria-label="Main">
-    <a class="logo" href="/">Trunk Call</a>
-    <a href="/story.html">Watch film</a>
-    <a class="keypad" href="/keypad.html">Live keypad <span aria-hidden="true">↗</span></a>
+    <a class="logo" href="/"><img src="/illustrations/mark.svg" width="38" height="38" alt="">Trunk Call</a>
+    <a href="/tour.html" aria-current="page">Prices</a>
+    <a href="/connect.html">Family</a>
+    <a href="/harvest.html">Harvest</a>
+    <a href="/schemes.html">Schemes</a>
+    <a class="keypad" href="/keypad.html">Open keypad</a>
   </nav>
 </header>
 <main class="shell tour">
-  <div class="intro">
+  <div class="intro banner">
     <div>
-      <p class="kicker">Free demo &nbsp; / &nbsp; Andhra Pradesh</p>
+      <p class="kicker">Free demo with sample prices</p>
       <h1>Where should I sell my <em id="produce">tomatoes?</em></h1>
       <p class="sub">Try a higher fare or a rain delay. See which mandi leaves you with more.</p>
     </div>
-    <svg aria-hidden="true" class="truck" viewBox="0 0 300 142" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
-      <circle cx="186" cy="67" r="60" fill="#ffbf36" stroke="none"/>
-      <path d="M10 87Q64 43 128 76T230 62L246 48L259 56L283 34M11 122H289M4 130H73M96 130H151M227 130H272"/>
-      <g fill="#fff8e8"><path d="M185 98V42H225L248 75V103H191Z"/><path d="M56 65H183V103H56z" fill="#e85b2a"/>
-      <path d="M191 51H220L236 73H191Z" fill="#103b30"/><path d="M215 54L202 69M223 59L216 69" stroke="#fff8e8"/>
-      <path d="M196 82H205M250 86H244V93H250M180 42H233L227 35H182Z"/>
-      <path d="M53 98H255V109H53Z" fill="#ffbf36"/></g>
-      <g fill="#103b30"><circle cx="93" cy="106" r="16"/><circle cx="215" cy="106" r="16"/></g>
-      <g stroke="#fff8e8"><circle cx="93" cy="106" r="7"/><circle cx="215" cy="106" r="7"/>
-      <path d="M66 73H174M66 90H174M79 78L84 82L79 86M160 78L155 82L160 86M92 82H147"/></g>
-      <g id="crate">
-        <path fill="#ffbf36" d="M64 44H112V65H64Z"/><path d="M74 50V59M88 50V59M102 50V59"/>
-        <path d="M68 44C65 33 80 28 87 38C91 26 110 31 108 44Z" fill="#e85b2a"/>
-        <path d="M76 31L80 36L84 30M95 31L99 36L103 29"/>
-      </g>
-      <use href="#crate" x="57"/>
-      <path d="M26 104H40M12 96H34M249 25Q258 25 260 32Q265 23 275 24M79 9Q87 8 90 16Q93 11 99 11"/>
-    </svg>
   </div>
   <div class="demo">
     <section class="card settings" aria-labelledby="input-title">
@@ -251,7 +237,6 @@
     </div>
     <div class="stack">
       <section id="risk" class="card pad" aria-labelledby="risk-title">
-        <img width="95" height="86" src="/illustrations/umbrella.svg" alt="">
         <p class="kicker">Weather scenario</p>
         <h3 id="risk-title">How much could spoil?</h3>
         <p id="threshold"></p>

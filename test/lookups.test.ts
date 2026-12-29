@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LANGUAGES, languageById } from "../src/config.ts";
 import { answerDeps, answerTask, prepare } from "../src/operator/answer.ts";
-import { hospitalPage, isPublic, placeOnMap, townCalled } from "../src/operator/hospitals.ts";
+import { hospitalAnswer, hospitalPage, isPublic, placeOnMap, townCalled } from "../src/operator/hospitals.ts";
 import { closestPlace, placesNamed, withoutSilentA } from "../src/operator/placenames.ts";
 import { Routes } from "../src/operator/routes.ts";
 import { asksWhereNow, isStation, timetablePage } from "../src/operator/trains.ts";
@@ -95,6 +95,65 @@ const spot = (name: string, lat: number, extratags: Record<string, string> = {},
   extratags,
 });
 const samana = { name: "Samana", district: "Patiala", state: "Punjab" };
+
+test("hospital addresses are bound to the selected map object, town, state and district", () => {
+  const url = "https://nominatim.openstreetmap.org/ui/details.html?osmtype=N&osmid=7153345555";
+  const page = [
+    "Civil Hospital Samana (name)",
+    "Type\tamenity:hospital",
+    "OSM\tnode 7153345555",
+    "Address Tags",
+    "Waraichan Road (full)",
+    "Punjab (state)",
+    "Patiala (district)",
+    "Samana (subdistrict)",
+    "Extra Tags",
+    "Civil Hospital (description)",
+    "Address",
+    "Haryana\tboundary:administrative",
+  ].join("\n");
+  const place = { name: "Samana", district: "Patiala", state: "Punjab" };
+  const read = (text: string, goal = "Government hospital near Samana", source = url) =>
+    hospitalAnswer(text, place, goal, source);
+  const result = read(page)!;
+  assert.match(result.answer, /Civil Hospital Samana at Waraichan Road, Samana, Patiala district, Punjab/);
+  const tahsil = { ...place, name: "Samana Tahsil" };
+  assert.deepEqual(hospitalAnswer(page, tahsil, "Find a government hospital near Samana", url), result);
+  assert.equal(
+    hospitalAnswer(
+      page.replace("Samana (subdistrict)", "Rajpura (subdistrict)"),
+      tahsil,
+      "Government hospital near Samana",
+      url,
+    ),
+    null,
+  );
+  assert.ok(result.quotes.every((quote) => page.replaceAll("\t", " ").includes(quote)));
+  const townOnly =
+    page.replace("Waraichan Road (full)", "Samana (full)") +
+    "\nCivil Hospital Samana amenity:hospital node 7153345555 30 0 details\nState Highway 10 highway:primary way 124857090 27 0 details";
+  assert.match(read(townOnly)!.answer, /State Highway 10, Samana/);
+  assert.equal(read(townOnly.replace("27 0 details", "27 ~0.05 details")), null);
+  assert.equal(read(townOnly.replace("node 7153345555 30", "node 7153345556 30")), null);
+  for (const damaged of [
+    page.replace("Civil", "Private"),
+    page.replace("Punjab", "Haryana"),
+    page.replace("Samana (subdistrict)", "Elsewhere (subdistrict)"),
+    page.replace("Patiala", "Another"),
+    page.replace("7153345555", "7153345556"),
+    page.replace("amenity:hospital", "amenity:clinic"),
+    page.replace("Civil Hospital Samana (name)", "Samana Hospital (name)"),
+    page.replace("Waraichan Road (full)", "Unverified Road"),
+  ])
+    assert.equal(read(damaged), null);
+  assert.equal(read(page, "Emergency number at hospital near Samana"), null);
+  assert.match(
+    read(page, "Where is the nearest hospital to Samana?")!.answer,
+    /can't verify whether it is the nearest/,
+  );
+  assert.equal(read(page, "What is the phone number of the nearest hospital to Samana?"), null);
+  assert.equal(read(page, undefined, url.replace("openstreetmap.org", "example.org")), null);
+});
 
 test("only hospitals that are clearly public count as government hospitals", () => {
   const yes = [

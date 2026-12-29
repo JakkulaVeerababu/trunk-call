@@ -20,12 +20,12 @@ const SCALE = SCALES.map(([, words]) => words).join("|");
 const sizeOf = (word: string) => SCALES.find(([, words]) => new RegExp(`^(?:${words})`, "iu").test(word))?.[0] ?? 1;
 
 /** ౧౨ and १२ become 12. In every Indian script the digit zero sits at the same place. */
-const westernDigits = (text: string) =>
-  text.replace(/(?![0-9])\p{Nd}/gu, (digit) => String((digit.codePointAt(0)! - 6) & 15));
+export const indicDigits = (text: string) =>
+  text.replace(/[०-९০-৯੦-੯૦-૯୦-୯௦-௯౦-౯೦-೯൦-൯]/gu, (digit) => String((digit.charCodeAt(0) - 6) & 15));
 
 function tidy(text: string): string {
   return (
-    westernDigits(text.normalize("NFC"))
+    indicDigits(text.normalize("NFC"))
       .replace(/(\d),(?=\d{2,3}(?!\d{2,}(?!,)))/g, "$1")
       // A PIN code or train number read out digit by digit is one number.
       .replace(/(?<![\d.:])\d(?:[ -]\d){3,}(?![\d.:])/g, (digits) => digits.replace(/\D/g, ""))
@@ -33,16 +33,17 @@ function tidy(text: string): string {
 }
 
 function valuesIn(raw: string): number[] {
+  const text = tidy(raw);
   const values: number[] = [];
   let end = -1;
   let scale = 0;
-  for (const match of tidy(raw).matchAll(
+  for (const match of text.matchAll(
     new RegExp(`(\\d+(?:\\.\\d+)?)(?:\\s?(${SCALE})(?:[\\p{L}\\p{M}]{0,3}\\s(${SCALE}))?)?`, "giu"),
   )) {
     const size = (match[2] ? sizeOf(match[2]) : 1) * (match[3] ? sizeOf(match[3]) : 1);
     const value = Number(match[1]) * size;
     // "1 lakh 29 thousand 160" is one number.
-    const between = end >= 0 ? tidy(raw).slice(end, match.index) : "";
+    const between = end >= 0 ? text.slice(end, match.index) : "";
     if (scale > size && value < scale && /^[\p{L}\p{M}]{0,4}\s(and\s)?$/iu.test(between))
       values[values.length - 1]! += value;
     else values.push(value);
@@ -83,7 +84,7 @@ export function numbersOff(spoken: string, answer: string, now = new Date()): st
   const long = [...right].some((value) => value >= 100);
   // A helpline, PIN or train number may be read out in single digits or small groups.
   const runs = new Set([...tidy(answer).matchAll(/\d(?:[ -]?\d){2,}/g)].map(([run]) => run.replace(/\D/g, "")));
-  spoken = westernDigits(spoken.normalize("NFC")).replace(/\d(?:[ ,-]{1,2}\d+|\d)+/g, (run) =>
+  spoken = indicDigits(spoken.normalize("NFC")).replace(/\d(?:[ ,-]{1,2}\d+|\d)+/g, (run) =>
     runs.has(run.replace(/\D/g, "")) ? run.replace(/\D/g, "") : run,
   );
   for (const run of runs) right.add(Number(run));
@@ -114,12 +115,15 @@ export function numbersOff(spoken: string, answer: string, now = new Date()): st
   const wrong = valuesIn(spoken).find((value) => !right.has(value));
   if (wrong !== undefined) return `The number ${wrong} is not in the checked answer.`;
   // Long numbers in words are where models slip: "one thousand one thousand eight hundred".
+  // Tamil and Malayalam can join the multiplier to "thousand" without a space.
+  // An embedded scale is invisible to the word-boundary check below.
   if (
     long &&
-    new RegExp(
-      `(?<![\\p{L}\\p{M}\\d])(?<!\\d\\s)(?<!(?:${SCALE})[\\p{L}\\p{M}]{0,3}\\s)(?:${SCALE})(?![\\p{L}\\p{M}]{5,})`,
-      "iu",
-    ).test(tidy(spoken))
+    (/ாயிர(?:ம்|த்த)|ായിര(?:ം|ത്ത)/u.test(spoken) ||
+      new RegExp(
+        `(?<![\\p{L}\\p{M}\\d])(?<!\\d\\s)(?<!(?:${SCALE})[\\p{L}\\p{M}]{0,3}\\s)(?:${SCALE})(?![\\p{L}\\p{M}]{5,})`,
+        "iu",
+      ).test(tidy(spoken)))
   )
     return "Write every number in digits, as in the checked answer, and not in words.";
   return null;

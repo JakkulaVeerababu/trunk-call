@@ -1,8 +1,78 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { choosePlace, dayAsked, forecastAnswer } from "../src/operator/forecast.ts";
+import { answerDeps, prepare } from "../src/operator/answer.ts";
+import { choosePlace, dayAsked, forecastAnswer, rainProofProblem } from "../src/operator/forecast.ts";
+import { type Ask, weatherCentre } from "../src/operator/hospitals.ts";
+import { quickTask } from "../src/operator/quick-turn.ts";
 
 const now = new Date("2026-12-26T08:00:00+05:30");
+test("a fallback cannot use today's zero as the proof of a dry tomorrow", () => {
+  const check = (body: string, proof = "Precipitation 0mm") =>
+    rainProofProblem("rain tomorrow", "No rain expected", ["Sunday 27 Dec.", proof], body, now);
+  assert.ok(check(text));
+  assert.ok(check(text.replace("1.8mm", "0mm"), "Precipitation"));
+  assert.equal(check(text.replace("1.8mm", "0mm")), null);
+});
+test("a state prefix is normalized, never a foreign country or conflicting district", () => {
+  const place = { name: "Lachung", state: "Sikkim", district: "North Sikkim" };
+  const href = "/en/forecast/daily-table/2-1265346/India/State%20of%20Sikkim/North%20District/Lachung";
+  assert.equal(choosePlace([href], "Lachung", place), href);
+  assert.equal(choosePlace([href.replace("North", "South")], "Lachung", place), null);
+  assert.equal(choosePlace(["https://example.org" + href], "Lachung", place), null);
+});
+
+test("weather can use a confirmed state for a region without an exact postal listing", async () => {
+  const deps = answerDeps({
+    findPlaces: async () => [],
+    findClosest: async () => assert.fail("no guesses"),
+    findForecast: async () => null,
+  });
+  const task = { search: "Nubra", state: "Ladakh", goal: "Rain in Nubra, Ladakh tomorrow?" };
+  const weather = await prepare({ ...task, siteId: "villageweather" }, deps);
+  assert.deepEqual(weather.places, [{ name: "Nubra", state: "Ladakh", district: "" }]);
+  const pin = await prepare({ ...task, goal: "PIN of Nubra, Ladakh?", siteId: "pincodes" }, deps);
+  assert.match(pin.clarify ?? "", /local post office/);
+  const ambiguous = await prepare(
+    { siteId: "pincodes", search: "Rampur", goal: "PIN of Rampur, Bihar?" },
+    answerDeps({
+      findPlaces: async () =>
+        ["123456", "123457"].map((pincode) => ({ name: "Rampur", district: "Gaya", state: "Bihar", pincode })),
+    }),
+  );
+  assert.match(ambiguous.clarify ?? "", /Several PINs/);
+});
+
+test("only the matching PIN may disambiguate a village after a district split", async () => {
+  const place = { name: "Jogipet", state: "Telangana", district: "Medak" };
+  const map: Ask = async () =>
+    [
+      {
+        name: "Jogipet",
+        type: "village",
+        lat: "17.866",
+        lon: "79.877",
+        address: { state: "Telangana", state_district: "Warangal", postcode: "506332" },
+      },
+      {
+        name: "Jogipet",
+        type: "village",
+        lat: "17.837",
+        lon: "78.073",
+        address: { state: "Telangana", state_district: "Sangareddy", postcode: "502270" },
+      },
+    ] as never;
+  assert.equal(await weatherCentre(place, map), null);
+  assert.equal((await weatherCentre({ ...place, pincode: "502270" }, map))?.district, "Sangareddy");
+  assert.equal(await weatherCentre({ ...place, state: "Bihar", pincode: "502270" }, map), null);
+});
+
+test("local weather phrases preserve the date and reject compound requests", () => {
+  assert.equal(quickTask("ಮೂಳಬಾಗಿಲಿನಲ್ಲಿ ನಾಳೆ ಮಳೆ ಬರುತ್ತಾ?")?.search, "Mulbagal");
+  assert.equal(quickTask("ಮುಳಬಾಗಿಲಿನಲ್ಲಿ ನಾಳೆ ಮಳೆ ಬರುತ್ತಾ?")?.search, "Mulbagal");
+  assert.equal(quickTask("महमूदाबाद में कल बारिश होगी क्या?")?.search, "Mahmudabad");
+  assert.equal(quickTask("अक्कलकुव्यात उद्या पाऊस पडेल का?")?.search, "Akkalkuwa");
+  assert.equal(quickTask("अक्कलकुव्यात उद्या पाऊस पडेल का आणि परवा?"), null);
+});
 const text = [
   "Menu",
   "Lucknow",
@@ -15,6 +85,8 @@ const text = [
   "Today 26 Dec.",
   "Maximum minimum temperature:",
   "26°/17°",
+  "Precipitation",
+  "0mm",
   "Wind:",
   "2",
   "m/s",
@@ -29,6 +101,8 @@ const text = [
   "Monday 28 Dec.",
   "Maximum minimum temperature:",
   "24°/-1°",
+  "Precipitation",
+  "0mm",
   "Wind:",
   "2",
   "m/s",
@@ -60,6 +134,9 @@ test("one day is read from its own rows, never from the next day or the current 
   ])
     assert.equal(forecastAnswer(goal, text, now), null, goal);
   assert.equal(forecastAnswer("Will it rain tomorrow?", text.replace("1.8mm", "–"), now), null);
+  assert.equal(forecastAnswer("Will it rain tomorrow?", text.replace("Precipitation\n1.8mm", ""), now), null);
+  assert.equal(forecastAnswer("Will it rain tomorrow?", text.replace("1.8mm", "1.8mm\nPrecipitation\n0mm"), now), null);
+  assert.equal(forecastAnswer("Will it rain today?", text, now)?.quotes.at(-1), "Precipitation 0mm");
   assert.equal(forecastAnswer("Will it rain tomorrow?", text.replace("(India)", "(Canada)"), now), null);
 });
 
@@ -106,6 +183,7 @@ test("a question about two days, a past day or tonight is not answered from one 
   ])
     assert.equal(dayAsked(goal, now), null, goal);
   assert.equal(dayAsked("rain tomorrow, Sunday 27 December", now)!.label, "Sunday 27 Dec.");
+  assert.equal(dayAsked("rain the day after today", now)!.label, "Sunday 27 Dec.");
 });
 test("names are matched without their accents, and another district is said out loud", () => {
   const link = (district: string, name: string) =>

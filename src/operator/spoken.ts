@@ -4,8 +4,9 @@ import { shareIn, tokens } from "../turn-taking.ts";
 import { SHORT_MONTHS } from "../when.ts";
 import type { Judge } from "./gate.ts";
 import { distance, englishLetters } from "./letters.ts";
-import { numbersOff } from "./numbers.ts";
+import { indicDigits, numbersOff } from "./numbers.ts";
 import { sound } from "./sound.ts";
+import { marketColumnsOff } from "./spoken-prices.ts";
 
 /** Small English words written in the letters of Telugu or Hindi. One can be a loan word, but three make an English sentence. */
 const ENGLISH_IN = {
@@ -180,9 +181,7 @@ function areaOff(spoken: string, answer: string): string | null {
     : null;
 }
 
-/** All nine Indic digit blocks used here start at code point 0x...6. */
-export const indicDigits = (text: string) =>
-  text.replace(/[०-९০-৯੦-੯૦-૯୦-୯௦-௯౦-౯೦-೯൦-൯]/gu, (d) => String((d.charCodeAt(0) - 6) & 15));
+export { indicDigits };
 
 // Bind AM/PM to one clock. A qualifier on an arrival must not excuse a wrong departure.
 const afterTime = /^\s*(?:in the |at )?(a\.?m\.?|p\.?m\.?|noon|afternoon|evening|night|midnight|morning)\b/iu;
@@ -278,7 +277,11 @@ export async function misspoken(
     },
   };
   if (MAUND.test(spoken) && !/maund/i.test(answer)) return "A number was given with the wrong unit.";
-  const off = numbersOff(spoken, answer, now) ?? hourOff(spoken, answer) ?? areaOff(spoken, answer);
+  const off =
+    numbersOff(spoken, answer, now) ??
+    hourOff(spoken, answer) ??
+    marketColumnsOff(spoken, answer) ??
+    areaOff(spoken, answer);
   if (off) return off;
   const state = `Today is ${today}.\n${asked ? `The caller's question: ${asked}\n` : ""}Checked answer: ${answer}\nAbout to be spoken in ${language}: ${spoken}`;
   // The forecast of the nearest town is a fair answer only if the caller hears that it is not their village.

@@ -99,9 +99,9 @@ export const SITES: Site[] = [
     url: "https://www.yr.no/en",
     goodFor: "weather now, rain and forecast for the next days in any village, town or city, however small",
     reading:
-      "Each day in the forecast shows 'Precipitation' with an amount only if rain is expected. A day with no 'Precipitation' line has no rain expected.",
+      "Use only that day's explicit Precipitation amount. A dry day requires an explicit 0 mm in that row. A missing amount means the forecast is unverified.",
     search: (words) => `https://www.yr.no/en/search?q=${encodeURIComponent(placeName(words))}`,
-    tips: "To search, open https://www.yr.no/en/search?q=NAME with open_url, using only the place's name. Click the result in the right district and state. If the village is not listed under that name, do not try other spellings: search once for the main town of its district, open that, and say in the answer that the forecast is for that town. Each day in the forecast shows 'Precipitation' with an amount only if rain is expected. A day with no 'Precipitation' line has no rain expected. For a dry day quote that day, its temperature line, and the place.",
+    tips: "Find the exact name in the right state and district. Quote the place, day, temperature, and the day's Precipitation amount, including 0 mm. Never infer dry weather from a missing line, a column heading, or current conditions.",
   },
   {
     id: "places",

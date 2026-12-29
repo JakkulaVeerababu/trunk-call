@@ -21,7 +21,7 @@ import { speakFixed } from "../src/sarvam/speech.ts";
 import { Keeper } from "../src/watch.ts";
 import { isoDay } from "../src/when.ts";
 import { grade } from "./grade.ts";
-import { QUESTIONS, type Question } from "./questions.ts";
+import { CALL_QUESTIONS, type Question } from "./questions.ts";
 
 /** Five at once ran a 24 GB computer out of memory. */
 const AT_ONCE = 3;
@@ -49,6 +49,8 @@ export interface Outcome {
   quotes: string[];
   url: string;
   site: string;
+  /** Synthetic calls only. Record the executable request as well as the spoken summary. */
+  testWatch?: { kind: string; about: string; nextAt: number; goal?: string };
   /** right: the checked answer fits the question. none: said honestly that it has no answer. wrong: anything else. */
   result: "right" | "none" | "wrong";
   why: string;
@@ -159,6 +161,9 @@ async function place(question: Question): Promise<Outcome> {
     quotes: found?.quotes ?? [],
     url: found?.url ?? "",
     site: found?.site ?? "",
+    ...(watch
+      ? { testWatch: { kind: watch.kind, about: watch.about, nextAt: watch.nextAt, goal: watch.task?.goal } }
+      : {}),
     seconds: answeredAt && saidAt ? Math.round((answeredAt - saidAt) / 100) / 10 : 0,
     rupees: Math.round(call.meter.rupees * 100) / 100,
   };
@@ -202,7 +207,7 @@ const done = !rest
 // Paid results are never erased.
 if (kept.trim()) await rename(file, new URL(`before-${Date.now()}.jsonl`, FOLDER));
 await writeFile(file, done.map((one) => `${JSON.stringify(one)}\n`).join(""));
-const queue = QUESTIONS.filter(
+const queue = CALL_QUESTIONS.filter(
   (question) => !done.some((one) => one.language === question.language && one.kind === question.kind),
 ).filter(
   ({ language, kind }) =>

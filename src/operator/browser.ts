@@ -77,6 +77,40 @@ function isTopLevel(request: Request): boolean {
   }
 }
 
+/** Runs in the browser, so the URL, accessible cells and visible rows belong to the same document. */
+function readDocument(includeFields: boolean) {
+  let text = document.body?.innerText ?? "";
+  // Yr hides zeroes visually but includes their exact amount for screen readers.
+  // Read only that cell, never infer a dry day from missing markup or another row.
+  if (location.href.startsWith("https://www.yr.no/en/forecast/daily-table/")) {
+    for (const row of document.querySelectorAll<HTMLElement>("li.daily-weather-list-item")) {
+      const cells = row.querySelectorAll(".daily-weather-list-item__precipitation");
+      const zero = cells[0]?.textContent?.trim().match(/^Precipitation\s+(0(?:\.0+)?\s?mm)$/);
+      if (
+        cells.length !== 1 ||
+        !zero ||
+        !cells[0]?.classList.contains("daily-weather-list-item__precipitation--no-precipitation")
+      )
+        continue;
+      const visible = row.innerText;
+      if (
+        !visible.includes("\nWind:") ||
+        visible.includes("Precipitation") ||
+        text.indexOf(visible) !== text.lastIndexOf(visible)
+      )
+        continue;
+      text = text.replace(visible, () => visible.replace("\nWind:", "\nPrecipitation\n" + zero[1] + "\nWind:"));
+    }
+  }
+  if (includeFields) {
+    const fields = [...document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select")]
+      .filter((field) => (field as HTMLInputElement).type !== "password")
+      .map((field) => (field instanceof HTMLSelectElement ? (field.selectedOptions[0]?.text ?? "") : field.value));
+    text += "\n" + fields.join("\n");
+  }
+  return { url: location.href, text };
+}
+
 export class OperatorBrowser {
   private context: BrowserContext;
   private page: Page;
@@ -347,17 +381,12 @@ export class OperatorBrowser {
 
   /** Everything readable on the page, used to check that an answer is really there. */
   async fullText(): Promise<string> {
-    return this.page.evaluate(() => {
-      const fields = [...document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select")]
-        .filter((field) => (field as HTMLInputElement).type !== "password")
-        .map((field) => (field instanceof HTMLSelectElement ? (field.selectedOptions[0]?.text ?? "") : field.value));
-      return `${document.body?.innerText ?? ""}\n${fields.join("\n")}`;
-    });
+    return (await this.page.evaluate(readDocument, true)).text;
   }
 
   /** Read the final URL and visible page in the same document, without screenshots or field values. */
   async visibleDocument(): Promise<{ url: string; text: string }> {
-    return this.page.evaluate(() => ({ url: location.href, text: document.body?.innerText ?? "" }));
+    return this.page.evaluate(readDocument, false);
   }
 
   /** The addresses of the links on the page that contain this part. */

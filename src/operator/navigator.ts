@@ -6,7 +6,7 @@ import { see } from "../sarvam/see.ts";
 import { longNumber } from "../viewing.ts";
 import { type Observation, OperatorBrowser, type PageElement } from "./browser.ts";
 import { excerpt } from "./excerpt.ts";
-import { forecastAnswer } from "./forecast.ts";
+import { forecastAnswer, rainProofProblem } from "./forecast.ts";
 import { assess, holdsPersonal, type Judge, type PlannedAction, type Verdict } from "./gate.ts";
 import { departureProblem, timetableAnswer } from "./journey.ts";
 import type { Place } from "./placenames.ts";
@@ -426,6 +426,10 @@ export async function runTask(
     const source = sourceOf(url);
     const mismatch = eventProofProblem(task.goal, answer, quotes, url);
     if (mismatch) return { problem: mismatch, old: null };
+    if (url.startsWith("https://www.yr.no/en/forecast/daily-table/")) {
+      const problem = rainProofProblem(task.goal, answer, quotes, pageText);
+      if (problem) return { problem, old: null };
+    }
     if (price || task.item) {
       const place = task.places?.[0];
       const issue = priceScopeProblem(
@@ -741,7 +745,8 @@ export async function runTask(
     task.start &&
     !wasRead &&
     !task.hint?.includes("ask_caller") &&
-    !asksWhereNow(task.goal) &&
+    // "Where is the hospital?" asks for an address, not a train's live position.
+    ((task.siteId === "places" && task.read) || !asksWhereNow(task.goal)) &&
     !task.start.startsWith("file:")
   ) {
     try {

@@ -349,6 +349,25 @@ test("the list of trains opens at once, and only for cities whose station is kno
   assert.ok(ready.read!(LIST));
 });
 
+test("where is a hospital uses its address reader before the general operator", async () => {
+  const start = "https://nominatim.openstreetmap.org/ui/details.html?osmtype=N&osmid=7153345555";
+  const street = "Civil Hospital Samana, Waraichan Road, Patiala district, Punjab";
+  const sites = page({ [start]: street });
+  const result = await runTask(
+    {
+      goal: "Where is the government hospital near Samana?",
+      siteId: "places",
+      start,
+      light: true,
+      read: (text) => (text.includes(street) ? { answer: street, quotes: [street] } : null),
+    },
+    hooks(),
+    { open: sites.open, think: async () => assert.fail("the address is on the page"), judge: agree },
+  );
+  assert.equal(result.status, "done");
+  assert.deepEqual(sites.count(), { opened: 1, closed: 1 });
+});
+
 test("a known page is read as text, without a picture, and the clicking operator takes over when that fails", async () => {
   const start = "https://etrain.info/trains/Lucknow-LKO-to-Delhi-NDLS";
   const sites = page({ [start]: LIST });

@@ -81,6 +81,9 @@ test("only a complete, correct PIN in the spoken answer earns credit", async () 
   for (const words of ["అంగల్లు పిన్ కోడ్ 517327", "అంగల్లు పిన్ కోడ్ 1517326", "అంగల్లు పిన్ కోడ్ తెలియదు"])
     assert.equal((await check(words)).result, "wrong");
   assert.equal((await check("అంగల్లు పిన్ కోడ్ ౫౧౭ ౩౨౬")).result, "right");
+  assert.equal((await check("అంగల్లు పిన్ కోడ్ ఐదు ఒకటి ఏడు మూడు రెండు ఆరు.")).result, "right");
+  assert.equal((await check("ఐదు ఒకటి ఏడు మూడు రెండు ఐదు.")).result, "wrong");
+  assert.equal((await check("పిన్ 1 5 1 7 3 2 6.")).result, "wrong");
 });
 
 test("a callback has to be of the right kind, for the right day", async () => {
@@ -96,10 +99,30 @@ test("a callback has to be of the right kind, for the right day", async () => {
   assert.equal((await grade(rain, got({ answer }), saved, next.ask)).result, "right");
   assert.match(next.shown[0]!, /next day in Bhavnagar[\s\S]*Is rain expected in Bhavnagar tomorrow/);
   assert.equal((await grade(rain, got({ answer }), saved, judge("other").ask)).result, "wrong");
+  const recurring = { ...saved, about: "rain in Bhavnagar the next day" };
+  assert.equal((await grade(rain, got({ answer }), recurring, judge("other").ask)).result, "right");
+  for (const goal of [
+    "rain in Bhavnagar the day after tomorrow",
+    "rain in Bhavnagar on 31 December",
+    "rain in Kalna tomorrow",
+  ]) {
+    assert.equal((await grade(rain, got({ answer }), { ...recurring, task: { goal } }, judge().ask)).result, "wrong");
+  }
   assert.equal((await grade(rain, got({ answer }), { ...saved, kind: "reminder" }, judge().ask)).result, "wrong");
   const medicine = question("te", "reminder");
   const nine = inIndia(isoDay(Date.now() + 86_400_000), "09:00")!;
   const reminder = { kind: "reminder", about: "buy medicine", nextAt: nine } as const;
+  assert.equal(
+    (
+      await grade(
+        medicine,
+        got({ answer: "Reminder: take medicine" }),
+        { ...reminder, about: "take medicine" },
+        judge().ask,
+      )
+    ).result,
+    "wrong",
+  );
   assert.equal(
     (await grade(medicine, got({ answer: "Reminder: buy medicine" }), reminder, judge().ask)).result,
     "right",

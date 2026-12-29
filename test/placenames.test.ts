@@ -1,6 +1,42 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { closestPlace, type Place, placesNamed, sound, spellings } from "../src/operator/placenames.ts";
+import { closestPlace, type Place, placesNamed, sameState, sound, spellings } from "../src/operator/placenames.ts";
+
+test("Kannada town spellings select the actual postal record, never a neighbouring office", async () => {
+  const office = { name: "Mulbagal", district: "Kolar", state: "Karnataka", pincode: "563131" };
+  for (const name of ["Mulbagilu", "Mulabagilu"]) {
+    const offices = await placesNamed(name, "Kolar", async (names) =>
+      names.includes("mulbagal") ? [office, { ...office, name: "Mulbagal Bazar" }] : [],
+    );
+    assert.deepEqual(offices, [office]);
+  }
+});
+
+test("an Odia spoken ending is resolved against its named district and postal record", async () => {
+  const listed = { name: "Bhawanipatna", district: "Kalahandi", state: "Odisha", pincode: "766001" };
+  const ask = async (names: string[]) => (names.includes("bhawanipatna") ? [listed] : []);
+  assert.deepEqual(await placesNamed("Bhabanipatana", "Kalahandi district", ask), [listed]);
+  assert.deepEqual(await placesNamed("Bhabanipatana", "another district", ask), []);
+});
+
+test("postal and forecast state aliases never match adjacent states", async () => {
+  assert.ok(sameState("State of Meghālaya", "Meghalaya"));
+  assert.ok(sameState("Andaman & Nicobar", "Andaman and Nicobar Islands"));
+  assert.ok(sameState("Puducherry", "Pondicherry"));
+  assert.ok(!sameState("Puducherry", "Tamil Nadu"));
+  const offices = await placesNamed("Bahour", "Puducherry", async (names) =>
+    names.includes("bahoor")
+      ? [
+          { name: "Bahoor", district: "Pondicherry", state: "Puducherry", pincode: "607402" },
+          { name: "Bahoura", district: "Gaya", state: "Bihar", pincode: "824220" },
+        ]
+      : [],
+  );
+  assert.deepEqual(
+    offices.map((row) => row.pincode),
+    ["607402"],
+  );
+});
 
 const LIST: Place[] = [
   { name: "Angallu", district: "Chittoor", state: "Andhra Pradesh" },

@@ -3,7 +3,7 @@ import type { Task, TaskResult } from "./operator/navigator.ts";
 import { isProduct, soldAtMandi } from "./operator/prices.ts";
 import type { Tool } from "./sarvam/chat.ts";
 import type { Condition, Keeper, Owner } from "./watch.ts";
-import { clock, inIndia } from "./when.ts";
+import { clock, inIndia, MONTHS, nextAtTime, SHORT_MONTHS, WEEKDAYS } from "./when.ts";
 
 const text = (description: string) => ({ type: "string", description });
 const object = (properties: Record<string, unknown>, optional: string[] = []) => ({
@@ -134,36 +134,128 @@ export const followUpTool = task(
   },
 );
 
-// A planner can turn "rain the next day" into "rain the next day and
-// the day after". Keep the same horizon in the condition and its lookup.
+// A rolling "next day" changes at each check. An explicit "tomorrow"
+// expires at midnight in India, before that same lookup would change days.
 const nextRainDay =
-  /\b(?:next day|tomorrow)\b|अगले दिन|మరుసటి రోజు|రేపు|அடுத்த நாள்|ಮರುದಿನ|പിറ്റേന്ന്|दुसऱ्या दिवशी|બીજા દિવસે|পরের দিন|ਅਗਲੇ ਦਿਨ|ପରଦିନ/iu;
+  /\b(?:next|following) day\b|अगले दिन|మరుసటి రోజు|அடுத்த நாள்|ಮರುದಿನ|പിറ്റേന്ന്|दुसऱ्या दिवशी|બીજા દિવસે|পরের দিন|ਅਗਲੇ ਦਿਨ|ପରଦିନ/iu;
+const tomorrow = /\btomorrow\b|(?<![\p{L}\p{M}])(?:कल|రేపు|நாளை(?:க்கு)?|ನಾಳೆ|നാളെ|उद्या|કાલે|কাল|ਕੱਲ੍ਹ|କାଲି)(?![\p{L}\p{M}])/iu;
 const severalDays =
-  /\b(?:and|or|through|until|day after|days|today|week)\b|और|परसों|మరియు|ఎల్లుండి|மறுநாள்|மற்றும்|ಮತ್ತು|ನಾಡಿದ್ದು|മറ്റന്നാൾ|കൂടാതെ|आणि|परवा|અને|અથવા|પરમ|ત્રીજા|દિવસો|এবং|পরশু|ਅਤੇ|ਪਰਸੋਂ|ଏବଂ|ଦୁଇ|[0-9०-९૦-૯౦-౯]/iu;
+  /\b(?:and|or|through|until|day after|days|today|week)\b|और|परसों|మరియు|ఎల్లుండి|மறுநாள்|மற்றும்|ಮತ್ತು|ನಾಡಿದ್ದು|മറ്റന്നാൾ|കൂടാതെ|आणि|परवा|અને|અથવા|પરમ|ત્રીજા|દિવસો|এবং|পরশু|ਅਤੇ|ਪਰਸੋਂ|ଏବଂ|ଦୁଇ|\p{Nd}/iu;
+const month = "(?:" + [...MONTHS, ...SHORT_MONTHS].join("|") + ")";
+const ordinal = "\\d{1,2}(?:st|nd|rd|th)?";
+const namedDate = `(?:${ordinal} (?:of )?${month}|${month} ${ordinal})(?:,? \\d{4})?`;
+const forecastDate = new RegExp(
+  `\\b(?:on )?(?:(?:${WEEKDAYS.join("|")}),? )?(?:\\d{4}-\\d\\d-\\d\\d|\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4}|${namedDate})\\b`,
+  "gi",
+);
 
-export function scopeRainAlert(words: string, args: Record<string, unknown>): Record<string, unknown> {
-  const { about, goal } = args;
-  if (args.test !== "happens" || typeof about !== "string" || typeof goal !== "string") return args;
+export function scopeRainAlert(
+  words: string,
+  { test, about, goal }: { test: unknown; about: string; goal: string },
+  now = Date.now(),
+): { about: string; goal: string; deadline?: number } | null {
+  if (test !== "happens" || !about || !goal) return null;
   const said = words
     .normalize("NFC")
     .replace(/[\u200c\u200d]/gu, "")
     .replace(/\s+/gu, " ");
+  const rolling = nextRainDay.test(said);
+  const fixed = tomorrow.test(said);
   if (
-    !nextRainDay.test(said) ||
+    rolling === fixed ||
     severalDays.test(said) ||
     !/\brain(?:y|fall|s|ing)?\b/i.test(about + " " + goal) ||
     !/\brain(?:y|fall|s|ing)?\b|बारिश|వర్షం|மழை|ಮಳೆ|മഴ|पाऊस|વરસાદ|বৃষ্টি|ਮੀਂਹ|ବର୍ଷା/iu.test(said)
   )
-    return args;
-  const narrow = (s: string) =>
-    s.replace(
-      /\b((?:the )?next day|tomorrow)\s+(?:and|or)\s+(?:the )?(?:day after(?: tomorrow| that)?|following day)\b/gi,
-      "$1",
-    );
-  const summary = narrow(about);
-  const lookup = narrow(goal);
-  // Don't read back a proposed line containing the extra day.
-  return summary === about && lookup === goal ? args : { ...args, about: summary, goal: lookup, say: "" };
+    return null;
+
+  // Preserve the location and qualifiers. Forecast lookup understands "tomorrow",
+  // but would read "day after today" as today and reject "the next day".
+  const narrow = (s: string) => {
+    const day = s
+      .replace(forecastDate, "the next day")
+      .replace(/\b(?:the )?day after (?:tomorrow|today)\b/gi, "the next day")
+      .replace(/\b(?:the )?next (?:two|2) days\b/gi, "the next day")
+      .replace(/\btoday\b/gi, "tomorrow")
+      // A date gloss ("the next day, which is 31 December") now repeats the day.
+      .replace(
+        /\b((?:the )?next day|tomorrow)(?:,\s*(?:which is |i\.e\.? )?|\s*\()(?:on )?(?:the next day|tomorrow)\b\)?/gi,
+        "$1",
+      )
+      .replace(
+        /\b((?:the )?next day|tomorrow)\s+(?:and|or)\s+(?:the )?(?:day after(?: that)?|following day|next day|tomorrow)\b/gi,
+        "$1",
+      );
+    return /\b(?:next day|tomorrow|following day)\b/i.test(day) ? day : day.replace(/([?.!]*)$/, " tomorrow$1");
+  };
+  return {
+    about: narrow(about),
+    goal: narrow(goal).replace(/\b(?:on )?(?:the )?(?:next|following) day\b/gi, "tomorrow"),
+    ...(fixed ? { deadline: nextAtTime("00:00", now)! } : {}),
+  };
+}
+
+/** Read back the saved place and timing without asking a translator to
+ * paraphrase the condition. Leave qualified alerts to the full readback. */
+export function rainConfirmation(language: string, about: string, task: Task, fixed: boolean): string | null {
+  const match = /^rain(?: is expected)? in (.+?) (?:on )?(?:the next day|tomorrow)$/i.exec(about);
+  const name = match?.[1];
+  if (
+    !name ||
+    !/^[\p{L}\p{M},' .-]{1,100}$/u.test(name) ||
+    (task.search && name.toLowerCase() !== task.search.trim().toLowerCase()) ||
+    !task.goal.toLowerCase().includes(name.toLowerCase()) ||
+    !/\btomorrow\b/i.test(task.goal) ||
+    /\b(?:no|not|without|heavy|light|before|after|hours?|morning|afternoon|evening|night)\b|\d/i.test(task.goal)
+  )
+    return null;
+  const local = task.local?.trim();
+  const place = language !== "en" && local && /^[\p{L}\p{M}' .-]{1,60}$/u.test(local) ? local : name;
+  switch (language) {
+    case "hi":
+      return `${place} में ${fixed ? "कल" : "अगले दिन"} बारिश का अनुमान हुआ तो मैं आपको फ़ोन करूँगी।`;
+    case "te":
+      return `${place} ప్రాంతంలో ${fixed ? "రేపు" : "మరుసటి రోజు"} వర్షం పడే సూచన ఉంటే మీకు ఫోన్ చేస్తాను.`;
+    case "ta":
+      return `${place} பகுதியில் ${fixed ? "நாளை" : "அடுத்த நாள்"} மழை பெய்ய வாய்ப்பு இருந்தால் உங்களை அழைப்பேன்.`;
+    case "kn":
+      return `${place} ಪ್ರದೇಶದಲ್ಲಿ ${fixed ? "ನಾಳೆ" : "ಮರುದಿನ"} ಮಳೆಯ ಮುನ್ಸೂಚನೆ ಇದ್ದರೆ ನಿಮಗೆ ಕರೆ ಮಾಡುತ್ತೇನೆ.`;
+    case "ml":
+      return `${place} പ്രദേശത്ത് ${fixed ? "നാളെ" : "പിറ്റേന്ന്"} മഴയ്ക്ക് സാധ്യതയുണ്ടെങ്കിൽ ഞാൻ നിങ്ങളെ വിളിക്കാം.`;
+    case "mr":
+      return `${place} परिसरात ${fixed ? "उद्या" : "दुसऱ्या दिवशी"} पावसाचा अंदाज असल्यास मी तुम्हाला फोन करेन.`;
+    case "gu":
+      return `${place}માં ${fixed ? "કાલે" : "બીજા દિવસે"} વરસાદની આગાહી હશે તો હું તમને ફોન કરીશ.`;
+    case "bn":
+      return `${place} এলাকায় ${fixed ? "আগামীকাল" : "পরের দিন"} বৃষ্টির পূর্বাভাস থাকলে আমি আপনাকে ফোন করব।`;
+    case "pa":
+      return `${place} ਵਿੱਚ ${fixed ? "ਕੱਲ੍ਹ" : "ਅਗਲੇ ਦਿਨ"} ਮੀਂਹ ਦੀ ਸੰਭਾਵਨਾ ਹੋਈ ਤਾਂ ਮੈਂ ਤੁਹਾਨੂੰ ਫ਼ੋਨ ਕਰਾਂਗੀ।`;
+    case "od":
+      return `${place} ଅଞ୍ଚଳରେ ${fixed ? "ଆସନ୍ତାକାଲି" : "ପରଦିନ"} ବର୍ଷାର ପୂର୍ବାନୁମାନ ଥିଲେ ମୁଁ ଆପଣଙ୍କୁ ଫୋନ କରିବି।`;
+    case "en":
+      return `I'll call you if rain is forecast in ${place} ${fixed ? "tomorrow" : "for the next day"}.`;
+    default:
+      return null;
+  }
+}
+
+// "Buy" and "take" are very different instructions. Only repair a direct,
+// unambiguous purchase when both the caller and the planner mention medicine.
+const buyMedicine =
+  /\b(?:buy|purchase)\b.{0,32}\b(?:medicines?|medications?|tablets?|pills?)\b|(?:दवा|औषध|మందు|மருந்த|ಔಷಧ|മരുന്ന|દવા|ওষুধ|ਦਵਾਈ|ଔଷଧ).{0,20}(?:खरीद|ख़रीद|खरेदी|विकत|కొన|வாங்க|ಖರೀದ|വാങ്ങ|ખરીદ|কেনা|কিন|ਖਰੀਦ|ਖ਼ਰੀਦ|କିଣ)/iu;
+
+export function reminderSubject(words: string, subject: string): string {
+  if (
+    !buyMedicine.test(words.normalize("NFC")) ||
+    /(?:^|\s)(?:don't|don’t|not|never|instead|and|or|नहीं|मत|और|नको|వద్దు|కాదు|வேண்டாம்|ಬೇಡ|വേണ്ട|નથી|না|ਨਹੀਂ|ନାହିଁ)(?=\s|[.!?।]|$)/iu.test(
+      words,
+    )
+  )
+    return subject;
+  return subject.replace(
+    /^(?:(?:take|bring|collect|pick up|get|fetch)\s+)?((?:(?:the|some|my|your|his|her|prescribed) )*(?:medicines?|medications?|tablets?|pills?))(?=$| (?:from|at|for)\b)/i,
+    "buy $1",
+  );
 }
 
 /** A malformed threshold must never fall back to a general-language decision. */

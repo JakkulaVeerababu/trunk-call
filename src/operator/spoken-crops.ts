@@ -74,6 +74,7 @@ export function cropMismatch(words: string, itemOrGoal: string): boolean {
 }
 
 export interface CropQuestion {
+  market?: boolean;
   at: number;
   prompt: string;
   before: string;
@@ -85,6 +86,18 @@ export interface CropQuestion {
  * No background lookup, action or location inference while waiting. */
 export function cropQuestion(words: string, lang: string, now = Date.now()): CropQuestion | null {
   const plain = words.normalize("NFC").replace(/[\u200c\u200d]/gu, "");
+  // A Bengali locative ending can be split into two unrelated words by
+  // speech recognition. Recover the market from the caller, never a guess.
+  const split = lang === "bn" && /^কাল\s+না(?:ই|য়|য়)?[ ,।]+(.{1,60}দাম.{0,30})$/u.exec(plain);
+  if (split && /বেগুন|পেঁয়াজ|পেঁয়াজ|আলু|টমেটো|ঢেঁড়স/u.test(split[1]!) && !/সারা দেশ|ভারত|গড়|গড়|ফোন/u.test(plain))
+    return {
+      market: true,
+      at: now,
+      prompt: "কোন বাজারের দাম জানতে চান? শহর, জেলা ও রাজ্যের নাম বলুন।",
+      before: "",
+      after: split[1]!,
+      names: wording.bn!.names,
+    };
   const [hit, another] = plain.matchAll(uncertain);
   if (!hit || another) return null;
   const parts = tokens(plain);
@@ -104,6 +117,19 @@ export function cropQuestion(words: string, lang: string, now = Date.now()): Cro
  * negation or extra request belongs to a fresh turn, not the earlier one. */
 export function resolveCrop(pending: CropQuestion, words: string, now = Date.now()): string | null {
   if (now < pending.at || now - pending.at >= 60_000) return null;
+  if (pending.market) {
+    // Speech recognition often drops punctuation between town, district and state.
+    const place = words.trim().replace(/[।.]+$/u, "");
+    const parts = tokens(place);
+    if (
+      !/^[\p{L}\p{M} ,.-]{3,100}$/u.test(place) ||
+      parts.length > 9 ||
+      (!place.includes(",") && !/(?:\b(?:west bengal|district)\b|পশ্চিম\s*বঙ্গ|জেলা)/iu.test(place)) ||
+      parts.some((w) => actions.has(w) || prices.has(w) || /^(?:yes|no|not|stop|না|নয়|নয়|থামুন|বাতিল|ফোন)$/iu.test(w))
+    )
+      return null;
+    return place + ", " + pending.after;
+  }
   const choice = tokens(words)
     .join(" ")
     .replace(/^(?:i meant|i mean|please|నేను|जी|मेरा मतलब) /u, "")

@@ -35,11 +35,19 @@ try {
     const snippets: string[] = [];
     try {
       await new Promise<void>((resolve, reject) => {
+        let done = false;
+        let settle: NodeJS.Timeout | undefined;
+        const afterSpeech = () => {
+          if (sent < audio.length || !snippets.length || done) return;
+          clearTimeout(settle);
+          settle = setTimeout(() => finish(true), 800);
+        };
         const listener = new Listener(lang, {
           onPartial() {},
           onSpeechStart() {},
           onFinal(s) {
-            snippets.push(s);
+            if (s.trim()) snippets.push(s);
+            afterSpeech();
           },
           onError() {
             finish(false);
@@ -49,6 +57,9 @@ try {
           },
         });
         function finish(ok: boolean) {
+          if (done) return;
+          done = true;
+          clearTimeout(settle);
           clearTimeout(timeout);
           clearInterval(pump);
           listener.close();
@@ -59,7 +70,7 @@ try {
         const pump = setInterval(() => {
           if (sent >= audio.length) {
             clearInterval(pump);
-            setTimeout(() => finish(true), 800);
+            afterSpeech();
             return;
           }
           const chunk = audio.subarray(sent, sent + 3200);
@@ -77,8 +88,15 @@ try {
     console.log("Matched 29 per kg and zero deductions. No phone call.");
   });
 } catch (error) {
-  console.error("Voice check incomplete.", (error as Error).name);
+  console.error("Voice check incomplete.", (error as Error).name, sentFailure(error));
   process.exitCode = 1;
 } finally {
   console.log("Estimated INR", meter.rupees.toFixed(3));
+}
+
+function sentFailure(error: unknown) {
+  return error instanceof Error &&
+    ["Readback needed", "Unable to transcribe", "Unexpected speech file"].includes(error.message)
+    ? error.message
+    : "Check the provider connection.";
 }

@@ -11,8 +11,9 @@ import {
 import { BETWEEN_READING, betweenAnswer, betweenPage } from "./between.ts";
 import { findArticle } from "./encyclopedia.ts";
 import { forecastPage } from "./forecast.ts";
-import { asksForHospital, hospitalPage, placeOnMap, townCalled } from "./hospitals.ts";
+import { asksForHospital, hospitalAnswer, hospitalPage, placeOnMap, townCalled } from "./hospitals.ts";
 import { distance, englishLetters } from "./letters.ts";
+import { marketDistrict } from "./market-data.ts";
 import {
   bounded,
   type NavigatorDeps,
@@ -22,9 +23,10 @@ import {
   type TaskResult,
   WEB_LOOKUP_MS,
 } from "./navigator.ts";
-import { closestPlace, type Place, placesNamed, sound } from "./placenames.ts";
+import { closestPlace, officeAnswer, type Place, placesNamed, sound } from "./placenames.ts";
 import {
   currentPricePage,
+  districtPriceAnswer,
   isPriceQuestion,
   retail,
   scopedStatePrice,
@@ -356,6 +358,16 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
       else if (!explicit.length || explicit.length === 1)
         places = [{ name: priceTown.name, district: priceTown.district, state: priceTown.state }];
     }
+    // A district or valley may have a weather page but no post office bearing its name.
+    // Never substitute a similar village's PIN. Ask for a more specific locality.
+    if (task.siteId === "pincodes" && !places.length)
+      return {
+        ...ready,
+        clarify:
+          "I couldn't verify a post office with that name. Which village or local post office and district do you mean?",
+      };
+    if (task.siteId === "villageweather" && task.state && namedState && !places.length)
+      places = [{ name: heard, district: "", state: task.state }];
     // A misheard village: say which one was used, so the caller can object.
     if (!places.length && quick) {
       const close = await deps.findClosest(heard, context, task.home ?? []).catch(() => null);
@@ -378,6 +390,14 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
     if (places[0]) {
       const states = new Set(places.map((place) => place.state));
       places = narrowPlaces(places, evidence, task.home);
+      if (task.siteId === "pincodes" && new Set(places.map((office) => office.pincode).filter(Boolean)).size > 1) {
+        if (one(places, (place) => place.state) && one(places, (place) => place.district))
+          return {
+            ...ready,
+            clarify: "Several PINs match that locality. What is the full name of the local post office?",
+          };
+        return { ...ready, places, clarify: whichPlace(places) };
+      }
       const town = PRICE_SITES.has(task.siteId)
         ? priceTown
         : task.state && townNamed(heard, task.state, evidence, task.home);
@@ -420,9 +440,30 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
       ready.state = places[0]!.state;
     }
   }
+  const office = ready.places?.[0];
+  if (
+    task.siteId === "pincodes" &&
+    office?.pincode &&
+    ready.places?.length === 1 &&
+    /\b(?:pin\s*code|postal code|pin)\b/i.test(task.goal)
+  ) {
+    return {
+      ...ready,
+      start: "https://api.postalpincode.in/postoffice/" + encodeURIComponent(office.name),
+      hint: "Use only the requested post office. Quote its name, district, state and PIN together.",
+      read: (text) => officeAnswer(text, office),
+    };
+  }
   // Which page has a current price changes from day to day, so it is worked out each time.
   if (ready.places?.[0] && task.item && PRICE_SITES.has(task.siteId)) {
-    const first = ready.places[0];
+    let first = ready.places[0];
+    const district = marketDistrict(first.name, first.district, first.state);
+    if (district !== first.district && !sound(task.words ?? "").includes(sound(first.district))) {
+      first = { ...first, district };
+      ready.places = [first, ...ready.places.slice(1)];
+      if (ready.assumed) ready.assumed = `${first.name} in ${district} district`;
+      ready.goal = `${task.goal} Use the current market district, ${district}, for ${first.name}.`;
+    }
     ready.goal = asAsked(ready.goal, task.words);
     const page = await deps.findPrice(first, task.item, undefined, undefined, ready.goal).catch(() => null);
     if (signal?.aborted) {
@@ -449,8 +490,10 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
           hint: page.note,
           ...(page.browser ? { page: page.browser } : {}),
           ...(page.url.startsWith("https://vegetablemarketprice.com/")
-            ? { read: (text: string) => statePriceAnswer(item, text, first.state, ready.goal, new Date()) }
-            : {}),
+            ? { read: (text: string) => statePriceAnswer(item, text, first.state, ready.goal, new Date(), true) }
+            : page.url.startsWith("https://mandibhavindia.in/en/mandi/")
+              ? { read: (text: string) => districtPriceAnswer(text, page.url, first, item, ready.goal) }
+              : {}),
         }
       : ready;
   }
@@ -508,7 +551,29 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
     }
     const page = await deps.findHospital(town ?? listed, task.goal, undefined, signal).catch(() => null);
     signal?.throwIfAborted();
-    if (page) return { ...ready, siteId: "places", start: page.url, hint: page.note };
+    // A town's name on a hospital does not identify its operator. Prefer
+    // a public directory before offering a map entry with that limitation.
+    if (page?.publicUnverified) {
+      const area = town ?? listed;
+      const leads = await deps
+        .findPages(
+          `Government hospital name and address in ${area.name}, ${area.district}, ${area.state} site:gov.in OR site:nic.in`,
+          undefined,
+          signal,
+        )
+        .catch(() => []);
+      signal?.throwIfAborted();
+      const official = leads.filter((lead) => /^https:\/\/(?:[\w-]+\.)*(?:gov|nic)\.in\//i.test(lead.url));
+      if (official.length) return { ...ready, siteId: ANY_SITE, leads: official };
+    }
+    if (page)
+      return {
+        ...ready,
+        siteId: "places",
+        start: page.url,
+        hint: page.note,
+        read: (text) => hospitalAnswer(text, town ?? listed, task.goal, page.url),
+      };
   }
   const known = await deps.routes.recall(ready);
   signal?.throwIfAborted();
@@ -612,6 +677,52 @@ export async function answerTask(
     ready = { ...task };
   }
   let clarified = false;
+  if (ready.clarify && !ready.places?.length) {
+    const start = Date.now();
+    const reply = await bounded(hooks.ask(ready.clarify), hooks.signal);
+    waiting = Date.now() - start;
+    const office = reply.split(/[,(]/, 1)[0]?.trim();
+    const fail = { status: "failed" as const, reason: ready.clarify, steps: 0 };
+    // A repeated district is context for the original village, not a change
+    // of destination to the district capital.
+    const previous = placeName(task.search ?? "");
+    const mentioned = [task.goal, task.words, task.said, task.state].join(" ");
+    if (
+      task.siteId !== "pincodes" ||
+      !office ||
+      !/^[A-Za-z][A-Za-z .'’-]{1,58}$/.test(office) ||
+      (sound(office) !== sound(previous) && sound(mentioned).includes(sound(office))) ||
+      /^(?:no|yes|stop|cancel|no answer|I don.t know)$/i.test(office)
+    )
+      return fail;
+    const limit = AbortSignal.any([
+      hooks.signal,
+      AbortSignal.timeout(Math.max(1, Math.min(12000, duration - (start - began)))),
+    ]);
+    try {
+      ready = await bounded(
+        prepare(
+          {
+            ...task,
+            search: office,
+            local: office,
+            words: reply,
+            said: reply,
+            goal:
+              "What is the PIN code for the post office " + office + "? The caller clarified: " + reply.slice(0, 100),
+          },
+          deps,
+          limit,
+        ),
+        limit,
+      );
+    } catch {
+      hooks.signal.throwIfAborted();
+      return fail;
+    }
+    if (ready.clarify || !ready.places?.length) return fail;
+    clarified = true;
+  }
   if (ready.clarify && ready.places?.length) {
     const start = Date.now();
     const reply = await bounded(hooks.ask(ready.clarify), hooks.signal);

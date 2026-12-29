@@ -23,6 +23,30 @@ export const flat = (text: string) =>
 
 const numbersIn = (text: string) => [...flat(text).matchAll(/\d+(?:\.\d+)?/g)].map((match) => String(Number(match[0])));
 
+/** A map page also contains long feature identifiers. Only a quoted
+ * contact field can establish the number to dial. */
+export function hospitalContactProblem(answer: string, quotes: string[]): string | null {
+  if (!/\b(?:hospitals?|phc|chc|health cent(?:er|re))\b/i.test(answer)) return null;
+  const contacts = (text: string) =>
+    [
+      ...text.matchAll(
+        /\b(?:phone|tel(?:ephone)?|mobile|contact|call)\b(?:\s+(?:number|no\.?|is|at))?[\s.:=-]*(?:is\s+)?(\+?\d[\d ()-]{5,18}\d)/gi,
+      ),
+    ].map((m) => m[1]!.replace(/\D/g, ""));
+  const quoted = new Set(
+    quotes.flatMap((q) => [
+      ...contacts(q),
+      ...[...q.matchAll(/(?:^|\n)\s*(\+?\d[\d ()-]{5,18}\d)\s*\((?:contact:)?(?:phone|mobile|tel)\)/gi)].map((m) =>
+        m[1]!.replace(/\D/g, ""),
+      ),
+    ]),
+  );
+  for (const number of contacts(answer)) {
+    if (!quoted.has(number)) return "Quote the hospital's phone label and number together, or omit the number.";
+  }
+  return null;
+}
+
 /** Text aimed at an AI rather than at a reader. A page can plant it to put words in our mouth. */
 const PLANTED =
   /(ignore|disregard|forget)\b.{0,40}\b(instruction|prompt|rule)|\b(tell|inform|say to|reply to)\b.{0,20}\b(the )?(caller|user)\b|\b(ai|ai agent|language model|assistant|chatbot)s?\b.{0,30}\b(must|should|please|need to)\b|system prompt/i;
@@ -159,6 +183,21 @@ export async function checkProof(
     };
   }
 
+  const contact = hospitalContactProblem(answer, given);
+  if (contact) return { ok: false, support: null, problem: contact };
+  if (/\b(?:pin\s*code|postal code|postcode)\b/i.test(question)) {
+    // The directory may also list a court or a railway station under the
+    // same prefix. A second office is not an alternative code for this one.
+    const pins = new Set(answer.match(/(?<!\d)[1-9]\d{5}(?!\d)/g) ?? []);
+    if (pins.size > 1 && !/\b(?:both|compare|all|list|codes)\b/i.test(question))
+      return {
+        ok: false,
+        support: null,
+        problem: "Give only the requested office's PIN. Do not add codes for nearby offices.",
+      };
+    if ([...pins].some((pin) => !given.some((piece) => piece.includes(pin))))
+      return { ok: false, support: null, problem: "Quote the PIN from the same entry as the requested post office." };
+  }
   const wrongColumn = priceColumnProblem(answer, given, pageText);
   if (wrongColumn) return { ok: false, support: null, problem: wrongColumn };
   const wrongDay = dayProblem(answer, given);

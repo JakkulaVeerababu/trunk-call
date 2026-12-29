@@ -364,3 +364,18 @@ function question(language: string, kind: Kind, says: string): Question {
 export const QUESTIONS: Question[] = Object.entries(SAYS).flatMap(([language, says]) =>
   says.map((words, index) => question(language, KINDS[index]!, words)),
 );
+
+// Keep the questions from the recorded report intact for offline replay.
+// In new speech tests explicitly request a purchase. Taking a dose and buying
+// medicine must be scored as different actions.
+const purchase: Record<string, string> = {
+  hi: "कल सुबह नौ बजे दवा खरीदने के लिए मुझे याद दिलाना।",
+  kn: "ನಾಳೆ ಬೆಳಿಗ್ಗೆ ಒಂಬತ್ತು ಗಂಟೆಗೆ ಔಷಧಿ ಖರೀದಿಸಲು ನನಗೆ ನೆನಪಿಸಿ.",
+  mr: "उद्या सकाळी नऊ वाजता औषध विकत घ्यायला मला आठवण करून द्या.",
+  gu: "કાલે સવારે નવ વાગ્યે મને દવા ખરીદવાનું યાદ કરાવજો.",
+  pa: "ਕੱਲ੍ਹ ਸਵੇਰੇ ਨੌਂ ਵਜੇ ਮੈਨੂੰ ਦਵਾਈ ਖਰੀਦਣ ਦੀ ਯਾਦ ਦਿਵਾਉਣਾ।",
+  od: "ଆସନ୍ତାକାଲି ସକାଳ ନଅଟା ବେଳେ ଔଷଧ କିଣିବାକୁ ମୋତେ ମନେ ପକାଇ ଦିଅନ୍ତୁ।",
+};
+export const CALL_QUESTIONS = QUESTIONS.map((q) =>
+  q.kind === "reminder" && purchase[q.language] ? { ...q, says: purchase[q.language]! } : q,
+);

@@ -1,5 +1,5 @@
 import { JsonFile } from "../store.ts";
-import type { Place } from "./placenames.ts";
+import { type Place, sameState as sameIndianState } from "./placenames.ts";
 import { sound } from "./sound.ts";
 import type { StartPage } from "./trains.ts";
 
@@ -122,6 +122,73 @@ export async function centreOf(
   return point;
 }
 
+/** Resolve only a same-state settlement for weather. A postal centroid may be
+ * used for a clearly named area forecast, never as a village or a hospital. */
+export async function weatherCentre(
+  place: Place,
+  ask: Ask = askMap,
+  signal?: AbortSignal,
+): Promise<(Point & { postalArea?: true }) | null> {
+  const town = townOf(place.name);
+  if (!place.state || !town) return null;
+  const nameKey = (name: string) =>
+    sound(
+      name
+        .toLowerCase()
+        .replace(/our$/, "oor")
+        .replace(/iar(i|y)$/, "yar$1"),
+    );
+  const aliases = new Set([town, town.replace(/wa$/i, "va").replace(/^w/i, "V").replace(/oor$/i, "our")]);
+  const search = async (query: string, pin = false) => {
+    const rows = await ask(
+      {
+        q: [query, place.state, "India"].join(", "),
+        addressdetails: "1",
+        countrycodes: "in",
+        limit: "8",
+        ...(pin ? {} : { featureType: "settlement" }),
+      },
+      signal,
+    );
+    const found = rows.filter(
+      (row) =>
+        sameIndianState(place.state, row.address?.state ?? "") &&
+        pointOf(row) &&
+        (pin
+          ? row.type === "postcode" && row.address?.postcode === place.pincode
+          : ["city", "town", "village", "suburb", "hamlet", "neighbourhood", "locality"].includes(row.type) &&
+            !!row.name &&
+            nameKey(row.name) === nameKey(town)),
+    );
+    // A district may have been split since the directory was published. The
+    // exact postal code can distinguish same-name villages across that boundary.
+    const postal = found.filter((row) => place.pincode && row.address?.postcode === place.pincode);
+    const local = found.filter(
+      (row) =>
+        !place.district ||
+        sound((row.address?.state_district ?? row.address?.county ?? "").replace(/ district$/i, "")) ===
+          sound(place.district),
+    );
+    const choices = postal.length ? postal : local.length ? local : found;
+    const [first] = choices;
+    if (!first || choices.some((row) => distanceKm(pointOf(first)!, pointOf(row)!) > FARTHEST_KM)) return null;
+    return {
+      ...pointOf(first)!,
+      district: first.address?.state_district ?? first.address?.county ?? place.district,
+      ...(pin ? { postalArea: true as const } : {}),
+    };
+  };
+  for (const name of aliases) {
+    const located = await search(name);
+    if (located) return located;
+  }
+  if (sound(place.district) === sound(town) && !sameIndianState(place.state, town)) {
+    const located = await search(town + " town");
+    if (located) return located;
+  }
+  return place.pincode && /^[1-9]\d{5}$/.test(place.pincode) ? search(place.pincode, true) : null;
+}
+
 const distanceKm = (from: Point, to: Point): number =>
   111.2 * Math.hypot(to.lat - from.lat, (to.lon - from.lon) * Math.cos(((to.lat + from.lat) * Math.PI) / 360));
 
@@ -139,6 +206,90 @@ export const isPublic = (place: Pick<Found, "name" | "extratags">): boolean => {
 
 export const asksForHospital = (goal: string): boolean =>
   /\b(hospitals?|health cent(re|er)|phc|chc|dispensary)\b/i.test(goal);
+
+/** Read an address only for a named public hospital in the requested town.
+ * Nominatim also lists nearby villages, other districts and OSM object IDs.
+ * Use the facility's own tagged address and leave all uncertain cases to review. */
+export function hospitalAnswer(text: string, place: Place, goal: string, url: string) {
+  if (
+    !asksForHospital(goal) ||
+    !/\b(?:near|nearby|nearest|closest|where|location|address|located|in)\b/i.test(goal) ||
+    /\b(?:emergency|phone|number|contact|hours|open|ambulance|specialist|directions|distance|private|availability|treatment|cost|fees?|timings?|beds?|services?|doctor|surgery|covid|icu|cancer|maternity|children)\b/i.test(
+      goal,
+    )
+  )
+    return null;
+  const match = /^https:\/\/nominatim\.openstreetmap\.org\/ui\/details\.html\?osmtype=([NWR])&osmid=([1-9]\d*)$/.exec(
+    url,
+  );
+  if (!match || !place.state || !place.district) return null;
+  const kind = match[1] === "N" ? "node" : match[1] === "W" ? "way" : "relation";
+  const lines = text
+    .split("\n")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+  const section = lines.indexOf("Address Tags");
+  const end = lines.findIndex((line, i) => i > section && /^(?:Extra Tags|Address|\+)$/.test(line));
+  if (
+    section < 1 ||
+    end <= section ||
+    !lines.includes("Type amenity:hospital") ||
+    !lines.includes("OSM " + kind + " " + match[2])
+  )
+    return null;
+  const field = (rows: string[], tag: string) => {
+    const suffix = " (" + tag + ")";
+    const hits = rows.filter((line) => line.endsWith(suffix));
+    return hits.length === 1 ? hits[0]!.slice(0, -suffix.length) : "";
+  };
+  const name = field(lines.slice(0, section), "name");
+  const address = lines.slice(section + 1, end);
+  const district = field(address, "district");
+  const state = field(address, "state");
+  const full = field(address, "full");
+  // A map search can return "Samana Tahsil" for the town. Only strip the
+  // administrative suffix when the facility also names that locality.
+  const town = townOf(place.name).replace(/\s+t[ae]hsil$/i, "");
+  const localities = ["subdistrict", "city", "town"].map((tag) => field(address, tag)).filter(Boolean);
+  if (town !== townOf(place.name) && !localities.length) return null;
+  if (!name || !full || !district || !state || !town || !sameIndianState(state, place.state)) return null;
+  if (sound(district.replace(/ district$/i, "")) !== sound(place.district.replace(/ district$/i, ""))) return null;
+  // A hospital's own name must put it here. A nearby town in the map table is insufficient.
+  const named = name
+    .toLowerCase()
+    .replace(/[^a-z]+/g, " ")
+    .trim()
+    .split(" ");
+  if (!named.some((word) => sound(word) === sound(town)) || localities.some((local) => sound(local) !== sound(town)))
+    return null;
+  if (
+    !/\b(?:gov(?:ernment|t)|civil)\b/i.test(name) ||
+    !/\bhospital\b/i.test(name) ||
+    OTHER.test(name) ||
+    /\bprivate\b/i.test(text)
+  )
+    return null;
+  // Some facilities tag only their town as the full address. In that case
+  // require the map's zero-distance road immediately below this very object.
+  let addressText = full;
+  let addressQuote = full + " (full)";
+  if (sound(full) === sound(town)) {
+    const object = lines.findIndex(
+      (line, index) => index > end && line.startsWith(name + " amenity:hospital " + kind + " " + match[2] + " "),
+    );
+    const road = object < 0 ? null : /^(.+?) (highway:[a-z_]+) way \d+ \d+ 0 details$/.exec(lines[object + 1] ?? "");
+    if (!road) return null;
+    addressText = road[1]!;
+    addressQuote = addressText + " " + road[2];
+  }
+  if ([name, addressText, state, district].some((value) => value.length > 120 || /https?:|\d{7}|[<>{}]/i.test(value)))
+    return null;
+  const limit = /\b(?:nearest|closest)\b/i.test(goal) ? " I can't verify whether it is the nearest hospital." : "";
+  return {
+    answer: `OpenStreetMap lists ${name} at ${addressText}, ${town}, ${district} district, ${state}.${limit}`,
+    quotes: [name + " (name)", "Type amenity:hospital", addressQuote, district + " (district)", state + " (state)"],
+  };
+}
 
 /**
  * People use a town's local name: Gingee is Senji to everyone who lives there, and
@@ -242,7 +393,8 @@ export async function placeOnMap(
 }
 
 const FARTHEST_KM = 12;
-const kept = new JsonFile<[string, { at: number; page: StartPage }][]>(
+type HospitalPage = StartPage & { publicUnverified?: boolean };
+const kept = new JsonFile<[string, { at: number; page: HospitalPage }][]>(
   process.env.NODE_TEST_CONTEXT ? null : "hospitals.json",
 );
 const known = kept.load([]).then((entries) => new Map(entries));
@@ -252,10 +404,10 @@ export async function hospitalPage(
   goal: string,
   ask: Ask = askMap,
   signal?: AbortSignal,
-): Promise<StartPage | null> {
+): Promise<HospitalPage | null> {
   const place = { ...asked, name: townOf(asked.name) };
   const wantsPublic = /\b(gov\w*|govt|public|free|phc|chc|civil|district)\b/i.test(goal);
-  const key = `centre-v2|${wantsPublic}|${place.name}|${place.district}|${place.state}`.toLowerCase();
+  const key = `centre-v4|${wantsPublic}|${place.name}|${place.district}|${place.state}`.toLowerCase();
   const saved = (await known).get(key);
   if (ask === askMap && saved && Date.now() - saved.at < 14 * 86_400_000) return saved.page;
 
@@ -288,9 +440,12 @@ export async function hospitalPage(
   const best = fits[0] ?? unsure;
   if (!best) return null;
   const page = {
+    ...(unsure ? { publicUnverified: true } : {}),
     url: `https://nominatim.openstreetmap.org/ui/details.html?osmtype=${best.osm_type[0]!.toUpperCase()}&osmid=${best.osm_id}`,
-    note: `This is OpenStreetMap's page about "${best.name}", which plain code picked as the ${wantsPublic && !unsure ? "government " : ""}hospital near ${place.name}, ${place.state}. Finish now. Say its name, and from the Address the road if there is one, the town or village, and always the district, and the phone number if the page shows one. Do not mention distances or coordinates.${unsure ? " The map does not say whether the government runs it, so say that." : ""} Quote the name, the type "amenity:hospital" and the address lines.`,
+    note: `OpenStreetMap lists "${best.name}" near ${place.name}, ${place.state}. Give the name, road if listed, town and district. Omit phone numbers unless requested. For a requested number quote the number and its contact label together. Never infer proximity ranking, distances or coordinates.${unsure ? " The map does not say whether the government runs it, so say that." : ""} Quote the name, the type "amenity:hospital" and the address lines.`,
   };
+  page.note +=
+    " If you give a phone number, quote its entire Extra Tags line including (contact:phone) or (phone). Omit numbers you cannot quote.";
   if (ask !== askMap) return page;
   const all = await known;
   all.set(key, { at: Date.now(), page });

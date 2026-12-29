@@ -4,6 +4,18 @@ export const label = (s: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
+/** A postal district can predate the current market directory. Match both
+ * district and town, never infer an entire district moved.
+ * https://tenkasi.nic.in/public-utility/sankarankoil-municipality/ */
+export function marketDistrict(name: string, district: string, state: string) {
+  if (
+    label(state) === "tamil nadu" &&
+    label(district) === "tirunelveli" &&
+    /^sankaranko(?:v)?il$/.test(label(name).replaceAll(" ", ""))
+  )
+    return "Tenkasi";
+  return district;
+}
 /** Mandi Bhav indexes the Annamayya market under this spelling. Keep the
  * caller's display name and never generalise this to a fuzzy town match. */
 export function marketSpelling(name: string, district: string, state: string): string {

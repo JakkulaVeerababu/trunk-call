@@ -1,3 +1,4 @@
+import { shareIn } from "../turn-taking.ts";
 import { OperatorBrowser } from "./browser.ts";
 import { englishLetters } from "./letters.ts";
 import { label, mandiRow, marketSpelling, rupees, stateDate, VEGETABLE_HEADING, vegetableRow } from "./market-data.ts";
@@ -198,59 +199,123 @@ export function scopedStatePrice(result: Checked, task: Task): Checked | null {
   };
 }
 
-const vegetables = new Map([
-  ["brinjal", ["వంకాయ", "बैंगन"]],
-  ["tomato", ["టమాటా", "टमाटर"]],
-  ["onion", ["ఉల్లిపాయ", "प्याज़"]],
-  ["potato", ["బంగాళాదుంప", "आलू"]],
-  ["bhindi", ["బెండకాయ", "भिंडी"]],
-  ["cabbage", ["క్యాబేజీ", "पत्तागोभी"]],
-  ["carrot", ["క్యారెట్", "गाजर"]],
-  ["ginger", ["అల్లం", "अदरक"]],
-  ["garlic", ["వెల్లుల్లి", "लहसुन"]],
-]);
+const vegetables: Record<string, Record<string, string>> = {
+  te: {
+    brinjal: "వంకాయ",
+    tomato: "టమాటా",
+    onion: "ఉల్లిపాయ",
+    potato: "బంగాళాదుంప",
+    bhindi: "బెండకాయ",
+    cabbage: "క్యాబేజీ",
+    carrot: "క్యారెట్",
+    ginger: "అల్లం",
+    garlic: "వెల్లుల్లి",
+  },
+  hi: {
+    brinjal: "बैंगन",
+    tomato: "टमाटर",
+    onion: "प्याज़",
+    potato: "आलू",
+    bhindi: "भिंडी",
+    cabbage: "पत्तागोभी",
+    carrot: "गाजर",
+    ginger: "अदरक",
+    garlic: "लहसुन",
+  },
+  ta: { brinjal: "கத்திரிக்காய்", tomato: "தக்காளி", onion: "வெங்காயம்", potato: "உருளைக்கிழங்கு" },
+  kn: { brinjal: "ಬದನೆಕಾಯಿ", tomato: "ಟೊಮೇಟೊ", onion: "ಈರುಳ್ಳಿ", potato: "ಆಲೂಗಡ್ಡೆ" },
+  ml: { brinjal: "വഴുതനങ്ങ", tomato: "തക്കാളി", onion: "സവാള", potato: "ഉരുളക്കിഴങ്ങ്" },
+  mr: { brinjal: "वांगी", tomato: "टोमॅटो", onion: "कांदा", potato: "बटाटा" },
+  gu: { brinjal: "રીંગણ", tomato: "ટામેટાં", onion: "ડુંગળી", potato: "બટાકા" },
+  bn: { brinjal: "বেগুন", tomato: "টমেটো", onion: "পেঁয়াজ", potato: "আলু" },
+  pa: { brinjal: "ਬੈਂਗਣ", tomato: "ਟਮਾਟਰ", onion: "ਪਿਆਜ਼", potato: "ਆਲੂ" },
+  od: { brinjal: "ବାଇଗଣ", tomato: "ଟମାଟୋ", onion: "ପିଆଜ", potato: "ଆଳୁ" },
+};
 
-/** Read common verified rows directly, so a short spoken paraphrase cannot
- * silently erase the missing village price or turn retail into a mandi rate. */
+/** Read common verified rows directly. The missing local price, scope,
+ * size and any assumed location must survive even a short paraphrase. */
 export function statePriceWords(result: Checked, lang: string): string | null {
   const gap = result.priceGap;
   if (!gap || result.url !== statePage(gap.state)) return null;
   if (lang === "en") return result.answer + " Source, " + result.site + ".";
-  if ((lang !== "te" && lang !== "hi") || result.assumed) return null;
-  const te = lang === "te";
-  const crop = namesOf(gap.item)
-    .map((name) => vegetables.get(name)?.[te ? 0 : 1])
-    .find(Boolean);
+  const names = namesOf(gap.item);
+  const crop = names.map((name) => vegetables[lang]?.[name]).find(Boolean);
   const body = result.quotes.join("\n");
   const table = stateTable(body, gap.state);
   const row = table?.rows[0];
   if (!crop || !table || table.rows.length !== 1 || !row) return null;
-  // Size-specific rows and nonstandard answers keep their checked translation.
+  const bigOnion = /^(?:onion (?:big|large)|(?:big|large) onion)$/.test(stem(row.item));
+  if (!names.includes(stem(row.item)) && !bigOnion) return null;
   const shop = !/usual market price/i.test(result.answer);
-  const expected = statePriceAnswer(gap.item, body, gap.state, shop ? "retail" : "");
+  const expected = statePriceAnswer(gap.item, body, gap.state, shop ? "retail" : "", undefined, true);
   if (!expected || !result.answer.endsWith(expected.answer)) return null;
-  const place =
-    gap.local && (te ? /^[\u0c00-\u0c7f ]+$/u : /^[\u0900-\u097f ]+$/u).test(gap.local) ? gap.local : gap.place;
-  const day = new Date(table.iso).toLocaleDateString(lang + "-IN", { day: "numeric", month: "long", timeZone: "UTC" });
-  const state =
-    gap.state === "Andhra Pradesh"
-      ? te
-        ? "ఆంధ్రప్రదేశ్"
-        : "आंध्र प्रदेश"
-      : gap.state === "Telangana"
-        ? te
-          ? "తెలంగాణ"
-          : "तेलंगाना"
-        : gap.state;
+  const place = gap.local && shareIn(gap.local, lang) === 1 ? gap.local : gap.place;
+  const day = new Date(table.iso).toLocaleDateString(lang === "od" ? "or-IN" : lang + "-IN", {
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  });
+  const state = gap.state;
   const market = rupees(row.market),
     low = rupees(row.low),
     high = rupees(row.high);
-  if (te) {
-    const quote = shop ? "" : `సగటు మార్కెట్ ధర ${market}. `;
-    return `${place}లో ${crop} ధరను నిర్ధారించలేకపోయాను. Vegetable Market Price ప్రకారం ${day}న ${state} రాష్ట్రవ్యాప్తంగా కిలో ${crop} ${quote}దుకాణాల్లో ${low} నుంచి ${high} వరకు.`;
+  const assumed = result.assumed;
+  switch (lang) {
+    case "kn": {
+      const note = assumed ? `ಸ್ಥಳವನ್ನು ${assumed} ಎಂದು ತಿಳಿದುಕೊಂಡಿದ್ದೇನೆ. ` : "";
+      const quote = shop ? "" : `ಮಾರುಕಟ್ಟೆ ಬೆಲೆ ${market}. `;
+      return `${note}${place} ಸ್ಥಳೀಯ ಬೆಲೆಯನ್ನು ಖಚಿತಪಡಿಸಲು ಆಗಲಿಲ್ಲ. Vegetable Market Price ಪ್ರಕಾರ ${day} ರಂದು ${state} ರಾಜ್ಯದಲ್ಲಿ ${bigOnion ? "ದೊಡ್ಡ " : ""}${crop} ಪ್ರತಿ ಕಿಲೋಗೆ ${quote}ಚಿಲ್ಲರೆ ಬೆಲೆ ${low} ರಿಂದ ${high}.`;
+    }
+    case "pa": {
+      const note = assumed ? `ਮੈਂ ਥਾਂ ${assumed} ਸਮਝੀ ਹੈ। ` : "";
+      const quote = shop ? "" : `ਬਾਜ਼ਾਰ ਭਾਅ ${market} ਸੀ। `;
+      return `${note}${place} ਦਾ ਸਥਾਨਕ ਭਾਅ ਪੱਕਾ ਨਹੀਂ ਹੋ ਸਕਿਆ। Vegetable Market Price ਅਨੁਸਾਰ ${day} ਨੂੰ ${state} ਰਾਜ ਵਿੱਚ ${bigOnion ? "ਵੱਡੇ " : ""}${crop} ਦਾ ਪ੍ਰਤੀ ਕਿਲੋ ${quote}ਪਰਚੂਨ ਭਾਅ ${low} ਤੋਂ ${high} ਸੀ।`;
+    }
+    case "te": {
+      const area = state === "Andhra Pradesh" ? "ఆంధ్రప్రదేశ్" : state === "Telangana" ? "తెలంగాణ" : state;
+      const note = assumed ? `మీరు చెప్పిన ఊరు ${assumed} అని అర్థం చేసుకున్నాను. ` : "";
+      const quote = shop ? "" : `సగటు మార్కెట్ ధర ${market}. `;
+      return `${note}${place}లో ${crop} ధరను నిర్ధారించలేకపోయాను. Vegetable Market Price ప్రకారం ${day}న ${area} రాష్ట్రవ్యాప్తంగా కిలో ${bigOnion ? "పెద్ద " : ""}${crop} ${quote}దుకాణాల్లో ${low} నుంచి ${high} వరకు.`;
+    }
+    case "hi": {
+      const area = state === "Andhra Pradesh" ? "आंध्र प्रदेश" : state === "Telangana" ? "तेलंगाना" : state;
+      const note = assumed ? `मैंने जगह का नाम ${assumed} समझा। ` : "";
+      const quote = shop ? "" : `औसत बाज़ार भाव ${market} और `;
+      return `${note}${place} में ${crop} का स्थानीय भाव पक्का नहीं हो सका। Vegetable Market Price के अनुसार ${day} को पूरे ${area} में प्रति किलो ${bigOnion ? "बड़े " : ""}${crop} का ${quote}खुदरा भाव ${low} से ${high} था।`;
+    }
+    case "ml": {
+      const note = assumed ? `സ്ഥലം ${assumed} എന്നാണ് മനസ്സിലാക്കിയത്. ` : "";
+      const quote = shop ? "" : `സാധാരണ വിപണി വില ${market}. `;
+      return `${note}${place} എന്ന സ്ഥലത്തെ പ്രാദേശിക വില സ്ഥിരീകരിക്കാനായില്ല. Vegetable Market Price അനുസരിച്ച് ${day} ന് ${state} സംസ്ഥാനത്ത് ${bigOnion ? "വലിയ " : ""}${crop} കിലോയ്ക്ക് ${quote}ചില്ലറ വില ${low} മുതൽ ${high} വരെ.`;
+    }
+    case "bn": {
+      const note = assumed ? `জায়গাটির নাম ${assumed} বলে বুঝেছি। ` : "";
+      const quote = shop ? "" : `সাধারণ বাজারদর ${market}, `;
+      return `${note}${place} এলাকার স্থানীয় দাম নিশ্চিত করা যায়নি। Vegetable Market Price অনুযায়ী ${day} তারিখে গোটা ${state} রাজ্যে ${bigOnion ? "বড় " : ""}${crop} প্রতি কেজিতে ${quote}খুচরো দাম ${low} থেকে ${high}।`;
+    }
+    case "ta": {
+      const note = assumed ? `இடத்தை ${assumed} என்று புரிந்துகொண்டேன். ` : "";
+      const quote = shop ? "" : `வழக்கமான சந்தை விலை ${market}. `;
+      return `${note}${place} பகுதியில் உள்ளூர் விலையை உறுதிப்படுத்த முடியவில்லை. Vegetable Market Price தகவல்படி ${day} அன்று ${state} மாநிலம் முழுவதும் ${bigOnion ? "பெரிய " : ""}${crop} ஒரு கிலோவுக்கு ${quote}சில்லறை விலை ${low} முதல் ${high} வரை.`;
+    }
+    case "mr": {
+      const note = assumed ? `तुम्ही सांगितलेले ठिकाण ${assumed} असे समजले. ` : "";
+      const quote = shop ? "" : `साधारण बाजारभाव ${market} आणि `;
+      return `${note}${place} येथील स्थानिक भावाची खात्री करता आली नाही. Vegetable Market Price नुसार ${day} रोजी संपूर्ण ${state} राज्यात ${bigOnion ? "मोठा " : ""}${crop} प्रति किलो ${quote}किरकोळ भाव ${low} ते ${high} होता.`;
+    }
+    case "gu": {
+      const note = assumed ? `મેં સ્થળનું નામ ${assumed} સમજ્યું છે. ` : "";
+      const quote = shop ? "" : `સામાન્ય બજાર ભાવ ${market} અને `;
+      return `${note}${place} નો સ્થાનિક ભાવ ચકાસી શકાયો નથી. Vegetable Market Price અનુસાર ${day} ના રોજ સમગ્ર ${state} રાજ્યમાં ${bigOnion ? "મોટી " : ""}${crop} પ્રતિ કિલો ${quote}છૂટક ભાવ ${low} થી ${high} હતો.`;
+    }
+    case "od": {
+      const note = assumed ? `ମୁଁ ସ୍ଥାନର ନାମ ${assumed} ବୋଲି ବୁଝିଲି। ` : "";
+      const quote = shop ? "" : `ସାଧାରଣ ବଜାର ଦର ${market} ଓ `;
+      return `${note}${place} ର ସ୍ଥାନୀୟ ଦର ନିଶ୍ଚିତ କରିପାରିଲି ନାହିଁ। Vegetable Market Price ଅନୁସାରେ ${day} ରେ ସମଗ୍ର ${state} ରାଜ୍ୟରେ ${bigOnion ? "ବଡ଼ " : ""}${crop} କିଲୋ ପିଛା ${quote}ଖୁଚୁରା ଦର ${low} ରୁ ${high} ଥିଲା।`;
+    }
+    default:
+      return null;
   }
-  const quote = shop ? "" : `औसत बाज़ार भाव ${market} और `;
-  return `${place} में ${crop} का स्थानीय भाव पक्का नहीं हो सका। Vegetable Market Price के अनुसार ${day} को पूरे ${state} में प्रति किलो ${crop} का ${quote}खुदरा भाव ${low} से ${high} था।`;
 }
 
 /** A shop's range and what a farmer gets at a mandi are different prices. */
@@ -306,6 +371,82 @@ export function priceScopeProblem(
   return null;
 }
 
+/** A district's table names the actual selling market. Only use a unique
+ * dated quote, and keep the district and the market separate in the reply. */
+export function districtPriceAnswer(
+  text: string,
+  url: string,
+  place: Place,
+  item: string,
+  goal: string,
+  now = new Date(),
+) {
+  if (
+    !place.state ||
+    !place.district ||
+    label(place.name) !== label(place.district) ||
+    url !== "https://mandibhavindia.in/en/mandi/" + slug(place.state) + "/" + slug(place.district) ||
+    !isPriceQuestion(goal) ||
+    retail(goal) ||
+    asksAboutPast(goal) ||
+    /\b(?:and|versus|compare|or|small|large|big|green|red|white|grade|variety|organic|average|trend|tomorrow|week)\b|\d/i.test(
+      goal,
+    )
+  )
+    return null;
+  const crop = ["Onion", "Brinjal", "Tomato", "Potato"].find((name) => label(item) === label(name));
+  if (!crop || !hasWords(label(goal), label(crop))) return null;
+  const lines = text.split(/\r?\n/).map((line) => line.trim());
+  const title = lines.find((line) => label(line) === label(place.district + " Mandi Bhav Today"));
+  const heading = lines.find((line) => /^Commodity\tMarket\tVariety \/ Grade\tMin\tMax\tModal\tDate$/i.test(line));
+  const units = lines.find((line) => /^All rates in ₹\/quintal \(100 kg\)\.?$/i.test(line));
+  if (!title || !heading || !units || lines.indexOf(title) >= lines.indexOf(heading)) return null;
+  const table = lines.slice(lines.indexOf(heading) + 1, lines.indexOf(units));
+  const matches = table.filter((line) => line.split("\t")[0] === crop);
+  if (matches.length !== 1) return null;
+  const cells = matches[0]!.split("\t");
+  const market = cells[1],
+    grade = cells[2];
+  if (
+    cells.length !== 7 ||
+    !market ||
+    !grade ||
+    !/^[A-Z][a-zA-Z -]{1,42}$/.test(market) ||
+    !/^[A-Za-z][A-Za-z .·-]{0,32}$/.test(grade)
+  )
+    return null;
+  const row = mandiRow(matches[0]!);
+  if (!row) return null;
+  const age = ageInDays(row.date, now);
+  if (age === null || age < 0 || age > CURRENT_DAYS) return null;
+  const date = new Date(row.date).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  return {
+    answer:
+      crop +
+      " (" +
+      grade +
+      ") at " +
+      market +
+      " mandi in " +
+      place.district +
+      " district on " +
+      date +
+      " was " +
+      rupees(row.min) +
+      "–" +
+      rupees(row.max) +
+      " per quintal, with a modal price of " +
+      rupees(row.modal) +
+      ".",
+    quotes: [row.row, heading.replaceAll("\t", " "), title, units],
+  };
+}
+
 /** The age in days of the newest line about this crop, or null if there is none. */
 export function newestAge(pageText: string, item: string, now = new Date()): number | null {
   let newest: number | null = null;
@@ -341,7 +482,7 @@ const openPage: Open = async (url, good) => {
 };
 
 /** How long a nearer market may take when a price from further away is ready. */
-const NEARER_MS = 9000;
+const NEARER_MS = 5500;
 
 /** Opens the three pages side by side and takes the nearest one that is current, without waiting for the rest. */
 export async function currentPricePage(
@@ -454,13 +595,23 @@ export function statePriceAnswer(
   expectedState = "",
   goal = "",
   now?: Date,
+  allowLarge = false,
 ): { answer: string; quotes: string[] } | null {
   const table = stateTable(text, expectedState, now);
   if (!table || wholesale(goal)) return null;
   const { title, state, heading, day, iso } = table;
   const names = namesOf(item);
-  // Leave size-specific rows to the reader, which must identify the actual size aloud.
-  const rows = table.rows.filter((row) => names.includes(stem(row.item)));
+  // Only a general question can use the clearly labelled large-size fallback.
+  // A caller who asks for a smaller variety or a specific grade must never get it.
+  let rows = table.rows.filter((row) => names.includes(stem(row.item)));
+  if (!rows.length && allowLarge && !/\b(?:small|medium|green|pearl|shallots?|grade|variety)\b/i.test(goal)) {
+    rows = table.rows.filter((row) =>
+      names.some((name) =>
+        ["big", "large"].some((size) => [name + " " + size, size + " " + name].includes(stem(row.item))),
+      ),
+    );
+    if (rows.length === 1) item = rows[0]!.item;
+  }
   const [row] = rows;
   if (!row || rows.length !== 1) return null;
   const when = new Date(iso).toLocaleDateString("en-GB", {

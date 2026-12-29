@@ -4,7 +4,7 @@ import { forecastAnswer, forecastPage } from "./forecast.ts";
 import { rupeeValue, utterance } from "./market-turn.ts";
 import { type Comparison, type ComparisonResult, current, netKey, proceeds, type QuoteBook } from "./markets.ts";
 import { type Pickup, pickupValue, validPickup } from "./offer.ts";
-import type { Place } from "./placenames.ts";
+import { type Place, sameState } from "./placenames.ts";
 import { sound } from "./sound.ts";
 
 /** The six digits identify a public bulletin. Pickup terms come from the confirmed call, never the draft. */
@@ -336,7 +336,7 @@ function samePlace(place: Place, url: string, pinned?: Place) {
   return (
     !!simple(name) &&
     simple(name) === simple(actual.name) &&
-    simple(place.state) === simple(actual.state) &&
+    sameState(place.state, actual.state) &&
     simple(place.district) === simple(actual.district)
   );
 }
@@ -365,8 +365,9 @@ export async function briefWeather(
     const [high, low] = temperatures.replaceAll("°", "").split("/").map(Number);
     if (high === undefined || low === undefined || high < low || high > 60 || low < -70) return null;
     const match = /^Precipitation (\d+(?:\.\d+)?) ?mm$/.exec(row.quotes.at(-1)!);
-    const rain = match ? Number(match[1]) : undefined;
-    if (rain !== undefined && (!Number.isFinite(rain) || rain > 3000)) return null;
+    if (!match) return null;
+    const rain = Number(match[1]);
+    if (!Number.isFinite(rain) || rain > 3000) return null;
     return { url, quotes: row.quotes, high, low, rain };
   } finally {
     await page.browser.close();

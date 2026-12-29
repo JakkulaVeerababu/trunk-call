@@ -586,6 +586,79 @@ test("a single-day rain alert keeps the same day in the saved condition and fore
   }
 });
 
+test("a rolling rain alert corrects a fixed date in the proposal, readback and stored lookup", async () => {
+  stub = {
+    operator: () =>
+      tool("call_me_when", {
+        say: "I will check for rain on 31 December 2026.",
+        about: "rain in Bhavnagar the next day, which is 31 December 2026",
+        goal: "Will it rain in Bhavnagar, Gujarat on 31 December 2026?",
+        site_id: "villageweather",
+        search: "Bhavnagar",
+        local: "ભાવનગર",
+        test: "happens",
+        number: 0,
+      }),
+  };
+  const line = phone("Gujarati");
+  try {
+    const response = await line.listen(await line.turn("ભાવનગરમાં બીજા દિવસે વરસાદ પડવાનો હોય ત્યારે મને phone કરજો."));
+    const [saved] = line.scheduled();
+    assert.equal(saved?.about, "rain in Bhavnagar the next day");
+    assert.deepEqual(saved?.condition, { test: "happens", what: saved.about });
+    assert.equal(saved.task?.goal, "Will it rain in Bhavnagar, Gujarat tomorrow?");
+    assert.equal(saved.deadline, undefined);
+    assert.doesNotMatch(response.say, /31 December/);
+    assert.equal(response.say, "ભાવનગરમાં બીજા દિવસે વરસાદની આગાહી હશે તો હું તમને ફોન કરીશ.");
+  } finally {
+    await line.hangUp();
+  }
+});
+
+test("a Kannada rain watch confirms the forecast in Kannada even with a transliterated proposal", async () => {
+  stub = {
+    operator: () =>
+      tool("call_me_when", {
+        say: "ಐ ವಿಲ್ ಕೀಪ್ ಚೆಕ್ಕಿಂಗ್",
+        about: "rain in Shivamogga the next day",
+        goal: "Will it rain in Shivamogga the day after today?",
+        site_id: "villageweather",
+        search: "Shivamogga",
+        local: "ಶಿವಮೊಗ್ಗ",
+        test: "happens",
+        number: 0,
+      }),
+  };
+  const line = phone("Kannada");
+  try {
+    const response = await line.listen(await line.turn("Shivamogga-ದಲ್ಲಿ ಮರುದಿನ ಮಳೆ ಬರುವ ಹಾಗಿದ್ದರೆ ನನಗೆ phone ಮಾಡಿ."));
+    assert.equal(line.scheduled()[0]?.task?.goal, "Will it rain in Shivamogga tomorrow?");
+    assert.equal(response.say, "ಶಿವಮೊಗ್ಗ ಪ್ರದೇಶದಲ್ಲಿ ಮರುದಿನ ಮಳೆಯ ಮುನ್ಸೂಚನೆ ಇದ್ದರೆ ನಿಮಗೆ ಕರೆ ಮಾಡುತ್ತೇನೆ.");
+  } finally {
+    await line.hangUp();
+  }
+});
+
+test("a reminder to buy medicine does not become an instruction to take it", async () => {
+  stub = {
+    operator: () =>
+      tool("remind_me", {
+        say: "I will remind you to take medicine.",
+        about: "take medicine",
+        in_minutes: 20,
+      }),
+  };
+  const line = phone();
+  try {
+    const response = await line.listen(await line.turn("Remind me in twenty minutes to buy medicine."));
+    assert.deepEqual(line.promised(), ["buy medicine"]);
+    assert.match(response.say, /buy medicine/i);
+    assert.doesNotMatch(response.say, /take medicine/i);
+  } finally {
+    await line.hangUp();
+  }
+});
+
 test("a call when it rains is no call every morning", async () => {
   const daily = tool("call_me_daily", {
     say: "",

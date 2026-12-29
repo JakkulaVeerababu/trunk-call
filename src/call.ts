@@ -10,6 +10,8 @@ import {
   journeyTool,
   netAlertTool,
   pickupTool,
+  rainConfirmation,
+  reminderSubject,
   reviseMarketsTool,
   scheduleJourney,
   scopeRainAlert,
@@ -83,7 +85,8 @@ import { type TradeContext, tradeContext } from "./operator/negotiation.ts";
 import { comparisonNumbers, Negotiator } from "./operator/negotiation-turn.ts";
 import { advantageCondition, evaluateOffer, type Pickup, validPickup } from "./operator/offer.ts";
 import { offerAnswer, offerQuestion } from "./operator/offer-words.ts";
-import { placesNamed } from "./operator/placenames.ts";
+import { paymentRefusal, requiresRefusal } from "./operator/payment.ts";
+import { officeWords, placesNamed } from "./operator/placenames.ts";
 import {
   namedPriceAlert,
   offerModel,
@@ -123,6 +126,7 @@ import {
   mentionsSarvamEvent,
   normalizeEvent,
 } from "./operator/spoken-events.ts";
+import { marketPriceWords } from "./operator/spoken-prices.ts";
 import { twoQuestions } from "./operator/two-questions.ts";
 import { failedWords, stoppedWords } from "./operator/voice-replies.ts";
 import { CALLBACK_ONLY, phoneTime, savePhoneTime } from "./phone-time.ts";
@@ -878,6 +882,20 @@ export class Call {
     this.lastWords = Date.now();
     const answeringCompletion = this.askingCompletion;
     this.askingCompletion = false;
+    // Never queue private payment details, keep the audio for replay, or hand
+    // them to a pending confirmation, a web page or the conversation model.
+    if (requiresRefusal(words)) {
+      if (this.playing || this.voiceJobs) this.interrupt();
+      this.clip = [];
+      this.clipBytes = 0;
+      this.pending?.resolve(null);
+      this.form = false;
+      this.stopSearch(false, true);
+      this.emit({ type: "private" });
+      this.emit({ type: "caller", text: "[Private request]", ...(spoken ? { spoken } : {}) });
+      this.inCall(() => this.localReply(paymentRefusal(this.language.id)));
+      return;
+    }
     const own = new AbortController();
     if (this.extras.silent)
       this.mark = {
@@ -1462,7 +1480,7 @@ export class Call {
       !this.pending &&
       !this.task &&
       !this.extras.deliveryId &&
-      ("task" in q ? !!confirmEvent(q, words) : !!resolveCrop(q, words))
+      ("task" in q ? !!confirmEvent(q, words) : !q.market && !!resolveCrop(q, words))
     );
   }
 
@@ -1561,7 +1579,7 @@ export class Call {
     return new Listener(this.language, {
       onOpen: () => this.emit({ type: "recognition_ready" }),
       onPartial: (text) => {
-        this.emit({ type: "partial", text });
+        if (!requiresRefusal(text)) this.emit({ type: "partial", text });
         // A clear command cuts in immediately. Otherwise require two words to filter out coughs.
         if (
           (this.playing || this.voiceJobs) &&
@@ -2657,8 +2675,7 @@ export class Call {
           );
       }
       const before = this.promised;
-      const args = call.name === "call_me_when" ? scopeRainAlert(words, call.args) : call.args;
-      await this.promise(call.name, args, signal);
+      await this.promise(call.name, call.args, signal, words);
       // Now the call can end, as they wished.
       if (leaving && this.promised > before && !this.pending && !this.stale()) {
         await this.speech;
@@ -3759,7 +3776,7 @@ export class Call {
   }
 
   /** Promises to ring the caller later, or takes such a promise back. */
-  private async promise(name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<void> {
+  private async promise(name: string, args: Record<string, unknown>, signal: AbortSignal, words = ""): Promise<void> {
     const { keeper, owner } = this.extras;
     if (!keeper || !owner) return;
     const written = String(args.about ?? "")
@@ -3772,7 +3789,11 @@ export class Call {
     // A planner fallback may describe the action as "Call the caller back at 11:02".
     // A bare callback should open a conversation and ring only once.
     const justCall = name === "remind_me" && owner.kind === "phone" && !this.extras.letter && JUST_CALL.test(subject);
-    const about = justCall ? CALLBACK_ONLY : subject;
+    const isReminder = name === "remind_me" || (name === "call_me_daily" && args.what === "reminder");
+    const intended = isReminder && !this.extras.letter ? reminderSubject(words, subject) : subject;
+    let corrected = intended !== subject;
+    let confirmation: string | null = null;
+    const about = justCall ? CALLBACK_ONLY : intended;
     if (this.ended || signal.aborted) return;
     const base = { owner, language: this.language.id, about };
     let english: string;
@@ -3869,12 +3890,16 @@ export class Call {
       }
     } else {
       const request = String(args.goal ?? "").slice(0, 500);
-      const goal = await toEnglish(request, this.language).catch(() => request);
+      const translated = await toEnglish(request, this.language).catch(() => request);
       if (this.ended || signal.aborted) return;
+      const rain = scopeRainAlert(words, { test: args.test, about, goal: translated });
+      const goal = rain?.goal ?? translated;
+      const what = rain?.about ?? about;
+      corrected = what !== about || goal !== translated;
       // A watch would look every few hours for something that never happens, so an answer is searched for at once.
       const lower = this.dropOffer > Date.now() && isProduct(args.site_id, String(args.item ?? ""));
       const known = args.test === "answer" && !Number(args.number) && !lower && !!goal && !!about;
-      const condition = known ? null : alertCondition(args, about, goal);
+      const condition = known ? null : alertCondition(args, what, goal);
       // "Yes" to the question below which price is no price yet, and the model then likes to take today's.
       const today =
         condition?.test === "below" &&
@@ -3901,6 +3926,8 @@ export class Call {
             ? keeper.add({
                 ...base,
                 kind: "condition",
+                about: what,
+                ...(rain?.deadline ? { endsAt: rain.deadline, deadline: rain.deadline } : {}),
                 task: this.taskFrom(args, goal),
                 condition,
                 nextAt: Date.now() + 8000,
@@ -3909,8 +3936,10 @@ export class Call {
       english = saved
         ? known
           ? `I will look for ${about} now, and ring you with the answer. You can hang up now.`
-          : `I will keep checking, and ring you when ${about}. You can hang up now.`
+          : `I will keep checking, and ring you when ${saved.about}. You can hang up now.`
         : "I cannot take more callbacks just now.";
+      if (rain && saved?.task)
+        confirmation = rainConfirmation(this.language.id, saved.about, saved.task, !!rain.deadline);
     }
     if (saved && saved.kind === "condition" && !(await keeper.flush())) {
       keeper.cancel(saved.id, owner);
@@ -3924,12 +3953,13 @@ export class Call {
     }
     this.said = [];
     // The model's own sentence is used only if it promises exactly what was saved.
-    const line = this.extras.letter ? "" : String(args.say ?? "").trim();
+    const line = this.extras.letter || corrected ? "" : String(args.say ?? "").trim();
     // A daily call is always read back in our own words, with its exact time.
     const spoken =
-      saved && saved.kind !== "daily" && line && !(await misspoken(line, english, this.language.english))
+      (saved && confirmation) ??
+      (saved && saved.kind !== "daily" && line && !(await misspoken(line, english, this.language.english))
         ? line
-        : await inWords(english, this.language, name === "stop_waiting" ? cancelled : String(args.local ?? ""));
+        : await inWords(english, this.language, name === "stop_waiting" ? cancelled : String(args.local ?? "")));
     if (this.ended || signal.aborted) return;
     this.history.push(note(saved || name === "stop_waiting" ? `Done: ${english}` : `Not saved: ${english}`), {
       role: "assistant",
@@ -4016,7 +4046,12 @@ export class Call {
     // Use the exact calculated amounts. There is nothing for a language model to estimate.
     // Structured single-day weather and departure results already have checked
     // numbers. Read the exact English answer or use the checked translation path.
-    const scoped = result.status === "done" ? statePriceWords(result, this.language.id) : null;
+    const scoped =
+      result.status === "done"
+        ? (officeWords(result, this.language.id) ??
+          statePriceWords(result, this.language.id) ??
+          (!result.book ? marketPriceWords(result, this.language.id) : null))
+        : null;
     const localized =
       scoped ??
       (quick && result.status === "done" && !this.later.length

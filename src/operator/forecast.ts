@@ -1,7 +1,7 @@
 import { MONTHS, WEEKDAYS } from "../when.ts";
 import { OperatorBrowser } from "./browser.ts";
-import { centreOf } from "./hospitals.ts";
-import type { Place } from "./placenames.ts";
+import { weatherCentre } from "./hospitals.ts";
+import { type Place, sameState, stateName } from "./placenames.ts";
 import { sound } from "./sound.ts";
 import type { Town } from "./towns.ts";
 
@@ -29,7 +29,8 @@ export function choosePlace(links: string[], name: string, place: Place): string
         .replace(/\p{M}/gu, "")
         .replace(/\b(district|division|state)\b/gi, ""),
     );
-  const listed = links.flatMap((href) => {
+  const listed = [...new Set(links)].flatMap((href) => {
+    if (!/^(?:https:\/\/www\.yr\.no)?\/en\/forecast\/daily-table\//.test(href)) return [];
     const parts = href
       .split("/daily-table/")[1]
       ?.split(/[?#]/)[0]
@@ -45,11 +46,16 @@ export function choosePlace(links: string[], name: string, place: Place): string
     return [{ href, state: parts[2]!, district: parts.length > 4 ? parts[3]! : "", name: parts.at(-1)! }];
   });
   const near = listed.filter(
-    (one) => plain(one.name) === plain(name) && (!place.state || plain(one.state) === plain(place.state)),
+    (one) => plain(one.name) === plain(name) && (!place.state || sameState(one.state, place.state)),
   );
   const exact = near.filter((one) => place.district && plain(one.district) === plain(place.district));
   // Two villages of one name in a state cannot be told apart without the district.
-  return (exact[0] ?? (near.length === 1 ? near[0] : undefined))?.href ?? null;
+  if (exact.length) return exact[0]!.href;
+  if (near.length !== 1) return null;
+  const only = near[0]!;
+  if (place.district && only.district && plain(only.district + " " + place.state) !== plain(place.district))
+    return null;
+  return only.href;
 }
 
 /**
@@ -60,15 +66,14 @@ export async function forecastPage(
   place: Place,
   signal?: AbortSignal,
   launch = () => OperatorBrowser.open(),
-  locate: (place: Place) => Promise<{ lat: number; lon: number; district?: string } | null> = (one) =>
-    centreOf(one, undefined, signal),
+  locate: (place: Place) => Promise<{ lat: number; lon: number; district?: string; postalArea?: boolean } | null> = (
+    one,
+  ) => weatherCentre(one, undefined, signal),
 ): Promise<ForecastPage | null> {
   // Districts were split and renamed, so a name that is the only one in its state needs none.
   const find = async (one: Place) => {
-    const inDistrict = one.district ? await locate(one).catch(() => null) : null;
-    if (inDistrict) return { ...inDistrict, district: one.district };
-    const only = await locate({ ...one, district: "" }).catch(() => null);
-    return only && { ...only, district: (only.district ?? "").replace(/ district$/i, "") };
+    const located = await locate(one).catch(() => null);
+    return located && { ...located, district: (located.district ?? one.district).replace(/ district$/i, "") };
   };
   signal?.throwIfAborted();
   const name = place.name.replace(/\(.*?\)/g, "").trim();
@@ -78,7 +83,6 @@ export async function forecastPage(
     "Each day has its own rows. Quote the day's line, and that day's temperature and precipitation lines, each as a separate quote";
   const read = (url: string) =>
     browser.openUntil(url, (text) => /Weather forecast for/.test(text) && /\nUpdated \d/.test(text), 12_000);
-  const position = town ? Promise.resolve({ lat: town.lat, lon: town.lon, district: "" }) : find({ ...place, name });
   const browser = await launch();
   try {
     if (!town)
@@ -88,7 +92,11 @@ export async function forecastPage(
     const href = town
       ? null
       : choosePlace(await browser.linksTo("/forecast/daily-table/").catch(() => []), name, place);
-    const point = href ? null : await position;
+    const point = href
+      ? null
+      : town
+        ? { lat: town.lat, lon: town.lon, district: "", postalArea: false }
+        : await find({ ...place, name });
     if (!href && !point) throw new Error("No such place");
     signal?.throwIfAborted();
     const url = href
@@ -101,8 +109,14 @@ export async function forecastPage(
         browser,
         note: `This is the forecast for ${name}. ${quoting}, and the line with the district and state.`,
       };
-    const village = { name, district: point!.district, state: place.state };
-    const where = [name, village.district && `${village.district} district`, place.state].filter(Boolean).join(", ");
+    const village = {
+      name: point!.postalArea ? name + " postal area" : name,
+      district: point!.district,
+      state: place.state,
+    };
+    const where = [village.name, village.district && `${village.district} district`, place.state]
+      .filter(Boolean)
+      .join(", ");
     return {
       url,
       browser,
@@ -118,7 +132,7 @@ export async function forecastPage(
 
 /** The day they ask about, as the page writes it, or null when it is not one single day. */
 export function dayAsked(goal: string, now = new Date()): { day: Date; label: string } | null {
-  const words = goal.toLowerCase();
+  const words = goal.toLowerCase().replace(/\b(?:the )?day after today\b/g, "tomorrow");
   if (
     /\b(week|days|weekend|month|hours?|morning|afternoon|evening|night|tonight|now|current|currently|year|season|yesterday|warning|cyclone)\b/.test(
       words,
@@ -162,13 +176,56 @@ export function dayAsked(goal: string, now = new Date()): { day: Date; label: st
   };
 }
 
+/** A model reading the fallback view must meet the same bar as the daily reader.
+ * A blank cell is not a zero, and today's zero cannot justify a dry tomorrow. */
+export function rainProofProblem(
+  goal: string,
+  answer: string,
+  quotes: string[],
+  text: string,
+  now = new Date(),
+): string | null {
+  if (
+    !/\b(?:no (?:real )?(?:rain(?:fall)?|precipitation)|dry|zero (?:rain|precipitation)|won't rain|will not rain|(?<![\d.])0(?:\.0+)? mm)\b/i.test(
+      answer,
+    )
+  )
+    return null;
+  const day = dayAsked(goal, now);
+  if (!day) return null;
+  const label = day.label.replace("Today", WEEKDAYS[day.day.getUTCDay()]!);
+  const lines = text
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const dates = lines.flatMap((s, i) => (s === day.label || s === label ? [i] : []));
+  const quoted = quotes.join(" ").replace(/\s+/g, " ");
+  const reason =
+    "Quote the requested date and its explicit 0 mm precipitation value. A blank or trace does not mean dry.";
+  if (
+    dates.length !== 1 ||
+    (!quoted.includes(day.label) && !quoted.includes(label)) ||
+    !/Precipitation\s+0(?:\.0+)?\s?mm\b/i.test(quoted)
+  )
+    return reason;
+  const after = lines.slice(dates[0]! + 1);
+  const next = after.findIndex((s) => /^(?:(?:Today|Tonight|\w+day) \d{1,2} [A-Z][a-z]{2}\.|Updated \d)/.test(s));
+  if (next < 1) return reason;
+  const row = after.slice(0, next).join(" ");
+  return (row.match(/\bPrecipitation\b/gi) ?? []).length === 1 && /\bPrecipitation\s+0(?:\.0+)?\s?mm\b/i.test(row)
+    ? null
+    : reason;
+}
+
 /** "Populated place, Kistna District, Andhra Pradesh (India), ..." names the district, so it is said too, unless the town has the same name. */
 function placeLine(name: string, line: string): string {
   const parts = line.replace(/ \(India\).*$/, "").split(", ");
   const district = parts.length > 2 ? parts.at(-2)!.replace(/ district$/i, "") : "";
-  return [name, district && sound(district) !== sound(name) ? `${district} district` : "", parts.at(-1)!]
+  return [name, district && sound(district) !== sound(name) ? `${district} district` : "", stateName(parts.at(-1)!)]
     .filter(Boolean)
-    .join(", ");
+    .join(", ")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "");
 }
 
 /** Rain and temperature of one day, word for word from the page. "village" is given when the page was opened by position. Null leaves the question to the operator. */
@@ -186,10 +243,16 @@ export function forecastAnswer(
     .map((line) => line.replace(/\s+/g, " ").trim())
     .filter(Boolean);
   const where = lines.findIndex((line) => /\(India\), elevation -?\d+ m$/.test(line));
-  const start = lines.findIndex(
-    (line) => line === asked.label || line === asked.label.replace("Today", WEEKDAYS[asked.day.getUTCDay()]!),
-  );
-  if ((where < 1 && !village) || start < 0 || start < where) return null;
+  const requested = (line: string) =>
+    line === asked.label || line === asked.label.replace("Today", WEEKDAYS[asked.day.getUTCDay()]!);
+  const start = lines.findIndex(requested);
+  if ((where < 1 && !village) || start < 0 || start < where || lines.findLastIndex(requested) !== start) return null;
+  // A redirected coordinate page must never silently change the named place.
+  if (village && lines.some((line) => /\([^)]+\), elevation -?\d+ m$/.test(line))) {
+    if (where < 1 || sound(lines[where - 1]!) !== sound(village.name)) return null;
+    const state = lines[where]!.split(" (India)")[0]!.split(", ").at(-1)!;
+    if (!sameState(village.state, state)) return null;
+  }
   const isDay = (line: string) =>
     /^(Today|Tonight|Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday) \d{1,2} [A-Z][a-z]{2}\.$/.test(line) ||
     /^Updated \d/.test(line);
@@ -197,25 +260,26 @@ export function forecastAnswer(
   const next = after.findIndex(isDay);
   if (next < 1) return null;
   const block = after.slice(0, next);
-  const heat = /^(-?\d+)°\/(-?\d+)°$/.exec(block[block.indexOf("Maximum minimum temperature:") + 1] ?? "");
-  if (!heat) return null;
+  const heatAt = block.indexOf("Maximum minimum temperature:");
+  const heat = /^(-?\d+)°\/(-?\d+)°$/.exec(block[heatAt + 1] ?? "");
+  if (
+    heatAt < 0 ||
+    heatAt !== block.lastIndexOf("Maximum minimum temperature:") ||
+    !heat ||
+    Number(heat[1]) < Number(heat[2])
+  )
+    return null;
   const rainAt = block.indexOf("Precipitation");
   const rain = rainAt < 0 ? null : /^(\d+(?:\.\d+)?) ?mm$/.exec(block[rainAt + 1] ?? "");
-  if (rainAt >= 0 && !rain) return null;
+  if (!rain || rainAt !== block.lastIndexOf("Precipitation") || Number(rain[1]) > 3000) return null;
   const place =
     where < 1
       ? `${village!.name}, ${village!.district ? `${village!.district} district, ` : ""}${village!.state}`
       : placeLine(lines[where - 1]!, lines[where]!);
   const date = `${WEEKDAYS[asked.day.getUTCDay()]}, ${asked.day.getUTCDate()} ${MONTHS[asked.day.getUTCMonth()]}`;
-  const amount = rain ? Number(rain[1]) : 0;
-  const wet = amount > 0 ? `${rain![1]} mm of rain is expected` : "no rain is expected";
+  const wet = Number(rain[1]) > 0 ? `${rain[1]} mm of rain is expected` : "no rain is expected";
   return {
     answer: `On ${date}, ${wet} in ${place}. The temperature will be between ${heat[2]} and ${heat[1]} degrees.`,
-    quotes: [
-      ...(where < 1 ? [] : [lines[where]!]),
-      lines[start]!,
-      heat[0],
-      ...(rain ? [`Precipitation ${block[rainAt + 1]}`] : []),
-    ],
+    quotes: [...(where < 1 ? [] : [lines[where]!]), lines[start]!, heat[0], `Precipitation ${block[rainAt + 1]}`],
   };
 }

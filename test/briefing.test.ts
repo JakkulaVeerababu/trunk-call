@@ -276,6 +276,9 @@ test("read only today's forecast on the selected page and always close it", asyn
   assert.equal(found?.high, 26);
   assert.equal(await read(yr + "/other", text), null);
   assert.equal(await read(yr, text.replace("1.8mm", "—")), null);
+  assert.equal(await read(yr, text.replace("Precipitation\n1.8mm\n", "")), null);
+  assert.equal((await read(yr, text.replace("1.8mm", "0mm")))?.rain, 0);
+  assert.equal(await read(yr, text.replace("Monday 28", "Today 27")), null);
   assert.equal(await read(yr, text.replace("Today 27", "Today 26")), null);
   const wrong = yr.replace("Annamayya", "Another");
   assert.equal(
@@ -291,7 +294,7 @@ test("read only today's forecast on the selected page and always close it", asyn
     })),
     null,
   );
-  assert.equal(closes, 5);
+  assert.equal(closes, 8);
 });
 
 const day = 86_400_000;

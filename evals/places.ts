@@ -1,7 +1,7 @@
 /** Can we find small places in every state and union territory? Uses no Sarvam credits. Run: npm run eval:places */
-import { closeSharedBrowser } from "../src/operator/browser.ts";
-import { placesNamed } from "../src/operator/placenames.ts";
-import { findSite } from "../src/operator/sites.ts";
+import { closeSharedBrowser, OperatorBrowser } from "../src/operator/browser.ts";
+import { forecastAnswer, forecastPage } from "../src/operator/forecast.ts";
+import { placesNamed, sameState } from "../src/operator/placenames.ts";
 
 const PLACES: [state: string, place: string][] = [
   ["Andhra Pradesh", "Angallu"],
@@ -41,8 +41,22 @@ const PLACES: [state: string, place: string][] = [
   ["Lakshadweep", "Minicoy"],
   ["Puducherry", "Bahour"],
 ];
-const get = async (url: string) => (await fetch(url, { signal: AbortSignal.timeout(15_000) })).text();
-const weather = findSite("villageweather")!.search!;
+/** Opening a search page for a namesake in another state is not a verified forecast. */
+async function check(state: string, name: string) {
+  const offices = (await placesNamed(name, state)).filter((office) => sameState(office.state, state));
+  const post = offices.some((office) => office.pincode && /^[1-9]\d{5}$/.test(office.pincode));
+  const place = offices.length === 1 ? offices[0]! : { name, district: "", state };
+  const page = await forecastPage(place, undefined, () => OperatorBrowser.open(undefined, true));
+  if (!page) return { post, sky: false };
+  try {
+    const { url, text } = await page.browser.visibleDocument();
+    const row = forecastAnswer("rain tomorrow", text, new Date(), page.village);
+    const sky = url === page.url && !!row && !!row.quotes.at(-1)?.startsWith("Precipitation ");
+    return { post, sky };
+  } finally {
+    await page.browser.close();
+  }
+}
 const missing: string[] = [];
 let pins = 0;
 let forecasts = 0;
@@ -51,17 +65,13 @@ await Promise.all(
   Array.from({ length: 4 }, async () => {
     for (let next = queue.shift(); next; next = queue.shift()) {
       const [state, place] = next;
-      const [post, sky] = await Promise.all([
-        placesNamed(place, state).then((places) => places.length > 0),
-        get(weather(place)).then(
-          (text) => /\(India\)/.test(text),
-          () => false,
-        ),
-      ]);
+      const { post, sky } = await check(state, place);
       pins += Number(post);
       forecasts += Number(sky);
       if (!post || !sky)
-        missing.push(`${place}, ${state}:${post ? "" : " not in the post office list"}${sky ? "" : " no weather"}`);
+        missing.push(
+          `${place}, ${state}:${post ? "" : " no exact post office with a PIN in this state"}${sky ? "" : " no verified daily forecast"}`,
+        );
     }
   }),
 );

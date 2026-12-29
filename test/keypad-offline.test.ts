@@ -30,6 +30,7 @@ test("the phone keeps its eleven keys when the server is away or sends no langua
     });
     const open = async (query: string, id: string) => {
       await page.goto(origin + "/keypad.html" + query);
+      await page.locator("#retry-info:enabled").waitFor();
       const selected = page.locator('#pad [aria-checked="true"]');
       await selected.waitFor();
       assert.equal(await selected.getAttribute("data-id"), id);
@@ -57,6 +58,15 @@ test("the phone keeps its eleven keys when the server is away or sends no langua
     await open("?lang=invalid", "mr");
     if (answer === "nothing") {
       for (const { id } of LANGUAGES) await open("?lang=" + id, id);
+      await page.locator('#pad [data-id="ml"]').click();
+      await page.evaluate(() => document.fonts.ready);
+      for (const width of [320, 390, 768, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 800 });
+        const clipped = await page
+          .locator(".lcd-top, .lcd-top span, #retry-info, #pad button")
+          .evaluateAll((list) => list.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+        assert.deepEqual(clipped, [], "Keypad controls at " + width + "px");
+      }
     }
     await open("?lang=te&sample=train#tasks", "te");
     assert.match(await page.innerText("#demo-detail"), /Godavari Express/);
@@ -69,6 +79,82 @@ test("the phone keeps its eleven keys when the server is away or sends no langua
     );
     assert.equal(await page.textContent("#lcd-language"), "English");
     assert.doesNotMatch(await page.innerText("#demo-detail"), /Godavari Express/);
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+});
+
+test("retrying keypad settings keeps the draft, opens one standby line and never places a call", async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH || undefined });
+  t.after(() => browser.close());
+  for (const trigger of ["timer", "online", "button", "route"] as const) {
+    const page = await browser.newPage({ serviceWorkers: "block", viewport: { width: 360, height: 760 } });
+    const errors: string[] = [];
+    const sockets: string[] = [];
+    const sent: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.routeWebSocket("**/*", (socket) => {
+      sockets.push(new URL(socket.url()).pathname);
+      socket.onMessage((raw) => sent.push(typeof raw === "string" ? JSON.parse(raw).type : "audio"));
+    });
+    await page.clock.install();
+    await page.clock.pauseAt(new Date(Date.now() + 60_000));
+    let requests = 0;
+    const gate = Promise.withResolvers<void>();
+    const guest = trigger === "online";
+    const paused = trigger === "route";
+    await page.route("**/*", async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() !== "GET" || url.origin !== origin) {
+        errors.push("Unexpected request to " + url.pathname);
+        return route.abort();
+      }
+      if (url.pathname === "/api/info") {
+        if (++requests === 1) return route.fulfill({ status: 503 });
+        await gate.promise;
+        return route.fulfill({
+          json: {
+            ready: !guest,
+            inviteRequired: guest,
+            dailyLimitReached: paused,
+            languages: LANGUAGES,
+            sites: [{ name: "Example" }],
+          },
+        });
+      }
+      const path = fileURLToPath(new URL("../public" + url.pathname, import.meta.url));
+      return existsSync(path) ? route.fulfill({ path }) : route.fulfill({ status: 404 });
+    });
+    await page.goto(origin + "/keypad.html?lang=te#draft=Train");
+    await page.locator("#retry-info:enabled").waitFor();
+    assert.equal(await page.inputValue("#say"), "Train");
+    await page.fill("#say", "My unsent draft");
+    const reopen = () =>
+      page.evaluate(() =>
+        document.dispatchEvent(new CustomEvent("keypadroute", { detail: { lang: "ta", train: false } })),
+      );
+    const online = () => page.evaluate(() => window.dispatchEvent(new Event("online")));
+    if (trigger === "timer") await page.clock.fastForward(2100);
+    else if (trigger === "online") await online();
+    else if (trigger === "button") await page.click("#retry-info");
+    else await reopen();
+    await page.locator("#retry-info:disabled").waitFor();
+    await online();
+    await reopen();
+    gate.resolve();
+    await page.locator("#test-ring:enabled").waitFor();
+    await page.clock.fastForward(60000);
+    assert.equal(requests, 2);
+    assert.deepEqual(sockets, ["/line"]);
+    assert.deepEqual(sent, ["hello"]);
+    assert.equal(await page.textContent("#line-state"), "Callbacks on");
+    assert.equal(await page.textContent("#lcd-state"), guest ? "Preview" : paused ? "Daily limit" : "Ready");
+    assert.equal(await page.textContent("#lcd-language"), "Tamil");
+    assert.equal(await page.inputValue("#say"), "My unsent draft");
+    assert.ok(await page.isHidden("#retry-info"));
+    assert.equal(await page.isDisabled("#letter-open"), guest || paused);
+    assert.equal(await page.isDisabled("#typing button"), guest || paused);
+    assert.match((await page.textContent("#sites")) ?? "", /Example/);
     assert.deepEqual(errors, []);
     await page.close();
   }

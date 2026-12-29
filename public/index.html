@@ -18,9 +18,10 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/illustrations/mark.svg">
   <link rel="preload" as="font" href="/fonts/dm-sans.woff2" type="font/woff2" crossorigin>
-  <link rel="preload" as="image" href="/handset/still.webp" fetchpriority="high">
   <link rel="stylesheet" href="/type.css">
   <link rel="stylesheet" href="/home.css">
+  <link rel="stylesheet" href="/languages.css">
+  <link rel="stylesheet" href="/saved-calls.css">
   <link rel="stylesheet" href="/workspace.css">
   <script src="/workspace.js" type="module"></script>
   <script src="/home.js" type="module"></script>
@@ -29,8 +30,8 @@
 <svg class="symbols" aria-hidden="true">
 <symbol id="handset" viewBox="0 0 24 24"><path d="M5.2 4h3.3l1.8 4.6-2.2 1.6a12 12 0 0 0 5.7 5.7l1.6-2.2 4.6 1.8v3.3a1.7 1.7 0 0 1-1.8 1.7A15.8 15.8 0 0 1 3.5 5.8 1.7 1.7 0 0 1 5.2 4Z"/></symbol>
 <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
-<symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M7 4.6v14.8L19.5 12Z"/></symbol>
-<symbol id="pause" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></symbol>
+<symbol id="voice" viewBox="0 0 24 24"><path stroke-width="2" d="M2 11v2m4-6v10m4-14v18m4-15v12m4-10v8m4-5v2"/></symbol>
+<symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor" stroke="none"/></symbol>
 <symbol id="menu-mark" viewBox="0 0 24 24"><path d="M4 8.5h16M4 15.5h16"/></symbol>
 <symbol id="i-price" viewBox="0 0 24 24"><path d="M4 4.5h7.2L20 13.3l-6.7 6.7L4.5 11.2ZM8.2 8.2h.01"/></symbol>
 <symbol id="i-train" viewBox="0 0 24 24"><path d="M8 4h8a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3ZM5 11h14M9 14h.01M15 14h.01M8.5 17 6.5 20.5M15.5 17l2 3.5"/></symbol>
@@ -64,6 +65,12 @@
    <a href="/harvest.html">Harvest</a>
    <a href="/schemes.html">Schemes</a>
   </nav>
+  <label class="locale">
+   <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+   <span id="chosen">Telugu</span>
+   <svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg>
+   <select id="languages" aria-label="Choose a language" disabled></select>
+  </label>
   <button type="button" class="theme-switch" aria-label="Switch to light mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="sun" d="M12 7.6a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8ZM12 2.8v1.6M12 19.6v1.6M2.8 12h1.6M19.6 12h1.6M5.5 5.5l1.1 1.1M17.4 17.4l1.1 1.1M5.5 18.5l1.1-1.1M17.4 6.6l1.1-1.1"/><path class="moon" d="M19.6 14.3A8 8 0 0 1 9.7 4.4a8 8 0 1 0 9.9 9.9Z"/></svg></button>
   <a class="btn btn-light open" href="/keypad.html?lang=te">Open keypad</a>
   <button type="button" id="desk-switch" aria-label="Open the menu" aria-haspopup="dialog" aria-controls="tool-menu"><svg aria-hidden="true"><use href="#menu-mark"/></svg></button>
@@ -91,42 +98,24 @@
  <div id="callback-head"><span role="status" id="callback-status">Your callback</span><button id="callback-return" type="button">Return</button></div>
 </dialog>
 <main id="main">
- <section class="hero" aria-labelledby="headline" data-stage="ready">
-  <canvas id="field" aria-hidden="true"></canvas>
+ <section class="hero" aria-labelledby="headline">
+  <canvas id="signal-sky" aria-hidden="true"></canvas>
   <div class="scene" id="scene" aria-hidden="true"></div>
-  <div class="wrap hero-in">
-   <div class="intro">
-    <h1 id="headline">The internet,<br>one call away.</h1>
-    <p>Ask from any phone, in your own language. Confirm a callback, hang up, and we ring you with the answer.</p>
-    <div class="actions">
-     <button class="btn btn-light" id="hear" type="button" disabled><svg aria-hidden="true"><use href="#play"/></svg><svg aria-hidden="true"><use href="#pause"/></svg><span id="listen-label">Hear a call</span></button>
-     <a class="btn btn-ghost" id="go-live" href="/keypad.html?lang=te"><svg aria-hidden="true"><use href="#handset"/></svg><span>Call live</span></a>
-    </div>
-    <p id="line-copy" role="status"></p>
+  <div class="wrap intro">
+   <h1 id="headline">The internet,<br><span>one call away.</span></h1>
+   <p>Ask from any phone in one of 11 languages. Confirm a callback and we’ll ring you with the answer.</p>
+   <div class="actions">
+    <button class="btn btn-light" id="hear" type="button" disabled><svg aria-hidden="true"><use href="#voice"/></svg><svg aria-hidden="true"><use href="#stop"/></svg><span id="listen-label">Hear a call</span></button>
+    <a class="btn btn-ghost" id="go-live" href="/keypad.html?lang=te"><svg aria-hidden="true"><use href="#handset"/></svg>Call live</a>
    </div>
-   <div class="stage">
-    <img class="still" src="/handset/still.webp" width="1350" height="1890" alt="A navy keypad phone. Its keys carry the names of eleven Indian languages.">
-    <canvas id="phone" width="1350" height="1890" aria-hidden="true"></canvas>
-    <div class="lcd" id="lcd" aria-hidden="true">
-     <div class="lcd-top"><svg viewBox="0 0 18 10"><path d="M0 7h3v3H0zM5 5h3v5H5zM10 2.5h3V10h-3zM15 0h3v10h-3z"/></svg><span id="lcd-time">Trunk Call</span><svg viewBox="0 0 22 10"><path fill-rule="evenodd" d="M0 0h19v10H0zM2 2v6h15V2zM20 3h2v4h-2z"/><path d="M3.5 3.5h3v3h-3zM8 3.5h3v3H8z"/></svg></div>
-     <strong id="hello" class="names" lang="te">నమస్తే!</strong>
-     <span id="chosen">Telugu</span>
-     <div id="wave"></div>
-    </div>
-    <div class="phone-keys" role="group" aria-label="Phone. Choose a language, then press the green key.">
-     <button type="button" id="play-key" data-key="call" aria-label="Hear the selected call" disabled></button>
-     <button type="button" id="next-key" data-key="nav" aria-label="Next language" disabled></button>
-     <button type="button" id="clear-key" data-key="end" aria-label="Stop, or go back to Telugu" disabled></button>
-     <div id="languages"></div>
-    </div>
+   <p id="line-copy" role="status"></p>
+  </div>
+  <div class="voices">
+   <div id="arc" role="group" aria-label="Listen to a saved call. Use the arrow keys to browse languages."></div>
+   <div class="caption" aria-live="polite" hidden>
+    <div class="clip-head"><span id="clip-language"></span><span id="wave" aria-hidden="true"></span></div>
+    <p id="caption-words"></p><p id="caption-english"></p>
    </div>
-   <div class="cards" id="cards" aria-hidden="true">
-    <article class="card you"><div><h2>You ask</h2><p id="card-ask" lang="te">గోదావరి ఎక్స్‌ప్రెస్ విశాఖపట్నం నుంచి ఎన్ని గంటలకు బయలుదేరుతుంది?</p><span class="hum"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div></article>
-    <article class="card look"><div><h2>We read the page</h2><p class="site"><i></i><i></i><i></i><span id="card-site">etrain.info</span></p><p class="lines"><i></i><i></i><i></i></p></div></article>
-    <article class="card answer"><div><h2>The answer</h2><strong id="card-fact">5:20 PM</strong><p id="card-note">Godavari Express, platform 8</p><small>Saved call. Checked on 25 December 2026</small></div></article>
-    <article class="card back"><div><h2>We ring you back</h2><p>Trunk Call<span>is calling you</span></p><b><svg aria-hidden="true"><use href="#handset"/></svg></b><b><svg aria-hidden="true"><use href="#handset"/></svg></b></div></article>
-   </div>
-   <div class="caption sr" aria-live="polite"><p id="caption-words"></p><p id="caption-english"></p></div>
   </div>
  </section>
 
@@ -135,11 +124,11 @@
   <div class="tongues-line names"><div class="strip"><ul><li lang="hi">हिन्दी</li><li lang="te">తెలుగు</li><li lang="ta">தமிழ்</li><li lang="kn">ಕನ್ನಡ</li><li lang="ml">മലയാളം</li><li lang="en">English</li><li lang="mr">मराठी</li><li lang="gu">ગુજરાતી</li><li lang="bn">বাংলা</li><li lang="pa">ਪੰਜਾਬੀ</li><li lang="or">ଓଡ଼ିଆ</li></ul><ul aria-hidden="true"><li lang="hi">हिन्दी</li><li lang="te">తెలుగు</li><li lang="ta">தமிழ்</li><li lang="kn">ಕನ್ನಡ</li><li lang="ml">മലയാളം</li><li lang="en">English</li><li lang="mr">मराठी</li><li lang="gu">ગુજરાતી</li><li lang="bn">বাংলা</li><li lang="pa">ਪੰਜਾਬੀ</li><li lang="or">ଓଡ଼ିଆ</li></ul></div></div>
  </section>
 
- <section class="say" aria-labelledby="say-title">
+ <section class="say" id="how" aria-labelledby="say-title">
   <canvas id="letters" aria-hidden="true"></canvas>
   <div class="wrap">
-   <h2 id="say-title">The internet asks for a smartphone, an app and good English. <em>Trunk Call asks for a phone call.</em> Say it in your own words, hang up, and the answer rings you back.</h2>
-   <a class="btn btn-light" href="/keypad.html"><svg aria-hidden="true"><use href="#handset"/></svg><span>Open keypad</span></a>
+   <h2 id="say-title">A train time. Tomorrow’s rain. The price of onions at your market. <em>Just ask in your own words.</em> If the search takes time, agree to a callback and hang up.</h2>
+   <div class="try-row"><a class="btn btn-light" href="/keypad.html?lang=te#tasks">Try a one-minute callback <svg aria-hidden="true"><use href="#arrow"/></svg></a><p>Free browser demo. Keep this tab open.</p></div>
   </div>
  </section>
 
@@ -248,31 +237,10 @@
   </div>
  </section>
 
- <section class="how" id="how" aria-labelledby="how-title">
-  <h2 id="how-title" class="sr">How it works</h2>
-  <div class="film-track">
-   <div class="film-view">
-    <div class="wrap">
-     <ol>
-      <li><h3>Ask</h3><p>Say it in your own words, on the phone you already have. No app, no typing, no mobile data.</p></li>
-      <li><h3>Hang up</h3><p>If the search takes time, agree to a callback and put the phone away.</p></li>
-      <li><h3>Pick up</h3><p>The same phone rings with the answer. If we find no proof, the call may not come.</p></li>
-     </ol>
-     <div class="film-stage" aria-hidden="true">
-      <canvas width="1040" height="1300"></canvas>
-      <div class="film-lcd lcd"><strong>Listening</strong><span>in Telugu</span><div><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
-     </div>
-     <div class="film-wire" aria-hidden="true"><i></i></div>
-    </div>
-   </div>
-  </div>
-  <div class="wrap try-row"><a class="link" href="/keypad.html?lang=te#tasks">Let this browser ring you in one minute <svg aria-hidden="true"><use href="#arrow"/></svg></a></div>
- </section>
-
  <section class="asks" id="examples" aria-labelledby="asks-title">
   <div class="wrap asks-head"><h2 id="asks-title">Hear it in <span class="tint">your language.</span></h2><p>Play a saved question and read the answer. Telugu, Hindi and English have been tested the most.</p></div>
   <div class="wheel" id="wheel"><ul id="calls" aria-busy="true"></ul></div>
-  <div class="wheel-keys"><button type="button" id="wheel-back" aria-label="Previous call"><svg aria-hidden="true"><use href="#arrow"/></svg></button><p id="wheel-now" aria-live="polite"></p><button type="button" id="wheel-next" aria-label="Next call"><svg aria-hidden="true"><use href="#arrow"/></svg></button><button type="button" id="wheel-toggle" aria-label="Pause rotation" hidden><svg aria-hidden="true"><use href="#play"/></svg><svg aria-hidden="true"><use href="#pause"/></svg></button></div>
+  <div class="wheel-keys"><button type="button" id="wheel-back" aria-label="Previous call"><svg aria-hidden="true"><use href="#arrow"/></svg></button><button id="wheel-now" type="button" aria-live="polite"></button><button type="button" id="wheel-next" aria-label="Next call"><svg aria-hidden="true"><use href="#arrow"/></svg></button></div>
   <p id="offline" class="wrap" role="status" hidden>The saved calls did not load. Check your connection and reload the page.</p>
   <audio id="audio" preload="none"></audio>
  </section>

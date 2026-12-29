@@ -19,7 +19,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-8db0ff" alt="MIT license"></a>
 </p>
 
-<a href="https://13-234-200-110.sslip.io/"><img src="docs/media/trunk-call-home.png" width="100%" alt="Trunk Call home page with a keypad phone greeting the caller in Telugu. Each key offers a different language."></a>
+<a href="https://13-234-200-110.sslip.io/"><img src="docs/media/trunk-call-home.png" width="100%" alt="Trunk Call home page with saved questions in English, Telugu and Tamil above a train crossing a river."></a>
 
 <p align="center">
   <strong>Sarvam Year-End Hackathon 2026</strong> · Stop&nbsp;Procrastinating · Team ELITE&nbsp;FORCES<br>

@@ -1,145 +1,40 @@
 import { profileForCall } from "./desk.js";
 import { routes, tools } from "./exchange.js";
-import { letterField, lightField, stillLetters } from "./fields.js";
-import corners from "./handset/film.js";
-import map from "./handset/map.js";
+import { letterField, signalSky, stillLetters } from "./fields.js";
+import { languageArc } from "./language-arc.js";
 import levels from "./levels.js";
-import { rollFilm } from "./phone-film.js";
-import { lightPhone, onto } from "./phone-light.js";
 import { inLetters, letterView, nightView, valley } from "./valley.js";
 import { turnWheel } from "./wheel.js";
 
 const byId = (id) => document.getElementById(id);
 const hero = document.querySelector(".hero"),
-  stage = document.querySelector(".stage"),
+  picker = byId("languages"),
+  rail = byId("arc"),
+  transcript = document.querySelector(".caption"),
   audio = byId("audio"),
   wave = byId("wave");
-const greetings = {
-  hi: "नमस्ते!",
-  te: "నమస్తే!",
-  ta: "வணக்கம்!",
-  kn: "ನಮಸ್ಕಾರ!",
-  ml: "നമസ്കാരം!",
-  mr: "नमस्कार!",
-  gu: "નમસ્તે!",
-  bn: "নমস্কার!",
-  pa: "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ!",
-  od: "ନମସ୍କାର!",
-  en: "Hello!",
+const topics = {
+  hi: ["price", "Onion prices in Barabanki"],
+  te: ["train", "Godavari Express from Visakhapatnam"],
+  ta: ["rain", "Tomorrow’s weather in Kalugumalai"],
+  kn: ["rain", "Tomorrow’s weather in Mulbagal"],
+  ml: ["train", "Vanchinad Express from Ernakulam"],
+  mr: ["price", "Onion prices in Lasalgaon"],
+  gu: ["train", "Gujarat Mail from Ahmedabad"],
+  bn: ["rain", "Tomorrow’s weather in Karimpur"],
+  pa: ["train", "Shan-e-Punjab from Amritsar"],
+  od: ["train", "Konark Express from Bhubaneswar"],
+  en: ["train", "Charminar Express from Hyderabad"],
 };
-const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0"];
+let arc;
 const htmlLang = (id) => (id === "od" ? "or" : id);
 const make = (tag, text = "", name = "") =>
   Object.assign(document.createElement(tag), { textContent: text, className: name });
 
-// Lay the screen and the keys onto the photograph.
-function place(button, corners) {
-  const xs = corners.map((p) => p[0]),
-    ys = corners.map((p) => p[1]);
-  const x = Math.min(...xs),
-    y = Math.min(...ys);
-  for (const [name, value] of Object.entries({ x, y, w: Math.max(...xs) - x, t: Math.max(...ys) - y }))
-    button.style.setProperty("--" + name, value);
-}
-for (const button of document.querySelectorAll("[data-key]")) place(button, map.map[button.dataset.key]);
-const screen = byId("lcd");
-function fit() {
-  const { width, height } = stage.getBoundingClientRect();
-  if (!width) return;
-  screen.style.transform = onto(
-    306,
-    200,
-    map.map.lcd.map(([x, y]) => [x * width, y * height]),
-  );
-  screen.classList.add("placed");
-}
-new ResizeObserver(fit).observe(stage);
-fit();
-
-// Each key sounds like a real one: two pure notes, one for its row and one for its column.
-let speaker;
-function press(digit) {
-  const place = "123456789*0#".indexOf(digit);
-  if (place < 0 || !window.AudioContext) return;
-  speaker ??= new AudioContext();
-  void speaker.resume();
-  const now = speaker.currentTime + 0.01,
-    volume = speaker.createGain();
-  volume.gain.setValueAtTime(0, now);
-  volume.gain.linearRampToValueAtTime(0.035, now + 0.012);
-  volume.gain.setValueAtTime(0.035, now + 0.11);
-  volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
-  volume.connect(speaker.destination);
-  for (const note of [[697, 770, 852, 941][Math.floor(place / 3)], [1209, 1336, 1477][place % 3]]) {
-    const tone = speaker.createOscillator();
-    tone.frequency.value = note;
-    tone.connect(volume);
-    tone.start(now);
-    tone.stop(now + 0.18);
-  }
-}
-
-let beam = () => {};
-let light = { choose() {}, voice() {}, calling() {}, point() {} };
-lightPhone(byId("phone"), { map })
-  .then((lit) => {
-    if (!lit) return;
-    light = lit;
-    if (calls.length) light.choose("k" + keys[current]);
-    light.calling(hero.classList.contains("on"));
-  })
-  .catch(() => {
-    // The still photograph is already on the page.
-  })
-  .finally(() => {
-    // The phone comes first. Then the light behind it goes on, and the rest of the page gets ready.
-    beam = lightField(byId("field"));
-    valley(byId("scene"));
-    void letterField(byId("letters"));
-    requestAnimationFrame(warmUp);
-  });
-if (matchMedia("(hover: hover)").matches)
-  hero.addEventListener(
-    "pointermove",
-    (event) => {
-      const x = event.clientX / innerWidth;
-      light.point(x);
-      beam(x);
-      // The phone turns a little towards the hand.
-      stage.style.setProperty("--turn", ((x - 0.5) * 7).toFixed(2) + "deg");
-      stage.style.setProperty("--nod", ((0.5 - event.clientY / innerHeight) * 4).toFixed(2) + "deg");
-    },
-    { passive: true },
-  );
-hero.addEventListener("pointerleave", () => stage.removeAttribute("style"));
-
-// A browser prepares each kind of drawing the first time it meets it, and that would be felt while scrolling.
-// So every section passes through the window once while the page opens, far too small and faint to be seen.
-const sections = [...document.querySelectorAll(".tongues, .say, .try, .tools, .board, .asks, .base")];
-let warming = [];
-function cool() {
-  removeEventListener("scroll", cool);
-  document.body.classList.remove("warming");
-  for (const section of sections) section.classList.remove("warm");
-  warming = [];
-}
-// One section after the other, so the page never stops for long.
-function warmNext() {
-  document.querySelector(".warm")?.classList.remove("warm");
-  const section = warming.shift();
-  if (!section) return cool();
-  section.style.setProperty("--up", -section.offsetTop + "px");
-  section.classList.add("warm");
-  setTimeout(() => requestAnimationFrame(warmNext), 90);
-}
-function warmUp() {
-  if (scrollY > 4) return;
-  // The languages are already in view, so they never leave their place.
-  warming = sections.filter((section) => !section.matches(".tongues"));
-  document.body.classList.add("warming");
-  addEventListener("scroll", cool, { passive: true });
-  warmNext();
-}
+valley(byId("scene"));
+void signalSky(byId("signal-sky"));
+void letterField(byId("letters"));
+const sections = document.querySelectorAll(".tongues, .say, .try, .tools, .board, .asks, .base");
 // What nobody can see does not move.
 const awake = new IntersectionObserver(
   (entries) => {
@@ -172,17 +67,6 @@ document.addEventListener("keydown", (event) => {
     key.focus();
   }
 });
-
-// Three steps become a film where motion is welcome. Everywhere else they stay a list.
-const how = document.querySelector(".how");
-if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-  how.classList.add("rolling");
-  try {
-    if (!rollFilm(how, { corners })) how.classList.remove("rolling");
-  } catch {
-    how.classList.remove("rolling");
-  }
-}
 
 tools(grid, byId("show"));
 routes(byId("exchange"));
@@ -265,24 +149,6 @@ for (const [index, [canvas, paint]] of [
   near.observe(canvas.parentElement);
 }
 
-// The four cards around the phone tell one call, one card at a time.
-const cards = [...document.querySelectorAll(".card")];
-let moment = 0,
-  round;
-function tell(index) {
-  moment = index;
-  for (const [i, card] of cards.entries()) card.classList.toggle("lit", i === index);
-}
-function pass() {
-  clearInterval(round);
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  round = setInterval(() => {
-    if (!document.hidden && scrollY < innerHeight && !hero.classList.contains("on")) tell((moment + 1) % cards.length);
-  }, 2400);
-}
-tell(2);
-pass();
-
 const caption = byId("wheel-now");
 function showLanguage(item) {
   caption.textContent = `${item.native === item.language ? "" : item.native + " · "}${item.language}`;
@@ -290,7 +156,6 @@ function showLanguage(item) {
 const wheel = turnWheel(byId("wheel"), {
   back: byId("wheel-back"),
   next: byId("wheel-next"),
-  toggle: byId("wheel-toggle"),
   caption,
   preview: (place) => showLanguage(calls[order[place]]),
   turned: (place) => choose(order[place], true, false),
@@ -313,7 +178,6 @@ const facts = {
   od: ["11:55 PM", "Konark Express, platform 3"],
   en: ["6:00 PM", "Charminar Express, platform 5"],
 };
-const host = (item) => new URL(item.url).hostname.replace("www.", "");
 function choose(index, explicit = true, turn = true) {
   if (!calls.length) return;
   if (explicit && playing) stop();
@@ -321,11 +185,9 @@ function choose(index, explicit = true, turn = true) {
   const item = calls[index];
   if (turn) wheel.go(order.indexOf(index), false);
   showLanguage(item);
-  byId("card-ask").lang = htmlLang(item.id);
-  byId("card-ask").textContent = item.says;
-  byId("card-site").textContent = host(item);
-  [byId("card-fact").textContent, byId("card-note").textContent] = facts[item.id];
-  rest();
+  picker.value = item.id;
+  byId("chosen").textContent = item.language;
+  arc.center(order.indexOf(index));
   byId("listen-label").textContent = item.id === "te" ? "Hear a call" : "Hear " + item.language;
   const target = "/keypad.html?lang=" + encodeURIComponent(item.id);
   for (const link of [
@@ -336,21 +198,13 @@ function choose(index, explicit = true, turn = true) {
   ])
     link.href = target;
   document.querySelector(".try-row a").href = target + "#tasks";
-  for (const [i, key] of [...byId("languages").children].entries())
-    key.setAttribute("aria-pressed", String(i === index));
-  light.choose("k" + keys[index]);
 }
-function say(text, note, lang = "en") {
-  const hello = byId("hello");
-  hello.lang = lang;
-  hello.textContent = text;
-  hello.classList.toggle("small", text.length > 11);
-  byId("chosen").textContent = note;
-}
-const rest = () => say(greetings[calls[current].id], calls[current].language, htmlLang(calls[current].id));
+picker.addEventListener("change", () => {
+  const index = calls.findIndex((item) => item.id === picker.value);
+  if (index >= 0) choose(index);
+});
 
-// One player for the whole page. The loudness of each saved voice was measured once, and it drives the light.
-// The saved spoken reply belongs only to the Telugu train question.
+// The Telugu train example also includes a saved spoken reply.
 const replyLevels = [
   69, 90, 90, 85, 78, 90, 74, 64, 21, 33, 98, 97, 100, 86, 37, 84, 67, 30, 20, 60, 90, 73, 69, 79, 76, 66, 71, 85, 79,
   63, 77, 76, 71, 76, 83, 79, 71, 68, 68, 85, 77, 58, 62, 30, 8, 88, 95, 93, 67, 80, 82, 70, 83, 80, 80, 66, 61, 70, 61,
@@ -363,15 +217,12 @@ const question = (item) =>
   item.want;
 function follow() {
   if (!playing || audio.paused) return;
-  const list = playing.levels,
-    part = audio.duration ? audio.currentTime / audio.duration : 0;
-  light.voice(list[Math.min(list.length - 1, Math.floor(part * list.length))] / 100);
+  const part = audio.duration ? audio.currentTime / audio.duration : 0;
   for (const [i, bar] of [...wave.children].entries()) bar.classList.toggle("heard", i / wave.children.length <= part);
   playing.row?.style.setProperty("--part", part);
   frame = requestAnimationFrame(follow);
 }
 function clip(name, list) {
-  playing.levels = list;
   wave.replaceChildren(
     ...Array.from({ length: 34 }, (_, i) => {
       const bar = make("i");
@@ -399,20 +250,23 @@ function stop() {
   audio.removeAttribute("src");
   audio.load();
   hero.classList.remove("on");
-  pass();
+  rail.hidden = false;
+  transcript.hidden = true;
   for (const row of document.querySelectorAll("#calls .playing")) row.classList.remove("playing");
-  light.calling(false);
   if (calls.length) {
-    rest();
     byId("listen-label").textContent = calls[current].id === "te" ? "Hear a call" : "Hear " + calls[current].language;
   }
 }
 async function play(index, row = null) {
   stop();
+  if (byId("line-copy").dataset.audioError) {
+    byId("line-copy").textContent = "";
+    delete byId("line-copy").dataset.audioError;
+  }
   const item = calls[index],
-    mine = { row, levels: levels[item.id] };
+    mine = { row };
   playing = mine;
-  wheel.playback(true, Boolean(row));
+  wheel.playback(true);
   const words = byId("caption-words"),
     english = byId("caption-english");
   const problem = row?.querySelector(".problem");
@@ -420,26 +274,25 @@ async function play(index, row = null) {
   if (row) row.classList.add("playing", "open-call");
   else {
     hero.classList.add("on");
-    tell(0);
-    light.calling(true);
+    if (rail.contains(document.activeElement)) byId("hear").focus({ preventScroll: true });
+    rail.hidden = true;
+    transcript.hidden = false;
+    byId("clip-language").textContent = item.language + " · Saved question";
     byId("listen-label").textContent = "Stop";
     words.lang = htmlLang(item.id);
     words.textContent = item.says;
     english.textContent = item.id === "en" ? "" : question(item);
-    say("Asking", "in " + item.language);
   }
   try {
     await clip(item.id, levels[item.id]);
     if (playing !== mine) return;
     if (!row) {
-      say("Found it", "on " + host(item));
-      tell(2);
+      byId("clip-language").textContent = item.language + " · Saved answer";
       words.lang = "en";
       words.textContent = item.answer;
-      english.textContent = "Checked on 25 December 2026.";
+      english.textContent = "Checked on 25 December 2026 at " + item.site + ".";
     }
     if (item.id === "te" && item.ix === 14) {
-      if (!row) say("5:20 PM", "Platform 8, every day");
       await clip("train-reply", replyLevels);
     } else if (!row) await new Promise((resolve) => setTimeout(resolve, 6500));
     if (playing === mine) stop();
@@ -447,29 +300,17 @@ async function play(index, row = null) {
     if (playing !== mine) return;
     stop();
     if (problem) problem.hidden = false;
-    else byId("line-copy").textContent = "The sound did not play. Press again to retry.";
+    else {
+      byId("line-copy").dataset.audioError = "true";
+      byId("line-copy").textContent = "The sound did not play. Press again to retry.";
+    }
   }
 }
-byId("hear").onclick = () => (playing ? stop() : void play(current));
-byId("play-key").onclick = () => void play(current);
-byId("next-key").onclick = () => choose((current + 1) % calls.length);
-byId("clear-key").onclick = () => (playing ? stop() : choose(1));
+byId("hear").onclick = () => (playing && !playing.row ? stop() : void play(current));
 window.addEventListener("pagehide", stop);
 window.addEventListener("toolchange", stop);
 
-function row(item, index) {
-  const li = make("li");
-  li.dataset.sample = item.id;
-  const button = make("button", "", "ask");
-  button.type = "button";
-  const says = make("b", item.says);
-  says.lang = htmlLang(item.id);
-  const icon = make("i"),
-    gloss = make("span");
-  icon.innerHTML =
-    '<svg aria-hidden="true"><use href="#play"/></svg><svg aria-hidden="true"><use href="#pause"/></svg>';
-  gloss.append(icon, item.id === "en" ? "Hear the question" : question(item));
-  const label = make("em", item.language);
+function waveform(item) {
   const wavePath = levels[item.id]
     .map((value, i) => {
       const amplitude = Math.max(1, (14 * value) / 100);
@@ -483,7 +324,49 @@ function row(item, index) {
   const path = document.createElementNS(print.namespaceURI, "path");
   path.setAttribute("d", wavePath);
   print.append(path);
-  label.append(print);
+  return print;
+}
+
+function voiceCard(item, index) {
+  const button = make("button", "", "voice-card");
+  const [icon, description] = topics[item.id];
+  button.type = "button";
+  button.dataset.language = item.id;
+  button.setAttribute("aria-label", "Hear " + item.language + " · " + description);
+  const name = make("span", item.language, "voice-name");
+  if (item.native !== item.language) {
+    const native = make("span", item.native);
+    native.lang = htmlLang(item.id);
+    name.append(native);
+  }
+  name.append(waveform(item));
+  const sample = make("b", item.says);
+  sample.lang = htmlLang(item.id);
+  const note = make("span", "", "voice-description");
+  note.innerHTML = '<svg aria-hidden="true"><use href="#i-' + icon + '"/></svg>';
+  note.append(description);
+  button.append(name, sample, note);
+  button.onclick = () => {
+    choose(index);
+    void play(index);
+  };
+  return button;
+}
+
+function row(item, index) {
+  const li = make("li");
+  li.dataset.sample = item.id;
+  const button = make("button", "", "ask");
+  button.type = "button";
+  const says = make("b", item.says);
+  says.lang = htmlLang(item.id);
+  const icon = make("i"),
+    gloss = make("span");
+  icon.innerHTML =
+    '<svg aria-hidden="true"><use href="#voice"/></svg><svg aria-hidden="true"><use href="#stop"/></svg>';
+  gloss.append(icon, item.id === "en" ? "Hear the question" : question(item));
+  const label = make("em", item.language);
+  label.append(waveform(item));
   button.append(label, says, gloss);
   button.setAttribute("aria-expanded", "false");
   button.onclick = () => {
@@ -508,7 +391,7 @@ function row(item, index) {
   reply.append(inner);
   // The answer, with the page it came from
   const fact = make("div", "", "fact"),
-    letter = make("i", item.native[0]);
+    letter = make("i", item.native);
   letter.lang = htmlLang(item.id);
   letter.setAttribute("aria-hidden", "true");
   const source = make("p", "Checked on 25 December 2026 at ", "source"),
@@ -524,8 +407,8 @@ try {
   const response = await fetch("/samples/index.json", { signal: AbortSignal.timeout(10000) });
   if (!response.ok) throw Error();
   const { examples } = await response.json();
-  // The key labels are part of the handset artwork. Match by language even if the file is reordered.
-  const ids = Object.keys(greetings);
+  // Match by language even if the sample file is reordered.
+  const ids = Object.keys(topics);
   if (!Array.isArray(examples) || examples.length !== ids.length) throw Error("Incomplete samples");
   calls = ids.map((id) => {
     const item = examples.find((entry) => entry?.id === id);
@@ -538,23 +421,19 @@ try {
       throw Error("Invalid sample");
     return item;
   });
-  for (const [index, item] of calls.entries()) {
-    const key = make("button");
-    key.type = "button";
-    key.dataset.index = index;
-    key.setAttribute("aria-label", item.language);
-    key.onclick = () => {
-      press(keys[index]);
-      choose(index);
-    };
-    place(key, map.map["k" + keys[index]]);
-    byId("languages").append(key);
+  for (const item of calls) {
+    const label = item.native === item.language ? item.language : item.native + " · " + item.language;
+    picker.add(new Option(label, item.id));
   }
   const first = ["te", "ta", "hi"];
   order = [...calls.keys()].sort((a, b) => {
     const rank = (i) => (first.indexOf(calls[i].id) + 1 || 9) * 100 + i;
     return rank(a) - rank(b);
   });
+  arc = languageArc(
+    rail,
+    order.map((index) => voiceCard(calls[index], index)),
+  );
   wheel.fill(
     order.map((index) => row(calls[index], index)),
     order.indexOf(current),
@@ -568,13 +447,14 @@ try {
   const preferred = /^#keypad\/([a-z]{2})(?:\/train)?$/.exec(location.hash)?.[1] || profileForCall()?.language;
   const saved = calls.findIndex((item) => item.id === preferred);
   choose(saved >= 0 ? saved : current, false);
-  for (const id of ["hear", "play-key", "next-key", "clear-key"]) byId(id).disabled = false;
+  picker.disabled = byId("hear").disabled = false;
 } catch {
   calls = [];
   order = [];
   wheel.fill([]);
   byId("calls").removeAttribute("aria-busy");
-  byId("languages").replaceChildren();
+  picker.replaceChildren();
+  rail.textContent = "Saved calls are unavailable. Reload to try again.";
   byId("offline").hidden = false;
 }
 

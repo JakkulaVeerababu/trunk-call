@@ -53,7 +53,7 @@ async function home(options: { calm?: boolean; light?: boolean; width?: number; 
   return { page, errors };
 }
 
-test("the train and its reflection cross from left to right below the handset", async () => {
+test("the train and its reflection cross from left to right below the language cards", async () => {
   const { page, errors } = await home();
   for (const [width, height] of [
     [1280, 800],
@@ -71,14 +71,14 @@ test("the train and its reflection cross from left to right below the handset", 
     const layout = await page.evaluate(() => {
       const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
       return {
-        gap: box(".train").top - box("#phone").bottom,
+        gap: box(".train").top - box(".voices").bottom,
         aligned: box(".train").left === box(".mirror").left,
         facingRight: [...document.querySelectorAll(".run canvas")].every(
           (layer) => new DOMMatrix(getComputedStyle(layer).transform).a < 0,
         ),
       };
     });
-    assert.ok(layout.gap > 0, "train must clear the phone at " + width);
+    assert.ok(layout.gap > 0, "train must clear the cards at " + width);
     assert.ok(layout.aligned && layout.facingRight);
   }
   assert.deepEqual(

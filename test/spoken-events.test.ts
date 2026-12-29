@@ -133,7 +133,7 @@ test("a failed event search cannot generate names, numbers or leaderboard answer
   });
   t.after(() => call.end("test", false));
   call.heard("లేటెస్ట్ AWS హ్యాకథాన్ గురించి చెప్పు", false);
-  for (let i = 0; i < 40 && !events.some((e) => e.type === "operator" && e.result); i++) await tick();
+  await t.waitFor(() => assert.ok(events.some((e) => e.type === "operator" && e.result)), { timeout: 5000 });
   const reply = events.find((e) => e.type === "operator" && e.result);
   assert.ok(reply?.type === "operator");
   assert.match(reply.text, /హ్యాకథాన్/);

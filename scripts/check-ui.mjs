@@ -57,7 +57,7 @@ try {
   await page.goto(base.href);
   await page.waitForSelector("#hear:enabled");
   await page.evaluate(() => document.fonts.ready);
-  assert.equal(await page.locator("#languages [data-index]").count(), 11);
+  assert.equal(await page.locator("#languages option").count(), 11);
   assert.equal(await page.locator("#calls > li").count(), 11);
   for (const width of widths) {
     await page.setViewportSize({ width, height: 800 });
@@ -69,12 +69,16 @@ try {
   }
   console.log("Home, all 11 calls and the menu fit " + widths.length + " viewport widths.");
   await page.setViewportSize({ width: 320, height: 664 });
-  for (const [i, item] of examples.entries()) {
-    await page.click('#languages [data-index="' + i + '"]');
+  for (const item of examples) {
+    await page.selectOption("#languages", item.id);
     assert.equal(await page.textContent("#chosen"), item.language);
+    const card = page.locator('[data-language="' + item.id + '"]');
+    assert.equal(await card.locator("b").textContent(), item.says);
     assert.ok(
-      await page.$eval("#hello", (el) => el.scrollWidth <= el.parentElement.clientWidth - 16),
-      "greeting overflow in " + item.language,
+      await card.evaluate(
+        (node) => node.scrollWidth <= node.clientWidth + 1 && node.scrollHeight <= node.clientHeight + 1,
+      ),
+      "card overflow in " + item.language,
     );
     assert.equal(await page.getAttribute("#go-live", "href"), "/keypad.html?lang=" + item.id);
     const row = page.locator('[data-sample="' + item.id + '"]');
@@ -98,7 +102,7 @@ try {
     await row.locator(".ask i").click();
   }
   console.log("11 audio files played. 11 questions, answers and source links matched.");
-  await page.click('#languages [data-index="2"]');
+  await page.selectOption("#languages", "ta");
   enteringKeypad = true;
   await page.click("#desk-switch");
   await page.click("#catalog-keypad");

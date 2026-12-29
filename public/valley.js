@@ -104,43 +104,53 @@ export function valley(frame) {
   );
 }
 
-/** The valley as one still picture. `tall` is its height, `lift` moves it, `train` and `light` are places from 0 to 1. */
+/** Leave out the train's position to keep its layer for animation. */
 async function still(wide, high, mode, { tall, lift = 0, train, light, even }) {
   const sharp = Math.min(2, devicePixelRatio),
     view = document.createElement("canvas"),
     unit = tall / TALL;
   view.width = Math.round(wide * sharp);
   view.height = Math.round(high * sharp);
-  const pen = view.getContext("2d", { willReadFrequently: true });
+  const pen = view.getContext("2d", { willReadFrequently: train !== undefined }),
+    scene = { view };
   if (!pen) return null;
-  for await (const [name, picture, , , floor] of sheets(wide / unit, unit * sharp, mode, light, even))
-    if (name === "train") pen.drawImage(picture, view.width * train, (lift + (RAIL - floor - 1) * unit) * sharp);
-    else pen.drawImage(picture, 0, lift * sharp);
-  return view;
+  for await (const [name, picture, , , floor] of sheets(wide / unit, unit * sharp, mode, light, even)) {
+    if (name === "train") {
+      const y = Math.round((lift + (RAIL - floor - 1) * unit) * sharp);
+      if (train === undefined) Object.assign(scene, { train: picture, y });
+      else pen.drawImage(picture, view.width * train, y);
+    } else {
+      pen.drawImage(picture, 0, lift * sharp);
+      if (name === "bridge" && train === undefined) Object.assign(scene, { bridge: picture, top: lift * sharp });
+    }
+  }
+  return scene;
 }
-// Paints now, again when the page changes its width and, if asked, when it changes its mode.
-function whenChanged(canvas, paint, modes = false) {
+// Static scenes have one colour palette. The moving wordmark also adapts to the current theme.
+function whenChanged(canvas, paint, animate) {
   let made = "",
     timer;
   const again = async () => {
     const wide = canvas.clientWidth,
       high = canvas.clientHeight,
-      next = Math.round(wide / 24) + (modes ? now() : "");
+      next = `${wide}x${high}${animate ? now() : ""}`;
     if (!wide || !high || next === made) return;
     made = next;
-    const view = await paint(wide, high),
+    const scene = await paint(wide, high),
       pen = canvas.getContext("2d");
-    if (!view || !pen || made !== next) return;
+    if (!scene || !pen || made !== next) return;
+    const { view } = scene;
     canvas.width = view.width;
     canvas.height = view.height;
     pen.drawImage(view, 0, 0);
+    animate?.(scene, pen);
     canvas.classList.add("lit");
   };
   new ResizeObserver(() => {
     clearTimeout(timer);
     timer = setTimeout(again, made ? 250 : 0);
   }).observe(canvas);
-  if (modes) addEventListener("themechange", () => void again());
+  if (animate) addEventListener("themechange", () => void again());
 }
 
 /** The valley at night, under the departure board. */
@@ -153,8 +163,9 @@ export function letterView(canvas) {
   whenChanged(canvas, async (wide, high) => {
     await ready();
     const tall = Math.max(high * 1.12, 330),
-      view = await still(wide, high, "dark", { tall, lift: high - tall * 0.93, train: 0.16, light: 0.56, even: true });
-    if (!view) return null;
+      scene = await still(wide, high, "dark", { tall, lift: high - tall * 0.93, train: 0.16, light: 0.56, even: true });
+    if (!scene) return null;
+    const { view } = scene;
     const step = 7,
       sharp = view.width / wide,
       small = document.createElement("canvas"),
@@ -193,8 +204,64 @@ export function letterView(canvas) {
     pen.globalCompositeOperation = "destination-in";
     pen.fillStyle = edge;
     pen.fillRect(0, 0, wide, high);
-    return view;
+    return scene;
   });
+}
+
+// Refresh only the narrow strip containing the train. The already masked view is its own stencil.
+function crossing(canvas) {
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  let visible = false,
+    frame = 0,
+    previous = 0,
+    position = 0.08,
+    draw;
+  function schedule() {
+    cancelAnimationFrame(frame);
+    previous = 0;
+    if (visible && !document.hidden && !calm.matches && draw) frame = requestAnimationFrame(tick);
+  }
+  function tick(time) {
+    if (previous) position = (position + Math.min(80, time - previous) / 14500) % 1;
+    previous = time;
+    draw();
+    frame = requestAnimationFrame(tick);
+  }
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    schedule();
+  }).observe(canvas);
+  document.addEventListener("visibilitychange", schedule);
+  calm.addEventListener("change", schedule);
+  return ({ view, train, y, bridge, top }, pen) => {
+    if (!train || !bridge) return;
+    // Keep enough space between journeys to see the headlight enter from the left again.
+    const interval = Math.max(view.width * 1.17, train.width * 1.25);
+    const band = (picture, offset) => {
+      const strip = document.createElement("canvas");
+      strip.width = view.width;
+      strip.height = train.height;
+      strip.getContext("2d")?.drawImage(picture, 0, offset - y);
+      return strip;
+    };
+    const ground = band(view, 0),
+      arches = band(bridge, top);
+    draw = () => {
+      pen.save();
+      pen.clearRect(0, y, ground.width, train.height);
+      pen.drawImage(ground, 0, y);
+      pen.globalCompositeOperation = "source-atop";
+      pen.save();
+      pen.scale(-1, 1);
+      for (let x = (position - 1) * interval; x < ground.width; x += interval)
+        if (x + train.width > 0) pen.drawImage(train, -x - train.width, y);
+      pen.restore();
+      pen.drawImage(arches, 0, y);
+      pen.restore();
+    };
+    draw();
+    schedule();
+  };
 }
 
 /** Fills the letters of a name with the valley. */
@@ -202,18 +269,18 @@ export function inLetters(canvas, name) {
   whenChanged(
     canvas,
     async (wide, high) => {
-      await document.fonts.load('600 100px "DM Sans"').catch(() => {});
+      await ready();
       // Deep blue on a white page, bright blue on a black one
       const night = now() === "light",
         tall = high * 1.5,
-        view = await still(wide, high, night ? "dark" : "light", {
+        scene = await still(wide, high, night ? "dark" : "light", {
           tall,
           lift: high + 3 - tall,
-          train: 0.3,
           light: 0.5,
           even: true,
         });
-      if (!view) return null;
+      if (!scene) return null;
+      const { view } = scene;
       await rest();
       const pen = view.getContext("2d"),
         letters = (size) => {
@@ -227,6 +294,19 @@ export function inLetters(canvas, name) {
       pen.globalCompositeOperation = "destination-over";
       pen.fillStyle = sky;
       pen.fillRect(0, 0, view.width, view.height);
+      // Small letters fade into the hills above the arches. Draw them only once per size.
+      const pitch = Math.min(18, Math.max(9, high / 12)) * (view.width / wide);
+      pen.globalCompositeOperation = "source-over";
+      pen.fillStyle = night ? "#fff" : "#122f86";
+      pen.font = `600 ${pitch * 0.72}px "Anek Names", "DM Sans", sans-serif`;
+      for (let row = 1; row * pitch < view.height * 0.39; row++) {
+        const y = row * pitch;
+        pen.globalAlpha = 0.42 * (1 - y / (view.height * 0.39));
+        for (let x = 0; x * pitch < view.width; x++)
+          pen.fillText(ALPHABET[(row * 13 + x * 7 + ((row * x) % 11)) % ALPHABET.length], x * pitch, y);
+      }
+      pen.globalAlpha = 1;
+      pen.fillStyle = "#000";
       const trial = letters(200),
         size =
           200 *
@@ -242,8 +322,8 @@ export function inLetters(canvas, name) {
         } = letters(size);
       pen.globalCompositeOperation = "destination-in";
       pen.fillText(name, (view.width + left - right) / 2, (view.height + above - below) / 2);
-      return view;
+      return scene;
     },
-    true,
+    crossing(canvas),
   );
 }

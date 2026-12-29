@@ -21,9 +21,6 @@ async function home(
   });
   page.setDefaultTimeout(20_000);
   const errors: string[] = [];
-  const frames = new Set<number>();
-  const photographs = new Set<number>();
-  const white = new Set<string>();
   page.on("pageerror", (error) => errors.push(error.message));
   if (options.light) await page.addInitScript(() => localStorage.setItem("trunk-call-theme", "light"));
   if (options.saveData)
@@ -32,20 +29,6 @@ async function home(
     await page.addInitScript(() => {
       HTMLCanvasElement.prototype.getContext = () => null;
     });
-  await page.addInitScript(() => {
-    const notes: number[] = [];
-    Object.assign(window, { notes });
-    const make = AudioContext.prototype.createOscillator;
-    AudioContext.prototype.createOscillator = function () {
-      const tone = make.call(this);
-      const start = tone.start.bind(tone);
-      tone.start = (when?: number) => {
-        notes.push(tone.frequency.value);
-        start(when);
-      };
-      return tone;
-    };
-  });
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== origin || route.request().method() !== "GET") {
@@ -53,130 +36,68 @@ async function home(
       return route.abort();
     }
     if (url.pathname === "/api/info") return route.fulfill({ json: { ready: false } });
-    const frame = /^\/handset\/film\/(?:day\/)?(m\/)?(\d+)\.webp$/.exec(url.pathname);
-    if (/\/day/.test(url.pathname)) white.add(url.pathname);
-    if (frame) (frame[1] ? frames : photographs).add(Number(frame[2]));
+    if (url.pathname.startsWith("/handset/")) errors.push("Retired handset asset " + url.pathname);
     const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
     return route.fulfill({ path: fileURLToPath(new URL("../public/" + file, import.meta.url)) });
   });
   await page.goto(origin);
   await page.waitForSelector("#hear:enabled");
-  const roll = (part: number) =>
-    page.evaluate((p) => {
-      const box = document.querySelector(".film-track")!.getBoundingClientRect();
-      scrollTo({ top: box.top + scrollY + p * (box.height - innerHeight), behavior: "instant" });
-    }, part);
-  return { page, errors, frames, photographs, white, roll };
+  return { page, errors };
 }
 
-test("scrolling turns the three steps into a film, forwards and backwards", async (t) => {
-  const { page, errors, roll } = await home(t, {});
-  if (!(await page.locator(".how.rolling").count())) return t.skip("This computer draws no WebGL");
-  const act = (n: number) => page.locator('.how[data-act="' + n + '"]').waitFor();
-  const words = page.locator(".film-lcd strong");
-  // The old words leave before the new ones arrive, so wait until the new ones can be seen.
-  const reads = (text: RegExp) => page.locator(".how li.on").filter({ hasText: text, visible: true }).waitFor();
-  await page.evaluate(() => {
-    const watch = () => {
-      const seen = [...document.querySelectorAll(".how li")].filter((step) => {
-        const style = getComputedStyle(step);
-        return style.visibility === "visible" && Number(style.opacity) > 0.05;
-      });
-      if (seen.length > 1) document.body.dataset.twoHeadlines = "yes";
-      requestAnimationFrame(watch);
-    };
-    watch();
-  });
-  await roll(0.3);
-  await page.locator(".film-stage canvas.lit").waitFor();
-  await act(0);
-  assert.equal(await words.innerText(), "Listening");
-  await reads(/^Ask/);
-  await roll(0.65);
-  await act(1);
-  await page.waitForFunction(() => Number(document.querySelector<HTMLElement>(".film-lcd")!.style.opacity) < 0.05);
-  await reads(/^Hang up/);
-  await roll(1);
-  await act(2);
-  await page.waitForFunction(() => document.querySelector(".film-lcd strong")!.textContent === "5:20 PM");
-  await reads(/may not come/);
-  assert.equal(await page.locator(".how li.on").count(), 1);
-  await roll(0.1);
-  await act(0);
-  assert.equal(await words.innerText(), "Listening");
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-  assert.equal(await page.evaluate(() => document.body.dataset.twoHeadlines), undefined, "two headlines at once");
-  assert.deepEqual(errors, []);
-});
-
-test("the film moves on light frames and takes one large photograph only when it rests", async (t) => {
-  const { page, errors, frames, photographs, roll } = await home(t, { width: 390 });
-  if (!(await page.locator(".how.rolling").count())) return t.skip("This computer draws no WebGL");
-  await page.evaluate(() => {
-    const box = document.querySelector(".film-track")!.getBoundingClientRect();
-    scrollTo({ top: box.top + scrollY, behavior: "instant" });
-  });
-  await page.locator(".film-stage canvas.lit").waitFor();
-  photographs.clear();
-  // The page never rests for as long as this lasts, so no large picture may be asked for.
-  await page.evaluate(async () => {
-    const box = document.querySelector(".film-track")!.getBoundingClientRect(),
-      top = box.top + scrollY,
-      long = box.height - innerHeight;
-    for (let i = 1; i <= 60; i++) {
-      scrollTo({ top: top + (long * 0.5 * i) / 60, behavior: "instant" });
-      await new Promise((next) => setTimeout(next, 25));
-    }
-  });
-  assert.equal(photographs.size, 0, "large photographs while it moves");
-  const rested = page.waitForResponse((response) => /\/film\/\d+\.webp$/.test(response.url()));
-  await roll(0.5);
-  await rested;
-  assert.ok(photographs.size <= 2, photographs.size + " large photographs");
-  assert.ok(frames.size > 30, frames.size + " light frames");
-  assert.deepEqual(errors, []);
-});
-
-test("a visitor who saves data gets half of the light frames and no large photograph", async (t) => {
-  const { page, errors, frames, photographs, roll } = await home(t, { width: 390, saveData: true });
-  if (!(await page.locator(".how.rolling").count())) return t.skip("This computer draws no WebGL");
-  await roll(0.5);
-  await page.locator(".film-stage canvas.lit").waitFor();
+test("the voice arc moves left under a resting pointer and never changes the chosen language", async (t) => {
+  const { page, errors } = await home(t, {});
+  const card = page.locator('[data-language="te"]');
+  const start = (await card.boundingBox())!;
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
   await page.waitForFunction(
-    () => performance.getEntriesByType("resource").filter((r) => r.name.includes("/film/m/")).length >= 30,
+    (x) => document.querySelector('[data-language="te"]')!.getBoundingClientRect().x < x - 15,
+    start.x,
   );
-  await page.waitForTimeout(700);
-  assert.ok(frames.size <= 37, frames.size + " frames");
-  assert.equal(photographs.size, 0);
+  assert.equal(await page.inputValue("#languages"), "te");
+  assert.equal(await page.getAttribute("#audio", "src"), null);
+  assert.equal(await page.locator("#phone, .film-track, .film-stage").count(), 0);
+  assert.equal(await page.locator(".voice-card").count(), 11);
+  await card.focus();
+  await page.keyboard.press("ArrowLeft");
+  assert.equal(await page.getAttribute(".voice-card:focus", "data-language"), "en");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await page.getAttribute(".voice-card:focus", "data-language"), "ta");
+  await page.keyboard.press("Enter");
+  assert.equal(await page.inputValue("#languages"), "ta");
+  assert.equal(await page.getAttribute("#audio", "src"), "/samples/ta.mp3");
+  await page.locator("#hear").click();
+  const x = (await page.locator('[data-language="ta"]').boundingBox())!.x;
+  await page.waitForFunction(
+    (x) => document.querySelector('[data-language="ta"]')!.getBoundingClientRect().x < x - 12,
+    x,
+  );
   assert.deepEqual(errors, []);
 });
 
-for (const [name, options] of [
-  ["asks for less motion", { calm: true }],
-  ["has no WebGL", { webgl: false }],
-] as const)
-  test("a visitor who " + name + " reads the same three steps as a list", async (t) => {
-    const { page, errors, frames } = await home(t, options);
-    assert.equal(await page.locator(".how.rolling").count(), 0);
-    for (const step of ["Ask", "Hang up", "Pick up"])
-      assert.ok(await page.locator(".how h3", { hasText: step }).isVisible(), step);
-    assert.equal(frames.size, 0);
-    assert.deepEqual(errors, []);
-  });
-
-test("each language key plays the two notes of its own telephone digit", async (t) => {
-  const { page, errors } = await home(t, { calm: true });
-  const heard = () => page.evaluate(() => (window as unknown as { notes: number[] }).notes.splice(0));
-  await page.locator('#languages [aria-label="Hindi"]').click();
-  assert.deepEqual(await heard(), [697, 1209]);
-  await page.locator('#languages [aria-label="Malayalam"]').click();
-  assert.deepEqual(await heard(), [770, 1336]);
-  await page.locator('#languages [aria-label="English"]').click();
-  assert.deepEqual(await heard(), [941, 1336]);
+test("swiping the voice cards does not start a call or play a recording", async (t) => {
+  const { page, errors } = await home(t, { width: 390, calm: true });
+  const rect = (await page.locator("#arc").boundingBox())!;
+  await page.mouse.move(330, rect.y + rect.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(72, rect.y + rect.height / 2, { steps: 8 });
+  await page.mouse.up();
+  assert.equal(await page.getAttribute(".voice-card[tabindex='0']:visible", "data-language"), "ta");
+  assert.equal(await page.getAttribute("#audio", "src"), null);
+  assert.equal(await page.inputValue("#languages"), "te");
   assert.deepEqual(errors, []);
 });
 
-test("eleven languages flow from left to right without a break, also under the pointer", async (t) => {
+test("the full language picker works without canvas and on a data saving connection", async (t) => {
+  const { page, errors } = await home(t, { width: 320, light: true, webgl: false, saveData: true });
+  await page.selectOption("#languages", "ml");
+  assert.equal(await page.getAttribute("#go-live", "href"), "/keypad.html?lang=ml");
+  assert.equal(await page.locator("#languages option").count(), 11);
+  assert.deepEqual(errors, []);
+});
+
+test("eleven languages flow from right to left without a break, also under the pointer", async (t) => {
   const { page, errors } = await home(t, {});
   const row = page.locator(".tongues-line");
   await page.evaluate(() => {
@@ -189,7 +110,7 @@ test("eleven languages flow from left to right without a break, also under the p
   const before = await place();
   await page.waitForTimeout(600);
   const moved = (await place()) - before;
-  assert.ok(moved > 5, "moved " + moved);
+  assert.ok(moved < -5, "moved " + moved);
   // Both copies are the same width and one of them fills the row, so the turn from the last to the first is not seen.
   const [first, second, shown] = await page.evaluate(() => [
     ...[...document.querySelectorAll(".strip ul")].map((list) => list.getBoundingClientRect().width),
@@ -205,7 +126,7 @@ test("eleven languages flow from left to right without a break, also under the p
   await page.waitForTimeout(150);
   const under = await place();
   await page.waitForTimeout(400);
-  assert.ok((await place()) - under > 5, "it stopped under the pointer");
+  assert.ok((await place()) - under < -5, "it stopped under the pointer");
   assert.deepEqual(errors, []);
 });
 
@@ -216,27 +137,11 @@ test("without motion the eleven languages stand still in full view", async (t) =
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
 });
 
-test("the white room is downloaded only by visitors who use light mode", async (t) => {
-  const { page, errors, white, roll } = await home(t, {});
-  if (!(await page.locator("#phone.lit").count())) await page.waitForTimeout(1500);
-  if (!(await page.locator(".how.rolling").count())) return t.skip("This computer draws no WebGL");
-  await roll(0.3);
-  await page.locator(".film-stage canvas.lit").waitFor();
-  assert.equal(white.size, 0);
-  await page.locator(".topbar .theme-switch").click();
-  await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
-  await page.waitForFunction(
-    () => performance.getEntriesByType("resource").filter((r) => r.name.includes("/film/day/m/")).length > 20,
-  );
-  assert.ok(white.has("/handset/day.webp"));
-  assert.deepEqual(errors, []);
-});
-
 test("the sentence lights up as it is read and goes dark on the way back", async (t) => {
   const { page, errors } = await home(t, {});
   const lit = () => page.locator("#say-title span.read").count();
   const all = await page.locator("#say-title span").count();
-  assert.match((await page.textContent("#say-title"))!, /^The internet asks .* the answer rings you back\.$/);
+  assert.match((await page.textContent("#say-title"))!, /^A train time.*agree to a callback and hang up\.$/);
   assert.equal(await lit(), 0);
   const to = (top: number) =>
     page.evaluate((top) => {
@@ -376,56 +281,64 @@ test("the wheel turns by dragging and by keyboard, all the way round, and only t
   assert.deepEqual(errors, []);
 });
 
-test("saved calls rotate to the right without changing the caller's language or interrupting reading", async (t) => {
+test("automatic saved calls always travel left, including the wrap, with an accessible text control", async (t) => {
   const { page, errors } = await home(t, {});
-  const toggle = page.locator("#wheel-toggle");
+  assert.equal(await page.locator("#wheel-toggle").count(), 0);
+  const caption = page.locator("#wheel-now");
   const front = () => page.locator("#calls > .front").getAttribute("data-sample");
   const angle = () => page.locator("#calls").evaluate((list) => parseFloat(list.style.getPropertyValue("--angle")));
   await page.clock.install();
-  const tick = () => page.clock.fastForward(5600);
+  const tick = () => page.clock.fastForward(4800);
   await tick();
-  assert.equal(await front(), "te", "the wheel starts offscreen");
-  await page.locator("#wheel").scrollIntoViewIfNeeded();
-  await toggle.click();
-  assert.equal(await toggle.getAttribute("aria-label"), "Start rotation");
+  assert.equal(await front(), "te", "offscreen gallery waits");
+  await page.evaluate(() => document.querySelector("#wheel")!.scrollIntoView({ behavior: "instant", block: "center" }));
+  await caption.click();
+  assert.equal(await caption.getAttribute("data-running"), "false");
   await tick();
   assert.equal(await front(), "te");
-  await toggle.click();
-  assert.equal(await page.getAttribute("#wheel-now", "aria-live"), "off");
-  const start = await angle();
+  await caption.click();
+  const seen = new Set();
+  for (let i = 0; i < 11; i++) {
+    seen.add(await front());
+    const start = await angle();
+    await tick();
+    assert.ok((await angle()) < start, "rotation must always decrease");
+  }
+  assert.equal(seen.size, 11);
+  assert.equal(await front(), "te");
   await tick();
-  assert.ok((await angle()) > start, "rotate right even when wrapping from the first card to the last");
-  assert.equal(await front(), "en");
-  assert.match(await page.innerText("#wheel-now"), /English/);
-  assert.equal(await page.innerText("#chosen"), "Telugu");
+  assert.equal(await front(), "ta");
+  assert.match(await caption.innerText(), /Tamil/);
+  assert.equal(await page.inputValue("#languages"), "te");
   assert.equal(await page.getAttribute("#go-live", "href"), "/keypad.html?lang=te");
-  const play = page.locator("#calls .front .ask");
-  await play.focus();
+  await page.locator("#calls .front .ask").focus();
   await tick();
-  assert.equal(await front(), "en", "keep the focused card in place");
-  await play.press("Enter");
-  assert.equal(await page.innerText("#chosen"), "English");
-  await play.press("Enter");
-  await toggle.focus();
-  await tick();
-  assert.equal(await front(), "en", "leave the transcript open after playback");
-  assert.equal(await toggle.getAttribute("data-running"), "false");
-  await toggle.click();
+  assert.equal(await front(), "ta", "keep a keyboard-focused card in place");
+  await caption.focus();
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.locator('#wheel-toggle[data-running="false"]').waitFor();
+  await page.locator('#wheel-now[data-running="false"]').waitFor();
   await tick();
-  assert.equal(await front(), "en");
+  assert.equal(await front(), "ta");
   assert.deepEqual(errors, []);
 });
 
-test("nothing stays half prepared, and what cannot be seen does not move", async (t) => {
+test("the gallery resumes after a mouse listener stops the sample and reads the transcript", async (t) => {
   const { page, errors } = await home(t, {});
-  // The light behind the phone goes on last. From there every section passes through once and then rests.
-  await page.locator("#field.lit").waitFor();
-  await page.waitForTimeout(300);
-  await page.waitForFunction(() => !document.querySelector(".warm") && !document.body.classList.contains("warming"));
-  await page.waitForTimeout(500);
-  assert.equal(await page.locator(".warm").count(), 0);
+  await page.evaluate(() => document.querySelector("#wheel")!.scrollIntoView({ behavior: "instant", block: "center" }));
+  const sample = page.locator("#calls .front .ask");
+  await sample.click();
+  await page.locator("#calls li.playing").waitFor();
+  await page.clock.install();
+  await sample.click();
+  await page.clock.fastForward(5000);
+  assert.equal(await page.locator("#calls .front").getAttribute("data-sample"), "te");
+  await page.clock.fastForward(6600);
+  assert.equal(await page.locator("#calls .front").getAttribute("data-sample"), "ta");
+  assert.deepEqual(errors, []);
+});
+
+test("offscreen animations pause and restart as the page scrolls", async (t) => {
+  const { page, errors } = await home(t, {});
   await page.waitForFunction(() => document.querySelector(".tools")!.classList.contains("asleep"));
   await page.evaluate(() =>
     scrollTo({ top: document.querySelector<HTMLElement>(".tools")!.offsetTop, behavior: "instant" }),
@@ -435,9 +348,12 @@ test("nothing stays half prepared, and what cannot be seen does not move", async
   assert.deepEqual(errors, []);
 });
 
-test("the cards around the phone never cover its keys or the words beside it", async (t) => {
+test("language cards clear the actions and the bridge in wide and short windows", async (t) => {
   const { page, errors } = await home(t, { calm: true });
   for (const [width, height] of [
+    [320, 660],
+    [390, 844],
+    [768, 1024],
     [1024, 768],
     [1280, 720],
     [1536, 730],
@@ -445,30 +361,19 @@ test("the cards around the phone never cover its keys or the words beside it", a
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-    // A busy computer needs a moment to lay out a new size. A card that really covers a key stays there.
-    const look = () => {
-      const keys = [...document.querySelectorAll(".phone-keys button, .intro > p:first-of-type, .actions .btn")].map(
-        (key) => key.getBoundingClientRect(),
-      );
-      return [...document.querySelectorAll(".card")].flatMap((card) => {
-        const box = card.getBoundingClientRect();
-        return keys
-          .filter(
-            (key) =>
-              key.left + Math.min(20, key.width / 4) < box.right &&
-              key.right - Math.min(20, key.width / 4) > box.left &&
-              key.top < box.bottom &&
-              key.bottom > box.top,
-          )
-          .map(() => card.className);
-      });
-    };
-    let covered = await page.evaluate(look);
-    for (let i = 0; i < 30 && covered.length; i++) {
-      await page.waitForTimeout(100);
-      covered = await page.evaluate(look);
-    }
-    assert.deepEqual(covered, [], width + "x" + height);
+    const overlap = await page.evaluate(() => {
+      const frame = document.querySelector(".voices")!.getBoundingClientRect();
+      const actions = document.querySelector(".actions")!.getBoundingClientRect();
+      return [...document.querySelectorAll<HTMLElement>(".voice-card:not([hidden])")]
+        .filter((card) => {
+          const box = card.getBoundingClientRect();
+          return (
+            box.top < actions.bottom || box.bottom > frame.bottom + 18 || card.scrollHeight > card.clientHeight + 1
+          );
+        })
+        .map((card) => card.dataset.language);
+    });
+    assert.deepEqual(overlap, [], width + "x" + height);
   }
   assert.deepEqual(errors, []);
 });

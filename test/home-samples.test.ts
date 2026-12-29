@@ -63,9 +63,8 @@ test("missing or invalid saved calls leave the live link usable and recover on r
     assert.ok(await page.isDisabled("#hear"));
     assert.ok(await page.isVisible("#offline"));
     assert.match(await page.innerText("#offline"), /did not load.*reload/i);
-    assert.equal(await page.locator("#calls li, #languages button").count(), 0);
-    for (const id of ["wheel-back", "wheel-next", "play-key", "next-key", "clear-key"])
-      assert.ok(await page.isDisabled("#" + id), id);
+    assert.equal(await page.locator("#calls li, #languages option, .voice-card").count(), 0);
+    for (const id of ["wheel-back", "wheel-next", "languages"]) assert.ok(await page.isDisabled("#" + id), id);
     assert.equal(await page.getAttribute("#go-live", "href"), "/keypad.html?lang=te");
     await page.locator("#go-live").click({ trial: true });
   }
@@ -84,19 +83,19 @@ test("reordered samples stay aligned with the keys, wheel, live link and playbac
   fixture.examples = examples.toReversed();
   await page.goto(origin);
   await page.locator("#hear:enabled").waitFor();
-  const select = (id: string) => page.locator('#languages [data-index="' + ids.indexOf(id) + '"]').press("Enter");
+  const select = (id: string) => page.selectOption("#languages", id);
   const check = async (id: string) => {
     const item = examples.find((row) => row.id === id)!;
     assert.equal(await page.textContent("#chosen"), item.language);
-    assert.equal(await page.textContent("#card-ask"), item.says);
+    assert.equal(await page.textContent(`[data-language="${id}"] b`), item.says);
     assert.equal(await page.getAttribute("#calls li.front", "data-sample"), id);
-    assert.equal(await page.getAttribute('#languages [aria-pressed="true"]', "data-index"), String(ids.indexOf(id)));
+    assert.equal(await page.inputValue("#languages"), id);
     assert.equal(await page.getAttribute("#go-live", "href"), "/keypad.html?lang=" + id);
   };
   await check("te");
   await page.click("#wheel-next");
   await check("ta");
-  await page.locator('#languages [data-index="1"]').press("Enter");
+  await select("te");
   await check("te");
   for (const id of ids) {
     await select(id);
@@ -121,23 +120,27 @@ test("reordered samples stay aligned with the keys, wheel, live link and playbac
   assert.deepEqual(errors, []);
 });
 
-test("the four saved call panels stay separate and scroll within the phone page", async (t) => {
+test("every voice card shows the native question and context, including on a narrow page", async (t) => {
   const { page, errors } = await home(t);
   await page.goto(origin);
   await page.waitForSelector("#hear:enabled");
-  for (const width of [320, 390, 820]) {
+  for (const width of [280, 320, 390, 820, 1280, 1920]) {
     await page.setViewportSize({ width, height: 780 });
-    await page.locator('#languages [data-index="4"]').press("Enter");
-    const geometry = await page.evaluate(async () => {
-      await document.fonts.ready;
-      const panels = [...document.querySelectorAll(".cards .card")].map((card) => card.getBoundingClientRect());
-      return {
-        count: panels.length,
-        separate: panels.every((panel, i) => panel.width > 0 && (!i || panel.left >= panels[i - 1]!.right)),
-        overflow: document.documentElement.scrollWidth > innerWidth + 1,
-      };
-    });
-    assert.deepEqual(geometry, { count: 4, separate: true, overflow: false });
+    await page.evaluate(() => document.fonts.ready);
+    for (const { id, language, says } of examples) {
+      await page.selectOption("#languages", id);
+      const card = page.locator('[data-language="' + id + '"]');
+      assert.equal(await card.locator("b").textContent(), says);
+      assert.ok((await card.locator(".voice-name").innerText()).includes(language));
+      assert.ok((await card.locator(".voice-description").innerText()).length > 5);
+      const fits = await card.evaluate(
+        (c) =>
+          c.scrollHeight <= c.clientHeight + 1 &&
+          c.scrollWidth <= c.clientWidth + 1 &&
+          document.documentElement.scrollWidth <= innerWidth + 1,
+      );
+      assert.ok(fits, language + " at " + width);
+    }
   }
   assert.deepEqual(errors, []);
 });

@@ -1,5 +1,5 @@
 // Eleven calls on a wheel. Turn it by dragging, with the two keys, or with the arrows on a keyboard.
-export function turnWheel(wheel, { back, next, turned, toggle, caption, preview }) {
+export function turnWheel(wheel, { back, next, turned, caption, preview }) {
   const list = wheel.querySelector("ul");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let cards = [],
@@ -8,39 +8,63 @@ export function turnWheel(wheel, { back, next, turned, toggle, caption, preview 
     drag = null,
     visible = false,
     playing = false,
-    rotating = !reduced.matches,
+    paused = false,
+    pointerFocus = null,
+    progress,
     timer = 0;
   back.disabled = next.disabled = true;
   const mod = (i) => ((i % cards.length) + cards.length) % cards.length;
-  // An automatic turn only previews a card. The caller's chosen language belongs to them.
-  function schedule() {
+  function cancel() {
     clearTimeout(timer);
-    if (!toggle || !rotating || cards.length < 2 || !visible || document.hidden || drag || playing) return;
-    if (wheel.contains(document.activeElement)) return;
-    timer = setTimeout(() => {
-      if (document.hidden) return;
-      go(front - 1, false);
-      preview(front);
-    }, 5500);
+    progress?.cancel();
   }
-  function rotate(on) {
-    rotating = on;
-    if (!toggle) return;
-    toggle.hidden = cards.length < 2;
-    toggle.dataset.running = String(on);
-    toggle.title = on ? "Pause rotation" : "Start rotation";
-    toggle.setAttribute("aria-label", toggle.title);
-    caption.setAttribute("aria-live", on ? "off" : "polite");
+  // Leave keyboard focus in place. A mouse click can also leave a button focused,
+  // but it shouldn't freeze the whole gallery after a recording finishes.
+  function canAdvance() {
+    const focused = document.activeElement;
+    if (wheel.contains(focused) && (focused !== pointerFocus || focused.matches(":focus-visible"))) return false;
+    return !paused && !reduced.matches && visible && !document.hidden && !drag && !playing && cards.length > 1;
+  }
+  function schedule() {
+    cancel();
+    if (!preview || !canAdvance()) return;
+    const duration = cards[front].classList.contains("open-call") ? 11000 : 4600;
+    progress = caption.animate({ backgroundSize: ["0% 2px", "100% 2px"] }, duration);
+    timer = setTimeout(() => {
+      if (!canAdvance()) return;
+      // Advance right to left, including the final wrap. A preview never changes the caller's language.
+      go(front + 1, false);
+      preview(front);
+    }, duration);
+  }
+  function sync() {
+    if (!caption) return;
+    caption.hidden = !cards.length;
+    caption.disabled = reduced.matches || cards.length < 2;
+    const running = !paused && !caption.disabled;
+    caption.dataset.running = String(running);
+    caption.title = caption.disabled ? "" : running ? "Pause rotation" : "Start rotation";
+    caption.setAttribute("aria-live", running ? "off" : "polite");
     schedule();
   }
-  if (toggle) {
-    toggle.onclick = () => rotate(!rotating);
-    reduced.addEventListener("change", () => {
-      if (reduced.matches) rotate(false);
-    });
+  if (caption && preview) {
+    // The language label doubles as the motion control. No extra play symbol beside the audio player.
+    caption.onclick = () => {
+      paused = !paused;
+      sync();
+    };
+    reduced.addEventListener("change", sync);
     document.addEventListener("visibilitychange", schedule);
-    wheel.addEventListener("focusin", () => clearTimeout(timer));
-    wheel.addEventListener("focusout", () => queueMicrotask(schedule));
+    wheel.addEventListener("focusin", schedule);
+    wheel.addEventListener("focusout", (event) => {
+      if (event.target === pointerFocus) pointerFocus = null;
+      queueMicrotask(schedule);
+    });
+    wheel.addEventListener("keydown", () => {
+      pointerFocus = null;
+      cancel();
+    });
+    wheel.addEventListener("scroll", schedule, true);
     new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       schedule();
@@ -48,12 +72,18 @@ export function turnWheel(wheel, { back, next, turned, toggle, caption, preview 
   }
   function lay() {
     if (!cards.length) return;
+    // Place the ring before allowing a transition. Otherwise all 11 cards
+    // briefly fly out from the same point at first paint or on resize.
+    list.classList.add("placing");
     const step = 360 / cards.length,
       wide = cards[0].offsetWidth,
-      far = cards.length > 2 ? (wide / 2 + 14) / Math.tan(((step / 2) * Math.PI) / 180) : 0;
+      gap = wide > 580 ? 22 : 12,
+      far = cards.length > 2 ? (wide + gap) / (2 * Math.tan(((step / 2) * Math.PI) / 180)) : 0;
     list.style.setProperty("--far", far.toFixed(1) + "px");
     for (const [i, card] of cards.entries()) card.style.setProperty("--turn", (i * step).toFixed(3) + "deg");
     show();
+    list.getBoundingClientRect();
+    list.classList.remove("placing");
   }
   function show() {
     list.style.setProperty("--angle", (-angle).toFixed(3) + "deg");
@@ -71,6 +101,10 @@ export function turnWheel(wheel, { back, next, turned, toggle, caption, preview 
     let move = mod(index) - front;
     if (move > cards.length / 2) move -= cards.length;
     if (move < -cards.length / 2) move += cards.length;
+    if (move && cards[front].classList.contains("open-call")) {
+      cards[front].classList.remove("open-call");
+      cards[front].querySelector(".ask")?.setAttribute("aria-expanded", "false");
+    }
     front = mod(index);
     angle = Math.round(angle / (360 / cards.length) + move) * (360 / cards.length);
     show();
@@ -90,7 +124,8 @@ export function turnWheel(wheel, { back, next, turned, toggle, caption, preview 
     if (event.button || drag || cards.length < 2) return;
     const width = cards[0].offsetWidth;
     if (width) {
-      clearTimeout(timer);
+      cancel();
+      pointerFocus = event.target.closest("button, a, .reply");
       drag = { x: event.clientX, moved: 0, id: event.pointerId, width };
     }
   });
@@ -148,13 +183,11 @@ export function turnWheel(wheel, { back, next, turned, toggle, caption, preview 
       angle = rows.length ? (front * 360) / rows.length : 0;
       list.replaceChildren(...rows);
       lay();
-      rotate(rotating);
+      sync();
     },
-    playback(active, transcript = false) {
+    playback(active) {
       playing = active;
-      // An open transcript stays put even after the audio ends, until the reader restarts rotation.
-      if (transcript) rotate(false);
-      else schedule();
+      schedule();
     },
     go,
   };

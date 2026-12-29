@@ -67,7 +67,7 @@ function pickLanguage(id, explicit = false) {
       button.type = "button";
       button.lang = id === "od" ? "or" : id;
       button.textContent = question;
-      button.onclick = () => (info.offline ? draft(question) : line ? line.say(question) : startCall(question));
+      button.onclick = () => (!info.ready ? draft(question) : line ? line.say(question) : startCall(question));
       const item = document.createElement("li");
       item.append(button);
       return item;
@@ -1076,9 +1076,22 @@ $("typing").onsubmit = (event) => {
   else if (uploading) lcd("Reading", "Your letter is still being read. Ask again when it is ready.");
 };
 
-async function init() {
+// The workspace reuses this document, even after a failed first visit.
+// Retry only the public settings, never a call, upload, draft or reminder.
+let checking = false;
+let retryTimer;
+let retryDelay = 2000;
+async function connectKeypad() {
+  if (checking || !info.offline) return;
+  checking = true;
+  clearTimeout(retryTimer);
+  const retry = $("retry-info");
+  retry.disabled = true;
+  retry.textContent = "Checking…";
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5500);
   try {
-    const result = await fetch("/api/info", { cache: "no-store", signal: AbortSignal.timeout(5500) });
+    const result = await fetch("/api/info", { cache: "no-store", signal: controller.signal });
     if (!result.ok) throw new Error("Unavailable");
     const state = await result.json();
     if (
@@ -1092,12 +1105,27 @@ async function init() {
       !state.sites.every((site) => typeof site?.name === "string")
     )
       throw new Error("Incomplete keypad settings");
-    info = state;
-    if (info.dailyLimitReached) info.ready = false;
+    info = { ...state, offline: false, languages: LANGUAGES };
+    if (info.inviteRequired || info.dailyLimitReached) info.ready = false;
   } catch {
-    // Retain the local keypad. A partial response must never enable calls or uploads.
+    $("mode").textContent = "Offline";
+    $("line-state").textContent = "Offline";
+    $("task-empty").textContent = "Callbacks will reconnect automatically. Keep this tab open.";
+    $("sites").textContent = "The list of sources will appear when we reconnect.";
+    lcd("Disconnected", "Reconnecting automatically. You can still type a draft.");
+    retry.hidden = false;
+    retry.disabled = false;
+    retry.textContent = "Retry now";
+    retryTimer = setTimeout(connectKeypad, retryDelay);
+    retryDelay = Math.min(30000, retryDelay * 2);
+    return;
+  } finally {
+    clearTimeout(timeout);
+    checking = false;
   }
-  questions(draft);
+  retry.hidden = true;
+  $("line-state").textContent = "Connecting…";
+  $("task-empty").textContent = "Connecting to the callback service…";
   const guest = Boolean(info.inviteRequired);
   document.body.classList.toggle("guest", guest);
   $("tour-intro").hidden = !guest;
@@ -1114,11 +1142,31 @@ async function init() {
         : "Practice";
   if (guest) {
     $("call").textContent = "Unlock";
-    $("typing").querySelector("button").disabled = true;
+    $("typing-access").hidden = !typing;
     $("letter-open").textContent = "Letters · invitation only";
     $("slip-lang").textContent = "Preview";
+    lcd("Preview", ASKS[language][0]);
+  } else if (info.dailyLimitReached) {
+    lcd("Daily limit", "Live calls are paused for today. Try the free demo or a browser reminder.");
+  } else if (!info.ready) {
+    lcd("No line", "Live calls are unavailable. You can still test a one-minute browser reminder.");
+  } else if (["Connecting", "Disconnected"].includes($("lcd-state").textContent)) {
+    lcd("Ready", $("say").value ? "Your draft is ready. Press Say it to send." : "Press Call to speak or # to type.");
   }
+  $("typing").querySelector("button").disabled = !info.ready;
+  $("call").disabled = false;
+  $("letter-open").disabled = !info.ready;
+  $("sites").textContent = info.sites.length
+    ? "The operator can open public websites, including " + info.sites.map((site) => site.name).join(", ") + "."
+    : "The list of sources is unavailable.";
   updateCost(0);
+  standBy();
+}
+
+function init() {
+  questions(draft);
+  $("retry-info").onclick = connectKeypad;
+  window.addEventListener("online", connectKeypad);
   const preferred = preferences(
     info.languages,
     () => language,
@@ -1140,16 +1188,8 @@ async function init() {
     const { lang, train } = event.detail;
     if (info.languages.some((entry) => entry.id === lang)) pickLanguage(lang);
     tasks.sample(train);
+    void connectKeypad();
   });
-  if (info.offline) {
-    $("mode").textContent = "Offline";
-    $("line-state").textContent = "Offline";
-    $("task-empty").textContent = "Reconnect and reload the page to use callbacks.";
-    $("typing").querySelector("button").disabled = true;
-    document.querySelector(".question-hint").textContent = "Select a question to draft it offline.";
-    lcd("Disconnected", "Reload this page when the server is available.");
-    return;
-  }
   if (location.hash === "#journey") $("journey").click();
   if (location.hash === "#harvest") {
     history.replaceState(null, "", location.pathname + location.search);
@@ -1175,14 +1215,6 @@ async function init() {
     if (text && text.length <= 600) draft(text);
     else lcd("Check draft", "Please type your question in 600 characters or fewer.");
   }
-  $("sites").textContent =
-    "The operator can open public websites, including " + info.sites.map((site) => site.name).join(", ") + ".";
-  standBy();
-  $("call").disabled = false;
-  $("letter-open").disabled = !info.ready;
-  if (info.dailyLimitReached)
-    lcd("Daily limit", "Live calls are paused for today. Try the free demo or a browser reminder.");
-  else if (!info.ready && !guest)
-    lcd("No line", "Live calls are unavailable. You can still test a one-minute browser reminder.");
 }
-await init();
+init();
+await connectKeypad();

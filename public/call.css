@@ -46,8 +46,9 @@ body.console {
   display: block;
 }
 
-/* The phone. It is the one from the home page: a navy body in a metal frame, black glass and soft raised keys. */
+/* The working keypad. */
 .console .phone {
+  container-type: inline-size;
   position: relative;
   padding: 26px 24px 34px;
   border: 2px solid transparent;
@@ -120,12 +121,39 @@ body.console {
   font-size: 20px;
   line-height: 29px;
 }
+.console #retry-info {
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  font: 650 15px / 1.2 var(--sans);
+  min-height: 40px;
+  padding: 8px 16px;
+  background: transparent;
+}
+.console #retry-info:enabled:hover {
+  background: #171f0a10;
+}
+.console #retry-info:focus-visible {
+  outline-color: currentColor;
+}
+.console #retry-info:not([hidden]) + #level {
+  display: none;
+}
+.console .lcd:has(#retry-info:not([hidden])) p {
+  height: auto;
+  margin-bottom: 12px;
+}
 .console .ringing .lcd {
   background: linear-gradient(162deg, #e9f1ff, #6c9afe);
 }
 .console .phone .lcd-top,
 .console #lcd-language {
   font-size: 15px;
+}
+.console .phone .lcd-top {
+  flex-wrap: wrap;
+}
+.console .lcd-top span {
+  flex: none;
 }
 .console .keys {
   position: relative;
@@ -282,6 +310,49 @@ body.console {
   }
   .console .pad span {
     font-size: 14px;
+  }
+}
+
+/* The side-by-side desk often gives the keypad less space than a mobile screen. */
+@container (width < 312px) {
+  .console .phone .lcd-top {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0 6px;
+  }
+  .console #lcd-language {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    font-size: 14px;
+  }
+  .console .pad button {
+    grid-auto-flow: row;
+    justify-items: center;
+    gap: 2px;
+    padding: 4px 1px;
+  }
+  .console .pad b {
+    font-size: 23px;
+  }
+  .console .pad span {
+    font-size: 14px;
+  }
+  .console .keys {
+    grid-template-columns: 1fr 66px 1fr;
+    gap: 8px;
+  }
+  .console .keys::before {
+    width: 66px;
+    height: 66px;
+  }
+  .console .key {
+    font-size: 16px;
+    padding-inline: 2px;
+  }
+  .console .lcd p {
+    height: 4lh;
+    font-size: 17px;
+    line-height: 1.42;
   }
 }
 

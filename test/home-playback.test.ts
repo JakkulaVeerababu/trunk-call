@@ -60,24 +60,14 @@ test("a saved Telugu question plays its answer, supports keyboard replay and rec
   await checkLinks("te");
   assert.match(await page.innerText(".intro p"), /confirm a callback/i);
 
-  // Every language key fits on the phone, can be pressed and changes the links.
+  // The header picker is always reachable, even when only the globe fits.
   await page.evaluate(() => document.fonts.ready);
-  for (const width of [320, 390, 751, 1051, 1280]) {
+  for (const width of [320, 381, 390, 411, 751, 1051, 1280]) {
     await page.setViewportSize({ width, height: 780 });
-    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-    const problems = await page.evaluate(() => {
-      const stage = document.querySelector(".stage")!.getBoundingClientRect();
-      const keys = [...document.querySelectorAll<HTMLButtonElement>("#languages [data-index]")];
-      const out = keys.length === 11 ? [] : ["keys " + keys.length];
-      for (const key of keys) {
-        const box = key.getBoundingClientRect();
-        if (box.width < 40 || box.height < 24 || box.left < stage.left || box.bottom > stage.bottom)
-          out.push(key.getAttribute("aria-label") + " " + Math.round(box.width) + "x" + Math.round(box.height));
-      }
-      if (document.documentElement.scrollWidth > innerWidth + 1) out.push("too wide");
-      return out;
-    });
-    assert.deepEqual(problems, [], "Phone keys at " + width);
+    const box = (await page.locator("#languages").boundingBox())!;
+    assert.ok(box.width >= 40 && box.height >= 40 && box.x >= 0 && box.x + box.width <= width, "picker at " + width);
+    assert.equal(await page.locator("#languages option").count(), 11);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   }
   await page.setViewportSize({ width: 320, height: 760 });
 
@@ -96,7 +86,7 @@ test("a saved Telugu question plays its answer, supports keyboard replay and rec
   await page.keyboard.press("5");
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("href")), "/decision.html");
 
-  // The question, then the saved spoken answer. The phone and the caption follow.
+  // The question, then the saved spoken answer. The visible transcript follows.
   await hear.press("Enter");
   await playing("te");
   assert.match(await page.innerText("#caption-words"), /గోదావరి/);
@@ -104,11 +94,12 @@ test("a saved Telugu question plays its answer, supports keyboard replay and rec
   await finish();
   await playing("train-reply");
   assert.match(await page.innerText("#caption-words"), /17:20/);
-  assert.match(await page.innerText("#hello"), /5:20/);
+  assert.match(await page.innerText("#clip-language"), /Telugu · Saved answer/);
   await hear.press("Space");
   await quiet();
   assert.equal(await page.innerText("#listen-label"), "Hear a call");
-  assert.equal(await page.innerText("#hello"), "నమస్తే!");
+  assert.ok(await page.locator(".caption").isHidden());
+  assert.ok(await page.locator("#arc").isVisible());
 
   // One player for the page: a card on the wheel stops the hero, opens its answer and can be stopped again.
   await hear.press("Enter");
@@ -121,7 +112,7 @@ test("a saved Telugu question plays its answer, supports keyboard replay and rec
   await page.locator("#wheel-next").click();
   await quiet();
   assert.equal(await page.locator("#calls > .front").getAttribute("data-sample"), "ta");
-  assert.equal(await page.innerText("#chosen"), "Tamil");
+  assert.equal(await page.textContent("#chosen"), "Tamil");
   await checkLinks("ta");
   await tamil.locator(".ask").click();
   await playing("ta");
@@ -152,15 +143,15 @@ test("a saved Telugu question plays its answer, supports keyboard replay and rec
   await telugu.locator(".ask i").click();
   await quiet();
 
-  // Keys choose a language, the red key returns to Telugu, and a saved preference wins.
-  await page.locator('#languages [aria-label="Hindi"]').click();
+  // Pick a different language, stop the audio and confirm a saved preference wins on reload.
+  await page.selectOption("#languages", "hi");
   await checkLinks("hi");
   assert.equal(await page.innerText("#listen-label"), "Hear Hindi");
-  await page.locator("#play-key").click();
+  await hear.click();
   await playing("hi");
-  await page.locator("#clear-key").click();
+  await hear.click();
   await quiet();
-  await page.locator("#clear-key").click();
+  await page.selectOption("#languages", "te");
   await checkLinks("te");
   await page.evaluate(() =>
     localStorage.setItem("trunk-call-preferences-v1", JSON.stringify({ consent: true, language: "kn" })),

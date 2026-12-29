@@ -50,14 +50,9 @@ function onCanvas(picture, name) {
 /** Puts the scene into its frame, one layer for each frame of the page. */
 export function valley(frame) {
   const sets = {};
-  const shine = lightSweep(frame);
   let size = "",
     timer;
   const measure = () => `${frame.clientWidth}x${frame.clientHeight}`;
-  function illuminate() {
-    const active = sets[now()];
-    if (active?.scene) shine(active.scene, active.set.querySelector(".bridge").getContext("2d"));
-  }
   async function paint(mode) {
     const made = measure();
     if (!frame.clientWidth || sets[mode]?.made === made) return;
@@ -65,11 +60,9 @@ export function valley(frame) {
       set = document.createElement("div"),
       order = [frame.clientWidth / unit, unit * Math.min(1.5, devicePixelRatio), mode];
     set.className = "view " + mode;
-    let scene;
     for await (const [name, picture, long, high, floor] of sheets(...order)) {
       if (name !== "train") {
         set.append(onCanvas(picture, name));
-        if (name === "bridge") scene = heroBridge(picture, order[1], mode);
         continue;
       }
       // The train and its picture in the water share one drawing and one journey.
@@ -90,16 +83,12 @@ export function valley(frame) {
     // The page can have changed its size while the painter worked.
     if (!set.children.length || made !== measure()) return;
     sets[mode]?.set.remove();
-    sets[mode] = { set, made, scene };
+    sets[mode] = { set, made };
     frame.append(set);
-    if (mode === now()) illuminate();
     requestAnimationFrame(() => frame.classList.add("lit"));
   }
   addEventListener("themeprepare", (event) => event.detail.wait(paint(event.detail.theme)));
-  addEventListener("themechange", () => {
-    if (sets[now()]?.made === measure()) illuminate();
-    else void paint(now());
-  });
+  addEventListener("themechange", () => void paint(now()));
   new ResizeObserver(() => {
     if (measure() === size) return;
     const first = !size;
@@ -170,7 +159,7 @@ export function nightView(canvas) {
   whenChanged(canvas, (wide, high) => still(wide, high, "dark", { tall: high, train: 0.2, light: 0.66 }));
 }
 
-// The same cyan rim and reflection follow the arches in the hero, invitation and wordmark.
+// The same cyan rim and reflection follow the arches in the invitation and the wordmark.
 function bridgeLight(light, { bridge, top, rail, water, view: { width, height } }, sharp) {
   light.drawImage(bridge, 0, top);
   light.globalCompositeOperation = "source-in";
@@ -196,26 +185,6 @@ function bridgeLight(light, { bridge, top, rail, water, view: { width, height } 
   light.fillStyle = "#ecffff";
   light.fillRect(0, rail, width, Math.max(1, sharp));
   light.shadowBlur = 0;
-}
-
-// The moving train has its own layer below this one. Keep the gaps between
-// the arches transparent, with only a soft wake above and below the track.
-function heroBridge(bridge, scale, mode) {
-  const { width, height } = bridge;
-  const scene = { view: bridge, bridge, top: 0, rail: RAIL * scale, water: WATER * scale, lit: layer(width, height) };
-  const pen = scene.lit.getContext("2d");
-  if (!pen) return;
-  bridgeLight(pen, scene, scale);
-  const fade = pen.createLinearGradient(0, 0, 0, height);
-  fade.addColorStop(0.44, "#0000");
-  fade.addColorStop(0.57, "#000");
-  fade.addColorStop(0.79, "#000");
-  fade.addColorStop(0.99, "#0000");
-  pen.globalCompositeOperation = "destination-in";
-  pen.globalAlpha = mode === "dark" ? 0.96 : 0.81;
-  pen.fillStyle = fade;
-  pen.fillRect(0, 0, width, height);
-  return scene;
 }
 
 // Cache two exposures of the same characters. The brighter one has a rim of

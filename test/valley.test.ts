@@ -174,16 +174,24 @@ test("the name, the last banner and the departure board look out on the same val
   await page.close();
 });
 
-test("the opening waves and bridge light up while the middle of the headline stays clear", async (t) => {
+test("the opening waves light up while the headline stays clear and the bridge keeps its own colours", async (t) => {
   const { page, errors } = await home();
-  // Read the bridge itself so the separate moving train cannot satisfy the motion check.
+  // The bridge has no light of its own. Only the train moves there.
+  const bridge = () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>("#scene .view.dark .bridge")!;
+      const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 4) sum += data[i + 1]! * data[i + 3]! * ((i % 9973) + 1);
+      return sum;
+    });
+  const calm = await bridge();
   const sample = () =>
     page.evaluate(() => {
       const sky = document.querySelector<HTMLCanvasElement>("#signal-sky")!;
-      const bridge = document.querySelector<HTMLCanvasElement>("#scene .view.dark .bridge")!;
       const middle = sky.getContext("2d")!.getImageData(sky.width * 0.45, 0, sky.width * 0.1, sky.height).data;
       for (let i = 3; i < middle.length; i += 4) if (middle[i]) throw Error("Light behind the headline");
-      return [sky, bridge].map((canvas) => {
+      return [sky].map((canvas) => {
         const { width, height } = canvas;
         const pixels = canvas.getContext("2d")!.getImageData(0, height * 0.55, width, height * 0.17).data;
         let sum = 0;
@@ -191,6 +199,8 @@ test("the opening waves and bridge light up while the middle of the headline sta
         return sum;
       });
     });
+  await page.waitForTimeout(700);
+  assert.equal(await bridge(), calm);
   await checkLightMotion(t, page, sample);
   assert.deepEqual(errors, []);
   await page.close();

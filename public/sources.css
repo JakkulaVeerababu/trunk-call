@@ -2,7 +2,7 @@
    moves a control out from under the pointer. Without JS every link is visible. */
 .board {
   padding: clamp(68px, 7vw, 112px) 0;
-  background: light-dark(#fff, #080b13);
+  background: linear-gradient(var(--ground), light-dark(#fff, #0a0e19) 24% 76%, var(--ground));
 }
 .board-head {
   display: flex;

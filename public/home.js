@@ -117,10 +117,14 @@ function suggest() {
   byId("try-asks").replaceChildren(
     ...["te", "hi", "ta", "en"].map((id) => {
       const item = calls.find((call) => call.id === id),
+        [icon] = topics[id],
         li = make("li"),
-        button = make("button", item.says);
+        button = make("button"),
+        question = make("b", item.says);
       button.type = "button";
-      button.lang = htmlLang(id);
+      question.lang = htmlLang(id);
+      button.insertAdjacentHTML("beforeend", `<svg aria-hidden="true"><use href="#i-${icon}"/></svg>`);
+      button.append(question, make("small", item.language));
       button.onclick = () => {
         words.value = item.says;
         words.lang = htmlLang(id);

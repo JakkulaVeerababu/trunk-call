@@ -14,7 +14,7 @@ node scripts/maintenance.ts check
 node scripts/maintenance.ts run
 ```
 
-**check** reads the active SQLite files and today's spend log. It expects the committed schedule, migration marker and no retired JSON queue. It checks SQLite integrity and foreign keys, queue structure and any cooperative snapshot. It reports only aggregate activity, estimated rupees and fixed warning names. No spend log yet means unknown spend. The default cap is ₹100. Set `DAILY_RUPEES` and any date-specific `TRUNK_WEB_DAY_LIMITS` to match that service. The daily boundary is midnight in India.
+**check** reads the active SQLite files and today's spend log. It expects the committed schedule, migration marker and no retired JSON queue. It checks SQLite integrity and foreign keys, queue structure and any cooperative snapshot. It reports only aggregate activity, estimated rupees and fixed warning names. No spend log yet means unknown spend. The default `DAILY_RUPEES=0` disables daily spending alerts while retaining spend totals, log validation and storage checks. Set `DAILY_RUPEES` and any date-specific `TRUNK_WEB_DAY_LIMITS` to match that service. The daily boundary is midnight in India.
 
 **run** also creates a local snapshot on the first successful run of each Indian calendar day, verifies it on later runs and retains seven calendar dates. A failed verification stops cleanup. A missing cooperative with previous backups generates an alert and suspends expiry. Any unrecognised files inside an expired managed snapshot block deletion. Investigate abandoned `.building-*` directories after an interrupted run. No repair is automatic.
 
@@ -41,7 +41,7 @@ Description=Trunk Call web storage checks and daily recovery snapshot
 Type=oneshot
 User=trunkweb
 WorkingDirectory=/opt/trunk-call-web
-Environment=DAILY_RUPEES=100
+Environment=DAILY_RUPEES=0
 UMask=0077
 ExecStart=/usr/bin/node scripts/maintenance.ts run
 NoNewPrivileges=true

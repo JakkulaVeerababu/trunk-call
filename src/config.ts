@@ -11,6 +11,10 @@ export const PORT = numberSetting("PORT", 8787);
 export const SARVAM_BASE = "https://api.sarvam.ai";
 
 /** Limits that keep a public link from draining the credits. */
+export const WEB_CALL_RUPEES = numberSetting("WEB_CALL_RUPEES", 15);
+export const PHONE_CALL_RUPEES = numberSetting("PHONE_CALL_RUPEES", 15);
+// A standalone document upload is separate from a call. Keep its smaller allowance.
+export const LETTER_RUPEES = Math.min(WEB_CALL_RUPEES || 3, 3);
 export const MAX_ACTIVE_CALLS = numberSetting("MAX_ACTIVE_CALLS", 4);
 export const MAX_CALL_MS = numberSetting("MAX_CALL_MINUTES", 6) * 60_000;
 /** Phone calls that we place. One that nobody answers is free, but it counts here. */

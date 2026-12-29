@@ -129,6 +129,20 @@ test("health signals pending drops and aggregate spend without private text or b
   assert.ok((await check()).alerts.includes("invalid-spend-log"));
 });
 
+test("without a daily cap, backups and spend validation still run without balance warnings", async (t) => {
+  const { data, today } = await fixture(t);
+  mkdirSync(join(data, "spend"));
+  const file = join(data, "spend", day + ".log");
+  writeFileSync(file, "350.000000 speech\n");
+  const result = await maintenance(data, ["run"], now, 0);
+  assert.ok("capRupees" in result && result.capRupees === 0 && result.estimatedRupees === 350);
+  assert.deepEqual(result.alerts, []);
+  assert.ok(existsSync(join(today, "manifest.json")));
+  writeFileSync(file, "invalid\n");
+  assert.deepEqual((await maintenance(data, ["check"], now, 0)).alerts, ["invalid-spend-log"]);
+  await assert.rejects(maintenance(data, ["check"], now, -1));
+});
+
 test("retains seven verified IST dates and does not touch unrecognised files", async (t) => {
   const { today, root, run } = await fixture(t);
   await run();

@@ -47,7 +47,7 @@ test("a guest can try the free demo but only invited people can enter the paid p
   assert.ok(cookie && !cookie.includes(code));
   assert.equal((await info(cookie)).invited, true);
   assert.equal((await info(cookie)).ready, false);
-  assert.equal((await info(cookie)).webCallRupees, 3);
+  assert.equal((await info(cookie)).webCallRupees, 15);
   assert.equal((await post("/api/logout", {}, cookie)).status, 200);
   assert.equal((await info(cookie)).inviteRequired, true);
 

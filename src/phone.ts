@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { budget } from "./budget.ts";
 import { Call, type CallEvent, type Retracted } from "./call.ts";
-import { LANGUAGES, type Language, languageById, MAX_RINGS_PER_DAY } from "./config.ts";
+import { LANGUAGES, type Language, languageById, MAX_RINGS_PER_DAY, PHONE_CALL_RUPEES } from "./config.ts";
 import type { ConnectEngine } from "./connect-engine.ts";
 import { type ConnectLine, isConnect, optsOut, unavailable } from "./connect-line.ts";
 import { parseMessage } from "./connect-voice.ts";
@@ -99,6 +99,7 @@ interface Said {
 }
 
 interface Line {
+  billingTimer?: NodeJS.Timeout;
   timing?: HandsetTurn;
   lookup?: PhoneLookup;
   call: Call;
@@ -148,6 +149,9 @@ const WAIT_MS = 22_000;
 const LAST_WORDS_MS = 1500;
 /** Their phone needs a moment to be free again. */
 const RING_BACK_AFTER_MS = 5000;
+const spendingLimit = (): PhoneReply => ({ say: "This call has reached its spending limit.", status: "ended" });
+// ₹3.50 for each minute begun, and ₹0.20 for each half minute on the phone network.
+const voiceCost = (seconds: number) => Math.ceil(seconds / 60) * 3.5 + Math.ceil(seconds / 30) * 0.2;
 
 /** Indian mobile numbers only, as +919876543210. */
 export function mobile(raw: unknown): string | null {
@@ -234,6 +238,8 @@ export class PhoneDesk {
   private privateTasks = new PrivateTasks(process.env.PHONE_SECRET ?? "");
   readonly trials = new HandsetTrials();
   private finishes = new Map<string, number>();
+  // Separate from finishes: the provider still has to report and bill the actual duration once.
+  private readonly capped = new Map<string, number>();
   private heard = new Map<string, { watch: string; number: string; until: number }>();
   readonly viewings = new Viewings();
   readonly passes = new PhonePasses();
@@ -293,9 +299,11 @@ export class PhoneDesk {
 
   private async runTurn(body: Asked): Promise<PhoneReply> {
     const id = String(body.interaction_id ?? "");
+    if (this.capped.has(id)) return spendingLimit();
     const response = this.answer(body);
     const boundary = this.open.get(id)?.ignoreBefore ?? 0;
     const reply = await response;
+    if (this.capped.has(id)) return spendingLimit();
     // A queued response may already have resolved as the caller said stop.
     if ((this.open.get(id)?.ignoreBefore ?? 0) > boundary) return { say: "", status: "working" };
     // Do not cache or replay a private readback through the general operator.
@@ -488,6 +496,7 @@ export class PhoneDesk {
         return { say: issued.say, status: "listening" };
       }
       line = this.connect(id, body, words);
+      if (line.ended) return spendingLimit();
     }
     const now = Date.now();
     const again = !!line.said && sameSentence(line.said, words, now, this.pace);
@@ -810,6 +819,7 @@ export class PhoneDesk {
   /** Nothing new was said: waits for the operator's next words. */
   async wait(body: { interaction_id?: unknown }): Promise<PhoneReply> {
     const id = String(body.interaction_id ?? "");
+    if (this.capped.has(id)) return spendingLimit();
     const line = this.open.get(id);
     if (!line) {
       const last = this.plain.get(id);
@@ -821,7 +831,7 @@ export class PhoneDesk {
     // A question that comes now must not be answered with words from before it.
     if (line.held !== undefined) {
       await new Promise((resolve) => setTimeout(resolve, this.pace.hold));
-      return { say: "", status: "working" };
+      return this.capped.has(id) ? spendingLimit() : { say: "", status: "working" };
     }
     const { told } = line;
     // The network dropped the last reply, so its words come again.
@@ -843,7 +853,8 @@ export class PhoneDesk {
       told.at = line.usedAt = Date.now();
       return told.reply;
     }
-    return this.next(line, WAIT_MS, true);
+    const reply = await this.next(line, WAIT_MS, true);
+    return this.capped.has(id) ? spendingLimit() : reply;
   }
 
   /** The reply as the voice agent gets it. It reads words out as they are, but it miscounts long numbers. */
@@ -891,8 +902,7 @@ export class PhoneDesk {
     const number = ours?.to ?? mobile(body.user_phone_number);
     const seconds =
       typeof body.duration === "number" && Number.isFinite(body.duration) && body.duration > 0 ? body.duration : 0;
-    // ₹3.50 for each minute begun, and ₹0.20 for each half minute on the phone network.
-    spend("Voice Agents", Math.ceil(seconds / 60) * 3.5 + Math.ceil(seconds / 30) * 0.2);
+    spend("Voice Agents", voiceCost(seconds));
     this.plain.delete(id);
     if (ours?.watch.startsWith("connect-")) {
       this.messenger?.engine.finish(ours.watch, ours.to, attempt, String(body.status ?? ""));
@@ -997,7 +1007,30 @@ export class PhoneDesk {
     if (news) line.call.openedWith(news);
     this.open.set(id, line);
     this.exchange.callBegan(owner);
+    this.limitCall(id, line);
     return line;
+  }
+
+  /** Allow for phone time since the first turn. Only the final duration webhook records a charge. */
+  private limitCall(id: string, line: Line) {
+    const meter = line.call.meter;
+    if (!meter || !PHONE_CALL_RUPEES) return;
+    const start = Date.now();
+    const stop = () => {
+      if (this.open.get(id) !== line) return;
+      this.capped.set(id, Date.now());
+      this.plain.delete(id);
+      line.held?.cancel();
+      line.call.end(spendingLimit().say, false);
+    };
+    const update = () => {
+      const seconds = Math.floor(Math.max(0, Date.now() - start) / 1000) + 1;
+      const remaining = PHONE_CALL_RUPEES - voiceCost(seconds);
+      if (meter.rupees >= remaining) return stop();
+      meter.limit(remaining, stop);
+    };
+    line.billingTimer = setInterval(update, 30_000).unref();
+    update();
   }
 
   private note(id: string, line: Line, event: CallEvent): void {
@@ -1069,6 +1102,8 @@ export class PhoneDesk {
       this.farms.forgetTurn(id);
       this.privateTasks.close(id);
       line.ended = true;
+      clearInterval(line.billingTimer);
+      line.call.meter?.close();
       this.open.delete(id);
       this.exchange.callEnded(line.owner);
     } else return;
@@ -1180,6 +1215,7 @@ export class PhoneDesk {
     this.sponsored.sweep();
     this.recovery.sweep();
     for (const [id, last] of this.plain) if (Date.now() - last.at > 1_800_000) this.plain.delete(id);
+    for (const [id, at] of this.capped) if (Date.now() - at > 86_400_000) this.capped.delete(id);
     for (const [key, row] of this.heard) if (row.until <= Date.now()) this.heard.delete(key);
     this.members.sweep();
     this.privateTasks.sweep();

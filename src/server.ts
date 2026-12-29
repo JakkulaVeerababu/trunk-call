@@ -8,12 +8,14 @@ import { budget } from "./budget.ts";
 import { Call, type CallExtras, newsNote } from "./call.ts";
 import {
   LANGUAGES,
+  LETTER_RUPEES,
   languageById,
   MAX_ACTIVE_CALLS,
   MAX_CALLS_PER_IP_PER_HOUR,
   MAX_RINGS_PER_DAY,
   numberSetting,
   PORT,
+  WEB_CALL_RUPEES,
 } from "./config.ts";
 import { startConnect } from "./connect-runtime.ts";
 import { cooperativeRoute, cooperativeVoice, deskTurn, truckCount } from "./cooperative.ts";
@@ -58,8 +60,6 @@ const TYPES: Record<string, string> = {
 };
 
 const invitations = new Invitations();
-const configuredLimit = Number(process.env.WEB_CALL_RUPEES ?? (invitations.restricted ? 3 : 0));
-const webCallRupees = Number.isFinite(configuredLimit) && configuredLimit >= 0 ? configuredLimit : 3;
 const INVITE = "Live access requires an invitation. Open /invite.html or try the free demo.";
 const exchange = new Exchange(process.env.NODE_TEST_CONTEXT ? null : "watches.json");
 const phones = new PhoneDesk(exchange, MAX_ACTIVE_CALLS, undefined, undefined, undefined, undefined, startConnect());
@@ -98,7 +98,7 @@ async function takeLetter(request: IncomingMessage, response: ServerResponse): P
   const file = await bodyOf(request, LETTER_BYTES);
   if (!file) return json(response, 413, { problem: "That file is larger than 10 MB. Please use a smaller photo." });
   const meter = new Meter();
-  meter.limit(webCallRupees, () => {});
+  meter.limit(LETTER_RUPEES, () => {});
   try {
     const letter = await currentMeter.run(meter, () =>
       readLetter(file, type, languageById(String(request.headers["x-language"] ?? ""))),
@@ -423,7 +423,7 @@ async function answer(request: IncomingMessage, response: ServerResponse): Promi
         checkedAt: Date.now(),
         inviteRequired: !accessible,
         invited: invitations.restricted && accessible,
-        webCallRupees,
+        webCallRupees: WEB_CALL_RUPEES,
         dailyLimitReached: paused,
         languages: LANGUAGES.map(({ id, english, native }) => ({ id, english, native })),
         sites: SITES.map(({ name, goodFor }) => ({ name, goodFor })),
@@ -693,7 +693,7 @@ function begin(client: WebSocket, request: IncomingMessage, hello: Hello, lang: 
     undefined,
     { ...extras, requireCallbackConsent: true },
   );
-  call.meter.limit(webCallRupees, () =>
+  call.meter.limit(WEB_CALL_RUPEES, () =>
     call.end("Call spending limit reached. The free demo is still available.", false),
   );
   sessions.set(call, request);

@@ -21,7 +21,7 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
-import { dayLimits } from "../src/day-limits.ts";
+import { dailyRupees } from "../src/day-limits.ts";
 import { operations } from "../src/operations.ts";
 import { decodeSchedule } from "../src/store.ts";
 import { inIndia, isoDay } from "../src/when.ts";
@@ -238,7 +238,7 @@ export async function maintenance(
   data: string,
   args: string[],
   now = Date.now(),
-  limit = Number(process.env.DAILY_RUPEES ?? 100),
+  limit = Number(process.env.DAILY_RUPEES ?? 0),
 ) {
   directory(data, false);
   const root = join(data, "recovery");
@@ -249,7 +249,7 @@ export async function maintenance(
     return drill(data, root, args[1]!, args[2]!);
   }
   check(args.length === 1 && (mode === "check" || mode === "run"));
-  check(Number.isFinite(limit) && limit > 0);
+  check(Number.isFinite(limit) && limit >= 0);
   check(!exists(join(data, "watches.json")) && regular(join(data, marker), false) === 0);
   const rows = inspect(join(data, schedule), false, false);
   const cooperative = exists(join(data, desk));
@@ -285,10 +285,10 @@ export async function maintenance(
   const stats = operations(day, rows, exists(log) ? readFileSync(log, "utf8") : null, now);
   if (stats.dataQuality.skippedRecords || stats.dataQuality.skippedEvents) alerts.push("invalid-task-history");
   if (stats.current.overdueByMinute) alerts.push("overdue-tasks");
-  const cap = dayLimits(day)?.rupees ?? limit;
+  const cap = dailyRupees(limit, day);
   if (stats.spend.ignored || (stats.spend.filePresent && stats.spend.estimatedRupees === null))
     alerts.push("invalid-spend-log");
-  if (stats.spend.estimatedRupees !== null && stats.spend.estimatedRupees >= cap * 0.9)
+  if (cap > 0 && stats.spend.estimatedRupees !== null && stats.spend.estimatedRupees >= cap * 0.9)
     alerts.push(stats.spend.estimatedRupees >= cap ? "spend-limit" : "spend-warning");
   return {
     mode,

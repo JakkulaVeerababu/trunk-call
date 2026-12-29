@@ -71,6 +71,9 @@ test("a wrong address gives a person a page, a program two words, and a shared l
   const server = start(t, { PORT: String(port) });
   await server.until(/http:\/\/localhost/);
   const get = (path: string, accept = "text/html") => fetch(`http://127.0.0.1:${port}${path}`, { headers: { accept } });
+  const info = await (await get("/api/info", "application/json")).json();
+  assert.equal(info.webCallRupees, 15);
+  assert.equal(info.dailyLimitReached, false);
   const page = await get("/no-such-page");
   assert.equal(page.status, 404);
   assert.match(await page.text(), /This page does not exist/);

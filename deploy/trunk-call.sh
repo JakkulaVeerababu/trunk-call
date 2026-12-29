@@ -5,7 +5,6 @@ set -euo pipefail
 APP=/opt/trunk-call
 ENV_FILE="$APP/.env"
 WEB=/opt/trunk-call-web
-WEB_RUPEES=100
 WEB_REQUESTS_PER_HOUR=25
 
 setting() { sed -n "s/^$1=//p" "$ENV_FILE" 2>/dev/null | head -1; }
@@ -65,17 +64,21 @@ write_caddy() {
 
 web_browser() { runuser -u trunkweb -- env HOME=/home/trunkweb npx playwright install chromium; }
 
-# A second program with its own user, spending limit and memory limit, so visitors can never use up the phone line.
+# The website runs under its own user with separate call and memory limits.
 web_on() {
-  local url key access
+  local url key access limits="" daily="" per_call=""
   url=$(setting PUBLIC_URL); key=$(setting SARVAM_API_KEY); access=$(setting WEB_ACCESS || true)
   [ -n "$url" ] && [ -n "$key" ] || { echo "First run: sudo trunk-call keys"; exit 1; }
   id trunkweb >/dev/null 2>&1 || useradd --system --create-home --shell /usr/sbin/nologin trunkweb
   [ -d "$WEB/.git" ] || git clone -q --depth 1 "$(git -C "$APP" remote get-url origin)" "$WEB"
   cd "$WEB" && npm ci --omit=dev --no-fund --no-audit && web_browser
   install -d -o trunkweb -g trunkweb "$WEB/data"
-  # A limit for one judging day outlives an update.
-  limits=$(sed -n 's/^TRUNK_WEB_DAY_LIMITS=//p' "$WEB/.env" 2>/dev/null | tail -1)
+  # Keep explicit operator settings across updates, including a disabled daily cap.
+  if [ -f "$WEB/.env" ]; then
+    limits=$(sed -n 's/^TRUNK_WEB_DAY_LIMITS=//p' "$WEB/.env" | tail -1)
+    daily=$(sed -n 's/^DAILY_RUPEES=//p' "$WEB/.env" | tail -1)
+    per_call=$(sed -n 's/^WEB_CALL_RUPEES=//p' "$WEB/.env" | tail -1)
+  fi
   umask 077
   cat > "$WEB/.env" <<SETTINGS
 SARVAM_API_KEY=$key
@@ -86,8 +89,8 @@ TRUNK_BIND_HOST=127.0.0.1
 WEB_ACCESS=${access:-open}
 WEB_INVITE_HASHES=$(setting WEB_INVITE_HASHES || true)
 WEB_SECURE_COOKIE=1
-WEB_CALL_RUPEES=3
-DAILY_RUPEES=$WEB_RUPEES
+WEB_CALL_RUPEES=${per_call:-15}
+DAILY_RUPEES=${daily:-0}
 MAX_ACTIVE_CALLS=2
 MAX_CALL_MINUTES=4
 MAX_CALLS_PER_IP_PER_HOUR=$WEB_REQUESTS_PER_HOUR
@@ -127,7 +130,12 @@ UNIT
   systemctl restart trunk-call-web
   write_caddy "${url#https://}"
   for _ in $(seq 1 20); do
-    curl -fsS -m 10 "$url/api/info" 2>/dev/null | grep -q '"inviteRequired"' && { echo "The web page is open: $url"; echo "Live calls share an estimated ₹$WEB_RUPEES a day. To close it: sudo trunk-call web off"; return; }
+    if curl -fsS -m 10 "$url/api/info" 2>/dev/null | grep -q '"inviteRequired"'; then
+      echo "The web page is open: $url"
+      echo "Estimated limit per live call: ₹${per_call:-15}. To close it: sudo trunk-call web off"
+      if [ "${daily:-0}" = 0 ]; then echo "No daily API spending cap."; fi
+      return
+    fi
     sleep 3
   done
   echo "The web page does not answer yet. Look here: sudo journalctl -u trunk-call-web -n 40"; exit 1
@@ -153,6 +161,8 @@ case "${1:-}" in
     callers=$(setting PHONE_INVITE_HASHES || true)
     web_access=$(setting WEB_ACCESS || true)
     phone_access=$(setting PHONE_ACCESS || true)
+    daily=$(setting DAILY_RUPEES || true)
+    per_call=$(setting PHONE_CALL_RUPEES || true)
     umask 077
     cat > "$ENV_FILE" <<SETTINGS
 SARVAM_API_KEY=$key
@@ -166,7 +176,8 @@ WEB_ACCESS=${web_access:-open}
 WEB_INVITE_HASHES=$hashes
 WEB_SECURE_COOKIE=1
 PUBLIC_URL=https://$name
-DAILY_RUPEES=100
+PHONE_CALL_RUPEES=${per_call:-15}
+DAILY_RUPEES=${daily:-0}
 MAX_ACTIVE_CALLS=2
 $voice
 $kept

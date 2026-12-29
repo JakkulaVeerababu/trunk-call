@@ -45,11 +45,13 @@ At first only the phone line is public. `sudo trunk-call web on` also opens the 
 
 Visitors can make live calls, have a letter explained, watch the short film, try the market comparison, inspect saved results and schedule a browser reminder. Live calls spend your Sarvam credits, so the web service has its own user and its own limits.
 
-- Calls and document readings each have a ₹3 estimated ceiling. The hosted web service stops admitting new paid requests at about ₹100 per India calendar day. Text is checked before dispatch. Speech, token usage and page costs can arrive later, so these are estimates. Background tasks also consume the daily allowance.
-- Web calls and document readings share 25 new requests per IP address in a rolling hour. Two simultaneous calls are allowed, each up to four minutes. Answering a scheduled browser callback does not consume a new hourly slot. The separate phone service keeps its own daily allowance.
+- Web calls and phone operator sessions each have an estimated ₹15 API budget. The keypad shows estimated usage starting at ₹0.00 for each call. Standalone document readings keep a separate ₹3 ceiling. Speech, token and page usage can arrive after a request, and the phone provider reports charges after hang-up. Actual charges can exceed the estimate.
+- Web calls and document readings share 25 new requests per IP address in a rolling hour. Two simultaneous calls are allowed, each up to four minutes. Answering a scheduled browser callback does not consume a new hourly slot.
 - It cannot read the phone line's files, and it may use 1000 MB of memory at most.
 
-For a one-day judging window, only the web process may be configured with `TRUNK_WEB_DAY_LIMITS=YYYY-MM-DD,requestsPerIPPerHour,estimatedDailyRupees`. Use positive integers. The ledger checks the India date at each request and automatically uses the normal limits on other dates. The per-call and simultaneous call limits stay in place. An update keeps this setting.
+Both services record spend without a daily cutoff by default (`DAILY_RUPEES=0`). Total charges can grow with every call. Set a positive daily amount on either service to opt into a cutoff at midnight India time. A dated `TRUNK_WEB_DAY_LIMITS=YYYY-MM-DD,requestsPerIPPerHour,estimatedDailyRupees` setting can adjust the hourly quota, but its spending override only applies if a daily cap is enabled.
+
+For an existing installation, set `WEB_CALL_RUPEES=15` in `/opt/trunk-call-web/.env`, `PHONE_CALL_RUPEES=15` in `/opt/trunk-call/.env` and `DAILY_RUPEES=0` in both. Restart when calls are idle and check the queues as described below. Refresh any installed maintenance timers using the [recovery guide](recovery.md). Existing custom amounts survive updates.
 
 ## Invitations
 
@@ -75,7 +77,7 @@ See [scheduled checks and recovery drills](recovery.md) for the per-installation
 
 Run `node scripts/schedule-check.ts` from each installation as its service user. It prints counts only. Before restarting, wait for active calls and imminent telephone deliveries to finish. Verify both services, the counts and the website’s `/api/health` response after the update. Keep `/internal/*` blocked at the reverse proxy. A green health result means the queue loaded and has reported no write failure. It does not test Sarvam.
 
-The scheduler permits two background searches at once. Each receives an isolated ₹3 estimated spending limit and a 170-second cancellation signal. A timed-out check backs off for five minutes or until an earlier agreed final check. Voice Agent telephony, provider-side charges and post-response token counts can fall outside this estimate. Daily limits still apply.
+The scheduler permits two background searches at once. Each receives an isolated ₹3 estimated spending limit and a 170-second cancellation signal. A timed-out check backs off for five minutes or until an earlier agreed final check. Voice Agent telephony, provider-side charges and post-response token counts can fall outside this estimate.
 
 ### Recovery
 

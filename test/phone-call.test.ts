@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import { budget } from "../src/budget.ts";
 import { Call, type CallEvent } from "../src/call.ts";
 import { languageById } from "../src/config.ts";
 import { Exchange } from "../src/exchange.ts";
@@ -120,6 +121,7 @@ function phone(
     return reply;
   };
   return {
+    desk,
     events,
     heard,
     searches,
@@ -147,6 +149,47 @@ const until = async (check: () => boolean, most = 500) => {
   }
 };
 const second = (what: RegExp) => (said: string) => ({ other: what.test(said) ? 0.95 : 0.03 });
+
+test("the ₹15 phone allowance ends a pending turn and cannot be reset by a late turn or poll", async () => {
+  stub = { operator: () => say("Which train?") };
+  const line = phone();
+  const pending = line.turn("when is my train");
+  const meter = line.calls[0]!.meter;
+  meter.add("test", 11.29);
+  assert.equal(meter.signal.aborted, false);
+  meter.add("test", 0.02); // Plus ₹3.70 for the first 30 seconds.
+  const ended = await pending;
+  assert.equal(ended.status, "ended");
+  assert.match(ended.say, /spending limit/);
+  assert.ok(meter.signal.aborted && line.desk.available);
+  assert.deepEqual(await line.turn("another question"), ended);
+  assert.deepEqual(await line.desk.wait({ interaction_id: "1" }), ended);
+  await line.hangUp();
+  assert.deepEqual(await line.turn("retry"), ended);
+  assert.equal(line.calls.length, 1);
+});
+
+test("phone time reduces the API allowance while the actual duration is charged once", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
+  const charge = t.mock.method(budget, "add", () => {});
+  stub = { operator: () => say("Which train?") };
+  const line = phone();
+  const pending = line.turn("when is my train");
+  const meter = line.calls[0]!.meter;
+  meter.add("test", 8);
+  t.mock.timers.tick(30_000);
+  assert.equal(meter.signal.aborted, false);
+  t.mock.timers.tick(30_000); // ₹7.60 for entering the second minute.
+  assert.equal((await pending).status, "ended");
+  assert.ok(meter.signal.aborted && line.desk.available);
+  const charges = () =>
+    charge.mock.calls.map((call) => call.arguments).filter(([product]) => product === "Voice Agents");
+  assert.deepEqual(charges(), []);
+  const report = { interaction_id: "1", user_phone_number: "9876543210", duration: 62 };
+  await line.desk.ended(report);
+  await line.desk.ended(report);
+  assert.deepEqual(charges(), [["Voice Agents", 7.6]]);
+});
 
 test("the caller is not told to speak before the second question is answered too", async () => {
   stub = {

@@ -38,7 +38,7 @@ Market and train forms prepare an editable request. Select **Say it** to send it
 3. Restart `npm start` and choose a question under **Try asking**.
 
 > [!IMPORTANT]
-> Live requests spend credits. The first general web search can create and deploy a `trunk-call-scout` agent in your Sarvam account. Keep your key private. Local development allows live access by default. Before exposing the app, follow the [server guide](server.md) to choose who may call, set the daily limit and restrict access to port `8787`.
+> Live requests spend credits. The first general web search can create and deploy a `trunk-call-scout` agent in your Sarvam account. Keep your key private. Local development allows live access by default. Before exposing the app, follow the [server guide](server.md) to choose who may call, review spending limits and restrict access to port `8787`.
 
 <details>
 <summary><strong>Use an existing Chrome or Chromium installation</strong></summary>
@@ -216,7 +216,7 @@ The [export script](../scripts/make-video.ts) writes videos to `data/video/REPLA
 
 ## FAQ
 
-**How do I control spending?** The [daily budget](../src/budget.ts) defaults to `DAILY_RUPEES=100`. At the estimated limit, the app pauses new calls, letters and background lookups until midnight in India. An active call can finish. The [web call budget](../src/meter.ts) is ₹3 on the hosted page and off by default in local development (`WEB_CALL_RUPEES`). Zero disables the corresponding limit. Some costs arrive after a request completes, so actual spend can exceed an estimate.
+**How do I control spending?** The [per-call meter](../src/meter.ts) defaults to ₹15 on the web (`WEB_CALL_RUPEES`) and phone operator (`PHONE_CALL_RUPEES`). The [daily ledger](../src/budget.ts) tracks spend without a daily cutoff by default (`DAILY_RUPEES=0`). Set a positive daily amount to pause new calls, letters and background lookups at that estimate until midnight in India. Late usage reports and telephony charges can push actual spending over an estimate.
 
 **Where does my data go?** Uploaded letters go to Document AI for text extraction. The [server](../src/server.ts) keeps the processed letter in memory for 15 minutes. [Callbacks](../src/watch.ts) and [saved replays](../src/replay.ts) use local files under `data/`. The dashboard uses a random browser ID. Anyone using the same browser profile may see its callback history. Saved preferences live in that browser and go to the operator when you call. Forgetting preferences leaves existing reminders in place. Review screenshots before sharing a replay link. A phone call can be [watched](#watch-a-phone-call-live) only after the caller asks for a code, and the live viewing code expires with the call. The phone provider may retain its own records.
 

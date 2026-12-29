@@ -14,7 +14,7 @@ for name in trunk-call-web trunk-call; do
   test -d "$app/data"
   test ! -L "$app/data"
   limit=$(sed -nE 's/^DAILY_RUPEES=([0-9]+)$/\1/p' "$app/.env")
-  [[ "$limit" =~ ^[1-9][0-9]*$ ]]
+  [[ "$limit" =~ ^(0|[1-9][0-9]*)$ ]]
   unit=/etc/systemd/system/$name-maintenance
   cat > "$unit.service" <<UNIT
 [Unit]

@@ -97,6 +97,8 @@ The server prints one line for each request from the phone, without what was sai
 
 ## Limits
 
+- Each live operator session has an estimated ₹15 API budget (`PHONE_CALL_RUPEES`). The daily API spending cap is off by default. Voice Agents reports final duration and telephony charges after the call, so the estimate cannot guarantee the final invoice.
+
 - Only Indian mobile numbers are rung, and only the number that made the request.
 - A silent call by itself never grants permission for a return. See [one-use sponsored returns](#one-use-sponsored-returns). An incoming call may still incur normal network charges.
 - Price and weather news rings between 7 in the morning and 9 at night. Reminders and daily calls ring at the time the caller chose.

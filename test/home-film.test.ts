@@ -176,7 +176,7 @@ test("each language key plays the two notes of its own telephone digit", async (
   assert.deepEqual(errors, []);
 });
 
-test("eleven languages flow from right to left without a break, also under the pointer", async (t) => {
+test("eleven languages flow from left to right without a break, also under the pointer", async (t) => {
   const { page, errors } = await home(t, {});
   const row = page.locator(".tongues-line");
   await page.evaluate(() => {
@@ -188,7 +188,7 @@ test("eleven languages flow from right to left without a break, also under the p
     page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector(".strip")!).transform).m41);
   const before = await place();
   await page.waitForTimeout(600);
-  const moved = before - (await place());
+  const moved = (await place()) - before;
   assert.ok(moved > 5, "moved " + moved);
   // Both copies are the same width and one of them fills the row, so the turn from the last to the first is not seen.
   const [first, second, shown] = await page.evaluate(() => [
@@ -205,7 +205,7 @@ test("eleven languages flow from right to left without a break, also under the p
   await page.waitForTimeout(150);
   const under = await place();
   await page.waitForTimeout(400);
-  assert.ok(under - (await place()) > 5, "it stopped under the pointer");
+  assert.ok((await place()) - under > 5, "it stopped under the pointer");
   assert.deepEqual(errors, []);
 });
 
@@ -268,6 +268,35 @@ test("a question lights its own line and names exactly the pages that can answer
   }
   assert.equal(await page.locator(".routes a").count(), 10);
   for (const link of await page.locator(".routes a").all()) assert.match((await link.getAttribute("href"))!, /^https:/);
+  assert.deepEqual(errors, []);
+});
+
+test("phone previews and source choices remain on the page until a visitor opens a tool or a link", async (t) => {
+  const { page, errors } = await home(t, { width: 390, calm: true });
+  const pane = page.locator("#show .on");
+  await page.click("#preview-back");
+  assert.equal(await page.innerText("#preview-name"), "Results preview");
+  assert.equal(await pane.locator("strong").count(), 1);
+  await page.click("#preview-next");
+  await pane.locator(".voice-print").waitFor();
+  assert.equal(await page.innerText("#preview-name"), "Call preview");
+  const pathFits = await pane.locator(".voice-print").evaluate((svg: SVGSVGElement) => {
+    const bounds = svg.getBBox(),
+      frame = svg.viewBox.baseVal;
+    return bounds.y >= frame.y && bounds.y + bounds.height <= frame.y + frame.height;
+  });
+  assert.ok(pathFits);
+  const train = page.locator('[data-topic="train"] button');
+  await train.click();
+  assert.equal(await page.locator(".refs:visible").count(), 1);
+  assert.equal(await page.locator("#refs-train a:visible").count(), 2);
+  await train.press("ArrowDown");
+  assert.equal(await page.locator("#refs-rain a:visible").count(), 2);
+  await page.setViewportSize({ width: 1160, height: 780 });
+  assert.ok(await page.locator(".preview-keys").isHidden());
+  assert.ok(await page.locator(".beam").isVisible());
+  assert.equal(await page.locator("#refs-rain a:visible").count(), 2);
+  assert.equal(page.url(), origin + "/");
   assert.deepEqual(errors, []);
 });
 
@@ -344,6 +373,48 @@ test("the wheel turns by dragging and by keyboard, all the way round, and only t
   assert.equal(await front(), order[10]);
   assert.equal(await page.evaluate(() => document.activeElement?.closest("li")?.dataset.sample), order[10]);
   assert.equal(await page.locator("#calls > li:not([inert])").count(), 1);
+  assert.deepEqual(errors, []);
+});
+
+test("saved calls rotate to the right without changing the caller's language or interrupting reading", async (t) => {
+  const { page, errors } = await home(t, {});
+  const toggle = page.locator("#wheel-toggle");
+  const front = () => page.locator("#calls > .front").getAttribute("data-sample");
+  const angle = () => page.locator("#calls").evaluate((list) => parseFloat(list.style.getPropertyValue("--angle")));
+  await page.clock.install();
+  const tick = () => page.clock.fastForward(5600);
+  await tick();
+  assert.equal(await front(), "te", "the wheel starts offscreen");
+  await page.locator("#wheel").scrollIntoViewIfNeeded();
+  await toggle.click();
+  assert.equal(await toggle.getAttribute("aria-label"), "Start rotation");
+  await tick();
+  assert.equal(await front(), "te");
+  await toggle.click();
+  assert.equal(await page.getAttribute("#wheel-now", "aria-live"), "off");
+  const start = await angle();
+  await tick();
+  assert.ok((await angle()) > start, "rotate right even when wrapping from the first card to the last");
+  assert.equal(await front(), "en");
+  assert.match(await page.innerText("#wheel-now"), /English/);
+  assert.equal(await page.innerText("#chosen"), "Telugu");
+  assert.equal(await page.getAttribute("#go-live", "href"), "/keypad.html?lang=te");
+  const play = page.locator("#calls .front .ask");
+  await play.focus();
+  await tick();
+  assert.equal(await front(), "en", "keep the focused card in place");
+  await play.press("Enter");
+  assert.equal(await page.innerText("#chosen"), "English");
+  await play.press("Enter");
+  await toggle.focus();
+  await tick();
+  assert.equal(await front(), "en", "leave the transcript open after playback");
+  assert.equal(await toggle.getAttribute("data-running"), "false");
+  await toggle.click();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.locator('#wheel-toggle[data-running="false"]').waitFor();
+  await tick();
+  assert.equal(await front(), "en");
   assert.deepEqual(errors, []);
 });
 

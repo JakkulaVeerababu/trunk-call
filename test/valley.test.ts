@@ -53,11 +53,34 @@ async function home(options: { calm?: boolean; light?: boolean; width?: number; 
   return { page, errors };
 }
 
-test("a train crosses the valley from right to left, in front of the hills and behind the bridge", async () => {
+test("the train and its reflection cross from left to right below the handset", async () => {
   const { page, errors } = await home();
-  const place = () => page.evaluate(() => document.querySelector(".run")!.getBoundingClientRect().left);
-  const start = await place();
-  await page.waitForFunction((from) => document.querySelector(".run")!.getBoundingClientRect().left < from - 15, start);
+  for (const [width, height] of [
+    [1280, 800],
+    [390, 844],
+    [1440, 900],
+  ] as const) {
+    const previous = await page.locator(".run").elementHandle();
+    await page.setViewportSize({ width, height });
+    if (width !== 1280) await previous.waitForElementState("hidden");
+    const start = await page.locator(".run").evaluate((run) => run.getBoundingClientRect().left);
+    await page.waitForFunction(
+      (from) => document.querySelector(".run")!.getBoundingClientRect().left > from + 15,
+      start,
+    );
+    const layout = await page.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      return {
+        gap: box(".train").top - box("#phone").bottom,
+        aligned: box(".train").left === box(".mirror").left,
+        facingRight: [...document.querySelectorAll(".run canvas")].every(
+          (layer) => new DOMMatrix(getComputedStyle(layer).transform).a < 0,
+        ),
+      };
+    });
+    assert.ok(layout.gap > 0, "train must clear the phone at " + width);
+    assert.ok(layout.aligned && layout.facingRight);
+  }
   assert.deepEqual(
     await page.evaluate(() => [...document.querySelector("#scene .view")!.children].map((layer) => layer.className)),
     ["sky", "land", "run", "bridge"],

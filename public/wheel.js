@@ -1,12 +1,51 @@
 // Eleven calls on a wheel. Turn it by dragging, with the two keys, or with the arrows on a keyboard.
-export function turnWheel(wheel, { back, next, turned }) {
+export function turnWheel(wheel, { back, next, turned, toggle, caption, preview }) {
   const list = wheel.querySelector("ul");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let cards = [],
     front = 0,
     angle = 0,
-    drag = null;
+    drag = null,
+    visible = false,
+    playing = false,
+    rotating = !reduced.matches,
+    timer = 0;
   back.disabled = next.disabled = true;
   const mod = (i) => ((i % cards.length) + cards.length) % cards.length;
+  // An automatic turn only previews a card. The caller's chosen language belongs to them.
+  function schedule() {
+    clearTimeout(timer);
+    if (!toggle || !rotating || cards.length < 2 || !visible || document.hidden || drag || playing) return;
+    if (wheel.contains(document.activeElement)) return;
+    timer = setTimeout(() => {
+      if (document.hidden) return;
+      go(front - 1, false);
+      preview(front);
+    }, 5500);
+  }
+  function rotate(on) {
+    rotating = on;
+    if (!toggle) return;
+    toggle.hidden = cards.length < 2;
+    toggle.dataset.running = String(on);
+    toggle.title = on ? "Pause rotation" : "Start rotation";
+    toggle.setAttribute("aria-label", toggle.title);
+    caption.setAttribute("aria-live", on ? "off" : "polite");
+    schedule();
+  }
+  if (toggle) {
+    toggle.onclick = () => rotate(!rotating);
+    reduced.addEventListener("change", () => {
+      if (reduced.matches) rotate(false);
+    });
+    document.addEventListener("visibilitychange", schedule);
+    wheel.addEventListener("focusin", () => clearTimeout(timer));
+    wheel.addEventListener("focusout", () => queueMicrotask(schedule));
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      schedule();
+    }).observe(wheel);
+  }
   function lay() {
     if (!cards.length) return;
     const step = 360 / cards.length,
@@ -36,6 +75,7 @@ export function turnWheel(wheel, { back, next, turned }) {
     angle = Math.round(angle / (360 / cards.length) + move) * (360 / cards.length);
     show();
     if (tell) turned(front);
+    schedule();
   }
   back.onclick = () => go(front - 1);
   next.onclick = () => go(front + 1);
@@ -49,7 +89,10 @@ export function turnWheel(wheel, { back, next, turned }) {
   wheel.addEventListener("pointerdown", (event) => {
     if (event.button || drag || cards.length < 2) return;
     const width = cards[0].offsetWidth;
-    if (width) drag = { x: event.clientX, moved: 0, id: event.pointerId, width };
+    if (width) {
+      clearTimeout(timer);
+      drag = { x: event.clientX, moved: 0, id: event.pointerId, width };
+    }
   });
   wheel.addEventListener("pointermove", (event) => {
     if (drag?.id !== event.pointerId) return;
@@ -67,6 +110,7 @@ export function turnWheel(wheel, { back, next, turned }) {
     if (drag?.id !== event.pointerId) return;
     const { moved, on, width } = drag;
     drag = null;
+    schedule();
     if (!on) return;
     wheel.classList.remove("held");
     if (event.type !== "pointerup") return show();
@@ -104,6 +148,13 @@ export function turnWheel(wheel, { back, next, turned }) {
       angle = rows.length ? (front * 360) / rows.length : 0;
       list.replaceChildren(...rows);
       lay();
+      rotate(rotating);
+    },
+    playback(active, transcript = false) {
+      playing = active;
+      // An open transcript stays put even after the audio ends, until the reader restarts rotation.
+      if (transcript) rotate(false);
+      else schedule();
     },
     go,
   };

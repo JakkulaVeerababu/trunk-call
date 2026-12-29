@@ -253,7 +253,7 @@ stillLetters(byId("try-letters"));
 for (const [index, [canvas, paint]] of [
   [byId("night"), nightView],
   [byId("glyphs"), letterView],
-  [byId("wordmark"), (area) => inLetters(area, "Trunk Call")],
+  [byId("wordmark"), (area) => inLetters(area, "trunk call")],
 ].entries()) {
   const start = () => {
     clearTimeout(timer);
@@ -283,9 +283,16 @@ function pass() {
 tell(2);
 pass();
 
+const caption = byId("wheel-now");
+function showLanguage(item) {
+  caption.textContent = `${item.native === item.language ? "" : item.native + " · "}${item.language}`;
+}
 const wheel = turnWheel(byId("wheel"), {
   back: byId("wheel-back"),
   next: byId("wheel-next"),
+  toggle: byId("wheel-toggle"),
+  caption,
+  preview: (place) => showLanguage(calls[order[place]]),
   turned: (place) => choose(order[place], true, false),
 });
 let order = [];
@@ -313,7 +320,7 @@ function choose(index, explicit = true, turn = true) {
   current = index;
   const item = calls[index];
   if (turn) wheel.go(order.indexOf(index), false);
-  byId("wheel-now").textContent = `${item.native === item.language ? "" : item.native + " · "}${item.language}`;
+  showLanguage(item);
   byId("card-ask").lang = htmlLang(item.id);
   byId("card-ask").textContent = item.says;
   byId("card-site").textContent = host(item);
@@ -385,6 +392,7 @@ function clip(name, list) {
 }
 function stop() {
   playing = null;
+  wheel.playback(false);
   cancelAnimationFrame(frame);
   audio.onplaying = audio.onended = audio.onerror = null;
   audio.pause();
@@ -404,6 +412,7 @@ async function play(index, row = null) {
   const item = calls[index],
     mine = { row, levels: levels[item.id] };
   playing = mine;
+  wheel.playback(true, Boolean(row));
   const words = byId("caption-words"),
     english = byId("caption-english");
   const problem = row?.querySelector(".problem");
@@ -460,10 +469,26 @@ function row(item, index) {
   icon.innerHTML =
     '<svg aria-hidden="true"><use href="#play"/></svg><svg aria-hidden="true"><use href="#pause"/></svg>';
   gloss.append(icon, item.id === "en" ? "Hear the question" : question(item));
-  button.append(make("em", item.language), says, gloss);
+  const label = make("em", item.language);
+  const wavePath = levels[item.id]
+    .map((value, i) => {
+      const amplitude = Math.max(1, (14 * value) / 100);
+      return `M${2 + i * 5} ${16 - amplitude}v${2 * amplitude}`;
+    })
+    .join("");
+  const print = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  print.setAttribute("aria-hidden", "true");
+  print.setAttribute("viewBox", "0 0 " + levels[item.id].length * 5 + " 32");
+  print.setAttribute("preserveAspectRatio", "none");
+  const path = document.createElementNS(print.namespaceURI, "path");
+  path.setAttribute("d", wavePath);
+  print.append(path);
+  label.append(print);
+  button.append(label, says, gloss);
   button.setAttribute("aria-expanded", "false");
   button.onclick = () => {
     if (li.classList.contains("playing")) return stop();
+    if (current !== index) choose(index, true, false);
     for (const other of byId("calls").children) {
       if (other !== li) other.classList.remove("open-call");
       other.querySelector(".ask").setAttribute("aria-expanded", String(other === li));

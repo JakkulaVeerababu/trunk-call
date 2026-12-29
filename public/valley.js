@@ -228,10 +228,20 @@ export function inLetters(canvas, name) {
       pen.fillStyle = sky;
       pen.fillRect(0, 0, view.width, view.height);
       const trial = letters(200),
-        size = (200 * view.width * 0.995) / (trial.actualBoundingBoxLeft + trial.actualBoundingBoxRight),
-        { actualBoundingBoxLeft: left, actualBoundingBoxAscent: above } = letters(size);
+        size =
+          200 *
+          Math.min(
+            (view.width * 0.99) / (trial.actualBoundingBoxLeft + trial.actualBoundingBoxRight),
+            (view.height * 0.97) / (trial.actualBoundingBoxAscent + trial.actualBoundingBoxDescent),
+          ),
+        {
+          actualBoundingBoxLeft: left,
+          actualBoundingBoxRight: right,
+          actualBoundingBoxAscent: above,
+          actualBoundingBoxDescent: below,
+        } = letters(size);
       pen.globalCompositeOperation = "destination-in";
-      pen.fillText(name, view.width * 0.0025 + left, above + 1);
+      pen.fillText(name, (view.width + left - right) / 2, (view.height + above - below) / 2);
       return view;
     },
     true,

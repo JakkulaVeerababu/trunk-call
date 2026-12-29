@@ -39,6 +39,14 @@
 <symbol id="i-place" viewBox="0 0 24 24"><path d="M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 0 1 13 0c0 5.2-6.5 11-6.5 11ZM12 7.5v5M9.5 10h5"/></symbol>
 <symbol id="i-post" viewBox="0 0 24 24"><path d="M4 6h16v12H4ZM4 7l8 6 8-6"/></symbol>
 <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15ZM10 20.5h4"/></symbol>
+<symbol id="i-tasks" viewBox="0 0 24 24"><path d="M9 5h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H9M3 8l1.5 1.5L7 6.5M3 16l1.5 1.5L7 14M11 10h6m-6 5h6"/></symbol>
+<symbol id="i-harvest" viewBox="0 0 24 24"><path d="M12 21v-8M3 10c6 0 9 3 9 9-6 0-9-3-9-9ZM21 10c-6 0-9 3-9 9 6 0 9-3 9-9ZM12 2c-4 4-4 7 0 11 4-4 4-7 0-11Z"/></symbol>
+<symbol id="i-truck" viewBox="0 0 24 24"><path d="M2 6h12v12H9M5 18H2V6m12 4h4l4 5v3h-2m-4 0h-2M5 18a2 2 0 1 1 4 0 2 2 0 1 1-4 0m11 0a2 2 0 1 1 4 0 2 2 0 1 1-4 0"/></symbol>
+<symbol id="i-family" viewBox="0 0 24 24"><path d="M2 20v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M5 7a4 4 0 1 1 8 0 4 4 0 0 1-8 0Zm12-3a3.5 3.5 0 0 1 0 6.5M18 14a5 5 0 0 1 4 5v1"/></symbol>
+<symbol id="i-schemes" viewBox="0 0 24 24"><path d="m2 9 10-6 10 6H2Zm3 3v6m5-6v6m4-6v6m5-6v6M2 21h20"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10l-7-7Zm0 0v7h7M8 13h8m-8 4h5"/></symbol>
+<symbol id="i-watch" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Zm7 0a3 3 0 1 1 6 0 3 3 0 1 1-6 0Z"/></symbol>
+<symbol id="i-report" viewBox="0 0 24 24"><path d="M3 3v17h18M8 15v-4m5 4V6m5 9V9"/></symbol>
 <symbol id="out" viewBox="0 0 24 24"><path d="M8 16 16 8M9.5 8H16v6.5"/></symbol>
 <symbol id="tick" viewBox="0 0 24 24"><path d="m6 12.5 4 4 8-9"/></symbol>
 <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
@@ -149,26 +157,38 @@
  </section>
 
  <section class="tools" id="tools" aria-labelledby="tools-title">
-  <div class="wrap tools-in">
-   <div>
-    <h2 id="tools-title">Tools</h2>
+  <div class="wrap">
+   <div class="tools-head">
+    <h2 id="tools-title">One keypad. <span class="tint">Twelve tools.</span></h2>
+    <p>Choose a tool to open it.<span> Use your keyboard to preview a tool.</span></p>
+   </div>
+   <div class="tools-in">
     <ol class="keys-grid">
-     <li><a href="/keypad.html?lang=te" data-digit="1"><b aria-hidden="true">1</b><h3>Call</h3><p>Ask anything by voice or by typing</p></a></li>
-     <li><a href="/keypad.html#tasks" data-digit="2"><b aria-hidden="true">2</b><h3>My tasks</h3><p>Reminders and calls you asked for</p></a></li>
-     <li><a href="/keypad.html#journey" data-digit="3"><b aria-hidden="true">3</b><h3>Trains</h3><p>Plan a trip or watch for a delay</p></a></li>
-     <li><a href="/tour.html" data-digit="4"><b aria-hidden="true">4</b><h3>Prices</h3><p>See which market leaves you more</p></a></li>
-     <li><a href="/decision.html" data-digit="5"><b aria-hidden="true">5</b><h3>Price call</h3><p>Set a target and let it ring you</p></a></li>
-     <li><a href="/harvest.html" data-digit="6"><b aria-hidden="true">6</b><h3>Harvest</h3><p>Pick the day, the market and the fare</p></a></li>
-     <li><a href="/cooperative.html" data-digit="7"><b aria-hidden="true">7</b><h3>Transport</h3><p>Share a truck and split the fare</p></a></li>
-     <li><a href="/connect.html" data-digit="8"><b aria-hidden="true">8</b><h3>Family</h3><p>Send word home and hear the reply</p></a></li>
-     <li><a href="/schemes.html" data-digit="9"><b aria-hidden="true">9</b><h3>Schemes</h3><p>Check the rules and the papers</p></a></li>
-     <li><a href="/practice.html" data-digit="*"><b aria-hidden="true">*</b><h3>Forms</h3><p>Practise a form. Nothing is sent</p></a></li>
-     <li><a href="/watch" data-digit="0"><b aria-hidden="true">0</b><h3>Watch</h3><p>Follow a call live with a code</p></a></li>
-     <li><a href="/report.html" data-digit="#"><b aria-hidden="true">#</b><h3>Results</h3><p>Read every test answer, right or wrong</p></a></li>
+     <li><a href="/keypad.html?lang=te" data-digit="1"><svg aria-hidden="true"><use href="#handset"/></svg><b aria-hidden="true">1</b><h3>Call</h3><p>Ask by voice or text</p></a></li>
+     <li><a href="/keypad.html#tasks" data-digit="2"><svg aria-hidden="true"><use href="#i-tasks"/></svg><b aria-hidden="true">2</b><h3>My tasks</h3><p>Manage reminders</p></a></li>
+     <li><a href="/keypad.html#journey" data-digit="3"><svg aria-hidden="true"><use href="#i-train"/></svg><b aria-hidden="true">3</b><h3>Trains</h3><p>Plan a trip or track delays</p></a></li>
+     <li><a href="/tour.html" data-digit="4"><svg aria-hidden="true"><use href="#i-price"/></svg><b aria-hidden="true">4</b><h3>Prices</h3><p>Compare market prices</p></a></li>
+     <li><a href="/decision.html" data-digit="5"><svg aria-hidden="true"><use href="#i-bell"/></svg><b aria-hidden="true">5</b><h3>Price call</h3><p>Set a price alert</p></a></li>
+     <li><a href="/harvest.html" data-digit="6"><svg aria-hidden="true"><use href="#i-harvest"/></svg><b aria-hidden="true">6</b><h3>Harvest</h3><p>Choose a day to sell</p></a></li>
+     <li><a href="/cooperative.html" data-digit="7"><svg aria-hidden="true"><use href="#i-truck"/></svg><b aria-hidden="true">7</b><h3>Transport</h3><p>Split the cost of a truck</p></a></li>
+     <li><a href="/connect.html" data-digit="8"><svg aria-hidden="true"><use href="#i-family"/></svg><b aria-hidden="true">8</b><h3>Family</h3><p>Send a voice message</p></a></li>
+     <li><a href="/schemes.html" data-digit="9"><svg aria-hidden="true"><use href="#i-schemes"/></svg><b aria-hidden="true">9</b><h3>Schemes</h3><p>Check eligibility</p></a></li>
+     <li><a href="/practice.html" data-digit="*"><svg aria-hidden="true"><use href="#i-file"/></svg><b aria-hidden="true">*</b><h3>Forms</h3><p>Practise filling a form</p></a></li>
+     <li><a href="/watch" data-digit="0"><svg aria-hidden="true"><use href="#i-watch"/></svg><b aria-hidden="true">0</b><h3>Watch</h3><p>Follow a call by code</p></a></li>
+     <li><a href="/report.html" data-digit="#"><svg aria-hidden="true"><use href="#i-report"/></svg><b aria-hidden="true">#</b><h3>Results</h3><p>Review tested answers</p></a></li>
     </ol>
+   <div class="preview-keys" hidden>
+    <button id="preview-back" type="button" aria-label="Previous tool preview"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+    <p id="preview-name" aria-live="polite"></p>
+    <button id="preview-next" type="button" aria-label="Next tool preview"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
    </div>
    <div class="show" id="show" aria-hidden="true">
-    <div class="pane call"><p class="ask" lang="te">గోదావరి ఎక్స్‌ప్రెస్ విశాఖపట్నం నుంచి ఎన్ని గంటలకు బయలుదేరుతుంది?</p><span class="hums"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><strong>5:20 PM</strong><p>Godavari Express, platform 8</p></div>
+    <div class="pane call">
+     <div class="call-language"><svg><use href="#handset"/></svg>Saved call · Telugu</div>
+     <p class="ask" lang="te">గోదావరి ఎక్స్‌ప్రెస్ విశాఖపట్నం నుంచి ఎన్ని గంటలకు బయలుదేరుతుంది?</p>
+     <svg class="voice-print" viewBox="0 -54 600 296" preserveAspectRatio="none"></svg>
+     <strong>5:20 PM</strong><p>Godavari Express · Platform 8</p>
+    </div>
     <div class="pane tasks"><strong>Say it once.</strong><p class="note first"><svg aria-hidden="true"><use href="#i-bell"/></svg><span>Every day at 7:00 AM<small>Will it rain in my village?</small></span></p><p class="note"><svg aria-hidden="true"><use href="#i-train"/></svg><span>When the train runs late<small>Ring me before I leave</small></span></p><p class="note"><svg aria-hidden="true"><use href="#i-price"/></svg><span>When the price is right<small>Onions above my target</small></span></p></div>
     <div class="pane trains"><canvas id="night" aria-hidden="true"></canvas><p class="flap "><i>1</i><i>2</i><i>7</i><i>2</i><i>7</i></p><p class="flap "><i>G</i><i>O</i><i>D</i><i>A</i><i>V</i><i>A</i><i>R</i><i>I</i></p><p class="flap "><i>E</i><i>X</i><i>P</i><i>R</i><i>E</i><i>S</i><i>S</i></p><p class="flap blue"><i>1</i><i>7</i><i>:</i><i>2</i><i>0</i></p><p class="flap "><i>P</i><i>F</i><i></i><i>8</i></p><p>Visakhapatnam to Hyderabad, every day</p></div>
     <div class="pane prices"><p>Chittoor leaves you</p><strong>₹1,370 more</strong><div class="two"><p><b>₹13,400</b>Madanapalle</p><p><b>₹14,770</b>Chittoor</p></div><small>Sample prices for 500 kg of tomatoes</small></div>
@@ -186,17 +206,44 @@
 
  <section class="board" aria-labelledby="board-title">
   <div class="wrap">
-   <div class="board-head"><h2 id="board-title">One line in.<br><span class="tint">The right page out.</span></h2><p>Trunk Call reads the page that can answer, and every answer names it.</p></div>
+   <div class="board-head">
+    <h2 id="board-title">Where answers come from</h2>
+    <p>Pick a question to see the sources Trunk Call checks.</p>
+   </div>
    <div class="exchange" id="exchange">
     <ol class="routes">
-     <li data-topic="price"><button type="button" aria-pressed="false">What is onion selling for?</button><i class="line" aria-hidden="true"><u></u></i><span class="gap" aria-hidden="true"></span><i class="line out" aria-hidden="true"><u></u></i><p><a href="https://mandibhavindia.in/en" target="_blank" rel="noreferrer">Mandi Bhav India</a><a href="https://vfpck.org/market_price.asp" target="_blank" rel="noreferrer">Kerala market prices</a><a href="https://fcainfoweb.nic.in/" target="_blank" rel="noreferrer">Consumer Affairs</a></p></li>
-     <li data-topic="train"><button type="button" aria-pressed="false">When does my train leave?</button><i class="line" aria-hidden="true"><u></u></i><span class="gap" aria-hidden="true"></span><i class="line out" aria-hidden="true"><u></u></i><p><a href="https://etrain.info/in" target="_blank" rel="noreferrer">etrain.info</a><a href="https://enquiry.indianrail.gov.in/mntes/" target="_blank" rel="noreferrer">Indian Railways</a></p></li>
-     <li data-topic="rain"><button type="button" aria-pressed="false">Will it rain tomorrow?</button><i class="line" aria-hidden="true"><u></u></i><span class="gap" aria-hidden="true"></span><i class="line out" aria-hidden="true"><u></u></i><p><a href="https://mausam.imd.gov.in/index_en.php" target="_blank" rel="noreferrer">India Meteorological Department</a><a href="https://www.yr.no/en" target="_blank" rel="noreferrer">Yr weather</a></p></li>
-     <li data-topic="pill"><button type="button" aria-pressed="false">What does this medicine cost?</button><i class="line" aria-hidden="true"><u></u></i><span class="gap" aria-hidden="true"></span><i class="line out" aria-hidden="true"><u></u></i><p><a href="https://janaushadhi.gov.in/" target="_blank" rel="noreferrer">Jan Aushadhi</a></p></li>
-     <li data-topic="place"><button type="button" aria-pressed="false">Where is the nearest hospital?</button><i class="line" aria-hidden="true"><u></u></i><span class="gap" aria-hidden="true"></span><i class="line out" aria-hidden="true"><u></u></i><p><a href="https://www.openstreetmap.org/" target="_blank" rel="noreferrer">OpenStreetMap</a></p></li>
-     <li data-topic="post"><button type="button" aria-pressed="false">Which PIN code is my village?</button><i class="line" aria-hidden="true"><u></u></i><span class="gap" aria-hidden="true"></span><i class="line out" aria-hidden="true"><u></u></i><p><a href="https://www.postalpincode.in/" target="_blank" rel="noreferrer">Postal PIN Code</a></p></li>
+     <li data-topic="price">
+      <button type="button" aria-pressed="true" aria-controls="refs-price"><svg aria-hidden="true"><use href="#i-price"/></svg>How much are onions selling for?<svg aria-hidden="true"><use href="#arrow"/></svg></button>
+      <svg class="wire" viewBox="0 0 200 384" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M0 32 C94 32 80 192 200 192"/></svg>
+      <div class="refs" id="refs-price"><h3>Crop prices</h3><p><a href="https://mandibhavindia.in/en" target="_blank" rel="noreferrer">Mandi Bhav India<svg aria-hidden="true"><use href="#out"/></svg></a><a href="https://vfpck.org/market_price.asp" target="_blank" rel="noreferrer">Kerala market prices<svg aria-hidden="true"><use href="#out"/></svg></a><a href="https://fcainfoweb.nic.in/" target="_blank" rel="noreferrer">Consumer Affairs<svg aria-hidden="true"><use href="#out"/></svg></a></p></div>
+     </li>
+     <li data-topic="train">
+      <button type="button" aria-pressed="false" aria-controls="refs-train"><svg aria-hidden="true"><use href="#i-train"/></svg>When does my train leave?<svg aria-hidden="true"><use href="#arrow"/></svg></button>
+      <svg class="wire" viewBox="0 0 200 384" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M0 96 C94 96 80 192 200 192"/></svg>
+      <div class="refs" id="refs-train"><h3>Train times</h3><p><a href="https://etrain.info/in" target="_blank" rel="noreferrer">etrain.info<svg aria-hidden="true"><use href="#out"/></svg></a><a href="https://enquiry.indianrail.gov.in/mntes/" target="_blank" rel="noreferrer">Indian Railways<svg aria-hidden="true"><use href="#out"/></svg></a></p></div>
+     </li>
+     <li data-topic="rain">
+      <button type="button" aria-pressed="false" aria-controls="refs-rain"><svg aria-hidden="true"><use href="#i-rain"/></svg>Will it rain tomorrow?<svg aria-hidden="true"><use href="#arrow"/></svg></button>
+      <svg class="wire" viewBox="0 0 200 384" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M0 160 C94 160 80 192 200 192"/></svg>
+      <div class="refs" id="refs-rain"><h3>Weather</h3><p><a href="https://mausam.imd.gov.in/index_en.php" target="_blank" rel="noreferrer">India Meteorological Department<svg aria-hidden="true"><use href="#out"/></svg></a><a href="https://www.yr.no/en" target="_blank" rel="noreferrer">Yr weather<svg aria-hidden="true"><use href="#out"/></svg></a></p></div>
+     </li>
+     <li data-topic="pill">
+      <button type="button" aria-pressed="false" aria-controls="refs-pill"><svg aria-hidden="true"><use href="#i-pill"/></svg>What does this medicine cost?<svg aria-hidden="true"><use href="#arrow"/></svg></button>
+      <svg class="wire" viewBox="0 0 200 384" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M0 224 C94 224 80 192 200 192"/></svg>
+      <div class="refs" id="refs-pill"><h3>Medicine prices</h3><p><a href="https://janaushadhi.gov.in/" target="_blank" rel="noreferrer">Jan Aushadhi<svg aria-hidden="true"><use href="#out"/></svg></a></p></div>
+     </li>
+     <li data-topic="place">
+      <button type="button" aria-pressed="false" aria-controls="refs-place"><svg aria-hidden="true"><use href="#i-place"/></svg>Where is the nearest hospital?<svg aria-hidden="true"><use href="#arrow"/></svg></button>
+      <svg class="wire" viewBox="0 0 200 384" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M0 288 C94 288 80 192 200 192"/></svg>
+      <div class="refs" id="refs-place"><h3>Nearby hospitals</h3><p><a href="https://www.openstreetmap.org/" target="_blank" rel="noreferrer">OpenStreetMap<svg aria-hidden="true"><use href="#out"/></svg></a></p></div>
+     </li>
+     <li data-topic="post">
+      <button type="button" aria-pressed="false" aria-controls="refs-post"><svg aria-hidden="true"><use href="#i-post"/></svg>What is my village’s PIN code?<svg aria-hidden="true"><use href="#arrow"/></svg></button>
+      <svg class="wire" viewBox="0 0 200 384" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M0 352 C94 352 80 192 200 192"/></svg>
+      <div class="refs" id="refs-post"><h3>Postal codes</h3><p><a href="https://www.postalpincode.in/" target="_blank" rel="noreferrer">Postal PIN Code<svg aria-hidden="true"><use href="#out"/></svg></a></p></div>
+     </li>
     </ol>
-    <div class="beam" aria-hidden="true"><span class="hums"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+    <div class="beam" aria-hidden="true"><svg viewBox="0 0 36 36"><path d="M3 16v4m5-9v14m5-19v24m5-17v10m5-15v20m5-16v12m5-8v4"/></svg></div>
    </div>
   </div>
  </section>
@@ -223,9 +270,9 @@
  </section>
 
  <section class="asks" id="examples" aria-labelledby="asks-title">
-  <div class="wrap asks-head"><h2 id="asks-title">Ask it the way<br><span class="tint">you would say it.</span></h2><p>Eleven saved calls, one in each language. Telugu, Hindi and English have been tested the most.</p></div>
+  <div class="wrap asks-head"><h2 id="asks-title">Hear it in <span class="tint">your language.</span></h2><p>Play a saved question and read the answer. Telugu, Hindi and English have been tested the most.</p></div>
   <div class="wheel" id="wheel"><ul id="calls" aria-busy="true"></ul></div>
-  <div class="wheel-keys"><button type="button" id="wheel-back" aria-label="Previous call"><svg aria-hidden="true"><use href="#arrow"/></svg></button><p id="wheel-now" aria-live="polite"></p><button type="button" id="wheel-next" aria-label="Next call"><svg aria-hidden="true"><use href="#arrow"/></svg></button></div>
+  <div class="wheel-keys"><button type="button" id="wheel-back" aria-label="Previous call"><svg aria-hidden="true"><use href="#arrow"/></svg></button><p id="wheel-now" aria-live="polite"></p><button type="button" id="wheel-next" aria-label="Next call"><svg aria-hidden="true"><use href="#arrow"/></svg></button><button type="button" id="wheel-toggle" aria-label="Pause rotation" hidden><svg aria-hidden="true"><use href="#play"/></svg><svg aria-hidden="true"><use href="#pause"/></svg></button></div>
   <p id="offline" class="wrap" role="status" hidden>The saved calls did not load. Check your connection and reload the page.</p>
   <audio id="audio" preload="none"></audio>
  </section>

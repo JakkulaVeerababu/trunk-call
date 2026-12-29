@@ -25,10 +25,10 @@
 }
 :root {
   color-scheme: dark;
-  --sans: "Anek Latin", "Anek Telugu", "Anek Devanagari", system-ui, sans-serif;
+  --sans: "DM Sans", "Anek Latin", "Anek Telugu", "Anek Devanagari", system-ui, sans-serif;
   --edge: light-dark(#8390a3, #4d5566);
   --ink: light-dark(#0b1326, #eff4fc);
-  --paper: light-dark(#fbfbfa, #0c0e14);
+  --paper: light-dark(#f4f5f7, #07080b);
   --rust: light-dark(#0b1326, #eff4fc);
   --muted: light-dark(#545e70, #acb0b7);
   --sun: #2f62ff;
@@ -82,9 +82,9 @@ header .wrap {
   text-decoration: none;
   gap: 9px;
   color: inherit;
-  font-size: 30px;
-  font-weight: 750;
-  letter-spacing: -0.055em;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   min-height: 44px;
 }
 .logo:hover {
@@ -274,10 +274,10 @@ li {
   scroll-margin-block: 54px 14px;
 }
 h2 {
-  font-size: clamp(25px, 2.35vw, 34px);
-  font-weight: 650;
+  font-size: clamp(23px, 2.1vw, 30px);
+  font-weight: 500;
   line-height: 1.2;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.025em;
   text-wrap: balance;
 }
 #scene:focus {
@@ -505,10 +505,10 @@ h2 {
   font-weight: 540;
 }
 :lang(te) {
-  font-family: "Anek Telugu", "Anek Latin", sans-serif;
+  font-family: "Anek Telugu", "DM Sans", "Anek Latin", sans-serif;
 }
 :lang(hi) {
-  font-family: "Anek Devanagari", "Anek Latin", sans-serif;
+  font-family: "Anek Devanagari", "DM Sans", "Anek Latin", sans-serif;
 }
 
 /* Dark or light. The sun waits in dark mode, the moon in light mode. */

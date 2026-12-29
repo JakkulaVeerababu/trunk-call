@@ -17,7 +17,7 @@
   <meta property="og:image:alt" content="A navy keypad phone with eleven Indian languages on its keys, lit from one side">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/illustrations/mark.svg">
-  <link rel="preload" as="font" href="/fonts/anek-latin.woff2" type="font/woff2" crossorigin>
+  <link rel="preload" as="font" href="/fonts/dm-sans.woff2" type="font/woff2" crossorigin>
   <link rel="preload" as="image" href="/handset/still.webp" fetchpriority="high">
   <link rel="stylesheet" href="/type.css">
   <link rel="stylesheet" href="/home.css">
@@ -85,6 +85,7 @@
 <main id="main">
  <section class="hero" aria-labelledby="headline" data-stage="ready">
   <canvas id="field" aria-hidden="true"></canvas>
+  <div class="scene" id="scene" aria-hidden="true"></div>
   <div class="wrap hero-in">
    <div class="intro">
     <h1 id="headline">The internet,<br>one call away.</h1>
@@ -134,6 +135,19 @@
   </div>
  </section>
 
+ <section class="try" aria-labelledby="try-title">
+  <div class="try-in">
+   <canvas id="try-letters" aria-hidden="true"></canvas>
+   <h2 id="try-title">Try it yourself.<br>Ask it anything.</h2>
+   <form id="try" action="/keypad.html">
+    <label class="sr" for="try-say">Your question, in any of the 11 languages</label>
+    <div><input id="try-say" name="q" maxlength="600" autocomplete="off" placeholder="Ask in your language" required><button type="submit" aria-label="Take this question to the keypad"><svg aria-hidden="true"><use href="#arrow"/></svg></button></div>
+    <ul id="try-asks" aria-label="Questions to start with"></ul>
+   </form>
+   <p>Your question opens on the keypad. Nothing is sent until you press the key there.</p>
+  </div>
+ </section>
+
  <section class="tools" id="tools" aria-labelledby="tools-title">
   <div class="wrap tools-in">
    <div>
@@ -156,7 +170,7 @@
    <div class="show" id="show" aria-hidden="true">
     <div class="pane call"><p class="ask" lang="te">గోదావరి ఎక్స్‌ప్రెస్ విశాఖపట్నం నుంచి ఎన్ని గంటలకు బయలుదేరుతుంది?</p><span class="hums"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><strong>5:20 PM</strong><p>Godavari Express, platform 8</p></div>
     <div class="pane tasks"><strong>Say it once.</strong><p class="note first"><svg aria-hidden="true"><use href="#i-bell"/></svg><span>Every day at 7:00 AM<small>Will it rain in my village?</small></span></p><p class="note"><svg aria-hidden="true"><use href="#i-train"/></svg><span>When the train runs late<small>Ring me before I leave</small></span></p><p class="note"><svg aria-hidden="true"><use href="#i-price"/></svg><span>When the price is right<small>Onions above my target</small></span></p></div>
-    <div class="pane trains"><p class="flap "><i>1</i><i>2</i><i>7</i><i>2</i><i>7</i></p><p class="flap "><i>G</i><i>O</i><i>D</i><i>A</i><i>V</i><i>A</i><i>R</i><i>I</i></p><p class="flap "><i>E</i><i>X</i><i>P</i><i>R</i><i>E</i><i>S</i><i>S</i></p><p class="flap blue"><i>1</i><i>7</i><i>:</i><i>2</i><i>0</i></p><p class="flap "><i>P</i><i>F</i><i></i><i>8</i></p><p>Visakhapatnam to Hyderabad, every day</p></div>
+    <div class="pane trains"><canvas id="night" aria-hidden="true"></canvas><p class="flap "><i>1</i><i>2</i><i>7</i><i>2</i><i>7</i></p><p class="flap "><i>G</i><i>O</i><i>D</i><i>A</i><i>V</i><i>A</i><i>R</i><i>I</i></p><p class="flap "><i>E</i><i>X</i><i>P</i><i>R</i><i>E</i><i>S</i><i>S</i></p><p class="flap blue"><i>1</i><i>7</i><i>:</i><i>2</i><i>0</i></p><p class="flap "><i>P</i><i>F</i><i></i><i>8</i></p><p>Visakhapatnam to Hyderabad, every day</p></div>
     <div class="pane prices"><p>Chittoor leaves you</p><strong>₹1,370 more</strong><div class="two"><p><b>₹13,400</b>Madanapalle</p><p><b>₹14,770</b>Chittoor</p></div><small>Sample prices for 500 kg of tomatoes</small></div>
     <div class="pane goal"><p>Ring me at</p><strong>₹15,000</strong><svg viewBox="0 0 600 300" preserveAspectRatio="none"><path class="fill" d="M0 262C60 246 92 270 150 232S236 170 296 192 372 214 424 140 520 70 600 44V300H0Z"/><path class="aim" d="M0 118H600"/><path class="line" d="M0 262C60 246 92 270 150 232S236 170 296 192 372 214 424 140 520 70 600 44"/></svg></div>
     <div class="pane month"><strong>December</strong><p class="week"><i>M</i><i>T</i><i>W</i><i>T</i><i>F</i><i>S</i><i>S</i></p><div class="days"><i></i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i>10</i><i>11</i><i>12</i><i>13</i><i>14</i><i>15</i><i>16</i><i>17</i><i>18</i><i>19</i><i>20</i><i>21</i><i>22</i><i>23</i><i>24</i><i>25</i><i>26</i><i>27</i><i class="wet">28</i><i class="wet">29</i><i class="pick">30</i><i>31</i></div><p>Rain on two days. Cut on Wednesday the 30th.</p><small>Example</small></div>
@@ -172,7 +186,7 @@
 
  <section class="board" aria-labelledby="board-title">
   <div class="wrap">
-   <div class="board-head"><h2 id="board-title">One line in.<br>The right page out.</h2><p>Trunk Call reads the page that can answer, and every answer names it.</p></div>
+   <div class="board-head"><h2 id="board-title">One line in.<br><span class="tint">The right page out.</span></h2><p>Trunk Call reads the page that can answer, and every answer names it.</p></div>
    <div class="exchange" id="exchange">
     <ol class="routes">
      <li data-topic="price"><button type="button" aria-pressed="false">What is onion selling for?</button><i class="line" aria-hidden="true"><u></u></i><span class="gap" aria-hidden="true"></span><i class="line out" aria-hidden="true"><u></u></i><p><a href="https://mandibhavindia.in/en" target="_blank" rel="noreferrer">Mandi Bhav India</a><a href="https://vfpck.org/market_price.asp" target="_blank" rel="noreferrer">Kerala market prices</a><a href="https://fcainfoweb.nic.in/" target="_blank" rel="noreferrer">Consumer Affairs</a></p></li>
@@ -209,7 +223,7 @@
  </section>
 
  <section class="asks" id="examples" aria-labelledby="asks-title">
-  <div class="wrap asks-head"><h2 id="asks-title">Ask it the way<br>you would say it.</h2><p>Eleven saved calls, one in each language. Telugu, Hindi and English have been tested the most.</p></div>
+  <div class="wrap asks-head"><h2 id="asks-title">Ask it the way<br><span class="tint">you would say it.</span></h2><p>Eleven saved calls, one in each language. Telugu, Hindi and English have been tested the most.</p></div>
   <div class="wheel" id="wheel"><ul id="calls" aria-busy="true"></ul></div>
   <div class="wheel-keys"><button type="button" id="wheel-back" aria-label="Previous call"><svg aria-hidden="true"><use href="#arrow"/></svg></button><p id="wheel-now" aria-live="polite"></p><button type="button" id="wheel-next" aria-label="Next call"><svg aria-hidden="true"><use href="#arrow"/></svg></button></div>
   <p id="offline" class="wrap" role="status" hidden>The saved calls did not load. Check your connection and reload the page.</p>
@@ -218,14 +232,20 @@
 </main>
 <footer class="base">
  <div class="wrap">
-  <div class="last"><h2>One call.<br>One less task.</h2><a class="btn btn-ink" href="/keypad.html"><svg aria-hidden="true"><use href="#handset"/></svg><span>Open keypad</span></a></div>
-  <nav aria-label="All tools"><ul><li><a href="/keypad.html">Call</a></li><li><a href="/keypad.html#tasks">My tasks</a></li><li><a href="/keypad.html#journey">Trains</a></li><li><a href="/tour.html">Prices</a></li><li><a href="/decision.html">Price call</a></li><li><a href="/harvest.html">Harvest</a></li></ul><ul><li><a href="/cooperative.html">Transport</a></li><li><a href="/connect.html">Family</a></li><li><a href="/schemes.html">Schemes</a></li><li><a href="/practice.html">Forms</a></li><li><a href="/watch">Watch</a></li><li><a href="/report.html">Results</a></li></ul></nav>
-  <div class="more"><a href="https://github.com/JakkulaVeerababu/trunk-call" rel="noopener">Source code</a><details id="availability"><summary>Service status</summary>
+  <div class="last">
+   <canvas id="glyphs" aria-hidden="true"></canvas>
+   <h2>One call.<br>One less task.</h2>
+   <a class="btn" href="/keypad.html">Open keypad <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+  </div>
+  <div class="end">
+   <div><a href="/" class="brand"><svg class="mark" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#2f62ff"/><path transform="translate(5 5)" fill="#fff" d="M5.2 4h3.3l1.8 4.6-2.2 1.6a12 12 0 0 0 5.7 5.7l1.6-2.2 4.6 1.8v3.3a1.7 1.7 0 0 1-1.8 1.7A15.8 15.8 0 0 1 3.5 5.8 1.7 1.7 0 0 1 5.2 4Z"/></svg>Trunk Call</a><p>Built with Sarvam AI. For emergencies in India, call 112.</p></div>
+   <nav aria-label="All tools"><h3>Tools</h3><div><ul><li><a href="/keypad.html">Call</a></li><li><a href="/keypad.html#tasks">My tasks</a></li><li><a href="/keypad.html#journey">Trains</a></li><li><a href="/tour.html">Prices</a></li><li><a href="/decision.html">Price call</a></li><li><a href="/harvest.html">Harvest</a></li></ul><ul><li><a href="/cooperative.html">Transport</a></li><li><a href="/connect.html">Family</a></li><li><a href="/schemes.html">Schemes</a></li><li><a href="/practice.html">Forms</a></li><li><a href="/watch">Watch</a></li><li><a href="/report.html">Results</a></li></ul></div></nav>
+   <div class="more"><h3>Project</h3><a href="https://github.com/JakkulaVeerababu/trunk-call" rel="noopener">Source code</a><details id="availability"><summary>Service status</summary>
    <section aria-label="Service status"><dl id="services" aria-live="polite"></dl><button class="link" type="button" id="recheck">Check again</button><p id="as-of"></p><p>This reads local settings and free capacity. It never dials a phone.</p></section>
   </details></div>
-  <p>Built with Sarvam AI. For emergencies in India, call 112.</p>
+  </div>
  </div>
- <p class="wordmark" aria-hidden="true"><span>T</span><span>r</span><span>u</span><span>n</span><span>k</span> <span>C</span><span>a</span><span>l</span><span>l</span></p>
+ <canvas class="wordmark" id="wordmark" aria-hidden="true"></canvas>
 </footer>
 </body>
 </html>

@@ -1,6 +1,15 @@
 /* Fonts, colours and measures shared by every page. Anek covers Latin and nine Indian scripts,
    and a browser only downloads the scripts that are on screen. */
 @font-face {
+  font-family: "DM Sans";
+  src: url("/fonts/dm-sans.woff2") format("woff2");
+  font-weight: 100 1000;
+  font-display: swap;
+  unicode-range:
+    U+0-FF, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+2009, U+2013-2014, U+2018-201E, U+2022, U+2026, U+2039-203A,
+    U+20AC, U+2212;
+}
+@font-face {
   font-family: "Anek Latin";
   src: url("/fonts/anek-latin.woff2") format("woff2");
   font-weight: 100 800;
@@ -156,7 +165,7 @@
   --light: #2f62ff;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --sans:
-    "Anek Latin", "Anek Telugu", "Anek Devanagari", "Anek Tamil", "Anek Kannada", "Anek Malayalam", "Anek Gujarati",
+    "DM Sans", "Anek Latin", "Anek Telugu", "Anek Devanagari", "Anek Tamil", "Anek Kannada", "Anek Malayalam", "Anek Gujarati",
     "Anek Bangla", "Anek Gurmukhi", "Anek Odia", system-ui, sans-serif;
   --serif: var(--sans);
   /* Older pages ask for these names. */
@@ -170,35 +179,35 @@
   color-scheme: light;
 }
 .names {
-  font-family: "Anek Names", "Anek Latin", sans-serif;
+  font-family: "Anek Names", "DM Sans", "Anek Latin", sans-serif;
 }
 :lang(hi),
 :lang(mr) {
-  font-family: "Anek Devanagari", "Anek Latin", sans-serif;
+  font-family: "Anek Devanagari", "DM Sans", "Anek Latin", sans-serif;
 }
 :lang(te) {
-  font-family: "Anek Telugu", "Anek Latin", sans-serif;
+  font-family: "Anek Telugu", "DM Sans", "Anek Latin", sans-serif;
 }
 :lang(ta) {
-  font-family: "Anek Tamil", "Anek Latin", sans-serif;
+  font-family: "Anek Tamil", "DM Sans", "Anek Latin", sans-serif;
 }
 :lang(kn) {
-  font-family: "Anek Kannada", "Anek Latin", sans-serif;
+  font-family: "Anek Kannada", "DM Sans", "Anek Latin", sans-serif;
 }
 :lang(ml) {
-  font-family: "Anek Malayalam", "Anek Latin", sans-serif;
+  font-family: "Anek Malayalam", "DM Sans", "Anek Latin", sans-serif;
 }
 :lang(gu) {
-  font-family: "Anek Gujarati", "Anek Latin", sans-serif;
+  font-family: "Anek Gujarati", "DM Sans", "Anek Latin", sans-serif;
 }
 :lang(bn) {
-  font-family: "Anek Bangla", "Anek Latin", sans-serif;
+  font-family: "Anek Bangla", "DM Sans", "Anek Latin", sans-serif;
 }
 :lang(pa) {
-  font-family: "Anek Gurmukhi", "Anek Latin", sans-serif;
+  font-family: "Anek Gurmukhi", "DM Sans", "Anek Latin", sans-serif;
 }
 :lang(or) {
-  font-family: "Anek Odia", "Anek Latin", sans-serif;
+  font-family: "Anek Odia", "DM Sans", "Anek Latin", sans-serif;
 }
 .names :lang(hi),
 .names :lang(te),
@@ -210,7 +219,7 @@
 .names :lang(bn),
 .names :lang(pa),
 .names :lang(or) {
-  font-family: "Anek Names", "Anek Latin", sans-serif;
+  font-family: "Anek Names", "DM Sans", "Anek Latin", sans-serif;
 }
 ::selection {
   background: #81a9fc;

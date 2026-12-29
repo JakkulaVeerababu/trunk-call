@@ -1,11 +1,12 @@
 import { profileForCall } from "./desk.js";
 import { routes, tools } from "./exchange.js";
-import { letterField, lightField } from "./fields.js";
+import { letterField, lightField, stillLetters } from "./fields.js";
 import corners from "./handset/film.js";
 import map from "./handset/map.js";
 import levels from "./levels.js";
 import { rollFilm } from "./phone-film.js";
 import { lightPhone, onto } from "./phone-light.js";
+import { inLetters, letterView, nightView, valley } from "./valley.js";
 import { turnWheel } from "./wheel.js";
 
 const byId = (id) => document.getElementById(id);
@@ -93,6 +94,7 @@ lightPhone(byId("phone"), { map })
   .finally(() => {
     // The phone comes first. Then the light behind it goes on, and the rest of the page gets ready.
     beam = lightField(byId("field"));
+    valley(byId("scene"));
     void letterField(byId("letters"));
     requestAnimationFrame(warmUp);
   });
@@ -113,7 +115,7 @@ hero.addEventListener("pointerleave", () => stage.removeAttribute("style"));
 
 // A browser prepares each kind of drawing the first time it meets it, and that would be felt while scrolling.
 // So every section passes through the window once while the page opens, far too small and faint to be seen.
-const sections = [...document.querySelectorAll(".tongues, .say, .tools, .board, .asks, .base")];
+const sections = [...document.querySelectorAll(".tongues, .say, .try, .tools, .board, .asks, .base")];
 let warming = [];
 function cool() {
   removeEventListener("scroll", cool);
@@ -132,7 +134,8 @@ function warmNext() {
 }
 function warmUp() {
   if (scrollY > 4) return;
-  warming = [document.querySelector(".tools"), ...sections.filter((section) => !section.matches(".tools"))];
+  // The languages are already in view, so they never leave their place.
+  warming = sections.filter((section) => !section.matches(".tongues"));
   document.body.classList.add("warming");
   addEventListener("scroll", cool, { passive: true });
   warmNext();
@@ -206,6 +209,60 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
   };
   addEventListener("scroll", read, { passive: true });
   read();
+}
+
+// A question typed here opens on the keypad as a draft. The keypad sends nothing until its own key is pressed.
+const asking = byId("try"),
+  words = byId("try-say");
+const scripts = { te: "ఀ-౿", ta: "஀-௿", kn: "ಀ-೿", ml: "ഀ-ൿ", gu: "઀-૿", bn: "ঀ-৿", pa: "਀-੿", od: "଀-୿" };
+function languageOf(text) {
+  for (const [id, range] of Object.entries(scripts)) if (new RegExp("[" + range + "]").test(text)) return id;
+  // Hindi and Marathi share one script, so the chosen language decides.
+  if (/[ऀ-ॿ]/.test(text)) return calls[current]?.id === "mr" ? "mr" : "hi";
+  return "en";
+}
+words.addEventListener("input", () => {
+  words.lang = htmlLang(languageOf(words.value));
+});
+asking.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const text = words.value.trim();
+  if (text) location.assign("/keypad.html?lang=" + languageOf(text) + "#draft=" + encodeURIComponent(text));
+});
+function suggest() {
+  byId("try-asks").replaceChildren(
+    ...["te", "hi", "ta", "en"].map((id) => {
+      const item = calls.find((call) => call.id === id),
+        li = make("li"),
+        button = make("button", item.says);
+      button.type = "button";
+      button.lang = htmlLang(id);
+      button.onclick = () => {
+        words.value = item.says;
+        words.lang = htmlLang(id);
+        words.focus();
+      };
+      li.append(button);
+      return li;
+    }),
+  );
+}
+stillLetters(byId("try-letters"));
+
+// Three more views of the same valley. Each is painted while the first screen is read, or when somebody comes near.
+for (const [index, [canvas, paint]] of [
+  [byId("night"), nightView],
+  [byId("glyphs"), letterView],
+  [byId("wordmark"), (area) => inLetters(area, "Trunk Call")],
+].entries()) {
+  const start = () => {
+    clearTimeout(timer);
+    near.disconnect();
+    paint(canvas);
+  };
+  const near = new IntersectionObserver(([entry]) => entry.isIntersecting && start(), { rootMargin: "1400px" });
+  const timer = setTimeout(start, 3600 + index * 700);
+  near.observe(canvas.parentElement);
 }
 
 // The four cards around the phone tell one call, one card at a time.
@@ -478,6 +535,7 @@ try {
     order.indexOf(current),
   );
   byId("calls").removeAttribute("aria-busy");
+  suggest();
   window.addEventListener("keypadlanguage", (event) => {
     const index = calls.findIndex((item) => item.id === event.detail);
     if (index >= 0) choose(index);

@@ -120,7 +120,8 @@ function field(canvas, source, { size, prepare = () => {}, rate }) {
     if (!frame && seen && !document.hidden) frame = requestAnimationFrame(draw);
   };
   new ResizeObserver(() => {
-    const box = canvas.getBoundingClientRect();
+    // The size in the layout. While the page opens, a section can be shown smaller for a moment.
+    const box = { width: canvas.clientWidth, height: canvas.clientHeight };
     if (!box.width) return;
     const [w, h] = size(box);
     canvas.width = w;
@@ -161,11 +162,49 @@ export function lightField(canvas) {
   };
 }
 
-export async function letterField(canvas) {
-  const letters = [..."हनदमरठअతలగఅనమதமழஅவணಕನಡಅಮസമലയളഅગજરતઅનবলঅনমকਪਜਬਅਸਰଓଡଅନମସ1234567890"].slice(0, 64);
-  await Promise.all(
+export const ALPHABET = [..."हनदमरठअతలగఅనమதமழஅவணಕನಡಅಮസമലയളഅગજરતઅનবলঅনমকਪਜਬਅਸਰଓଡଅନମସ1234567890"].slice(0, 64);
+export const ready = () =>
+  Promise.all(
     ["अ", "అ", "அ", "ಅ", "അ", "અ", "অ", "ਅ", "ଅ", "7"].map((c) => document.fonts.load('600 40px "Anek Names"', c)),
   ).catch(() => {});
+
+/** The same letters, painted once, thick at both sides and gone in the middle. */
+export async function stillLetters(canvas) {
+  await ready();
+  const paint = () => {
+    const box = { width: canvas.clientWidth, height: canvas.clientHeight },
+      pen = canvas.getContext("2d"),
+      sharp = Math.min(1.5, devicePixelRatio);
+    if (!pen || !box.width) return;
+    canvas.width = Math.round(box.width * sharp);
+    canvas.height = Math.round(box.height * sharp);
+    pen.scale(sharp, sharp);
+    pen.fillStyle = "#fff";
+    pen.textAlign = "center";
+    pen.font = '600 15px "Anek Names", "Anek Latin", sans-serif';
+    let seed = 91;
+    const random = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let y = 26; y < box.height; y += 25)
+      for (let x = 12; x < box.width; x += 25) {
+        const side = Math.abs(x / box.width - 0.5) * 2,
+          wave = 0.5 + 0.5 * Math.sin(x / 90 + Math.sin(y / 70) * 2.2) * Math.cos(y / 110 + x / 260);
+        pen.globalAlpha = Math.max(0, side ** 2.2 * wave * (0.25 + random() * 0.75) * 0.36);
+        if (pen.globalAlpha > 0.02) pen.fillText(ALPHABET[Math.floor(random() * ALPHABET.length)], x, y);
+      }
+  };
+  let timer;
+  new ResizeObserver(() => {
+    clearTimeout(timer);
+    timer = setTimeout(paint, 120);
+  }).observe(canvas);
+}
+
+export async function letterField(canvas) {
+  const letters = ALPHABET;
+  await ready();
   const sheet = Object.assign(document.createElement("canvas"), { width: 512, height: 512 }),
     pen = sheet.getContext("2d");
   if (!pen) return;

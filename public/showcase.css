@@ -47,13 +47,13 @@ a {
 a:focus-visible,
 button:focus-visible,
 input:focus-visible {
-  outline: 3px solid #da692f;
+  outline: 3px solid #4d89fb;
   outline-offset: 5px;
 }
 .skip {
   position: fixed;
   top: -120px;
-  background: white;
+  background: light-dark(white, #12151a);
   padding: 14px;
   z-index: 3;
 }
@@ -65,7 +65,7 @@ input:focus-visible {
   margin: auto;
 }
 header {
-  border-bottom: 1px solid #103b3025;
+  border-bottom: 1px solid light-dark(#103b3025, #ffffff2b);
 }
 nav,
 footer,
@@ -110,13 +110,13 @@ nav a,
   padding: 12px 23px;
   font-size: 15px;
   background: var(--pine);
-  color: white;
+  color: light-dark(white, #0b1326);
   white-space: nowrap;
   font-weight: 650;
   line-height: 1.4;
 }
 .button:hover {
-  background: #21624b;
+  background: light-dark(#21624b, #ffffff);
 }
 .intro {
   padding: clamp(30px, 4vw, 62px) 0 27px;
@@ -141,7 +141,7 @@ em {
 }
 #light {
   display: block;
-  background: #cf5a1f;
+  background: #3f7cf1;
   width: 10px;
   height: 10px;
   border-radius: 50%;
@@ -171,8 +171,8 @@ em {
 .studio {
   display: flex;
   flex-direction: column;
-  background: var(--pine);
-  color: var(--ivory);
+  background: #0b1326;
+  color: #fbfbfa;
   overflow: hidden;
 }
 .tags,
@@ -185,7 +185,7 @@ em {
 }
 .studio h2 {
   margin: 30px 0 12px;
-  color: #ffc74f;
+  color: #b9d2fe;
   font: 680 15px var(--sans);
   letter-spacing: 0.02em;
 }
@@ -205,7 +205,7 @@ em {
 }
 #listen {
   background: var(--sun);
-  color: var(--pine);
+  color: #ffffff;
   border-radius: 50%;
   flex: none;
   display: grid;
@@ -229,7 +229,7 @@ em {
 .wave i {
   flex: 1;
   height: var(--h);
-  background: #78a490;
+  background: light-dark(#78a490, #354a40);
   border-radius: 4px;
 }
 .wave i.done {
@@ -255,13 +255,14 @@ em {
   padding: 4px 0;
 }
 .choices [aria-pressed="true"] {
-  color: #ffcc57;
+  color: #bed5fe;
   text-decoration: underline;
   text-underline-offset: 7px;
 }
 .ticket {
   position: relative;
-  background: #ffcb60;
+  color: #ffffff;
+  background: #2f62ff;
   overflow: hidden;
 }
 .ticket img {
@@ -291,11 +292,11 @@ em {
 .departure span {
   font-size: 14px;
   line-height: 1.2;
-  border-left: 1px solid #103b3080;
+  border-left: 1px solid light-dark(#103b3080, #ffffff93);
   padding-left: 14px;
 }
 .tear {
-  border-top: 2px dashed #103b3055;
+  border-top: 2px dashed light-dark(#103b3055, #ffffff62);
   margin: 22px -5vw;
   position: relative;
 }
@@ -308,7 +309,7 @@ em {
 .handoff {
   padding: 23px 0;
   font-size: 15px;
-  border-bottom: 1px solid #103b3038;
+  border-bottom: 1px solid light-dark(#103b3038, #ffffff40);
 }
 .decide {
   padding: 58px 0 68px;
@@ -325,7 +326,7 @@ em {
   margin-top: 26px;
 }
 .cards a {
-  background: #e0ebca;
+  background: light-dark(#e0ebca, #202517);
   padding: 27px;
   justify-content: flex-start;
 }
@@ -333,7 +334,7 @@ em {
   box-shadow: inset 0 0 0 2px var(--pine);
 }
 .cards a + a {
-  background: #ffddbd;
+  background: light-dark(#d6e5ff, #192337);
 }
 .cards img,
 .paper {
@@ -361,8 +362,8 @@ em {
   margin-top: 7px;
 }
 #handset {
-  background: var(--pine);
-  color: var(--ivory);
+  background: #0b1326;
+  color: #fbfbfa;
   padding: 70px 0;
 }
 .hand {
@@ -374,7 +375,7 @@ em {
 }
 .hand .over,
 .hand em {
-  color: var(--sun);
+  color: #8db0ff;
 }
 .hand ol {
   padding-left: 22px;
@@ -390,7 +391,7 @@ em {
 }
 .private-tasks summary {
   cursor: pointer;
-  color: var(--sun);
+  color: #8db0ff;
   font-weight: 650;
 }
 .private-tasks p {
@@ -421,11 +422,11 @@ form div {
   gap: 9px;
 }
 input {
-  border: 1px solid #658279;
+  border: 1px solid light-dark(#658279, #6c727e);
   width: 100%;
   min-width: 0;
   border-radius: 10px;
-  background: #fff;
+  background: light-dark(#fff, #12151a);
   padding: 9px 14px;
   letter-spacing: 0.18em;
   font-size: 19px;
@@ -443,7 +444,7 @@ input {
   margin: 13px 0;
 }
 .note {
-  border-top: 1px dashed #849686;
+  border-top: 1px dashed light-dark(#849686, #4d5566);
   padding-top: 15px;
 }
 footer {

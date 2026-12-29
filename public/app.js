@@ -17,7 +17,22 @@ const ASKS = {
 };
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0"];
 
-let info = { ready: false, languages: [], sites: [] };
+// The phone keeps its keys even when the server cannot be reached.
+const LANGUAGES = [
+  { id: "hi", english: "Hindi", native: "हिन्दी" },
+  { id: "te", english: "Telugu", native: "తెలుగు" },
+  { id: "ta", english: "Tamil", native: "தமிழ்" },
+  { id: "kn", english: "Kannada", native: "ಕನ್ನಡ" },
+  { id: "ml", english: "Malayalam", native: "മലയാളം" },
+  { id: "mr", english: "Marathi", native: "मराठी" },
+  { id: "gu", english: "Gujarati", native: "ગુજરાતી" },
+  { id: "bn", english: "Bengali", native: "বাংলা" },
+  { id: "pa", english: "Punjabi", native: "ਪੰਜਾਬੀ" },
+  { id: "od", english: "Odia", native: "ଓଡ଼ିଆ" },
+  { id: "en", english: "English", native: "English" },
+];
+
+let info = { ready: false, languages: LANGUAGES, sites: [] };
 let language = "hi";
 let uploading = false;
 let typing = false;
@@ -1066,8 +1081,10 @@ async function init() {
     const result = await fetch("/api/info");
     if (!result.ok) throw new Error("Unavailable");
     info = await result.json();
+    if (!info.languages?.length) info.languages = LANGUAGES;
     if (info.dailyLimitReached) info.ready = false;
   } catch {
+    buildPad();
     lcd("Disconnected", "Reload this page when the server is available.");
     return;
   }

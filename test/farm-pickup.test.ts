@@ -17,7 +17,7 @@ test("pickup worksheet compares, simulates a deadline, drafts and records anonym
       if (
         url.origin !== origin ||
         route.request().method() !== "GET" ||
-        !/^\/(tour\.(html|js)|(farm|visit|type|site)\.css|illustrations\/[\w-]+\.(svg|jpg)|fonts\/[\w-]+\.woff2)$/.test(
+        !/^\/(tour\.(html|js)|theme\.js|(farm|visit|type|site)\.css|illustrations\/[\w-]+\.(svg|jpg)|fonts\/[\w-]+\.woff2)$/.test(
           url.pathname,
         )
       ) {

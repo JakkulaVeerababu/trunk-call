@@ -57,7 +57,7 @@ test("checklists work offline, keep choices local and hand off only the selected
     requested.push(req.method + " " + page.pathname);
     if (
       req.method !== "GET" ||
-      !/^\/(?:schemes\.(?:html|js|css|json|worker\.js)|(?:type|site)\.css|fonts\/[\w.-]+\.woff2|illustrations\/mark\.svg)$/.test(
+      !/^\/(?:schemes\.(?:html|js|css|json|worker\.js)|theme\.js|(?:type|site)\.css|fonts\/[\w.-]+\.woff2|illustrations\/mark\.svg)$/.test(
         page.pathname,
       )
     )

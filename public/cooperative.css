@@ -83,7 +83,7 @@
   font-size: clamp(19px, 2.5vw, 26px);
 }
 .stats .stat:first-child {
-  background: #ffe5a0;
+  background: light-dark(#81a9fc, #112040);
 }
 .one-use {
   font-size: clamp(24px, 4vw, 36px);

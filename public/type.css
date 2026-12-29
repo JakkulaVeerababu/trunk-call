@@ -143,24 +143,31 @@
   font-display: swap;
   unicode-range: U+B00-B7F;
 }
+/* Each colour is a pair: the light mode first, then the dark one. `color-scheme` decides which of them is used. */
 :root {
-  --night: #07080b;
-  --ink: #0b1326;
-  --soft: #545e70;
-  --line: #e3e6ec;
-  --edge: #8390a3;
-  --light: #ffb81f;
+  color-scheme: dark;
+  --ground: light-dark(#f4f5f7, #07080b);
+  --panel: light-dark(#fff, #11141b);
+  --ink: light-dark(#0b1326, #f4f5f7);
+  --soft: light-dark(#545e70, #a7b0c0);
+  --faint: light-dark(#626d80, #8b95a7);
+  --line: light-dark(#dde1e8, #262c39);
+  --edge: light-dark(#8390a3, #566074);
+  --light: #2f62ff;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --sans:
     "Anek Latin", "Anek Telugu", "Anek Devanagari", "Anek Tamil", "Anek Kannada", "Anek Malayalam", "Anek Gujarati",
     "Anek Bangla", "Anek Gurmukhi", "Anek Odia", system-ui, sans-serif;
   --serif: var(--sans);
   /* Older pages ask for these names. */
-  --pine: #0b1326;
-  --ivory: #fbfbfa;
-  --sun: #ffb81f;
-  --orange: #a8420f;
-  --muted: #545e70;
+  --pine: light-dark(#0b1326, #f4f5f7);
+  --ivory: var(--ground);
+  --sun: #2f62ff;
+  --strong: light-dark(#2c60c5, #9abdfd);
+  --muted: light-dark(#545e70, #a7b0c0);
+}
+[data-theme="light"] {
+  color-scheme: light;
 }
 .names {
   font-family: "Anek Names", "Anek Latin", sans-serif;
@@ -206,6 +213,52 @@
   font-family: "Anek Names", "Anek Latin", sans-serif;
 }
 ::selection {
-  background: #ffdf94;
-  color: #0b1326;
+  background: #81a9fc;
+  color: #ffffff;
+}
+
+/* Dark or light. The sun waits in dark mode, the moon in light mode. */
+.theme-switch {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 46px;
+  min-width: 46px;
+  height: 46px;
+  min-height: 46px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  box-shadow: none;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .theme-switch:hover {
+    background: light-dark(#0b13260f, #ffffff14);
+  }
+}
+.theme-switch svg {
+  width: 23px;
+  height: 23px;
+  margin: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.theme-switch .moon,
+[data-theme="light"] .theme-switch .sun {
+  display: none;
+}
+[data-theme="light"] .theme-switch .moon {
+  display: inline;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }

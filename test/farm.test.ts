@@ -50,7 +50,7 @@ test("farm tour works offline with three mandis, edits, forecasts and verifiable
       if (
         url.origin !== origin ||
         route.request().method() !== "GET" ||
-        !/^\/(tour\.(html|js)|(farm|visit|type|site)\.css|illustrations\/[\w-]+\.(svg|jpg)|fonts\/[\w-]+\.woff2)$/.test(
+        !/^\/(tour\.(html|js)|theme\.js|(farm|visit|type|site)\.css|illustrations\/[\w-]+\.(svg|jpg)|fonts\/[\w-]+\.woff2)$/.test(
           url.pathname,
         )
       ) {

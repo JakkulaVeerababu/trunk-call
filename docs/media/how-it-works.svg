@@ -3,20 +3,20 @@
   <desc id="d">A caller speaks on a basic phone or the web keypad. Sarvam turns speech into text and back. The operator plans with Sarvam 105B, and a real browser opens the website. Code checks that every quote is on the page. If so, the caller hears the answer in their language. If not, the operator says so and offers to keep looking. After a clear yes, a task is saved, checked again when it is due, and the phone rings.</desc>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#162541"/></marker>
-    <marker id="b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#c94f16"/></marker>
+    <marker id="b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#2f62ff"/></marker>
   </defs>
   <style>
     text { font-family: "DM Sans", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; fill: #162541; text-anchor: middle }
     .h { font-size: 21px; font-weight: 700 }
     .s { font-size: 16.5px; fill: #44516a }
-    .n { font-size: 15px; font-weight: 700; fill: #c94f16; letter-spacing: 1.5px }
+    .n { font-size: 15px; font-weight: 700; fill: #2f62ff; letter-spacing: 1.5px }
     .w { fill: #fff } .ws { fill: #cfd8ea }
     .l { font-size: 16px; font-weight: 600 }
-    .box { fill: #fff; stroke: #d9d2bf; stroke-width: 1.5 }
+    .box { fill: #fff; stroke: #cfd9ee; stroke-width: 1.5 }
     .line { fill: none; stroke: #162541; stroke-width: 2.4 }
-    .later { fill: none; stroke: #c94f16; stroke-width: 2.4; stroke-dasharray: 8 7 }
+    .later { fill: none; stroke: #2f62ff; stroke-width: 2.4; stroke-dasharray: 8 7 }
   </style>
-  <rect width="1200" height="600" rx="22" fill="#fffaf0"/>
+  <rect width="1200" height="600" rx="22" fill="#f7f9fe"/>
   <text x="44" y="50" class="n" style="text-anchor:start">DURING THE CALL</text>
 
   <rect x="40" y="82" width="196" height="150" rx="16" class="box"/>
@@ -35,7 +35,7 @@
   <text x="864" y="124" class="h">Real browser</text>
   <text x="864" y="156" class="s">Opens the</text><text x="864" y="180" class="s">website, live,</text><text x="864" y="204" class="s">and reads it</text>
 
-  <rect x="1000" y="82" width="160" height="150" rx="16" fill="#ffce65"/>
+  <rect x="1000" y="82" width="160" height="150" rx="16" fill="#8db0ff"/>
   <text x="1080" y="124" class="h">Proof check</text>
   <text x="1080" y="156" class="s" style="fill:#162541">Is every quote</text><text x="1080" y="180" class="s" style="fill:#162541">on the page,</text><text x="1080" y="204" class="s" style="fill:#162541">word for word?</text>
 
@@ -50,18 +50,18 @@
   <text x="710" y="319" class="l">Answer in the caller’s language</text>
   <path class="line" d="M1120 232v144q0 14-14 14H880" marker-end="url(#a)"/>
   <text x="1138" y="360" class="l" style="text-anchor:start">No</text>
-  <rect x="546" y="358" width="328" height="64" rx="32" fill="#fff" stroke="#d9d2bf" stroke-width="1.5"/>
+  <rect x="546" y="358" width="328" height="64" rx="32" fill="#fff" stroke="#cfd9ee" stroke-width="1.5"/>
   <text x="710" y="397" class="l">Says so, and offers to keep looking</text>
   <path class="line" d="M540 312H152q-14 0-14-14v-60" marker-end="url(#a)"/>
   <path class="line" d="M540 390H122q-14 0-14-14V238" marker-end="url(#a)"/>
 
-  <path d="M40 452h1120" stroke="#e6dcc3" stroke-width="2"/>
+  <path d="M40 452h1120" stroke="#d6dff2" stroke-width="2"/>
   <text x="44" y="488" class="n" style="text-anchor:start">AFTER THE CALLER HANGS UP</text>
-  <rect x="40" y="506" width="330" height="66" rx="14" fill="#fff" stroke="#e8a27e" stroke-width="1.8"/>
+  <rect x="40" y="506" width="330" height="66" rx="14" fill="#fff" stroke="#9db8ff" stroke-width="1.8"/>
   <text x="205" y="534" class="l">Saved after a clear yes</text><text x="205" y="557" class="s">a price, a train or the rain</text>
-  <rect x="435" y="506" width="330" height="66" rx="14" fill="#fff" stroke="#e8a27e" stroke-width="1.8"/>
+  <rect x="435" y="506" width="330" height="66" rx="14" fill="#fff" stroke="#9db8ff" stroke-width="1.8"/>
   <text x="600" y="534" class="l">Checked again when it is due</text><text x="600" y="557" class="s">same browser, same proof check</text>
-  <rect x="830" y="506" width="330" height="66" rx="14" fill="#c94f16"/>
+  <rect x="830" y="506" width="330" height="66" rx="14" fill="#2f62ff"/>
   <text x="995" y="534" class="l w">The phone rings</text><text x="995" y="557" class="s w">with the answer</text>
   <path class="later" d="M374 539h53" marker-end="url(#b)"/>
   <path class="later" d="M769 539h53" marker-end="url(#b)"/>

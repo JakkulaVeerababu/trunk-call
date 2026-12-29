@@ -4,19 +4,18 @@
 :root {
   --ink: var(--pine);
   --gold: var(--sun);
-  --yellow: var(--sun);
-  --blue: #195847;
+  --fill: var(--sun);
+  --blue: light-dark(#195847, #babec6);
   --blue-deep: var(--pine);
-  --red: #a63815;
-  --paper: #fffef6;
-  --rule: #c3c7ad;
+  --red: light-dark(#255ac3, #90b7ff);
+  --paper: light-dark(#fdfeff, #12151a);
+  --rule: light-dark(#c3c7ad, #272d37);
   --sign: var(--sans);
   --print: "Cascadia Mono", Consolas, "Nirmala UI", monospace;
   --frame: min(100% - clamp(32px, 8vw, 96px), 1088px);
   background: var(--ivory);
   color: var(--pine);
   font-family: var(--sans);
-  color-scheme: light;
 }
 body.secondary {
   margin: 0;
@@ -25,9 +24,9 @@ body.secondary {
   min-height: 100vh;
   font: 16px / 1.5 var(--sans);
   background:
-    radial-gradient(#8a66240d 0.8px, transparent 1px) 0 0 / 5px 5px,
+    radial-gradient(light-dark(#4a6cab0d, #ffffff0d) 0.8px, transparent 1px) 0 0 / 5px 5px,
     var(--ivory);
-  --shadow: 0 3px #103b3010, 0 9px 25px -18px #3d402c60;
+  --shadow: 0 3px light-dark(#103b3010, #00000043), 0 9px 25px -18px light-dark(#3d402c60, #000000b2);
 }
 .secondary::before {
   display: none;
@@ -37,7 +36,7 @@ body.secondary {
 }
 .secondary ::selection {
   color: var(--pine);
-  background: #ffe1a1;
+  background: light-dark(#d7e5fe, #132141);
 }
 .secondary :focus-visible {
   outline: 3px solid var(--red);
@@ -91,12 +90,12 @@ body.secondary {
   border-radius: 28px;
 }
 .secondary-head .keypad span {
-  color: var(--sun);
+  color: #8db0ff;
   font-size: 18px;
 }
 .secondary-head .keypad:hover {
-  background: #215744;
-  color: white;
+  background: light-dark(#215744, #ffffff);
+  color: light-dark(white, #0b1326);
 }
 .secondary main,
 .secondary .heading,
@@ -144,7 +143,7 @@ body.secondary {
   display: inline-block;
   width: 28px;
   height: 3px;
-  background: var(--orange);
+  background: var(--strong);
   margin-right: 10px;
   vertical-align: middle;
 }
@@ -187,7 +186,7 @@ body.secondary {
 }
 .story-page select {
   min-height: 42px;
-  border-color: #778775;
+  border-color: light-dark(#778775, #4d5566);
   font-size: 16px;
 }
 .story-page #text p {
@@ -204,21 +203,21 @@ body.secondary {
   gap: 22px;
 }
 .report-page .snapshot {
-  color: var(--ivory);
-  background: var(--pine);
+  color: #f4f5f7;
+  background: light-dark(var(--pine), #171c27);
 }
 .report-page .snapshot h2 {
-  color: var(--ivory);
+  color: #f4f5f7;
 }
 .report-page .snapshot > p,
 .report-page .snapshot details {
   color: #d9e5d3;
 }
 .report-page .snapshot .numbers div {
-  border-color: #5f8874;
+  border-color: light-dark(#5f8874, #6c727e);
 }
 .report-page .numbers dd {
-  color: #ffcf68;
+  color: #c2d7fd;
 }
 .report-page .snapshot a:hover {
   color: white;
@@ -232,7 +231,7 @@ body.secondary {
   box-shadow: var(--shadow);
 }
 .report-page .report .snapshot {
-  border-color: var(--pine);
+  border-color: light-dark(#0b1326, #2a3140);
 }
 .report-page .legend,
 .report-page #subset {
@@ -240,7 +239,7 @@ body.secondary {
 }
 .report-page .bar-line .right,
 .report-page .mark.right {
-  background: #135b45;
+  background: light-dark(#135b45, #232831);
 }
 .report-page .bar-line .none,
 .report-page .mark.none {
@@ -248,14 +247,14 @@ body.secondary {
 }
 .report-page .bar-line .wrong,
 .report-page .mark.wrong {
-  background: #aa3b1b;
+  background: #a42f3a;
 }
 .report-page .report button {
-  border-color: #b5933b;
+  border-color: #5c85d1;
   font-family: var(--sans);
 }
 .report-page #calls details[open] {
-  background: #f5f1df;
+  background: light-dark(#eaf1ff, #191c22);
 }
 .report-page #records {
   scroll-margin: 18px;
@@ -276,21 +275,21 @@ body.secondary {
   border: 1px solid var(--pine);
 }
 .watch-page .gate form {
-  background: var(--pine);
-  color: var(--ivory);
+  background: light-dark(var(--pine), #171c27);
+  color: #f4f5f7;
 }
 .watch-page .gate form h2 {
-  color: var(--ivory);
+  color: #f4f5f7;
 }
 .watch-page .gate form p {
   color: #e0ead9;
 }
 .watch-page .gate form label {
   margin-top: 24px;
-  color: var(--ivory);
+  color: #f4f5f7;
 }
 .watch-page #problem {
-  color: #ffce93;
+  color: #c4d9fd;
 }
 .watch-page #problem:empty {
   display: none;
@@ -302,10 +301,10 @@ body.secondary {
   letter-spacing: 0.21em;
   padding-left: 0.21em;
   color: #1f351a;
-  border: 2px solid #091e18;
+  border: 2px solid light-dark(#091e18, #9ea5b2);
   background: linear-gradient(#d9eaa3, #c4dc88);
   box-shadow:
-    inset 0 2px 7px #001d1640,
+    inset 0 2px 7px light-dark(#001d1640, #000000b2),
     0 1px #e9f7c166;
 }
 .watch-page #code:focus-visible {
@@ -314,14 +313,14 @@ body.secondary {
 .watch-page #watch {
   background: var(--sun);
   border: none;
-  color: var(--pine);
+  color: #ffffff;
   min-width: 108px;
 }
 .watch-page #watch:hover {
-  background: #ffce62;
+  background: #5a8dfe;
 }
 .watch-page #watch:focus-visible {
-  outline-color: white;
+  outline-color: light-dark(white, #272d37);
 }
 .watch-page .gate ol {
   list-style: none;
@@ -387,13 +386,13 @@ body.secondary {
 
 /* Recorded browser replay */
 .replay-page .window {
-  background: var(--pine);
-  color: var(--ivory);
+  background: #0b1326;
+  color: #fbfbfa;
   box-shadow: var(--shadow);
   padding: 14px;
 }
 .replay-page .bar {
-  color: var(--ivory);
+  color: #f4f5f7;
 }
 .replay-page #site {
   flex: 0 1 auto;
@@ -414,7 +413,7 @@ body.secondary {
 }
 .replay-page .replay-keys button {
   border: 1px solid var(--ivory);
-  color: var(--ivory);
+  color: #f4f5f7;
   background: none;
   min-width: 70px;
 }
@@ -424,7 +423,7 @@ body.secondary {
 .replay-page #play {
   background: var(--sun);
   border-color: var(--sun);
-  color: var(--pine);
+  color: #ffffff;
 }
 .replay-page #place {
   margin-left: auto;

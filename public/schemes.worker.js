@@ -1,10 +1,11 @@
 // Scope is /schemes.html. Cache only the public guide and its assets, never credentials, calls or query strings.
-const key = "trunk-schemes-v4";
+const key = "trunk-schemes-v5";
 const files = [
   "/schemes.html",
   "/schemes.css",
   "/schemes.json",
   "/schemes.js",
+  "/theme.js",
   "/type.css",
   "/site.css",
   "/illustrations/mark.svg",

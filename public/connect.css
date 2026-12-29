@@ -20,15 +20,19 @@
   font-display: swap;
   unicode-range: U+900-97F, U+200B-200D, U+25CC;
 }
+[data-theme="light"] {
+  color-scheme: light !important;
+}
 :root {
+  color-scheme: dark;
   --sans: "Anek Latin", "Anek Telugu", "Anek Devanagari", system-ui, sans-serif;
-  --edge: #8390a3;
-  --ink: #0b1326;
-  --paper: #fbfbfa;
-  --rust: #0b1326;
-  --muted: #545e70;
-  --sun: #ffb81f;
-  --line: #e3e6ec;
+  --edge: light-dark(#8390a3, #4d5566);
+  --ink: light-dark(#0b1326, #eff4fc);
+  --paper: light-dark(#fbfbfa, #0c0e14);
+  --rust: light-dark(#0b1326, #eff4fc);
+  --muted: light-dark(#545e70, #acb0b7);
+  --sun: #2f62ff;
+  --line: light-dark(#e3e6ec, #272d37);
   --display: var(--sans);
 }
 * {
@@ -56,7 +60,7 @@ ol {
 }
 header {
   border-bottom: 1px solid var(--line);
-  background: #ffffff;
+  background: light-dark(#ffffff, #12151a);
 }
 header .wrap,
 .logo,
@@ -89,7 +93,7 @@ header .wrap {
 #languages {
   gap: 2px;
   border: 1px solid var(--line);
-  background: #f3f4f6;
+  background: light-dark(#f3f4f6, #191c22);
   border-radius: 32px;
   padding: 3px;
 }
@@ -102,13 +106,13 @@ button {
   min-height: 48px;
   border-radius: 28px;
   padding: 10px 21px;
-  background: white;
-  border: 1px solid #1429433b;
+  background: light-dark(white, #12151a);
+  border: 1px solid light-dark(#1429433b, #ffffff44);
   color: inherit;
 }
 button:hover {
-  background: #fff4d9;
-  border-color: #8390a3;
+  background: light-dark(#eff5ff, #171c25);
+  border-color: light-dark(#8390a3, #4d5566);
 }
 :is(button, a):focus-visible {
   outline: 3px solid var(--rust);
@@ -123,15 +127,15 @@ button:hover {
   min-height: 44px;
 }
 #languages button:hover {
-  background: white;
+  background: light-dark(white, #12151a);
 }
 #languages [aria-pressed="true"] {
   background: var(--ink);
   color: var(--paper);
-  box-shadow: 0 2px 6px #14294326;
+  box-shadow: 0 2px 6px light-dark(#14294326, #0000007c);
 }
 #languages [aria-pressed="true"]:hover {
-  background: #213e62;
+  background: light-dark(#213e62, #ffffff);
 }
 main.wrap {
   padding-block: clamp(22px, 3vw, 42px) 60px;
@@ -213,12 +217,12 @@ li {
   margin-top: clamp(22px, 2.5vw, 32px);
 }
 #practice {
-  background: white;
+  background: light-dark(white, #12151a);
   border-radius: 26px;
   box-shadow:
-    0 0 0 1px #442e1014,
-    0 3px 6px #64330308,
-    0 18px 42px -16px #5e3f1726;
+    0 0 0 1px light-dark(#20325714, #0000004e),
+    0 3px 6px light-dark(#223f7708, #0000002e),
+    0 18px 42px -16px light-dark(#2e457126, #0000007c);
   overflow: hidden;
   scroll-margin-block: 14px;
 }
@@ -228,7 +232,7 @@ li {
 }
 #letter {
   transform: translate(342px, 21px) rotate(-4deg);
-  filter: drop-shadow(0 3px 3px #8f501c3d);
+  filter: drop-shadow(0 3px 3px #3a60a73d);
 }
 [data-role="mom"] #letter {
   transform: translate(481px, 38px) rotate(9deg);
@@ -238,8 +242,8 @@ li {
   transform: translate(205px, 44px) rotate(-13deg);
 }
 .caption {
-  background: var(--ink);
-  color: var(--paper);
+  background: light-dark(var(--ink), #171c27);
+  color: #f4f5f7;
   padding: 12px clamp(18px, 2.3vw, 32px);
 }
 #role {
@@ -253,13 +257,13 @@ li {
   height: 8px;
   border-radius: 50%;
   background: var(--sun);
-  box-shadow: 0 0 0 4px #ffbd5824;
+  box-shadow: 0 0 0 4px #b0ccfd24;
 }
 [data-role="mom"] .caption {
-  background: #16483f;
+  background: light-dark(#16483f, #21252e);
 }
 #mode {
-  color: var(--sun);
+  color: #8db0ff;
 }
 #panel {
   padding: clamp(18px, 2.3vw, 32px);
@@ -296,11 +300,11 @@ blockquote {
 #actions button:first-child {
   background: var(--ink);
   border-color: transparent;
-  color: white;
-  box-shadow: 0 3px 6px #1429431c;
+  color: light-dark(white, #0b1326);
+  box-shadow: 0 3px 6px light-dark(#1429431c, #00000062);
 }
 #actions button:first-child:hover {
-  background: #264468;
+  background: light-dark(#264468, #ffffff);
 }
 #actions button:active {
   transform: translateY(2px);
@@ -316,9 +320,9 @@ aside h2 {
   margin: 16px 0 23px;
   padding: 13px 16px;
   border-radius: 14px;
-  border: 1px solid #ffe3a3;
-  color: #0b1326;
-  background: #fff4d9;
+  border: 1px solid light-dark(#dae7fe, #272d37);
+  color: light-dark(#0b1326, #eff4fc);
+  background: light-dark(#eff5ff, #171c25);
   font-size: 15px;
   font-weight: 600;
 }
@@ -344,7 +348,7 @@ li::before {
   font: 700 13px / 30px var(--sans);
   font-variant-numeric: tabular-nums;
   text-align: center;
-  background: #fff4d9;
+  background: light-dark(#eff5ff, #171c25);
   border-radius: 50%;
   height: 30px;
   color: var(--rust);
@@ -355,7 +359,7 @@ li:not(:last-child)::after {
   left: 15px;
   top: 35px;
   bottom: calc(5px - var(--step-gap));
-  border-left: 1px solid #e3e6ec;
+  border-left: 1px solid light-dark(#e3e6ec, #272d37);
 }
 @media (prefers-reduced-motion: no-preference) {
   #letter {
@@ -505,4 +509,50 @@ h2 {
 }
 :lang(hi) {
   font-family: "Anek Devanagari", "Anek Latin", sans-serif;
+}
+
+/* Dark or light. The sun waits in dark mode, the moon in light mode. */
+.theme-switch {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 46px;
+  min-width: 46px;
+  height: 46px;
+  min-height: 46px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  box-shadow: none;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .theme-switch:hover {
+    background: light-dark(#0b13260f, #ffffff14);
+  }
+}
+.theme-switch svg {
+  width: 23px;
+  height: 23px;
+  margin: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.theme-switch .moon,
+[data-theme="light"] .theme-switch .sun {
+  display: none;
+}
+[data-theme="light"] .theme-switch .moon {
+  display: inline;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }

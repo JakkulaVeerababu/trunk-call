@@ -10,10 +10,11 @@ export default {
     L5: 0.3666,
     top: 0.1429,
     fill: 0.1344,
-    keys: 1.575,
+    keys: 1.953,
     lcd: 0.8473,
   },
-  close: { L1: 0.4332, L4: 0.1865, keys: 1.575 },
+  // The light of the white room itself
+  room: 0.8377,
   map: {
     lcd: [
       [0.2594, 0.1538],

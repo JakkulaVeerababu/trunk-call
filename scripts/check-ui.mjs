@@ -58,8 +58,7 @@ try {
   await page.waitForSelector("#hear:enabled");
   await page.evaluate(() => document.fonts.ready);
   assert.equal(await page.locator("#languages [data-index]").count(), 11);
-  await page.click("#all");
-  assert.equal(await page.locator("#calls > li:visible").count(), 11);
+  assert.equal(await page.locator("#calls > li").count(), 11);
   for (const width of widths) {
     await page.setViewportSize({ width, height: 800 });
     await layout(width);
@@ -87,10 +86,16 @@ try {
     assert.equal(await row.locator(".ask b").textContent(), item.says);
     assert.equal(await row.locator(".said").textContent(), item.spoken);
     assert.equal(await row.locator(".source a").getAttribute("href"), item.url);
+    assert.ok(
+      await row.evaluate((card) =>
+        [...card.querySelectorAll(".fact strong, .fact p, .ask b")].every((el) => el.scrollWidth <= el.clientWidth + 1),
+      ),
+      "card overflow in " + item.language,
+    );
     assert.equal(new URL(item.url).protocol, "https:");
     if (item.id !== "en") assert.equal(await row.locator(".answer").textContent(), item.answer);
     await layout(320);
-    await row.locator(".ask").click();
+    await row.locator(".ask i").click();
   }
   console.log("11 audio files played. 11 questions, answers and source links matched.");
   await page.click('#languages [data-index="2"]');

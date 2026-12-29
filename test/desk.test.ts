@@ -70,6 +70,7 @@ async function desk(ready = true, lateAnswer = false) {
         "console.css",
         "call.css",
         "type.css",
+        "theme.js",
         "app.js",
         "style.css",
         "desk.css",

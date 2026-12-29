@@ -279,6 +279,7 @@ function prepare(frame, next) {
   doc.addEventListener("click", follow);
   doc.addEventListener("keydown", keydown);
   doc.documentElement.dataset.tool = loaded || current;
+  doc.documentElement.dataset.theme = document.documentElement.dataset.theme;
   const css = doc.createElement("link");
   css.rel = "stylesheet";
   css.href = "/in-workspace.css";

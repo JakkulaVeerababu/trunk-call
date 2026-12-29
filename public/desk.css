@@ -1,9 +1,9 @@
 /* Operator desk. Replay and evaluation pages retain their compact receipt layouts. */
 .exchange {
-  --shadow: 0 8px 0 -4px #9f69002e, 0 22px 38px -28px #51390185;
+  --shadow: 0 8px 0 -4px light-dark(#4773c62e, #00000091), 0 22px 38px -28px light-dark(#243c6a85, #000000b2);
   min-height: 100vh;
-  background: radial-gradient(circle at top right, #ffdc54, transparent 55%), var(--yellow);
-  color: var(--blue-deep);
+  background: radial-gradient(circle at top right, #81a9fc, transparent 55%), var(--fill);
+  color: #ffffff;
   padding: 0 clamp(14px, 3.4vw, 58px);
 }
 .exchange :focus-visible {
@@ -33,7 +33,7 @@
   z-index: 10;
   top: -80px;
   padding: 12px;
-  background: white;
+  background: light-dark(white, #12151a);
 }
 .skip:focus {
   top: 10px;
@@ -75,7 +75,7 @@
 }
 .mast p {
   margin: 0;
-  border-left: 1px solid #0c28565c;
+  border-left: 1px solid light-dark(#0c28565c, #ffffff6a);
   padding-left: 20px;
   font-size: 18px;
   line-height: 1.17;
@@ -108,7 +108,7 @@
   font: 600 12px / 22px var(--print);
   min-width: 22px;
   text-align: center;
-  background: var(--blue-deep);
+  background: light-dark(var(--blue-deep), #171c27);
   border-radius: 22px;
   color: white;
 }
@@ -146,7 +146,7 @@
   height: 16px;
 }
 .exchange .ringing .lcd {
-  background: var(--yellow);
+  background: var(--fill);
 }
 .exchange .keys {
   margin-block: 14px;
@@ -173,7 +173,7 @@
   transition: transform 0.15s;
 }
 .exchange .pad button[aria-checked="true"] {
-  background: var(--yellow);
+  background: var(--fill);
 }
 .exchange .pad span {
   white-space: nowrap;
@@ -181,7 +181,7 @@
 }
 .exchange .letter {
   width: 100%;
-  border: 1.5px dashed #b9cced;
+  border: 1.5px dashed light-dark(#b9cced, #272d37);
   background: none;
   min-height: 40px;
   margin-top: 16px;
@@ -209,11 +209,11 @@
   line-height: 1.2;
 }
 .exchange .voice-tools label input[type="checkbox"] {
-  accent-color: var(--yellow);
+  accent-color: var(--fill);
 }
 .voice-tools button {
-  background: #0c285666;
-  border: 1px solid #8da3c7;
+  background: light-dark(#0c285666, #ffffff66);
+  border: 1px solid light-dark(#8da3c7, #4d5566);
   border-radius: 8px;
   flex: 1;
   min-height: 38px;
@@ -221,8 +221,8 @@
   font-weight: 600;
 }
 .voice-tools button#interrupt:enabled {
-  color: var(--yellow);
-  border-color: var(--yellow);
+  color: #8db0ff;
+  border-color: var(--fill);
 }
 .workspace {
   display: grid;
@@ -235,7 +235,7 @@
 .exchange .window {
   border-radius: 18px;
   padding: 0;
-  background: var(--blue-deep);
+  background: #0b1326;
   overflow: hidden;
 }
 .exchange .bar {
@@ -250,7 +250,7 @@
   height: 9px;
   border-radius: 50%;
   flex: none;
-  background: var(--yellow);
+  background: var(--fill);
 }
 #site {
   flex: 0 1 auto;
@@ -303,7 +303,7 @@ dialog {
   font: 500 11px / 1.5 var(--print);
 }
 #lang-now {
-  color: #514c40;
+  color: light-dark(#474d58, #babec6);
 }
 .exchange .idle ul {
   margin-bottom: 14px;
@@ -314,9 +314,9 @@ dialog {
   align-items: center;
   gap: 12px;
   justify-content: space-between;
-  border: 1px solid #c5cbd1;
+  border: 1px solid light-dark(#c5cbd1, #272d37);
   color: var(--blue-deep);
-  background: #fff;
+  background: light-dark(#fff, #12151a);
   font-size: clamp(16px, 1.28vw, 21px);
   padding: 12px 14px;
   overflow-wrap: anywhere;
@@ -327,7 +327,7 @@ dialog {
   flex: none;
 }
 .exchange .idle li button:hover {
-  background: #fff2b8;
+  background: light-dark(#eaf1ff, #0f1b35);
   border-color: var(--blue-deep);
 }
 .tools {
@@ -339,7 +339,7 @@ dialog {
 .paper button,
 dialog button {
   background: none;
-  border: 1px solid #a3acbc;
+  border: 1px solid light-dark(#a3acbc, #4d5566);
   font-weight: 600;
   font-size: 15px;
   padding: 7px 12px;
@@ -351,12 +351,12 @@ dialog button {
   justify-content: center;
   align-items: center;
   gap: 8px;
-  background: #ffdd55;
-  border: 1px solid #e6b21c;
+  background: #81a9fc;
+  border: 1px solid #96bbfe;
   min-height: 44px;
 }
 .tools button:hover {
-  background: var(--yellow);
+  background: var(--fill);
 }
 .tools svg {
   width: 22px;
@@ -374,7 +374,7 @@ dialog button {
 }
 #site-list {
   padding-top: 13px;
-  color: #4c5c73;
+  color: light-dark(#4c5c73, #acb0b7);
   font-size: 15px;
 }
 #site-list p {
@@ -385,8 +385,8 @@ dialog button {
   border-radius: 0;
   margin: 0;
   color: var(--blue-deep);
-  background: white;
-  border-top: 1px dashed #a9aeb5;
+  background: light-dark(white, #12151a);
+  border-top: 1px dashed light-dark(#a9aeb5, #4d5566);
   padding: 18px 20px;
   overflow-wrap: anywhere;
 }
@@ -397,20 +397,20 @@ dialog button {
 .status {
   padding: 4px 8px;
   border-radius: 6px;
-  background: #ede9df;
-  color: #584f40;
+  background: light-dark(#e5e9f3, #191c22);
+  color: light-dark(#49505f, #babec6);
 }
 #quality[data-level="verified"],
 .status[data-state="completed"],
 .status[data-state="delivered"] {
-  background: #d2f4e0;
-  color: #07512b;
+  background: light-dark(#d2f4e0, #111f18);
+  color: light-dark(#07512b, #90c7a0);
 }
 #quality[data-level="older"],
 #quality[data-level="estimate"],
 .status[data-state="ringing"] {
-  background: #fff2bb;
-  color: #684000;
+  background: light-dark(#eaf2ff, #0f1b34);
+  color: light-dark(#2a4881, #99b8ef);
 }
 #proof-answer {
   font-size: 19px;
@@ -453,7 +453,7 @@ dialog button {
 }
 .paper button:hover:not(:disabled),
 dialog button:hover:not(:disabled) {
-  background: #fff4b6;
+  background: light-dark(#ecf3ff, #0e1b36);
   color: var(--blue-deep);
 }
 .paper .primary,
@@ -461,7 +461,7 @@ dialog .primary,
 #test-ring {
   border-color: var(--blue-deep);
   background: var(--blue-deep);
-  color: white;
+  color: light-dark(white, #0b1326);
 }
 #test-ring:hover:enabled {
   background: var(--blue);
@@ -491,10 +491,10 @@ dialog .primary,
 }
 #task-filters button {
   border: 0;
-  color: #4c5c73;
+  color: light-dark(#4c5c73, #acb0b7);
 }
 #task-filters button[aria-pressed="true"] {
-  background: #dbe6fc;
+  background: light-dark(#dbe6fc, #1e232b);
   color: var(--blue-deep);
 }
 #watches {
@@ -503,14 +503,14 @@ dialog .primary,
   padding: 0;
 }
 #watches > li {
-  border-top: 1px dashed #beb8a7;
+  border-top: 1px dashed light-dark(#b0b9c9, #4d5566);
   padding: 14px 0;
   overflow-wrap: anywhere;
 }
 #watches small {
   display: block;
   font-size: 14px;
-  color: #475573;
+  color: light-dark(#475573, #acb0b7);
 }
 #watches details {
   font-size: 15px;
@@ -528,8 +528,8 @@ dialog .primary,
   min-height: 38px;
 }
 .status[data-state="waiting"] {
-  background: #dae8ff;
-  color: #124993;
+  background: light-dark(#dae8ff, #1d222b);
+  color: light-dark(#124993, #8cb9fc);
 }
 #task-empty {
   max-width: 58ch;
@@ -558,7 +558,7 @@ dialog .primary,
 #deadline-quote {
   margin: 7px 0;
   padding-left: 12px;
-  border-left: 3px solid var(--yellow);
+  border-left: 3px solid var(--fill);
 }
 #checklist {
   list-style: none;
@@ -594,11 +594,11 @@ dialog .primary,
   align-content: center;
   height: 100%;
   padding: 24px;
-  color: #615b4e;
+  color: light-dark(#555c68, #acb0b7);
 }
 .slip .empty svg {
   justify-self: center;
-  stroke: #be9100;
+  stroke: #5183e1;
   fill: none;
   stroke-width: 4;
   stroke-linecap: round;
@@ -609,7 +609,7 @@ dialog .primary,
   color: var(--ink);
 }
 .exchange .foot {
-  border-top: 1px solid #0c28564a;
+  border-top: 1px solid light-dark(#0c28564a, #ffffff55);
   font-size: 15px;
   gap: 8px;
   padding-top: 15px;
@@ -619,20 +619,20 @@ dialog .primary,
   width: min(94vw, 540px);
   max-height: 92dvh;
   border-radius: 18px;
-  box-shadow: 0 24px 70px #05152d66;
+  box-shadow: 0 24px 70px light-dark(#05152d66, #000000b2);
 }
 dialog::backdrop {
-  background: #081838a6;
+  background: #07080bb8;
 }
 dialog p {
   margin: 12px 0 18px;
   font-size: 16px;
 }
 dialog .error {
-  color: #a00718;
+  color: light-dark(#a00718, #fe968e);
 }
 dialog fieldset {
-  border: 1px solid #b8c0cc;
+  border: 1px solid light-dark(#b8c0cc, #272d37);
   border-radius: 10px;
   margin: 14px 0;
   padding: 10px 14px;
@@ -668,11 +668,11 @@ dialog input,
 #reminder-at {
   font: 500 16px / 1.3 var(--sign);
   color: var(--blue-deep);
-  background: #fff;
+  background: light-dark(#fff, #12151a);
   width: 100%;
   padding: 9px 10px;
   border-radius: 8px;
-  border: 1px solid #939dae;
+  border: 1px solid light-dark(#939dae, #4d5566);
   min-height: 43px;
 }
 dialog input[type="checkbox"] {
@@ -768,15 +768,16 @@ dialog .primary {
 
 /* The main desk. The viewer and report can use the compact shared controls above. */
 .console {
-  --ink: #112a4b;
-  --paper: #fffdf5;
-  --shadow: 0 2px #89540033, 0 14px 26px -18px #8e500596;
+  --ink: light-dark(#112a4b, #eff4fc);
+  --paper: light-dark(#fcfdff, #0c0e14);
+  --shadow: 0 2px light-dark(#395fa833, #0000009e), 0 14px 26px -18px light-dark(#375eaa96, #000000b2);
   --paper-line: #ccd2d4;
   padding-inline: clamp(16px, 3vw, 55px);
-  background-color: #ffce2d;
+  background-color: #598bfc;
   background-image:
-    radial-gradient(circle at top left, #fffac942, transparent 52%),
-    radial-gradient(circle, #9e480e1a 0.8px, transparent 1px), linear-gradient(154deg, #ffcf31, #ffce24 55%, #ffbd1c);
+    radial-gradient(circle at top left, #f3f8ff42, transparent 52%),
+    radial-gradient(circle, light-dark(#3160b91a, #ffffff1a) 0.8px, transparent 1px),
+    linear-gradient(154deg, #5a8cfd, #598bfb 55%, #4379f8);
   background-size:
     auto,
     5px 5px,
@@ -792,7 +793,7 @@ dialog .primary {
   align-items: center;
   gap: 0.18em;
   font-size: clamp(40px, 4.1vw, 68px);
-  color: #a51e18;
+  color: light-dark(#104ec6, #90b7fe);
 }
 .console h1 svg {
   width: 0.85em;
@@ -815,15 +816,15 @@ dialog .primary {
   font-weight: 650;
 }
 .console .mast nav #access {
-  background: var(--blue-deep);
+  background: light-dark(var(--blue-deep), #171c27);
   color: white;
   border-radius: 10px;
 }
 .console .mast nav #access:hover {
-  background: var(--blue);
+  background: light-dark(var(--blue), #171c27);
 }
 .console .mast nav :is(a, button):focus-visible {
-  outline-color: #801613;
+  outline-color: light-dark(#801613, #6c727e);
 }
 .console .desk {
   gap: clamp(16px, 1.85vw, 32px);
@@ -843,7 +844,7 @@ dialog .primary {
     inset 0 -6px 3px #031834,
     inset 0 0 0 4px #244f87,
     0 7px 0 -3px #051d38,
-    0 20px 28px -12px #6c38048a;
+    0 20px 28px -12px #2645818a;
   border-radius: 39px 39px 48px 48px;
 }
 .console .phone::before {
@@ -926,10 +927,10 @@ dialog .primary {
 }
 .console .pad button[aria-checked="true"],
 .console .pad button[aria-pressed="true"] {
-  background: linear-gradient(#ffdd4f, #ffc312);
+  background: linear-gradient(#81a9fc, #487efe);
 }
 .console .pad button:enabled:hover {
-  background: #fffbe1;
+  background: #f7faff;
 }
 .console .pad button:enabled:active,
 .console .key:enabled:active {
@@ -961,11 +962,11 @@ dialog .primary {
 }
 .console .letter {
   border-radius: 10px;
-  border: 1.5px dashed #9eb6db;
+  border: 1.5px dashed light-dark(#9eb6db, #4d5566);
   font-size: 16px;
 }
 .console .ringing .lcd {
-  background: #ffdd50;
+  background: #81a9fc;
 }
 #typing-access {
   font-size: 15px;
@@ -973,7 +974,7 @@ dialog .primary {
   line-height: 1.2;
 }
 #typing-access a {
-  color: #ffe37c;
+  color: #d6e5fe;
 }
 .console .send:disabled {
   background: #5c6f8c;
@@ -984,7 +985,7 @@ dialog .primary {
   gap: 16px;
 }
 .console .window {
-  border: 1px solid var(--blue-deep);
+  border: 1px solid #0b1326;
   box-shadow: var(--shadow);
 }
 .console .bar {
@@ -996,7 +997,7 @@ dialog .primary {
 }
 #mode {
   font: 500 11px / 1.3 var(--print);
-  color: #ffdf6d;
+  color: #d1e2ff;
 }
 .console .bar:has(#reset-view:not([hidden])) #mode {
   display: none;
@@ -1032,7 +1033,7 @@ dialog .primary {
   font: 600 10px / 1.5 var(--print);
   text-transform: uppercase;
   letter-spacing: 0.035em;
-  color: #a4341d;
+  color: light-dark(#2258c1, #90b7fe);
 }
 .console .illustrated h2 {
   font-size: clamp(32px, 3.1vw, 52px);
@@ -1066,7 +1067,7 @@ dialog .primary {
 .tour-buttons .demo-link {
   gap: 22px;
   padding: 12px 19px;
-  background: #a92918;
+  background: #1854c9;
   line-height: 1.25;
   color: white;
   border-radius: 11px;
@@ -1074,29 +1075,29 @@ dialog .primary {
   font-size: 18px;
 }
 .tour-buttons .demo-link:hover {
-  background: #842113;
+  background: light-dark(#13429d, #ffffff);
 }
 .demo-link span {
   font-size: 21px;
   line-height: 1;
 }
 .console.guest .tools {
-  border-top: 1px dashed #c4bea7;
+  border-top: 1px dashed light-dark(#b1bed6, #272d37);
   padding-top: 13px;
 }
 .console.guest .tools button {
-  background: #fff6cc;
-  border-color: #e2c76e;
+  background: light-dark(#f0f5ff, #121b2f);
+  border-color: #acc9fe;
 }
 .console.guest .tools button:hover {
-  background: #ffe887;
+  background: light-dark(#81a9fc, #112042);
 }
 .console .idle-title {
   margin-bottom: 12px;
 }
 .console #lang-now {
   color: var(--blue-deep);
-  background: #e0ecf6;
+  background: light-dark(#e0ecf6, #191c22);
   padding: 3px 8px;
   border-radius: 5px;
 }
@@ -1110,7 +1111,7 @@ dialog .primary {
   padding-top: 10px;
 }
 .console .paper {
-  border: 1px solid #b7802180;
+  border: 1px solid light-dark(#5b8ae280, #ffffff93);
 }
 .console .paper button {
   min-height: 42px;
@@ -1120,13 +1121,13 @@ dialog .primary {
   padding: 0;
 }
 .console #line-state {
-  color: #756449;
+  color: light-dark(#566785, #acb0b7);
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 .console #line-state.online {
-  color: #166237;
+  color: light-dark(#166237, #8cc89e);
 }
 .console #line-state::before {
   content: "";
@@ -1138,17 +1139,17 @@ dialog .primary {
 .console #demo-detail {
   margin: 8px 0 0;
   font-size: 14px;
-  color: #505c6d;
+  color: light-dark(#505c6d, #acb0b7);
 }
 .console #watches .countdown {
-  color: #0b5b35;
+  color: light-dark(#0b5b35, #8cc7a2);
   font-weight: 650;
   font-size: 16px;
 }
 .console #watches .task-receipt {
   display: block;
-  background: #edf7ef;
-  color: #18553f;
+  background: light-dark(#edf7ef, #191c22);
+  color: light-dark(#18553f, #babec6);
   padding: 9px 12px;
   border-radius: 10px;
   margin-top: 8px;
@@ -1164,21 +1165,21 @@ dialog .primary {
   gap: 4px;
   margin: 9px 0;
   padding: 10px 12px;
-  background: #f2f7ef;
-  border-inline-start: 3px solid #42764c;
+  background: light-dark(#f2f7ef, #191c22);
+  border-inline-start: 3px solid light-dark(#42764c, #6c727e);
   border-radius: 0 8px 8px 0;
   overflow-wrap: anywhere;
 }
 .console .check-result strong {
   font-size: 14px;
   line-height: 1.45;
-  color: #193825;
+  color: light-dark(#193825, #babec6);
 }
 .console .timeline li {
   position: relative;
   margin-left: 6px;
   padding: 0 0 10px 18px;
-  border-left: 1px solid #b6c4d5;
+  border-left: 1px solid light-dark(#b6c4d5, #272d37);
 }
 .console .timeline li:last-child {
   border-color: transparent;
@@ -1195,7 +1196,7 @@ dialog .primary {
   border-radius: 50%;
 }
 .console .timeline li:first-child::before {
-  background: var(--blue);
+  background: light-dark(var(--blue), #171c27);
 }
 #market-example {
   margin: 2px 0;
@@ -1208,10 +1209,10 @@ dialog .primary {
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-  background: #e8effa;
-  color: #0c2856;
+  background: light-dark(#e8effa, #191c22);
+  color: light-dark(#0c2856, #9bb9e9);
   padding: 12px 18px;
-  border-bottom: 1px solid #c5d1e1;
+  border-bottom: 1px solid light-dark(#c5d1e1, #272d37);
 }
 #activity {
   font-size: 16px;
@@ -1226,19 +1227,19 @@ dialog .primary {
   display: none;
 }
 .console .checking .screen:has(#shot[hidden]) {
-  background: repeating-linear-gradient(-45deg, #ffdd55, #ffdd55 10px, #ffe383 10px, #ffe383 20px);
+  background: repeating-linear-gradient(-45deg, #81a9fc, #81a9fc 10px, #81a9fc 10px, #81a9fc 20px);
   height: 6px;
   animation: line 2s linear infinite;
 }
 .console .proof {
-  border-top: 1px dashed #b8b8ab;
+  border-top: 1px dashed light-dark(#b8b8ab, #4d5566);
   background: var(--paper);
 }
 .console .proof #proof-answer {
   font-size: 20px;
 }
 .console .proof #proof-reason {
-  color: #475573;
+  color: light-dark(#475573, #acb0b7);
 }
 .console #proof-quote {
   padding: 0;
@@ -1247,12 +1248,12 @@ dialog .primary {
 .console #proof-quote li {
   margin-bottom: 6px;
   padding: 6px 12px;
-  border-left: 3px solid #dbac11;
-  background: #fff5c7;
+  border-left: 3px solid #8ab3fd;
+  background: light-dark(#eef4ff, #111b31);
 }
 .console #proof-quote li:has(strong) {
   padding: 11px;
-  background: white;
+  background: light-dark(white, #12151a);
   border: 1px solid var(--paper-line);
   border-radius: 8px;
 }
@@ -1274,7 +1275,7 @@ dialog .primary {
   font-size: 15px;
 }
 #followups button {
-  background: #e6eefc;
+  background: light-dark(#e6eefc, #191c22);
   border: none;
   border-radius: 8px;
   color: var(--blue-deep);
@@ -1283,18 +1284,23 @@ dialog .primary {
   padding: 9px 12px;
 }
 #followups button:hover {
-  background: #f9dc56;
+  background: #6a98fc;
 }
 
 /* A perforated receipt for the current call. */
 .console .slip {
   position: relative;
-  background: linear-gradient(180deg, #eddcac 0, #fffdf5 9px, #fffdf5 100%);
+  background: linear-gradient(
+    180deg,
+    light-dark(#ccdefe, #1a253d) 0,
+    light-dark(#fcfdff, #0c0e14) 9px,
+    light-dark(#fcfdff, #0c0e14) 100%
+  );
   color: var(--ink);
   padding: 22px 20px 30px;
 }
 .console .slip-head {
-  border-bottom: 1px dashed #987e49;
+  border-bottom: 1px dashed light-dark(#6482b8, #4d5566);
   align-items: center;
 }
 .console .slip-head strong {
@@ -1302,7 +1308,7 @@ dialog .primary {
 }
 .console #slip-lang {
   font: 400 11px / 1.3 var(--print);
-  color: #515a66;
+  color: light-dark(#515a66, #acb0b7);
 }
 .console .slip ol {
   height: clamp(382px, 46vh, 470px);
@@ -1312,13 +1318,13 @@ dialog .primary {
   text-align: left;
   gap: 16px;
   font: 400 16px / 1.32 var(--sign);
-  color: #3a4c66;
+  color: light-dark(#3a4c66, #babec6);
 }
 .console .slip .empty svg {
   margin: 0;
   justify-self: start;
   width: 88px;
-  stroke: #a92b1a;
+  stroke: light-dark(#1a55c9, #92b7fb);
 }
 .console .slip .empty strong {
   font-size: 21px;
@@ -1346,12 +1352,12 @@ dialog .primary {
   white-space: nowrap;
   counter-increment: step;
   content: counter(step, decimal-leading-zero);
-  color: #7c4928;
+  color: light-dark(#39568d, #9bb8ec);
   font: 500 11px / 1.4 var(--print);
 }
 .console .slip-total {
   align-items: baseline;
-  border-top: 1px dashed #987e49;
+  border-top: 1px dashed light-dark(#6482b8, #4d5566);
   font-size: 12px;
 }
 #try-sample {
@@ -1364,13 +1370,13 @@ dialog .primary {
   padding: 9px;
 }
 #try-sample:hover {
-  background: #ffefb8;
+  background: light-dark(#e7f0ff, #0f1b33);
 }
 #call-strip {
   display: flex;
   justify-content: space-between;
   font: 500 11px / 1.5 var(--print);
-  color: #555544;
+  color: light-dark(#555544, #babec6);
   padding: 10px 0 5px;
 }
 #limit {
@@ -1384,12 +1390,12 @@ dialog .primary {
   border: none;
   border-radius: 12px;
   overflow: hidden;
-  background: #e4e5d2;
+  background: light-dark(#e4e5d2, #24241c);
   color: var(--blue);
   accent-color: currentColor;
 }
 #spend::-webkit-progress-bar {
-  background: #e4e5d2;
+  background: light-dark(#e4e5d2, #24241c);
 }
 #spend::-webkit-progress-value {
   background: currentColor;
@@ -1399,12 +1405,12 @@ dialog .primary {
 }
 #limit.near-limit #spend,
 #limit.near-limit #spend-note {
-  color: #a43322;
+  color: light-dark(#9d2935, #91b8ff);
 }
 #spend-note {
   display: block;
   margin-top: 5px;
-  color: #495360;
+  color: light-dark(#495360, #babec6);
   font: 500 14px / 1.3 var(--sign);
 }
 .console #log li:not(.empty) {
@@ -1413,11 +1419,11 @@ dialog .primary {
 }
 .console #log .operator {
   font: 600 16px / 1.45 var(--sign);
-  color: #12458b;
+  color: light-dark(#12458b, #8bb9fd);
 }
 .console #log .step {
   font-size: 11px;
-  border-left: 2px solid #e5b811;
+  border-left: 2px solid #9cbefc;
   padding-left: 9px;
   margin: 4px 0;
 }
@@ -1431,7 +1437,7 @@ dialog .primary {
 }
 @keyframes pulse {
   50% {
-    box-shadow: 0 0 0 4px #ffce2d38;
+    box-shadow: 0 0 0 4px #bed5ff38;
   }
 }
 @keyframes line {

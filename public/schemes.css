@@ -36,7 +36,7 @@ select {
   padding: 7px 16px;
 }
 a:hover {
-  color: #a13a15;
+  color: light-dark(#2759bd, #90b7ff);
 }
 :focus-visible,
 input:focus-visible + span {
@@ -91,14 +91,14 @@ select {
   color: var(--ivory);
 }
 .pill:hover {
-  background: #1e5d46;
-  color: white;
+  background: light-dark(#1e5d46, #ffffff);
+  color: light-dark(white, #0b1326);
 }
 .hero {
   margin: clamp(22px, 3vw, 42px) 0 24px;
 }
 .eyebrow {
-  color: #9d3513;
+  color: light-dark(#2255b9, #92b7fc);
   text-transform: uppercase;
   font-size: 13px;
   font-weight: 800;
@@ -111,7 +111,7 @@ select {
   height: 3px;
   margin-right: 10px;
   vertical-align: middle;
-  background: var(--orange);
+  background: var(--strong);
 }
 .papers {
   width: 21%;
@@ -147,13 +147,13 @@ p {
   text-align: left;
   display: grid;
   gap: 2px;
-  background: #fffdf6;
+  background: light-dark(#fcfdff, #0c0e14);
   border: 1px solid var(--pine);
   padding: 13px 18px;
   border-radius: 13px;
 }
 #picker button:hover {
-  background: #ffefcb;
+  background: light-dark(#e9f1fe, #151c29);
 }
 #picker [aria-pressed="true"] {
   background: var(--sun);
@@ -178,11 +178,11 @@ aside {
   border: 1px solid var(--pine);
   border-radius: 17px;
   padding: clamp(18px, 2.1vw, 28px);
-  background: #fffdf6;
+  background: light-dark(#fcfdff, #0c0e14);
 }
 aside {
-  background: var(--pine);
-  color: var(--ivory);
+  background: light-dark(var(--pine), #171c27);
+  color: #f4f5f7;
 }
 aside p,
 aside small {
@@ -196,17 +196,17 @@ aside a {
   width: 100%;
 }
 aside .pill {
-  border: 1px solid #abcbb7;
+  border: 1px solid light-dark(#abcbb7, #272d37);
   margin-bottom: 12px;
 }
 .apply {
-  color: var(--pine);
+  color: #ffffff;
   margin: 20px 0 11px;
   background: var(--sun);
 }
 .apply:hover {
-  color: var(--pine);
-  background: #ffdd8d;
+  color: #ffffff;
+  background: #81a9fc;
 }
 #clear,
 #print {
@@ -220,7 +220,7 @@ aside .pill {
 }
 fieldset {
   border: 0;
-  border-top: 1px solid #c3cbbc;
+  border-top: 1px solid light-dark(#c3cbbc, #272d37);
   min-width: 0;
   padding: 0 0 14px;
 }
@@ -246,12 +246,12 @@ label span {
   align-items: center;
   min-height: 44px;
   padding: 7px 18px;
-  border: 1px solid #8a9e8b;
+  border: 1px solid light-dark(#8a9e8b, #4d5566);
   border-radius: 28px;
   font-weight: 650;
 }
 label:hover span {
-  background: #eff3e6;
+  background: light-dark(#eff3e6, #191c22);
 }
 input {
   opacity: 0;
@@ -261,22 +261,22 @@ input {
 }
 input:checked + span {
   background: var(--pine);
-  color: white;
+  color: light-dark(white, #0b1326);
   border-color: var(--pine);
 }
 #outcome {
   margin-top: 5px;
-  background: #edf2e6;
+  background: light-dark(#edf2e6, #191c22);
   border-radius: 12px;
   padding: 14px 16px;
   border-left: 4px solid var(--pine);
 }
 #outcome[data-state="check"] {
-  background: #fff0db;
-  border-color: #b74619;
+  background: light-dark(#ecf3ff, #181c25);
+  border-color: #3068d6;
 }
 #outcome[data-state="pass"] {
-  background: #dbf2de;
+  background: light-dark(#dbf2de, #151e17);
   border-color: #227546;
 }
 #detail {
@@ -302,7 +302,7 @@ footer {
 }
 #tracker {
   margin-top: 18px;
-  border-top: 1px solid #c3cbbc;
+  border-top: 1px solid light-dark(#c3cbbc, #272d37);
   padding-top: 8px;
   font-size: 14px;
 }
@@ -333,20 +333,20 @@ footer {
   padding: 8px 10px;
   min-height: 44px;
   border-radius: 10px;
-  background: #fffef9;
+  background: light-dark(#fdfeff, #12151a);
   color: var(--pine);
   font: 500 16px / 1.5 var(--sans);
-  border: 1px solid #8a9e8b;
+  border: 1px solid light-dark(#8a9e8b, #4d5566);
 }
 #tracker-state {
   padding: 12px;
   color: var(--pine);
   font-weight: 650;
-  background: #edf2e6;
+  background: light-dark(#edf2e6, #191c22);
   border-radius: 12px;
 }
 #tracker-state[data-due="true"] {
-  background: #fff0db;
+  background: light-dark(#ecf3ff, #181c25);
 }
 #tracker .progress-actions {
   display: flex;
@@ -427,7 +427,7 @@ footer {
 }
 @media print {
   body {
-    background: white;
+    background: light-dark(white, #12151a);
     color: black;
     font-size: 11pt;
   }
@@ -446,7 +446,7 @@ footer {
   aside,
   aside p,
   .apply {
-    background: white;
+    background: light-dark(white, #12151a);
     color: black;
   }
   #guide {
@@ -461,7 +461,7 @@ footer {
   }
   input:checked + span {
     color: black;
-    background: white;
+    background: light-dark(white, #12151a);
   }
   .apply:after {
     content: " (" attr(href) ")";

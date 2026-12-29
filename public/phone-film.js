@@ -10,20 +10,22 @@ const FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 uv; out vec4 colour;
 uniform sampler2D shot; uniform sampler2D sharp; uniform float rest; uniform vec2 corner[4]; uniform float screen; uniform float keys; uniform float grain;
-const vec3 ground = vec3(7.0, 8.0, 11.0) / 255.0;
-vec3 half_of(float side) { vec3 c = texture(sharp, vec2(clamp(uv.x, 0.002, 0.998) * 0.5 + side, uv.y)).rgb; return c * c * 1.6; }
+uniform float white; uniform float scale;
+vec3 half_of(float side) { vec3 c = texture(sharp, vec2(clamp(uv.x, 0.002, 0.998) * 0.5 + side, uv.y)).rgb; return c * c * scale; }
 float side_of(vec2 a, vec2 b) { vec2 d = b - a, p = uv - a; return (d.x * p.y - d.y * p.x) / length(d); }
 void main() {
   float inside = min(min(side_of(corner[0], corner[1]), side_of(corner[1], corner[2])), min(side_of(corner[2], corner[3]), side_of(corner[3], corner[0])));
   float lcd = smoothstep(-0.05, 0.0, inside);
   vec3 c = texture(shot, uv).rgb;
-  c = c * c * 1.6;
+  c = c * c * scale;
   if (rest > 0.0) c = mix(c, half_of(0.0) + half_of(0.5) * mix(keys, screen, lcd), rest);
   c = clamp(c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
   c = mix(c * 12.92, 1.055 * pow(max(c, 0.0001), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
   vec2 edge = smoothstep(vec2(0.0), vec2(0.12, 0.07), uv) * smoothstep(vec2(0.0), vec2(0.12, 0.07), 1.0 - uv);
   float n = (fract(sin(dot(gl_FragCoord.xy + grain, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 200.0;
-  colour = vec4(mix(ground, max(c, ground), edge.x * edge.y) + n, 1.0);
+  // The dark room and the white one end in exactly the colour of the page.
+  vec3 ground = mix(vec3(7.0, 8.0, 11.0), vec3(244.0, 245.0, 247.0), white) / 255.0;
+  colour = vec4(mix(ground, max(c, ground * (1.0 - white)), edge.x * edge.y) + n, 1.0);
 }`;
 const clamp = (v) => Math.min(1, Math.max(0, v));
 const between = (v, a, b) => clamp((v - a) / (b - a));
@@ -77,6 +79,8 @@ export function rollFilm(section, { corners, folder = "/handset/film/" }) {
     keys: spot("keys"),
     grain: spot("grain"),
     rest: spot("rest"),
+    white: spot("white"),
+    scale: spot("scale"),
   };
   gl.uniform1i(spot("shot"), 0);
   gl.uniform1i(spot("sharp"), 1);
@@ -84,16 +88,34 @@ export function rollFilm(section, { corners, folder = "/handset/film/" }) {
   // The small files stay packed in memory, and only the frames around the reader are unpacked.
   const total = corners.length,
     step = navigator.connection?.saveData ? 2 : 1;
-  const packed = new Map(),
-    open = new Map(),
+  let sharp = -1,
+    fetching = -1,
+    rest = 0,
+    still = 0;
+  // The same film was taken twice, in a dark room and in a white one. Only the one on show is downloaded.
+  const roll = (path) => ({ path, packed: new Map(), asked: false });
+  const rolls = { dark: roll(folder), light: roll(folder + "day/") };
+  const theme = () => (document.documentElement.dataset.theme === "light" ? "light" : "dark");
+  let mode = theme(),
+    now = rolls[mode];
+  const open = new Map(),
     opening = new Set();
   const near = (f) => Math.min(total - 1, Math.max(0, Math.round(f / step) * step));
+  const small = async (from, f) => {
+    const response = await fetch(from.path + "m/" + String(f).padStart(2, "0") + ".webp").catch(() => null);
+    if (response?.ok) from.packed.set(f, await response.blob());
+  };
+  const plain = { colorSpaceConversion: "none" };
   function unpack(f) {
-    if (open.has(f) || opening.has(f) || !packed.has(f)) return;
+    if (open.has(f) || opening.has(f) || !now.packed.has(f)) return;
+    const from = now;
     opening.add(f);
-    createImageBitmap(packed.get(f), { colorSpaceConversion: "none" })
-      .then((picture) => open.set(f, picture))
-      .catch(() => packed.delete(f))
+    createImageBitmap(from.packed.get(f), plain)
+      .then((picture) => {
+        if (from !== now) picture.close();
+        else open.set(f, picture);
+      })
+      .catch(() => from.packed.delete(f))
       .finally(() => {
         opening.delete(f);
         for (const [old, picture] of open)
@@ -104,36 +126,64 @@ export function rollFilm(section, { corners, folder = "/handset/film/" }) {
         wake();
       });
   }
-  let asked = false;
+  let close = false;
   async function load() {
-    if (asked) return;
-    asked = true;
+    const from = now;
+    if (from.asked || !close) return;
+    from.asked = true;
     // The three quiet moments first, then everything between them.
     const list = [...Array(Math.ceil(total / step)).keys()].map((i) => Math.min(total - 1, i * step));
     const rank = (f) => Math.min(...[0, 0.32, 0.65, 0.95].map((t) => Math.abs(f - t * (total - 1))));
     list.sort((a, b) => rank(a) - rank(b));
     const worker = async () => {
       for (let f = list.shift(); f !== undefined; f = list.shift()) {
-        const response = await fetch(folder + "m/" + String(f).padStart(2, "0") + ".webp").catch(() => null);
-        if (response?.ok) packed.set(f, await response.blob());
+        if (!from.packed.has(f)) await small(from, f);
         wake();
       }
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
   }
+  // When the page changes its mode, the frame on show is ready before the change is seen.
+  let ready = null;
+  addEventListener("themeprepare", (event) => {
+    if (!close) return;
+    const other = rolls[event.detail.theme],
+      f = near(state.at * (total - 1));
+    event.detail.wait(
+      small(other, f)
+        .then(() => createImageBitmap(other.packed.get(f), plain))
+        .then((picture) => {
+          ready = { f, picture, other };
+        }),
+    );
+  });
+  addEventListener("themechange", () => {
+    if (theme() === mode) return;
+    mode = theme();
+    now = rolls[mode];
+    for (const picture of open.values()) picture.close();
+    open.clear();
+    opening.clear();
+    if (ready?.other === now) open.set(ready.f, ready.picture);
+    ready = null;
+    sharp = -1;
+    fetching = -1;
+    rest = 0;
+    state.drawn = -1;
+    void load();
+    if (open.size) draw(performance.now());
+    else wake();
+  });
 
   // The large photograph of the frame where the reader stopped.
-  let sharp = -1,
-    fetching = -1,
-    rest = 0,
-    still = 0;
   async function sharpen(f) {
     if (fetching === f || sharp === f || navigator.connection?.saveData) return;
+    const from = now;
     fetching = f;
     try {
-      const response = await fetch(folder + String(f).padStart(2, "0") + ".webp");
+      const response = await fetch(from.path + String(f).padStart(2, "0") + ".webp");
       const picture = response.ok && (await createImageBitmap(await response.blob(), { colorSpaceConversion: "none" }));
-      if (picture && fetching === f) {
+      if (picture && fetching === f && from === now) {
         show(1, picture);
         sharp = f;
       }
@@ -173,6 +223,7 @@ export function rollFilm(section, { corners, folder = "/handset/film/" }) {
     heard = 0,
     last = 0;
   function draw(time) {
+    if (frame) cancelAnimationFrame(frame);
     frame = 0;
     const gap = Math.min(0.05, (time - last) / 1000);
     last = time;
@@ -212,11 +263,15 @@ export function rollFilm(section, { corners, folder = "/handset/film/" }) {
       if (still > 0.3) void sharpen(best);
       const clear = sharp === best && still > 0;
       rest = clear ? Math.min(1, rest + gap * 5) : 0;
+      const white = mode === "light";
       const lcd = (0.62 + 0.12 * talk) * (1 - gone) + back * (state.act === 3 ? 0.86 : 0.55 + 0.5 * ringing);
       const keys = (0.22 + 0.16 * talk) * (1 - gone) + back * (state.act === 3 ? 0.5 : 0.2 + 0.95 * ringing);
       gl.uniform1f(spots.rest, rest);
-      gl.uniform1f(spots.screen, lcd);
-      gl.uniform1f(spots.keys, keys);
+      gl.uniform1f(spots.white, white ? 1 : 0);
+      gl.uniform1f(spots.scale, white ? 3.2 : 1.6);
+      // A bright room asks for a brighter screen, and leaves less to the keys.
+      gl.uniform1f(spots.screen, white ? lcd * 0.86 : lcd);
+      gl.uniform1f(spots.keys, white ? keys * 0.45 : keys);
       gl.uniform1f(spots.grain, (time % 97) / 7);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -255,15 +310,16 @@ export function rollFilm(section, { corners, folder = "/handset/film/" }) {
     wake();
   }).observe(canvas);
   document.addEventListener("visibilitychange", wake);
-  const close = new IntersectionObserver(
+  const nearby = new IntersectionObserver(
     ([entry]) => {
       if (!entry.isIntersecting) return;
-      close.disconnect();
+      nearby.disconnect();
+      close = true;
       void load();
     },
     { rootMargin: "1600px" },
   );
-  close.observe(section);
+  nearby.observe(section);
   measure();
   return true;
 }

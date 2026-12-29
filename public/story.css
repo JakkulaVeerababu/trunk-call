@@ -5,7 +5,7 @@
   background: var(--ivory);
   color: var(--pine);
   font: 16px / 1.5 var(--sans);
-  --rule: #103b3030;
+  --rule: light-dark(#103b3030, #ffffff37);
   --movie: #092c25;
 }
 [hidden] {
@@ -22,7 +22,7 @@ a {
   text-underline-offset: 0.22em;
 }
 a:hover {
-  color: #a93d14;
+  color: light-dark(#285ec6, #90b7fe);
 }
 button,
 select,
@@ -54,11 +54,11 @@ summary {
   touch-action: manipulation;
 }
 :focus-visible {
-  outline: 3px solid #ae3c17;
+  outline: 3px solid #285fcc;
   outline-offset: 4px;
 }
 ::selection {
-  background: #ffca58;
+  background: #5789f9;
   color: var(--movie);
 }
 .skip {
@@ -67,7 +67,7 @@ summary {
   left: 20px;
   z-index: 1;
   padding: 12px;
-  background: white;
+  background: light-dark(white, #12151a);
 }
 .skip:focus {
   top: 10px;
@@ -115,7 +115,7 @@ footer a {
 }
 .keypad {
   background: var(--pine);
-  color: white;
+  color: light-dark(white, #0b1326);
   border-radius: 50px;
   min-height: 46px;
   padding: 12px 21px;
@@ -127,8 +127,8 @@ footer a {
   width: 1.1em;
 }
 .keypad:hover {
-  background: #185d4a;
-  color: white;
+  background: light-dark(#185d4a, #ffffff);
+  color: light-dark(white, #0b1326);
 }
 .intro,
 .guide-head {
@@ -152,7 +152,7 @@ h1 {
   word-spacing: 0.05em;
 }
 h1 em {
-  color: #c1491b;
+  color: light-dark(#326de2, #93b8fb);
   font-weight: 540;
   white-space: nowrap;
 }
@@ -165,7 +165,7 @@ h1 em {
   flex: none;
 }
 .label svg {
-  color: var(--orange);
+  color: var(--strong);
   width: 22px;
   height: 22px;
 }
@@ -179,13 +179,13 @@ h1 em {
   font-weight: 600;
 }
 #runtime {
-  border-left: 1px solid #a5ab92;
+  border-left: 1px solid light-dark(#a5ab92, #4d5566);
   padding-left: 11px;
   margin-left: 3px;
   line-height: 1;
 }
 .theatre {
-  color: var(--ivory);
+  color: #fbfbfa;
   background: radial-gradient(ellipse at 26% 100%, #194c3e 0, transparent 69%), var(--movie);
   color-scheme: dark;
 }
@@ -232,7 +232,7 @@ video::cue {
   margin-left: 15px;
 }
 .controls a:hover {
-  color: var(--sun);
+  color: #8db0ff;
 }
 #read {
   margin-left: auto;
@@ -246,15 +246,15 @@ select {
   min-height: 42px;
   border: 1px solid var(--rule);
   border-radius: 8px;
-  background: #fffdf4;
+  background: light-dark(#fcfdff, #0c0e14);
 }
 .controls select {
-  border-color: #fff8e859;
-  background: #143c32;
+  border-color: #f5f9ff59;
+  background: light-dark(#143c32, #1f242d);
 }
 #notice {
   padding-top: 8px;
-  color: #ffd696;
+  color: #ccdefe;
 }
 .guide {
   align-self: start;
@@ -264,11 +264,11 @@ select {
   font-size: clamp(30px, 2.6vw, 40px);
 }
 .guide-head {
-  border-bottom: 1px solid #fff8e84a;
+  border-bottom: 1px solid #f5f9ff4a;
   padding-bottom: 14px;
 }
 #position {
-  color: #edc675;
+  color: #b2cdfc;
 }
 .chapter {
   display: grid;
@@ -283,19 +283,19 @@ select {
   font-weight: 530;
   line-height: 1.35;
   overflow-wrap: anywhere;
-  border-bottom: 1px solid #fff8e82b;
+  border-bottom: 1px solid #f5f9ff2b;
 }
 .chapter::before {
   content: "";
   width: 8px;
   height: 8px;
-  border: 1.5px solid #adc2b6;
+  border: 1.5px solid light-dark(#adc2b6, #4d5566);
   justify-self: center;
   border-radius: 50%;
 }
 .chapter[aria-current="true"],
 .chapter:hover {
-  color: #ffca5d;
+  color: #bcd4fe;
 }
 .chapter[aria-current="true"]::before,
 .chapter:hover::before {
@@ -326,14 +326,14 @@ select {
   padding: 0 18px;
   border-radius: 32px;
   margin-top: 12px;
-  color: var(--pine);
+  color: #ffffff;
   font-size: 14px;
   font-weight: 700;
   background: var(--sun);
   text-decoration: none;
 }
 #next-step a:hover {
-  background: #ffda89;
+  background: #81a9fc;
 }
 .chapter span {
   font-size: 13px;
@@ -392,7 +392,7 @@ details[open] summary::after {
   content: "−";
 }
 summary:hover {
-  color: #a93d14;
+  color: light-dark(#285ec6, #90b7fe);
 }
 #trans-lang {
   margin-left: 8px;
@@ -408,7 +408,7 @@ summary:hover {
 }
 #text button {
   text-align: left;
-  color: #a73814;
+  color: light-dark(#245ac4, #90b7ff);
   text-decoration: underline;
   text-underline-offset: 0.22em;
   min-height: 36px;

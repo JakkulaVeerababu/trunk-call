@@ -110,16 +110,22 @@ test("a saved Telugu question plays its answer, supports keyboard replay and rec
   assert.equal(await page.innerText("#listen-label"), "Hear a call");
   assert.equal(await page.innerText("#hello"), "నమస్తే!");
 
-  // One player for the page: a row stops the hero, opens its answer and can be stopped again.
+  // One player for the page: a card on the wheel stops the hero, opens its answer and can be stopped again.
   await hear.press("Enter");
   await playing("te");
   const rows = page.locator("#calls > li");
   assert.equal(await rows.count(), 11);
-  assert.equal(await rows.locator("visible=true").locator(".ask").count(), 3);
+  assert.equal(await page.locator("#calls > .front").getAttribute("data-sample"), "te");
+  assert.equal(await page.locator("#calls > li:not([inert])").count(), 1);
   const tamil = page.locator('[data-sample="ta"]');
+  await page.locator("#wheel-next").click();
+  await quiet();
+  assert.equal(await page.locator("#calls > .front").getAttribute("data-sample"), "ta");
+  assert.equal(await page.innerText("#chosen"), "Tamil");
+  await checkLinks("ta");
   await tamil.locator(".ask").click();
   await playing("ta");
-  assert.equal(await page.innerText("#listen-label"), "Hear a call");
+  assert.equal(await page.innerText("#listen-label"), "Hear Tamil");
   assert.equal(await tamil.locator(".ask").getAttribute("aria-expanded"), "true");
   await tamil.locator(".said").waitFor();
   assert.match(await tamil.locator(".said").innerText(), /மழை/);
@@ -129,18 +135,21 @@ test("a saved Telugu question plays its answer, supports keyboard replay and rec
   // A lost sound file leaves the written answer and a way to retry.
   failAnswer = true;
   const telugu = page.locator('[data-sample="te"]');
+  await page.locator("#wheel-back").click();
+  await page.waitForTimeout(100);
   await telugu.locator(".ask").click();
   await playing("te");
   await finish();
   await telugu.locator(".problem").waitFor();
   assert.match(await telugu.locator(".said").innerText(), /గోదావరి/);
   failAnswer = false;
-  await telugu.locator(".ask").click();
+  // The open answer never covers the key that stops or repeats it.
+  await telugu.locator(".ask i").click();
   await playing("te");
   assert.ok(await telugu.locator(".problem").isHidden());
   await finish();
   await playing("train-reply");
-  await telugu.locator(".ask").click();
+  await telugu.locator(".ask i").click();
   await quiet();
 
   // Keys choose a language, the red key returns to Telugu, and a saved preference wins.

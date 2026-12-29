@@ -60,12 +60,12 @@ svg {
   border: 1px solid var(--ink);
   border-radius: 12px;
   background: var(--ink);
-  color: #fff;
+  color: light-dark(#fff, #0b1326);
   font-weight: 540;
   text-decoration: none;
 }
 .pill:hover {
-  background: #1d2a47;
+  background: light-dark(#1d2a47, #ffffff);
 }
 .pill svg,
 .quiet svg {
@@ -74,7 +74,7 @@ svg {
 }
 .quiet {
   border-color: var(--edge);
-  background: #fff;
+  background: light-dark(#fff, #12151a);
   color: var(--ink);
 }
 .section-title {
@@ -126,7 +126,7 @@ svg {
   padding: 40px;
 }
 .decision-line {
-  background: #f3f4f6;
+  background: light-dark(#f3f4f6, #191c22);
   border-left: 1px solid var(--line);
   transition:
     background-color 0.28s var(--ease),
@@ -164,7 +164,7 @@ svg {
   padding: 0 20px;
   border: 1px solid var(--edge);
   border-radius: 8px;
-  background: #fff;
+  background: light-dark(#fff, #12151a);
   font-weight: 500;
 }
 .decision-target button:hover,
@@ -330,7 +330,7 @@ svg {
 }
 /* The ring is the one moment this panel is loud. */
 [data-state="ring"] .decision-line {
-  background: var(--ink);
+  background: light-dark(var(--ink), #171c27);
   color: #fff;
 }
 [data-state="ring"] .decision-label,
@@ -341,17 +341,17 @@ svg {
   background: #11713b;
 }
 [data-state="ring"] #decision-reset {
-  border-color: #8fa4c8;
+  border-color: light-dark(#8fa4c8, #4d5566);
   background: none;
 }
 [data-state="ring"] :focus-visible {
-  outline-color: #fff;
+  outline-color: light-dark(#fff, #272d37);
 }
 [data-state="ring"] #decision-state {
   animation: arrive 1.8s linear;
 }
 [data-state="error"] #decision-state {
-  color: #a62a1a;
+  color: light-dark(#9f1e30, #93b8fb);
 }
 .decision-foot {
   display: flex;

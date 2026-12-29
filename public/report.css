@@ -22,7 +22,7 @@
 }
 .top {
   padding: 18px 0;
-  border-bottom: 2px solid #92650655;
+  border-bottom: 2px solid light-dark(#446cb855, #ffffff62);
 }
 .top a {
   color: var(--blue-deep);
@@ -67,7 +67,7 @@
 .report section {
   padding: clamp(16px, 2.3vw, 28px);
   border-radius: 12px;
-  box-shadow: 0 4px 0 #97570b4d;
+  box-shadow: 0 4px 0 light-dark(#3c66b54d, #000000b2);
   overflow-wrap: anywhere;
 }
 .report .slip {
@@ -75,7 +75,7 @@
   padding-bottom: 38px;
 }
 .snapshot {
-  background: var(--blue-deep);
+  background: light-dark(var(--blue-deep), #171c27);
   color: white;
 }
 #field .numbers dd {
@@ -105,7 +105,7 @@
   color: #dae6f9;
 }
 .snapshot a {
-  color: #ffdf54;
+  color: #d0e1fe;
 }
 .snapshot details {
   color: #eaf0ff;
@@ -130,14 +130,14 @@
 }
 .numbers div {
   padding-left: 14px;
-  border-left: 2px solid #52759d;
+  border-left: 2px solid light-dark(#52759d, #6c727e);
 }
 .numbers dt {
   font-size: 15px;
 }
 .numbers dd {
   margin: 0;
-  color: #ffdb47;
+  color: #ccdefe;
   font-size: clamp(23px, 3.2vw, 38px);
   font-weight: 750;
   letter-spacing: -0.04em;
@@ -158,16 +158,16 @@
   font-weight: 750;
   font-size: 15px;
   border-radius: 8px;
-  background: var(--yellow);
-  color: var(--blue-deep);
-  border: 1px solid #d7a41e;
+  background: var(--fill);
+  color: #ffffff;
+  border: 1px solid #4e82e6;
 }
 .report button:hover {
-  background: #ffd94e;
+  background: #6a98fb;
 }
 .legend,
 #subset {
-  color: #625743;
+  color: light-dark(#4d596f, #acb0b7);
   font-size: 15px;
   margin: 6px 0;
 }
@@ -220,8 +220,8 @@
   margin-top: 4px;
   color: inherit;
   font: normal 16px var(--sign);
-  background: white;
-  border: 1px solid #a39c89;
+  background: light-dark(white, #12151a);
+  border: 1px solid light-dark(#929db1, #4d5566);
   border-radius: 8px;
 }
 #filters .tick {
@@ -251,18 +251,18 @@
   color: var(--blue-deep);
 }
 .id {
-  color: #615c4f;
+  color: light-dark(#565c69, #acb0b7);
   font-size: 14px;
 }
 #calls details[open] {
-  background: #f4efe1;
+  background: light-dark(#e9effd, #191c22);
   padding-inline: 14px;
 }
 #calls blockquote {
-  border-left: 3px solid #3c7658;
+  border-left: 3px solid light-dark(#3c7658, #6c727e);
   padding-left: 12px;
   margin: 12px 0;
-  color: #235038;
+  color: light-dark(#235038, #babec6);
 }
 #calls small {
   display: block;
@@ -272,7 +272,7 @@
   color: var(--blue);
 }
 .flag-reason {
-  color: #921d20;
+  color: light-dark(#921d20, #fc988f);
   font-weight: 600;
 }
 @media (max-width: 1180px) {

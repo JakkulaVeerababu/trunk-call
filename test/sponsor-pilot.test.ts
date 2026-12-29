@@ -241,7 +241,7 @@ test("coordinator records and locally exports a proposal, then sign-out clears i
       return route.fulfill({ json: desk.action(auth, req.postDataJSON()) });
     }
     if (
-      !/^\/(cooperative\.(html|js|css)|(visit|type|site)\.css|illustrations\/[\w-]+\.(svg|jpg)|fonts\/[\w-]+\.woff2)$/.test(
+      !/^\/(cooperative\.(html|js|css)|theme\.js|(visit|type|site)\.css|illustrations\/[\w-]+\.(svg|jpg)|fonts\/[\w-]+\.woff2)$/.test(
         url.pathname,
       )
     ) {

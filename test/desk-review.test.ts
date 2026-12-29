@@ -92,7 +92,7 @@ async function preview(inviteRequired = true, dailyLimitReached = false) {
       });
     }
     if (
-      !/^(?:(index|keypad|field)\.html|(type|secondary|console|visit|site|call)\.css|(app|outcomes|field|timing)\.js|desk\.(css|js)|style\.css|report\.(js|css|html))$/.test(
+      !/^(?:(index|keypad|field)\.html|(type|secondary|console|visit|site|call)\.css|(app|outcomes|field|timing|theme)\.js|desk\.(css|js)|style\.css|report\.(js|css|html))$/.test(
         file,
       )
     )

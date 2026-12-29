@@ -15,8 +15,11 @@ float dust(float seed) { return (fract(sin(dot(gl_FragCoord.xy + seed, vec2(12.9
 const PHONE = `#version 300 es
 precision highp float;
 in vec2 uv; out vec4 colour;
-uniform sampler2D pass[10]; uniform vec3 amount[10]; uniform vec4 chosen; uniform float reveal; uniform vec3 ground; uniform float grain;
+uniform sampler2D pass[10]; uniform vec3 amount[10]; uniform vec4 chosen; uniform float reveal; uniform float grain;
+uniform sampler2D outline; uniform sampler2D shade; uniform sampler2D day; uniform float room; uniform float white; uniform float power[6];
 ${FINISH}
+// Seven small pictures in one: how much of each light still reaches the wall behind the phone.
+float left(int i) { vec2 at = clamp(uv, 0.006, 0.994) + vec2(float(i % 4), float(i / 4)); return texture(shade, at / vec2(4.0, 2.0)).r; }
 void main() {
   vec3 c = light(pass[0], amount[0]) + light(pass[1], amount[1]) + light(pass[2], amount[2]) + light(pass[3], amount[3])
     + light(pass[4], amount[4]) + light(pass[5], amount[5]) + light(pass[6], amount[6]) + light(pass[7], amount[7]);
@@ -25,46 +28,35 @@ void main() {
   float near = 1.0 - smoothstep(0.8, 1.5, max(off.x, off.y));
   float row = smoothstep(0.0, 0.12, reveal * 1.2 - uv.y);
   c += light(pass[8], amount[8]) * row * (1.0 + 2.6 * near) + light(pass[9], amount[9]);
-  vec2 edge = smoothstep(vec2(0.0), vec2(0.16, 0.05), uv) * smoothstep(vec2(0.0), vec2(0.16, 0.05), 1.0 - uv);
-  colour = vec4(mix(ground, max(develop(c), ground), edge.x * edge.y) + dust(grain), 1.0);
-}`;
-const KEYS = `#version 300 es
-precision highp float;
-in vec2 uv; out vec4 colour;
-uniform sampler2D pass[3]; uniform vec3 amount[3]; uniform vec2 hand; uniform float narrow; uniform vec3 ground; uniform float grain;
-${FINISH}
-void main() {
-  // Keys wake under the hand and rest again when it has gone.
-  vec2 way = (uv - hand) * vec2(2.0, 1.0);
-  float near = exp(-dot(way, way) * 9.0);
-  vec3 c = light(pass[0], amount[0]) * (0.5 + 1.9 * near) + light(pass[1], amount[1]) * (0.6 + 1.1 * near)
-    + light(pass[2], amount[2]) * (0.34 + 1.5 * near);
-  float edge = max(narrow, smoothstep(0.5, 0.58, uv.x)) * smoothstep(0.0, 0.12, 1.0 - uv.y) * smoothstep(-0.06, 0.05, uv.y);
-  colour = vec4(mix(ground, max(develop(c), ground), edge) + dust(grain), 1.0);
+  c += light(day, vec3(room)) * white;
+  // Only the phone and its shadow are drawn. The page itself is the wall.
+  float body = texture(outline, uv).r, all = 0.0, open = 0.0;
+  for (int i = 0; i < 6; i++) { float w = max(amount[i].g, 0.0) / max(power[i], 0.0001); all += w; open += w * left(i + 1); }
+  float base = mix(0.25, 1.1, white), still = (open + base * left(0)) / (all + base);
+  vec2 edge = smoothstep(vec2(0.0), vec2(0.42, 0.24), uv) * smoothstep(vec2(0.0), vec2(0.36, 0.2), 1.0 - uv);
+  float dark = (1.0 - still) * edge.x * edge.y * 0.8 * (1.0 - body);
+  vec3 tint = mix(vec3(0.0), vec3(0.07, 0.1, 0.2), white);
+  colour = vec4((develop(c) + dust(grain)) * body + tint * dark, body + dark);
 }`;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
 /** Loads the pictures, builds the shader and calls `paint` for each frame while the canvas can be seen. */
-async function studio(canvas, { source, folder, names, ground, paint, busy = () => false }) {
-  const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "low-power" });
+async function studio(canvas, { source, folder, names, later, paint, busy = () => false }) {
+  const gl = canvas.getContext("webgl2", { antialias: false, powerPreference: "low-power" });
   if (!gl) return null;
   // Unpacked away from the page's own thread, and no larger than the screen can show.
   const box = canvas.getBoundingClientRect(),
     points = Math.max(box.width / canvas.width, box.height / canvas.height) * Math.min(2, devicePixelRatio);
-  const pictures = await Promise.all(
-    names.map(async (name) => {
-      const response = await fetch(folder + name + ".webp");
-      if (!response.ok) throw Error(name);
-      const blob = await response.blob(),
-        plain = { colorSpaceConversion: "none" };
-      if (points > 0.8 || !points) return createImageBitmap(blob, plain);
-      return createImageBitmap(blob, {
-        ...plain,
-        resizeWidth: Math.round(canvas.width * points),
-        resizeQuality: "high",
-      });
-    }),
-  );
+  const wide = Math.round(canvas.width * points);
+  const picture = async (name) => {
+    const response = await fetch(folder + name + ".webp");
+    if (!response.ok) throw Error(name);
+    const blob = await response.blob(),
+      plain = { colorSpaceConversion: "none" };
+    if (points > 0.8 || !points || name === "shade") return createImageBitmap(blob, plain);
+    return createImageBitmap(blob, { ...plain, resizeWidth: wide, resizeQuality: "high" });
+  };
+  const pictures = await Promise.all(names.map(picture));
   const program = gl.createProgram();
   for (const [type, text] of [
     [gl.VERTEX_SHADER, VERTEX],
@@ -86,27 +78,26 @@ async function studio(canvas, { source, folder, names, ground, paint, busy = () 
   gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
   // One picture for each frame of the page, so loading them is never felt while scrolling.
-  for (const [i, picture] of pictures.entries()) {
-    await new Promise((next) => requestAnimationFrame(next));
-    gl.activeTexture(gl.TEXTURE0 + i);
+  const keep = (unit, source) => {
+    gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  };
+  for (const [i, source] of pictures.entries()) {
+    await new Promise((next) => requestAnimationFrame(next));
+    keep(i, source);
   }
   const spots = new Map();
   const set = (kind, name, value) => {
     if (!spots.has(name)) spots.set(name, gl.getUniformLocation(program, name));
     gl["uniform" + kind](spots.get(name), value);
   };
-  set("1iv", "pass", [...names.keys()]);
-  set(
-    "3fv",
-    "ground",
-    ground.map((v) => v / 255),
-  );
+  set("1iv", "pass", [...Array(10).keys()]);
+  for (const [i, name] of [...names.slice(10), later].entries()) set("1i", name, 10 + i);
   // Draw exactly as many points as the screen shows, up to the size of the photograph.
   const { width: naturalWidth, height: naturalHeight } = pictures[0];
   const size = () => {
@@ -117,7 +108,7 @@ async function studio(canvas, { source, folder, names, ground, paint, busy = () 
     canvas.height = Math.round(naturalHeight * part);
     gl.viewport(0, 0, canvas.width, canvas.height);
   };
-  for (const picture of pictures) picture.close();
+  for (const source of pictures) source.close();
   let frame = 0,
     seen = true,
     last = performance.now();
@@ -154,46 +145,80 @@ async function studio(canvas, { source, folder, names, ground, paint, busy = () 
   size();
   draw(performance.now());
   canvas.classList.add("lit");
-  return wake;
+  // One more picture belongs to the bright room, and only its visitors download it.
+  let bright;
+  const brighten = () => {
+    bright ??= picture(later).then((source) => {
+      keep(names.length, source);
+      source.close();
+      wake();
+    });
+    return bright;
+  };
+  return { wake, brighten };
 }
 
-const GROUND = [7, 8, 11];
 const LIGHTS = ["L0", "L1", "L2", "L3", "L4", "L5", "top", "fill", "keys", "lcd"];
-// A trace of blue on the warm side keeps the navy body navy.
-const tint = (i) => (i < 3 ? [0.8, 0.93, 1.16] : [1, 1, 1]);
+// A trace of blue on the warm side keeps the navy body navy, and a white room needs a little more of it.
+const tint = (i, white) => (i > 2 ? [1, 1, 1] : white ? [0.56, 0.83, 1.3] : [0.66, 0.89, 1.3]);
+const isWhite = () => document.documentElement.dataset.theme === "light";
 
-/** The whole phone. The light drifts by itself, and goes where `point` sends it. */
-export async function lightPhone(canvas, { map, folder = "/handset/" }) {
+/** The whole phone. The light drifts by itself, and goes where `point` sends it. `moved` hears where the light is. */
+export async function lightPhone(canvas, { map, folder = "/handset/", moved = () => {} }) {
   const state = { target: 2.1, at: -1.6, pointer: 0, keys: 0, wantKeys: 0.16, lcd: 0, wantLcd: 0.5, voice: 0 };
-  let chosen = [2, 2, 1, 1];
-  const wake = await studio(canvas, {
+  let chosen = [2, 2, 1, 1],
+    white = false;
+  const room = await studio(canvas, {
     source: PHONE,
     folder,
-    names: LIGHTS,
-    ground: GROUND,
+    names: [...LIGHTS, "outline", "shade"],
+    later: "day",
     busy: () => performance.now() - state.pointer < 2600 || state.voice > 0,
     paint(set, ease, age, now) {
       let reveal = 1;
-      if (calm.matches) Object.assign(state, { at: 1.1, keys: state.wantKeys, lcd: state.wantLcd });
+      const lcd = state.wantLcd + (white ? 0.36 : 0);
+      if (calm.matches) Object.assign(state, { at: 1.1, keys: state.wantKeys, lcd });
       else {
         if (now - state.pointer > 2600) state.target = 2.3 + 2.5 * Math.sin(age * 0.42 - 1.1);
         state.at = ease(state.at, state.target, 1.9);
         state.keys = ease(state.keys, state.wantKeys + state.voice * 0.5, 9);
-        state.lcd = ease(state.lcd, state.wantLcd + state.voice * 0.16, 9);
+        state.lcd = ease(state.lcd, lcd + state.voice * 0.16, 9);
         reveal = Math.min(1, Math.max(0, (age - 0.35) / 1.5));
       }
-      const amounts = [0, 1, 2, 3, 4, 5].map((i) => Math.exp(-(((i - state.at) / 0.82) ** 2)) * 1.12);
-      amounts.push(0.75, 1, state.keys, state.lcd);
+      const amounts = [0, 1, 2, 3, 4, 5].map((i) => Math.exp(-(((i - state.at) / 0.82) ** 2)) * (white ? 0.62 : 1.12));
+      amounts.push(white ? 0 : 1.15, white ? 0 : 2.3, state.keys, state.lcd);
       set(
         "3fv",
         "amount",
-        amounts.flatMap((v, i) => tint(i).map((t) => v * map.scales[LIGHTS[i]] * t)),
+        amounts.flatMap((v, i) => tint(i, white).map((t) => v * map.scales[LIGHTS[i]] * t)),
+      );
+      set(
+        "1fv",
+        "power",
+        LIGHTS.slice(0, 6).map((name, i) => map.scales[name] * tint(i, white)[1]),
       );
       set("4fv", "chosen", chosen);
       set("1f", "reveal", reveal);
+      set("1f", "white", white ? 1 : 0);
+      set("1f", "room", map.room);
+      moved(state.at / 5);
     },
   });
-  const nudge = () => wake?.();
+  if (!room) return null;
+  const nudge = room.wake;
+  const wear = () => {
+    white = isWhite();
+    nudge();
+  };
+  if (isWhite()) await room.brighten();
+  wear();
+  addEventListener("themeprepare", (event) => {
+    if (event.detail.theme === "light") event.detail.wait(room.brighten());
+  });
+  addEventListener("themechange", () => {
+    if (isWhite()) void room.brighten().then(wear, () => {});
+    else wear();
+  });
   return {
     choose(name) {
       const q = map.map[name];
@@ -220,46 +245,6 @@ export async function lightPhone(canvas, { map, folder = "/handset/" }) {
       state.pointer = performance.now();
       nudge();
     },
-  };
-}
-
-/** The keys up close. They wake under the pointer, or in a slow round when nobody touches them. */
-export async function lightKeys(canvas, { map, folder = "/handset/" }) {
-  const names = ["close-L1", "close-L4", "close-keys"];
-  const hand = { x: 0.7, y: 0.4, toX: 0.7, toY: 0.4, touched: Number.NEGATIVE_INFINITY };
-  await studio(canvas, {
-    source: KEYS,
-    folder,
-    names,
-    ground: GROUND,
-    busy: () => performance.now() - hand.touched < 2600,
-    paint(set, ease, age, now) {
-      if (calm.matches) Object.assign(hand, { x: 0.68, y: 0.42 });
-      else {
-        if (now - hand.touched > 2600) {
-          hand.toX = 0.76 + 0.16 * Math.sin(age * 0.55);
-          hand.toY = 0.48 + 0.34 * Math.sin(age * 0.37 + 1);
-        }
-        hand.x = ease(hand.x, hand.toX, 3.2);
-        hand.y = ease(hand.y, hand.toY, 3.2);
-      }
-      const amounts = [0.62, 0.6, 1.25];
-      set(
-        "3fv",
-        "amount",
-        amounts.flatMap((v, i) => tint(i === 0 ? 1 : 4).map((t) => v * map.close[names[i].slice(6)] * t)),
-      );
-      set("2fv", "hand", [hand.x, hand.y]);
-      set("1f", "narrow", innerWidth <= 860 ? 1 : 0);
-    },
-  });
-  return (event) => {
-    // The photograph covers its box from the right side, so find the same point in both.
-    const box = canvas.getBoundingClientRect(),
-      wide = Math.max(box.width, box.height * 2);
-    hand.toX = (event.clientX - box.right + wide) / wide;
-    hand.toY = (event.clientY - box.top) / box.height;
-    hand.touched = performance.now();
   };
 }
 

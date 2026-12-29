@@ -1,14 +1,13 @@
 @import url("/type.css");
 :root {
-  color-scheme: light;
   --ink: var(--pine);
   --paper: var(--ivory);
-  --sheet: #fffdf5;
+  --sheet: light-dark(#fcfdff, #0c0e14);
   --gold: var(--sun);
-  --orange: #e85b2a;
-  --rust: #ae3f19;
-  --muted: #4c6055;
-  --edge: #b6bfaa;
+  --strong: #4b88ff;
+  --rust: light-dark(#2a61cc, #90b7ff);
+  --muted: light-dark(#4c6055, #acb0b7);
+  --edge: light-dark(#b6bfaa, #4d5566);
   --mono: "Cascadia Mono", Consolas, monospace;
   --display: var(--serif);
 }
@@ -22,7 +21,7 @@ body {
   margin: 0;
   color: var(--ink);
   background-color: var(--paper);
-  background-image: radial-gradient(#8a66240c 0.85px, transparent 1px);
+  background-image: radial-gradient(light-dark(#4a6cab0c, #ffffff0c) 0.85px, transparent 1px);
   background-size: 5px 5px;
   font: 16px / 1.5 var(--sans);
   font-variant-numeric: tabular-nums;
@@ -89,12 +88,12 @@ nav a {
   border-radius: 28px;
 }
 .keypad span {
-  color: var(--gold);
+  color: #8db0ff;
   font-size: 18px;
 }
 .keypad:hover {
-  background: #215744;
-  color: white;
+  background: light-dark(#215744, #ffffff);
+  color: light-dark(white, #0b1326);
 }
 .shell {
   padding-block: 30px 64px;
@@ -144,7 +143,7 @@ h2 {
 .kicker:before {
   content: "";
   display: inline-block;
-  background: var(--orange);
+  background: var(--strong);
   width: 28px;
   height: 3px;
   vertical-align: middle;
@@ -184,8 +183,8 @@ h2 {
   padding: clamp(18px, 2.3vw, 26px);
 }
 .cap {
-  background: var(--ink);
-  color: var(--paper);
+  background: light-dark(var(--ink), #171c27);
+  color: #f4f5f7;
   padding: 13px 24px;
   display: flex;
   align-items: center;
@@ -193,7 +192,7 @@ h2 {
   gap: 8px;
 }
 .cap span + span {
-  color: var(--gold);
+  color: #8db0ff;
 }
 .cap .dot {
   display: inline-block;
@@ -217,8 +216,8 @@ button,
   font: inherit;
   color: inherit;
   border-radius: 8px;
-  border: 1px solid #83998b;
-  background: #fffefa;
+  border: 1px solid light-dark(#83998b, #4d5566);
+  background: light-dark(#fdfeff, #12151a);
   min-height: 45px;
   min-width: 0;
   max-width: 100%;
@@ -232,7 +231,7 @@ select {
 }
 input:user-invalid {
   border-color: var(--rust);
-  background: #fff3eb;
+  background: light-dark(#f1f6ff, #191c22);
 }
 :focus-visible {
   outline: 3px solid #1973a0;
@@ -252,7 +251,7 @@ button,
 }
 button:hover,
 .btn:hover {
-  background: #edf2dd;
+  background: light-dark(#edf2dd, #1b1d15);
   color: var(--ink);
 }
 .loud {
@@ -260,7 +259,7 @@ button:hover,
   box-shadow: 0 2px var(--ink);
 }
 .loud:hover {
-  background: #ffce60;
+  background: #5a8dfe;
 }
 .loud:active {
   transform: translateY(2px);
@@ -301,7 +300,7 @@ button:disabled {
 }
 .notice {
   padding: 12px 15px;
-  background: #f3f1dc;
+  background: light-dark(#e8f0ff, #181c23);
   border-left: 3px solid var(--gold);
   color: var(--ink);
 }
@@ -334,7 +333,7 @@ details p {
 }
 .stat {
   padding: 12px;
-  background: #eeefdd;
+  background: light-dark(#eeefdd, #1c1c15);
   border-radius: 8px;
   overflow-wrap: anywhere;
 }
@@ -411,7 +410,7 @@ legend {
 .outcome {
   grid-area: outcome;
   padding: 18px 24px;
-  background: linear-gradient(110deg, #ffcf68, var(--gold));
+  background: linear-gradient(110deg, #5c8eff, var(--gold));
 }
 .outcome p {
   font-size: 14px;
@@ -422,7 +421,7 @@ legend {
   grid-area: receipt;
   align-self: stretch;
   border-radius: 3px;
-  background: #fffef9;
+  background: light-dark(#fdfeff, #12151a);
 }
 .receipt-paper > .serial {
   color: var(--rust);
@@ -458,7 +457,7 @@ legend {
 }
 .tour .receipt tfoot {
   font-weight: 750;
-  background: #edf2df;
+  background: light-dark(#edf2df, #1b1d15);
 }
 .tour .receipt tfoot > * > * {
   border-top: 1px solid var(--ink);
@@ -466,7 +465,7 @@ legend {
 }
 .tour .receipt tfoot td.winner {
   background: var(--ink);
-  color: #fffdfa;
+  color: light-dark(#fcfdff, #0b1326);
 }
 .tour #change {
   gap: 12px;
@@ -505,7 +504,7 @@ legend {
   position: relative;
   height: 12px;
   border-radius: 3px;
-  background: #fff8e883;
+  background: #f5f9ff83;
   overflow: hidden;
 }
 .tour .track::after {
@@ -520,7 +519,7 @@ legend {
   position: absolute;
   inset-block: 0;
   border-radius: 3px;
-  background: #b84219;
+  background: #2c66d8;
 }
 .tour .winner .track span {
   background: var(--ink);

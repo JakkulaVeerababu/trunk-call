@@ -26,14 +26,14 @@
   font-size: 14px;
 }
 #third {
-  border: 1px dashed #799080;
-  background: #f3f5e9;
+  border: 1px dashed light-dark(#799080, #4d5566);
+  background: light-dark(#f3f5e9, #191c22);
   color: var(--pine);
   width: 100%;
   font-size: 15px;
 }
 #third:hover {
-  background: #e5ecd7;
+  background: light-dark(#e5ecd7, #1a1d15);
 }
 .tour .after h2 {
   margin-bottom: 12px;
@@ -65,7 +65,7 @@
   flex: 1 1 128px;
 }
 #speak:hover {
-  background: #285544;
+  background: light-dark(#285544, #ffffff);
 }
 #speak::before {
   content: "";
@@ -95,7 +95,7 @@
   margin-top: 10px;
 }
 #risk {
-  background: #f3f5e9;
+  background: light-dark(#f3f5e9, #191c22);
 }
 #risk img {
   float: right;
@@ -202,7 +202,7 @@
 }
 #pickup[open] > summary {
   border-bottom: 1px dashed var(--edge);
-  background: #f3f5e9;
+  background: light-dark(#f3f5e9, #191c22);
 }
 #pickup summary:focus-visible {
   outline-offset: -4px;

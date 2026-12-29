@@ -51,7 +51,8 @@ test("Connect practice runs from disk, with private handoffs and no service acce
   };
   assert.match((await words())!, /Call Mom and tell her I’ll come home late/);
   await layout();
-  for (let i = 0; i < 4; i++) await page.keyboard.press("Tab");
+  // Home, three languages and the switch for dark and light come first.
+  for (let i = 0; i < 5; i++) await page.keyboard.press("Tab");
   await advance("Open Connect");
   const code = "Use a sample code",
     history = "Use a sample code & check History";

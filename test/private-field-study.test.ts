@@ -174,7 +174,7 @@ test("observer can log a failed attempt, complete three trials, save, resume and
     const url = new URL(request.url());
     if (
       url.origin !== "http://localhost:8825" ||
-      !/^\/(?:field\.(?:html|js|study\.js)|(?:visit|type|site)\.css|illustrations\/[\w-]+\.(?:svg|jpg))$/.test(
+      !/^\/(?:field\.(?:html|js|study\.js)|theme\.js|(?:visit|type|site)\.css|illustrations\/[\w-]+\.(?:svg|jpg))$/.test(
         url.pathname,
       )
     )

@@ -14,9 +14,9 @@
 
 <p align="center">
   <a href="https://github.com/JakkulaVeerababu/trunk-call/actions/workflows/ci.yml"><img src="https://github.com/JakkulaVeerababu/trunk-call/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI on main"></a>
-  <a href="#voice-and-language"><img src="https://img.shields.io/badge/Spoken_languages-11-d35b27" alt="11 spoken languages"></a>
+  <a href="#voice-and-language"><img src="https://img.shields.io/badge/Spoken_languages-11-2f62ff" alt="11 spoken languages"></a>
   <a href="#run-it-yourself"><img src="https://img.shields.io/badge/Node.js-24_%7C_26-162541" alt="Tested on Node.js 24 and 26"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-ffce65" alt="MIT license"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-8db0ff" alt="MIT license"></a>
 </p>
 
 <a href="https://13-234-200-110.sslip.io/"><img src="docs/media/trunk-call-home.png" width="100%" alt="Trunk Call home page with a keypad phone greeting the caller in Telugu. Each key offers a different language."></a>
@@ -137,7 +137,7 @@ Market lookups can use Mandi Bhav India, a third-party source reporting modal pr
 
 [Open Tools](https://13-234-200-110.sslip.io/#tools). Click a key, or focus it with its number, <kbd>*</kbd> or <kbd>#</kbd> and press <kbd>Enter</kbd>. Finish a live call before switching tools. **Home** returns you to your place.
 
-[![The twelve tools arranged like a telephone keypad](docs/media/tools.png)](https://13-234-200-110.sslip.io/#tools)
+[![The twelve tools in a list, beside a panel that shows what the chosen tool does](docs/media/tools.png)](https://13-234-200-110.sslip.io/#tools)
 
 </details>
 
@@ -151,7 +151,7 @@ In a [saved test on 25 December 2026](public/report-2026-12-25.json), the operat
 <details>
 <summary><strong>Watch the films or verify a handset callback</strong></summary>
 
-[![A keypad phone takes a question in Telugu and rings back with a train time](docs/media/trunk-call.gif)](https://13-234-200-110.sslip.io/#story)
+[![A keypad phone takes a question in Telugu and rings back with a train time](docs/media/trunk-call.gif)](https://13-234-200-110.sslip.io/)
 
 | Film | Web player | Repository copy |
 | --- | --- | --- |

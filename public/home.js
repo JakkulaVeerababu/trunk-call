@@ -1,9 +1,12 @@
 import { profileForCall } from "./desk.js";
+import { routes, tools } from "./exchange.js";
+import { letterField, lightField } from "./fields.js";
 import corners from "./handset/film.js";
 import map from "./handset/map.js";
 import levels from "./levels.js";
 import { rollFilm } from "./phone-film.js";
-import { lightKeys, lightPhone, onto } from "./phone-light.js";
+import { lightPhone, onto } from "./phone-light.js";
+import { turnWheel } from "./wheel.js";
 
 const byId = (id) => document.getElementById(id);
 const hero = document.querySelector(".hero"),
@@ -75,40 +78,81 @@ function press(digit) {
   }
 }
 
+let beam = () => {};
 let light = { choose() {}, voice() {}, calling() {}, point() {} };
 lightPhone(byId("phone"), { map })
   .then((lit) => {
+    if (!lit) return;
     light = lit;
     if (calls.length) light.choose("k" + keys[current]);
     light.calling(hero.classList.contains("on"));
   })
   .catch(() => {
     // The still photograph is already on the page.
+  })
+  .finally(() => {
+    // The phone comes first. Then the light behind it goes on, and the rest of the page gets ready.
+    beam = lightField(byId("field"));
+    void letterField(byId("letters"));
+    requestAnimationFrame(warmUp);
   });
 if (matchMedia("(hover: hover)").matches)
-  hero.addEventListener("pointermove", (event) => light.point(event.clientX / innerWidth), { passive: true });
+  hero.addEventListener(
+    "pointermove",
+    (event) => {
+      const x = event.clientX / innerWidth;
+      light.point(x);
+      beam(x);
+      // The phone turns a little towards the hand.
+      stage.style.setProperty("--turn", ((x - 0.5) * 7).toFixed(2) + "deg");
+      stage.style.setProperty("--nod", ((0.5 - event.clientY / innerHeight) * 4).toFixed(2) + "deg");
+    },
+    { passive: true },
+  );
+hero.addEventListener("pointerleave", () => stage.removeAttribute("style"));
+
+// A browser prepares each kind of drawing the first time it meets it, and that would be felt while scrolling.
+// So every section passes through the window once while the page opens, far too small and faint to be seen.
+const sections = [...document.querySelectorAll(".tongues, .say, .tools, .board, .asks, .base")];
+let warming = [];
+function cool() {
+  removeEventListener("scroll", cool);
+  document.body.classList.remove("warming");
+  for (const section of sections) section.classList.remove("warm");
+  warming = [];
+}
+// One section after the other, so the page never stops for long.
+function warmNext() {
+  document.querySelector(".warm")?.classList.remove("warm");
+  const section = warming.shift();
+  if (!section) return cool();
+  section.style.setProperty("--up", -section.offsetTop + "px");
+  section.classList.add("warm");
+  setTimeout(() => requestAnimationFrame(warmNext), 90);
+}
+function warmUp() {
+  if (scrollY > 4) return;
+  warming = [document.querySelector(".tools"), ...sections.filter((section) => !section.matches(".tools"))];
+  document.body.classList.add("warming");
+  addEventListener("scroll", cool, { passive: true });
+  warmNext();
+}
+// What nobody can see does not move.
+const awake = new IntersectionObserver(
+  (entries) => {
+    for (const entry of entries) entry.target.classList.toggle("asleep", !entry.isIntersecting);
+  },
+  { rootMargin: "120px" },
+);
+for (const section of [hero, ...sections]) awake.observe(section);
 
 // The header turns solid once the page has moved.
 const moved = () => document.body.classList.toggle("moved", scrollY > 24);
 addEventListener("scroll", moved, { passive: true });
 moved();
 
-// Tools: the light on the lines follows the hand, and the digits of a keyboard find their key.
-const grid = document.querySelector(".keys-grid"),
-  glow = grid.querySelector(".glow");
-grid.addEventListener(
-  "pointermove",
-  (event) => {
-    const box = grid.getBoundingClientRect();
-    grid.classList.add("held");
-    glow.style.transform = `translate3d(${event.clientX - box.left}px, ${event.clientY - box.top}px, 0)`;
-  },
-  { passive: true },
-);
-grid.addEventListener("pointerleave", () => {
-  grid.classList.remove("held");
-  glow.style.transform = "";
-});
+// The digits of a keyboard find their key.
+const grid = document.querySelector(".keys-grid");
 let toolsSeen = false;
 new IntersectionObserver(
   ([entry]) => {
@@ -137,44 +181,86 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
   }
 }
 
-// The close-up at the end is large, so it loads when someone is about to reach it.
-// Large pictures wait until the page has stopped moving.
-const resting = () =>
-  new Promise((ready) => {
-    let timer;
-    const again = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        removeEventListener("scroll", again);
-        ready();
-      }, 260);
-    };
-    addEventListener("scroll", again, { passive: true });
-    again();
-  });
-const closing = document.querySelector(".closing");
-const nearEnd = new IntersectionObserver(
-  ([entry]) => {
-    if (!entry.isIntersecting) return;
-    nearEnd.disconnect();
-    resting()
-      .then(() => lightKeys(byId("keys-close"), { map }))
-      .then((point) => closing.addEventListener("pointermove", point, { passive: true }))
-      .catch(() => {
-        // The still photograph is already behind the words.
-      });
-  },
-  { rootMargin: "900px" },
-);
-nearEnd.observe(closing);
+tools(grid, byId("show"));
+routes(byId("exchange"));
+
+// The sentence lights up word by word while it is scrolled past.
+const saying = byId("say-title");
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  const split = (node) => {
+    if (node.nodeType !== 3) return [...node.childNodes].map(split);
+    const parts = node.data.split(/(\s+)/).map((part) => (part.trim() ? make("span", part) : part));
+    node.replaceWith(...parts);
+  };
+  [...saying.childNodes].map(split);
+  saying.classList.add("reading");
+  const words = [...saying.querySelectorAll("span")];
+  let lit = 0;
+  const read = () => {
+    const box = saying.getBoundingClientRect(),
+      part = (innerHeight * 0.86 - box.top) / (box.height + innerHeight * 0.36),
+      now = Math.min(words.length, Math.max(0, Math.round(part * words.length)));
+    // Only the few words that change are touched.
+    for (; lit < now; lit++) words[lit].classList.add("read");
+    for (; lit > now; lit--) words[lit - 1].classList.remove("read");
+  };
+  addEventListener("scroll", read, { passive: true });
+  read();
+}
+
+// The four cards around the phone tell one call, one card at a time.
+const cards = [...document.querySelectorAll(".card")];
+let moment = 0,
+  round;
+function tell(index) {
+  moment = index;
+  for (const [i, card] of cards.entries()) card.classList.toggle("lit", i === index);
+}
+function pass() {
+  clearInterval(round);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  round = setInterval(() => {
+    if (!document.hidden && scrollY < innerHeight && !hero.classList.contains("on")) tell((moment + 1) % cards.length);
+  }, 2400);
+}
+tell(2);
+pass();
+
+const wheel = turnWheel(byId("wheel"), {
+  back: byId("wheel-back"),
+  next: byId("wheel-next"),
+  turned: (place) => choose(order[place], true, false),
+});
+let order = [];
 
 let calls = [],
   current = 1;
-function choose(index, explicit = true) {
+// The short answer that fits on a small screen, taken from each saved call.
+const facts = {
+  hi: ["₹2,200", "A quintal of onions, Barabanki"],
+  te: ["5:20 PM", "Godavari Express, platform 8"],
+  ta: ["No rain", "Kalugumalai, 26 December"],
+  kn: ["No rain", "Mulbagal, 26 December"],
+  ml: ["5:10 AM", "Vanchinad Express, platform 5"],
+  mr: ["₹1,700", "A quintal of onions, Lasalgaon"],
+  gu: ["10:50 PM", "Gujarat Mail, platform 7"],
+  bn: ["No rain", "Karimpur, 26 December"],
+  pa: ["3:10 PM", "Shan-e-Punjab Express, daily"],
+  od: ["11:55 PM", "Konark Express, platform 3"],
+  en: ["6:00 PM", "Charminar Express, platform 5"],
+};
+const host = (item) => new URL(item.url).hostname.replace("www.", "");
+function choose(index, explicit = true, turn = true) {
   if (!calls.length) return;
   if (explicit && playing) stop();
   current = index;
   const item = calls[index];
+  if (turn) wheel.go(order.indexOf(index), false);
+  byId("wheel-now").textContent = `${item.native === item.language ? "" : item.native + " · "}${item.language}`;
+  byId("card-ask").lang = htmlLang(item.id);
+  byId("card-ask").textContent = item.says;
+  byId("card-site").textContent = host(item);
+  [byId("card-fact").textContent, byId("card-note").textContent] = facts[item.id];
   rest();
   byId("listen-label").textContent = item.id === "te" ? "Hear a call" : "Hear " + item.language;
   const target = "/keypad.html?lang=" + encodeURIComponent(item.id);
@@ -248,6 +334,7 @@ function stop() {
   audio.removeAttribute("src");
   audio.load();
   hero.classList.remove("on");
+  pass();
   for (const row of document.querySelectorAll("#calls .playing")) row.classList.remove("playing");
   light.calling(false);
   if (calls.length) {
@@ -267,6 +354,7 @@ async function play(index, row = null) {
   if (row) row.classList.add("playing", "open-call");
   else {
     hero.classList.add("on");
+    tell(0);
     light.calling(true);
     byId("listen-label").textContent = "Stop";
     words.lang = htmlLang(item.id);
@@ -278,7 +366,8 @@ async function play(index, row = null) {
     await clip(item.id, levels[item.id]);
     if (playing !== mine) return;
     if (!row) {
-      say("Found it", "on " + new URL(item.url).hostname.replace("www.", ""));
+      say("Found it", "on " + host(item));
+      tell(2);
       words.lang = "en";
       words.textContent = item.answer;
       english.textContent = "Checked on 25 December 2026.";
@@ -309,20 +398,18 @@ function row(item, index) {
   button.type = "button";
   const says = make("b", item.says);
   says.lang = htmlLang(item.id);
-  const icon = make("i");
+  const icon = make("i"),
+    gloss = make("span");
   icon.innerHTML =
     '<svg aria-hidden="true"><use href="#play"/></svg><svg aria-hidden="true"><use href="#pause"/></svg>';
-  button.append(
-    says,
-    make("span", item.id === "en" ? "In English" : question(item) + " In " + item.language + "."),
-    icon,
-  );
+  gloss.append(icon, item.id === "en" ? "Hear the question" : question(item));
+  button.append(make("em", item.language), says, gloss);
   button.setAttribute("aria-expanded", "false");
   button.onclick = () => {
     if (li.classList.contains("playing")) return stop();
     for (const other of byId("calls").children) {
       if (other !== li) other.classList.remove("open-call");
-      other.firstChild.setAttribute("aria-expanded", String(other === li));
+      other.querySelector(".ask").setAttribute("aria-expanded", String(other === li));
     }
     void play(index, li);
   };
@@ -334,15 +421,20 @@ function row(item, index) {
   said.lang = htmlLang(item.id);
   const problem = make("p", "The sound did not play. Press again, or read the answer here.", "problem");
   problem.hidden = true;
+  inner.append(bar, problem, said);
+  if (item.id !== "en") inner.append(make("p", item.answer, "answer"));
+  reply.append(inner);
+  // The answer, with the page it came from
+  const fact = make("div", "", "fact"),
+    letter = make("i", item.native[0]);
+  letter.lang = htmlLang(item.id);
+  letter.setAttribute("aria-hidden", "true");
   const source = make("p", "Checked on 25 December 2026 at ", "source"),
     link = make("a", item.site);
   Object.assign(link, { href: item.url, target: "_blank", rel: "noreferrer" });
   source.append(link, ". Check again before you travel or sell.");
-  inner.append(bar, problem, said);
-  if (item.id !== "en") inner.append(make("p", item.answer, "answer"));
-  inner.append(source);
-  reply.append(inner);
-  li.append(button, reply);
+  fact.append(letter, make("strong", facts[item.id][0]), make("p", facts[item.id][1]), source);
+  li.append(button, reply, fact);
   return li;
 }
 
@@ -363,20 +455,15 @@ try {
     byId("languages").append(key);
   }
   const first = ["te", "ta", "hi"];
-  const order = [...calls.keys()].sort((a, b) => {
+  order = [...calls.keys()].sort((a, b) => {
     const rank = (i) => (first.indexOf(calls[i].id) + 1 || 9) * 100 + i;
     return rank(a) - rank(b);
   });
-  const rows = order.map((index) => row(calls[index], index));
-  for (const li of rows.slice(3)) li.hidden = true;
-  byId("calls").replaceChildren(...rows);
+  wheel.fill(
+    order.map((index) => row(calls[index], index)),
+    order.indexOf(current),
+  );
   byId("calls").removeAttribute("aria-busy");
-  byId("all").hidden = false;
-  byId("all").onclick = () => {
-    for (const li of rows) li.hidden = false;
-    byId("all").hidden = true;
-    rows[3].firstChild.focus({ preventScroll: true });
-  };
   window.addEventListener("keypadlanguage", (event) => {
     const index = calls.findIndex((item) => item.id === event.detail);
     if (index >= 0) choose(index);

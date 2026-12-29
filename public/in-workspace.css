@@ -7,9 +7,9 @@ html[data-tool] body > header a[href="/index.html"] {
   display: none;
 }
 html[data-tool] body > header {
-  background: #fffdf8;
-  color: #17243e;
-  border-bottom: 1px solid #15243d1a;
+  background: light-dark(#fcfdff, #0c0e14);
+  color: light-dark(#17243e, #eff4fc);
+  border-bottom: 1px solid light-dark(#15243d1a, #ffffff1e);
   box-shadow: none;
   padding-block: 0;
 }
@@ -32,7 +32,7 @@ html[data-tool="connect"] body > header .wrap {
   justify-content: center;
 }
 html[data-tool] body > header a:not(.keypad):not(.pill) {
-  color: #162643;
+  color: light-dark(#162643, #eff4fc);
 }
 html[data-tool] body > header nav:empty {
   display: none;
@@ -47,7 +47,10 @@ html[data-tool] body > header nav:empty {
 html[data-tool] body > header.site-head a {
   display: none;
 }
-html[data-tool] body > header.site-head:not(:has(select, button)) {
+html[data-tool] .theme-switch {
+  display: none;
+}
+html[data-tool] body > header.site-head:not(:has(select, button:not(.theme-switch))) {
   display: none;
 }
 html[data-tool] .banner {

@@ -17,7 +17,7 @@ test("scheme tracker separates self-reported steps from eligibility and only exp
         url.origin !== origin ||
         url.search ||
         route.request().method() !== "GET" ||
-        !/^\/(schemes\.(html|js|json|css)|(type|site)\.css|illustrations\/mark\.svg|fonts\/[\w-]+\.woff2)$/.test(
+        !/^\/(schemes\.(html|js|json|css)|theme\.js|(type|site)\.css|illustrations\/mark\.svg|fonts\/[\w-]+\.woff2)$/.test(
           url.pathname,
         )
       ) {

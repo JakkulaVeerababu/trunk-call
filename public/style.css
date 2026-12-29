@@ -1,14 +1,14 @@
 :root {
-  --yellow: #ffcb05;
-  --yellow-deep: #f0b400;
-  --ink: #161410;
-  --red: #c8171d;
-  --blue: #123a7a;
-  --blue-deep: #0c2856;
+  --fill: #5287ff;
+  --fill-deep: #2c65f6;
+  --ink: light-dark(#121418, #eff4fc);
+  --red: light-dark(#c8171d, #ff968a);
+  --blue: light-dark(#123a7a, #91b9f8);
+  --blue-deep: light-dark(#0c2856, #9bb9e9);
   --lcd: #b9cf8f;
-  --lcd-ink: #1c2a10;
-  --paper: #fffdf6;
-  --green: #11713b;
+  --lcd-ink: light-dark(#1c2a10, #eff4fc);
+  --paper: light-dark(#fcfdff, #0c0e14);
+  --green: light-dark(#11713b, #84ca98);
   --sign:
     "Anek Latin", "Anek Devanagari", "Anek Telugu", "Anek Tamil", "Anek Kannada", "Anek Malayalam", "Anek Gujarati",
     "Anek Bangla", "Anek Gurmukhi", "Anek Odia", system-ui, sans-serif;
@@ -25,8 +25,8 @@
 }
 body {
   margin: 0;
-  background: var(--yellow);
-  color: var(--ink);
+  background: var(--fill);
+  color: #ffffff;
   font: 17px / 1.45 var(--sign);
 }
 button,
@@ -80,11 +80,11 @@ main {
 }
 
 .phone {
-  background: linear-gradient(178deg, #1b4a96, var(--blue) 30%, var(--blue-deep));
+  background: linear-gradient(178deg, #1b4a96, var(--blue) 30%, #0b1326);
   border-radius: 34px 34px 54px 54px;
   padding: 24px 20px 28px;
   color: #fff;
-  box-shadow: 0 18px 30px -16px rgb(60 40 0 / 0.65);
+  box-shadow: 0 18px 30px -16px #1a2b4fa6;
 }
 .lcd {
   background: var(--lcd);
@@ -151,7 +151,7 @@ main {
   border: 0;
   border-radius: 13px;
   background: #eef2fa;
-  color: var(--ink);
+  color: #0b1326;
   line-height: 1.12;
 }
 .pad b {
@@ -167,7 +167,7 @@ main {
 }
 .pad button[aria-checked="true"],
 .pad button[aria-pressed="true"] {
-  background: var(--yellow);
+  background: var(--fill);
 }
 .pad button:disabled {
   opacity: 0.55;
@@ -178,7 +178,7 @@ main {
   place-items: center;
   min-height: 48px;
   margin-top: 12px;
-  border: 2px dashed #9db4dc;
+  border: 2px dashed light-dark(#9db4dc, #4d5566);
   border-radius: 13px;
   font-weight: 700;
   cursor: pointer;
@@ -187,7 +187,7 @@ main {
   background: rgb(255 255 255 / 0.1);
 }
 .letter:has(:focus-visible) {
-  outline: 3px solid var(--yellow);
+  outline: 3px solid var(--fill);
   outline-offset: 3px;
 }
 .letter input {
@@ -201,7 +201,7 @@ main {
   cursor: default;
 }
 .ringing .lcd {
-  background: var(--yellow);
+  background: var(--fill);
 }
 .ringing .call {
   animation: ring 0.5s ease-in-out infinite alternate;
@@ -218,7 +218,7 @@ main {
 }
 .promises {
   padding: 10px 0;
-  border-top: 2px dashed #b9b09a;
+  border-top: 2px dashed light-dark(#a4b1c9, #4d5566);
 }
 .promises ul {
   margin: 4px 0 0;
@@ -242,7 +242,7 @@ main {
   min-height: 34px;
   margin-left: 8px;
   padding: 2px 12px;
-  border: 2px solid #fff;
+  border: 2px solid light-dark(#fff, #272d37);
   border-radius: 8px;
   background: none;
   color: #fff;
@@ -266,7 +266,7 @@ main {
   padding: 6px 12px;
   border: 0;
   border-radius: 11px;
-  background: #fff;
+  background: light-dark(#fff, #12151a);
   color: var(--ink);
 }
 .send {
@@ -274,13 +274,13 @@ main {
   padding: 0 14px;
   border: 0;
   border-radius: 11px;
-  background: var(--yellow);
-  color: var(--ink);
+  background: var(--fill);
+  color: #ffffff;
   font-weight: 700;
 }
 
 .window {
-  background: var(--ink);
+  background: #0b1326;
   border-radius: 14px;
   padding: 10px;
 }
@@ -301,7 +301,7 @@ main {
   text-overflow: ellipsis;
   white-space: nowrap;
   font: 400 12px / 1.4 var(--print);
-  color: #cfc9ba;
+  color: #c2cad8;
 }
 .screen {
   position: relative;
@@ -340,14 +340,14 @@ main {
   padding: 13px 16px;
   border: 2px solid var(--ink);
   border-radius: 11px;
-  background: var(--yellow);
+  background: var(--fill);
   text-align: left;
   font-size: clamp(17px, 1.6vw, 21px);
   font-weight: 600;
   line-height: 1.35;
 }
 .idle li button:hover {
-  background: var(--yellow-deep);
+  background: var(--fill-deep);
 }
 .idle p {
   margin: 0;
@@ -384,7 +384,7 @@ main {
   background: var(--paper);
   padding: 20px 18px 26px;
   font: 400 12px / 1.55 var(--print);
-  box-shadow: 0 14px 24px -16px rgb(60 40 0 / 0.7);
+  box-shadow: 0 14px 24px -16px light-dark(#1a2b4fb2, #000000b2);
   --tooth: 9px;
   clip-path: polygon(
     0 0,
@@ -420,7 +420,7 @@ main {
 }
 .slip-head {
   padding-bottom: 9px;
-  border-bottom: 2px dashed #b9b09a;
+  border-bottom: 2px dashed light-dark(#a4b1c9, #4d5566);
   font-size: 14px;
 }
 .slip ol {
@@ -436,7 +436,7 @@ main {
 }
 .slip li small {
   display: block;
-  color: #5d574a;
+  color: light-dark(#515864, #acb0b7);
   font-size: 11px;
 }
 .slip .caller {
@@ -455,7 +455,7 @@ main {
 }
 .slip-total {
   padding-top: 10px;
-  border-top: 2px dashed #b9b09a;
+  border-top: 2px dashed light-dark(#a4b1c9, #4d5566);
   font-size: 13px;
 }
 .slip-total strong {
@@ -464,7 +464,7 @@ main {
 }
 #split {
   margin: 6px 0 0;
-  color: #5d574a;
+  color: light-dark(#515864, #acb0b7);
   font-size: 11px;
 }
 .foot {
@@ -523,7 +523,7 @@ main {
   padding: 6px 18px;
   border: 2px solid var(--ink);
   border-radius: 10px;
-  background: var(--yellow);
+  background: var(--fill);
   font-weight: 700;
 }
 #step,
@@ -584,12 +584,12 @@ main {
 }
 .bar-line .none,
 .mark.none {
-  background: #ffcb05;
-  color: #161410;
+  background: #5287ff;
+  color: #071230;
 }
 .bar-line .wrong,
 .mark.wrong {
-  background: #b3261e;
+  background: #ac1931;
   color: #fff;
 }
 .mark {
@@ -601,7 +601,7 @@ main {
 }
 .report details {
   padding: 8px 0;
-  border-top: 1px dashed #b9b09a;
+  border-top: 1px dashed light-dark(#a4b1c9, #4d5566);
 }
 .report summary {
   cursor: pointer;

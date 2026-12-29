@@ -1,23 +1,23 @@
 /* The operator's desk has its own palette. Keep the shared component sheets
    intact for sessions, replays and the live viewer. */
 body.console {
-  --ivory: #fffbf4;
-  --ink: #142943;
-  --yellow: #ffbd66;
-  --orange: #ed602d;
-  --accent: #bb4018;
-  --muted: #516177;
-  --paper: #fffefa;
-  --blue: #2c4969;
+  --ivory: light-dark(#fafcff, #0c0e14);
+  --ink: light-dark(#142943, #eff4fc);
+  --fill: #457cfb;
+  --strong: #3d7efc;
+  --accent: light-dark(#2a66dc, #92b8fd);
+  --muted: light-dark(#516177, #acb0b7);
+  --paper: light-dark(#fdfeff, #12151a);
+  --blue: light-dark(#2c4969, #babec6);
   --blue-deep: var(--ink);
-  --rule: #14294326;
-  --shadow: 0 2px 4px #14294305, 0 10px 26px -18px #1429432b;
+  --rule: light-dark(#14294326, #ffffff2c);
+  --shadow: 0 2px 4px light-dark(#14294305, #00000027), 0 10px 26px -18px light-dark(#1429432b, #00000089);
   --display: var(--serif);
   --sign: var(--sans);
   --print: "Consolas", "Nirmala UI", monospace;
   font-family: var(--sans);
   color: var(--ink);
-  background: radial-gradient(ellipse 44% 52% at 10% 38%, #ffebd3, transparent), var(--ivory);
+  background: radial-gradient(ellipse 44% 52% at 10% 38%, light-dark(#e6efff, #171c26), transparent), var(--ivory);
   padding-inline: clamp(18px, 4vw, 74px);
   accent-color: var(--ink);
 }
@@ -25,11 +25,11 @@ body.console {
   max-width: 1400px;
 }
 .console :focus-visible {
-  outline-color: #a43412;
+  outline-color: #2157c1;
 }
 .console ::selection {
-  color: var(--ink);
-  background: #ffde79;
+  color: #ffffff;
+  background: #81a9fc;
 }
 .console .mast {
   margin-bottom: 22px;
@@ -91,10 +91,10 @@ html[data-tool="keypad"] body.console > header.mast {
   min-height: 44px;
 }
 .console .mast nav :is(a, button):hover {
-  background: #ffeddc;
+  background: light-dark(#e9f1ff, #181c23);
 }
 .console #task-count {
-  background: #ffe2c5;
+  background: light-dark(#dce8fe, #192133);
   color: var(--ink);
   font-weight: 700;
 }
@@ -112,7 +112,7 @@ html[data-tool="keypad"] body.console > header.mast {
 
 /* Handset. The earpiece, lens, key wells and backlit surface share a light source. */
 .console .phone {
-  color: var(--ivory);
+  color: #fbfbfa;
   background:
     linear-gradient(95deg, #ffffff15, transparent 6%, transparent 95%, #08152c38),
     radial-gradient(ellipse at 23% -15%, #4e6883, transparent 56%),
@@ -169,7 +169,7 @@ html[data-tool="keypad"] body.console > header.mast {
   scrollbar-width: thin;
 }
 .console .ringing .lcd {
-  background: linear-gradient(#ffeb98, #ffc958);
+  background: linear-gradient(#81a9fc, #5287ff);
 }
 .console .keys {
   margin-block: 15px 17px;
@@ -178,11 +178,11 @@ html[data-tool="keypad"] body.console > header.mast {
 .console .pad button {
   border: 1px solid #071c32;
   border-radius: 12px;
-  color: var(--ink);
+  color: #0b1326;
   box-shadow:
     inset 0 2px 0 0 #ffffff87,
-    inset 0 -2px 0 #6f5d3726,
-    0 2px 0 #aaa699,
+    inset 0 -2px 0 #4a608626,
+    0 2px 0 #a0a6b2,
     0 4px 1px #071b31,
     0 5px 4px #071b3188;
   transition:
@@ -190,10 +190,10 @@ html[data-tool="keypad"] body.console > header.mast {
     filter 0.1s ease;
 }
 .console .pad button:not([aria-checked="true"]):not([aria-pressed="true"]) {
-  background: linear-gradient(#fffef9, #fffcf2 55%, #ece8de);
+  background: linear-gradient(#fdfeff, #fafcff 55%, #e4e8f2);
 }
 .console .pad button:is([aria-checked="true"], [aria-pressed="true"]) {
-  background: linear-gradient(#ffe1a3, #ffbd66 72%, #f5a547);
+  background: linear-gradient(#d8e5fe, #457cfb 72%, #245cec);
 }
 .console .pad button:is([aria-checked="true"], [aria-pressed="true"]) b {
   position: relative;
@@ -219,7 +219,7 @@ html[data-tool="keypad"] body.console > header.mast {
 }
 .console .key {
   border-radius: 16px;
-  color: #fffdf0;
+  color: #fbfcff;
 }
 .console .key.call {
   background: linear-gradient(#268056, #11623e);
@@ -229,10 +229,10 @@ html[data-tool="keypad"] body.console > header.mast {
     0 4px #071b31;
 }
 .console .key.end {
-  background: linear-gradient(#c6391d, #992d17);
+  background: linear-gradient(#bf2c3e, #93222f);
   box-shadow:
     inset 0 2px #ffffff40,
-    0 2px #722716,
+    0 2px #6c1e25,
     0 4px #071b31;
 }
 .console .key:disabled,
@@ -253,7 +253,7 @@ html[data-tool="keypad"] body.console > header.mast {
 .console .key:enabled:active {
   transform: translateY(3px);
   box-shadow:
-    inset 0 2px 3px #402f1836,
+    inset 0 2px 3px #24325036,
     0 1px #071b31;
 }
 .console .letter,
@@ -270,7 +270,7 @@ html[data-tool="keypad"] body.console > header.mast {
   opacity: 0.76;
 }
 .console .voice-tools button {
-  background: #244469;
+  background: light-dark(#244469, #ffffff);
 }
 
 /* Switchboard and action slips */
@@ -284,15 +284,15 @@ html[data-tool="keypad"] body.console > header.mast {
   box-shadow: var(--shadow);
 }
 .console .window {
-  background: var(--paper);
+  background: #fbfbfa;
 }
 .console .bar {
-  background: var(--ink);
+  background: light-dark(var(--ink), #171c27);
   min-height: 48px;
   padding-inline: 21px;
 }
 .console .operator-icon {
-  color: var(--yellow);
+  color: #8db0ff;
   width: 21px;
   height: 21px;
 }
@@ -306,7 +306,7 @@ html[data-tool="keypad"] body.console > header.mast {
   display: none;
 }
 .console #mode {
-  color: #ffdfad;
+  color: #d7e5fe;
   font: 600 13px / 1.4 var(--sans);
 }
 .console .idle,
@@ -330,7 +330,7 @@ html[data-tool="keypad"] body.console > header.mast {
   line-height: 0.99;
 }
 .console .eyebrow {
-  color: #a23a11;
+  color: light-dark(#2659be, #92b8fc);
   font-weight: 600;
   letter-spacing: 0.07em;
 }
@@ -338,12 +338,12 @@ html[data-tool="keypad"] body.console > header.mast {
   max-width: 224px;
 }
 .console #tour-intro p {
-  color: #3d5147;
+  color: light-dark(#3d5147, #babec6);
   line-height: 1.42;
 }
 .console .tour-buttons .demo-link {
-  background: var(--yellow);
-  color: var(--ink);
+  background: var(--fill);
+  color: #ffffff;
   border: 1px solid var(--ink);
   border-radius: 9px;
   box-shadow: 0 3px var(--ink);
@@ -351,7 +351,7 @@ html[data-tool="keypad"] body.console > header.mast {
   font-weight: 750;
 }
 .console .tour-buttons .demo-link:hover {
-  background: #ffce62;
+  background: #5a8dfe;
 }
 .console .tour-buttons .demo-link:active {
   transform: translateY(2px);
@@ -371,7 +371,7 @@ html[data-tool="keypad"] body.console > header.mast {
 .console #watch-price:hover,
 .console .slip a:hover,
 .console .foot a:hover {
-  text-decoration-color: var(--orange);
+  text-decoration-color: var(--strong);
 }
 .console #tour-intro {
   margin-bottom: 21px;
@@ -381,13 +381,13 @@ html[data-tool="keypad"] body.console > header.mast {
 }
 .console .tools button,
 .console.guest .tools button {
-  background: #f4f6f8;
-  border-color: #dce2e9;
+  background: light-dark(#f4f6f8, #191c22);
+  border-color: light-dark(#dce2e9, #272d37);
 }
 .console .tools button:hover,
 .console.guest .tools button:hover {
-  background: #fff0df;
-  border-color: #efb28e;
+  background: light-dark(#edf3fe, #181c23);
+  border-color: light-dark(#a1c2fe, #272d37);
 }
 .console #site-list,
 .console #demo-detail,
@@ -400,7 +400,7 @@ html[data-tool="keypad"] body.console > header.mast {
 .console #task-filters button[aria-pressed="true"],
 .console #followups button {
   color: var(--accent);
-  background: #ffebd9;
+  background: light-dark(#e7efff, #171c24);
 }
 .console #lang-now {
   font: 650 13px / 1.5 var(--sans);
@@ -419,8 +419,8 @@ html[data-tool="keypad"] body.console > header.mast {
   display: none;
 }
 .console .idle li button {
-  background: #fff;
-  border-color: #d3d9e0;
+  background: light-dark(#fff, #12151a);
+  border-color: light-dark(#d3d9e0, #272d37);
   font-size: clamp(16px, 1.14vw, 18px);
   line-height: 1.48;
   padding: 11px 14px;
@@ -429,8 +429,8 @@ html[data-tool="keypad"] body.console > header.mast {
 }
 .console .idle li button:hover,
 .console #followups button:hover {
-  border-color: #f1b492;
-  background: #fff1e2;
+  border-color: light-dark(#a5c4fc, #272d37);
+  background: light-dark(#eef4ff, #191c23);
 }
 .console .idle li button::after {
   color: var(--accent);
@@ -472,8 +472,8 @@ html[data-tool="keypad"] body.console > header.mast {
   min-height: 44px;
 }
 .console .paper #test-ring:enabled:hover {
-  background: #2c4969;
-  color: #fff;
+  background: light-dark(#2c4969, #ffffff);
+  color: light-dark(#fff, #0b1326);
 }
 .console #try-sample {
   border-radius: 12px;
@@ -482,7 +482,7 @@ html[data-tool="keypad"] body.console > header.mast {
 }
 .console #try-sample:hover {
   color: var(--ink);
-  background: #ffefdb;
+  background: light-dark(#ebf2fe, #181c24);
 }
 .console dialog > p {
   color: var(--muted);
@@ -495,11 +495,11 @@ html[data-tool="keypad"] body.console > header.mast {
 }
 .console dialog button.primary:hover:not(:disabled) {
   background: var(--blue);
-  color: #fff;
+  color: light-dark(#fff, #0b1326);
 }
 .console dialog :is(input:not([type="checkbox"]), select) {
   min-height: 44px;
-  border-color: #c0c9d3;
+  border-color: light-dark(#c0c9d3, #272d37);
 }
 .console dialog .choice input {
   width: 18px;
@@ -523,14 +523,20 @@ html[data-tool="keypad"] body.console > header.mast {
   background: var(--paper);
 }
 .console dialog::backdrop {
-  background: #0c223b8f;
+  background: #07080bb8;
   backdrop-filter: blur(6px);
 }
 
 /* A tear-off call record with a printed edge and a running total. */
 .console .slip {
   position: relative;
-  background: linear-gradient(180deg, #ece7df, #fffefa 16px, #fffefa 96%, #f8efe1);
+  background: linear-gradient(
+    180deg,
+    light-dark(#e4e8f0, #1f2228),
+    light-dark(#fdfeff, #12151a) 16px,
+    light-dark(#fdfeff, #12151a) 96%,
+    light-dark(#e9f1ff, #191c22)
+  );
   padding: 24px 21px 31px;
   border: 1px solid var(--rule);
   border-top: 5px solid var(--ink);
@@ -541,11 +547,11 @@ html[data-tool="keypad"] body.console > header.mast {
   display: block;
   height: 4px;
   margin: -15px 0 21px;
-  background: repeating-linear-gradient(90deg, var(--orange) 0 7px, transparent 7px 11px);
+  background: repeating-linear-gradient(90deg, var(--strong) 0 7px, transparent 7px 11px);
 }
 .console .slip-head {
   padding-bottom: 14px;
-  border-color: #aeb1af;
+  border-color: light-dark(#aeb1af, #4d5566);
 }
 .console .slip-head strong {
   font-size: 24px;
@@ -558,16 +564,16 @@ html[data-tool="keypad"] body.console > header.mast {
   line-height: 1.12;
 }
 .console .slip .empty svg {
-  stroke: var(--orange);
+  stroke: var(--strong);
 }
 .console .how span::before {
-  color: #b34119;
+  color: light-dark(#2c64d2, #92b8fd);
   font-weight: 700;
 }
 .console .slip-total {
   font: 550 14px / 1.4 var(--sans);
   color: var(--muted);
-  border-color: #aeb1af;
+  border-color: light-dark(#aeb1af, #4d5566);
   padding-top: 15px;
 }
 .console .slip-total strong {
@@ -722,7 +728,7 @@ html[data-tool="keypad"] body.console > header.mast {
 }
 
 .console .illustrated h2 em {
-  color: #ae401b;
+  color: light-dark(#2b61cb, #91b8ff);
 }
 .console .illustrated .eyebrow {
   font: 750 11px / 1.5 var(--sans);
@@ -738,19 +744,19 @@ html[data-tool="keypad"] body.console > header.mast {
   align-items: center;
 }
 .console #tasks-title svg {
-  color: #b04719;
+  color: light-dark(#3166cd, #92b8fd);
 }
 .console #test-ring {
   border-radius: 30px;
 }
 .console #test-ring svg {
-  color: var(--sun);
+  color: #8db0ff;
 }
 .console #line-state {
   font: 650 13px / 1.4 var(--sans);
 }
 .console #line-state.online::before {
-  box-shadow: 0 0 0 4px #34854c1d;
+  box-shadow: 0 0 0 4px light-dark(#34854c1d, #00000065);
 }
 .console .slip .empty strong {
   font-size: clamp(24px, 2vw, 29px);
@@ -777,7 +783,7 @@ html[data-tool="keypad"] body.console > header.mast {
 }
 .console .how span::before {
   color: var(--ink);
-  background: #ffead7;
+  background: light-dark(#e5efff, #171c24);
   font-size: 12px;
   line-height: 23px;
   width: 23px;
@@ -813,7 +819,7 @@ html[data-tool="keypad"] body.console > header.mast {
   border-right: 0;
 }
 .console #task-filters {
-  background: #edf1f4;
+  background: light-dark(#edf1f4, #191c22);
   border-radius: 12px;
   padding: 4px;
 }
@@ -822,8 +828,8 @@ html[data-tool="keypad"] body.console > header.mast {
   min-height: 34px;
 }
 .console #task-filters button[aria-pressed="true"] {
-  background: white;
-  box-shadow: 0 1px 5px #14294324;
+  background: light-dark(white, #12151a);
+  box-shadow: 0 1px 5px light-dark(#14294324, #00000077);
 }
 .console #watches .status {
   border-radius: 24px;
@@ -831,7 +837,7 @@ html[data-tool="keypad"] body.console > header.mast {
   padding: 4px 12px;
 }
 .console #watches .status[data-state="ringing"] {
-  color: var(--ink);
+  color: #ffffff;
   background: var(--sun);
 }
 .console #watches .status:is([data-state="completed"], [data-state="delivered"])::before {
@@ -839,14 +845,14 @@ html[data-tool="keypad"] body.console > header.mast {
 }
 .console #watches .countdown {
   margin-top: 9px;
-  background: #ecf3dd;
+  background: light-dark(#ecf3dd, #1a1d14);
   padding: 9px 12px;
   border-radius: 8px;
   font-variant-numeric: tabular-nums;
 }
 .console #watches button[aria-label^="Mark done"] {
   background: var(--ink);
-  color: white;
+  color: light-dark(white, #0b1326);
   border-color: var(--ink);
 }
 .console #watches details {
@@ -876,7 +882,7 @@ html[data-tool="keypad"] body.console > header.mast {
   font: 500 16px / 1.45 var(--sans);
 }
 .console .ticket-label {
-  color: #9f3816;
+  color: light-dark(#2557ba, #90b7ff);
   font: 700 12px / 1.4 var(--print);
   text-transform: uppercase;
   letter-spacing: 0.09em;
@@ -884,7 +890,7 @@ html[data-tool="keypad"] body.console > header.mast {
 .console .ticket-bell {
   display: grid;
   place-items: center;
-  background: #ffe2a0;
+  background: light-dark(#d8e6fe, #132142);
   border-radius: 50%;
   width: 112px;
   height: 112px;
@@ -930,7 +936,7 @@ html[data-tool="keypad"] body.console > header.mast {
   display: block;
 }
 .console.guest:has(#watches [data-state="completed"]) .ticket-bell {
-  background: #d6e9b0;
+  background: light-dark(#d6e9b0, #212810);
 }
 .console.guest:has(#task-filters:not([hidden])) #tour-intro .illustrated,
 .console.guest:has(#task-filters:not([hidden])) #tour-intro > p {
@@ -944,11 +950,11 @@ html[data-tool="keypad"] body.console > header.mast {
   padding-top: 4px;
 }
 .console.guest:has(.phone.ringing) #tasks {
-  border-color: #c38713;
-  box-shadow: 0 0 0 3px #ffbf364d;
+  border-color: #5283df;
+  box-shadow: 0 0 0 3px #b0ccfe4d;
 }
 .console.guest .phone.ringing .lcd {
-  background: linear-gradient(#fff4c0, #ffca55);
+  background: linear-gradient(#ecf3ff, #5789f9);
 }
 .console.guest .phone.ringing #call {
   background: linear-gradient(#289e62, #166b43);
@@ -1048,7 +1054,7 @@ html[data-tool="keypad"] body.console > header.mast {
     padding-inline: 12px;
   }
   .console.guest .mast nav #task-count {
-    background: var(--yellow);
+    background: var(--fill);
   }
   .console .slip .empty strong {
     font-size: 22px;
@@ -1095,10 +1101,10 @@ html[data-tool="keypad"] body.console > header.mast {
   }
   @keyframes chime-pulse {
     from {
-      box-shadow: 0 0 0 0 #efad3055;
+      box-shadow: 0 0 0 0 #95bbff55;
     }
     to {
-      box-shadow: 0 0 0 18px #efad3000;
+      box-shadow: 0 0 0 18px #95bbff00;
     }
   }
   .console.guest:has(.phone.ringing) .ticket-bell {
@@ -1115,7 +1121,7 @@ html[data-tool="keypad"] body.console > header.mast {
   line-height: 1.4;
   margin: 5px 0;
   padding: 11px 0;
-  border-bottom: 1px dashed #aeb1af;
+  border-bottom: 1px dashed light-dark(#aeb1af, #4d5566);
   font-size: 12px;
   overflow-wrap: anywhere;
 }
@@ -1133,7 +1139,7 @@ html[data-tool="keypad"] body.console > header.mast {
 }
 .signal dt {
   font: 550 11px / 1.2 var(--sans);
-  color: #496552;
+  color: light-dark(#496552, #acb0b7);
 }
 .signal dd {
   margin: 4px 0 0;
@@ -1142,7 +1148,7 @@ html[data-tool="keypad"] body.console > header.mast {
 }
 .signal details {
   margin-top: 7px;
-  color: #496552;
+  color: light-dark(#496552, #acb0b7);
 }
 .signal summary,
 .routine-box summary {
@@ -1208,7 +1214,7 @@ html[data-tool="keypad"] body.console > header.mast {
   gap: 12px;
   padding: 12px;
   border-radius: 10px;
-  background: #fff9ea;
+  background: light-dark(#f6f9ff, #0c0e14);
   font-size: 15px;
 }
 .console #morning-form input:not([type="checkbox"]) {
@@ -1217,9 +1223,9 @@ html[data-tool="keypad"] body.console > header.mast {
   max-width: 100%;
   min-width: 0;
   padding: 8px;
-  border: 1px solid #b8ab94;
+  border: 1px solid light-dark(#9fadc7, #4d5566);
   border-radius: 8px;
-  background: white;
+  background: light-dark(white, #12151a);
   color: inherit;
   font: inherit;
 }
@@ -1253,8 +1259,8 @@ html[data-tool="keypad"] body.console > header.mast {
 .console #routine select,
 .console #routine input[type="time"] {
   color: inherit;
-  border: 1px solid #aec4aa;
-  background: white;
+  border: 1px solid light-dark(#aec4aa, #4d5566);
+  background: light-dark(white, #12151a);
   font: inherit;
   border-radius: 7px;
   padding: 8px;
@@ -1265,7 +1271,7 @@ html[data-tool="keypad"] body.console > header.mast {
 .console #routine button,
 .console .later button {
   font: 650 14px var(--sans);
-  color: white;
+  color: light-dark(white, #0b1326);
   background: var(--ink);
   padding: 10px 13px;
   border-radius: 9px;
@@ -1282,8 +1288,8 @@ html[data-tool="keypad"] body.console > header.mast {
   margin-top: 5px;
 }
 .console .later button + button {
-  background: #f5d895;
-  color: var(--ink);
+  background: #6997fa;
+  color: #ffffff;
 }
 @media (max-width: 540px) {
   .console #routine {
@@ -1297,7 +1303,7 @@ html[data-tool="keypad"] body.console > header.mast {
 }
 .console .signal dt,
 .console .signal details {
-  color: #495870;
+  color: light-dark(#495870, #acb0b7);
 }
 
 .console #farm-watch {
@@ -1321,9 +1327,9 @@ html[data-tool="keypad"] body.console > header.mast {
 }
 .console #farm-watch select {
   color: inherit;
-  background: #fff;
+  background: light-dark(#fff, #12151a);
   padding: 0.6rem 0.45rem;
-  border: 1px solid #b9b5ae;
+  border: 1px solid light-dark(#b2b6bd, #4d5566);
   border-radius: 0.55rem;
   font: inherit;
   width: 100%;
@@ -1331,8 +1337,8 @@ html[data-tool="keypad"] body.console > header.mast {
   min-height: 44px;
 }
 .console #farm-watch button {
-  background: #192e48;
-  color: white;
+  background: light-dark(#192e48, #ffffff);
+  color: light-dark(white, #0b1326);
   padding: 0.65rem;
   border: 0;
   border-radius: 0.55rem;

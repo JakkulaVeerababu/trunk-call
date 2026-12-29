@@ -49,18 +49,18 @@ legend {
   justify-content: start;
 }
 #review .lead {
-  background: var(--pine);
-  color: var(--ivory);
+  background: light-dark(var(--pine), #171c27);
+  color: #f4f5f7;
   border-radius: 14px;
   padding: 20px;
 }
 #review .lead strong {
   display: block;
-  color: var(--sun);
+  color: #8db0ff;
   font: 600 48px / 1.25 var(--display);
 }
 #review #math:not(:empty) {
-  background: #e2f5dd;
+  background: light-dark(#e2f5dd, #171e15);
   color: var(--pine);
   padding: 16px;
   border-radius: 11px;

@@ -272,7 +272,7 @@ function render(advance) {
       scene = next;
       render(true);
       if (replays && matchMedia("(prefers-reduced-motion: no-preference)").matches) {
-        byId("words").animate([{ backgroundColor: "#ffdfaa" }, { backgroundColor: "transparent" }], 650);
+        byId("words").animate([{ backgroundColor: "#bcd0ff" }, { backgroundColor: "transparent" }], 650);
       }
     };
     byId("actions").append(button);

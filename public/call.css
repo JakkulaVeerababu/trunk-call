@@ -1,14 +1,14 @@
-/* The keypad in the look of the home page: a dark phone, plain white panels and one yellow light. */
+/* The keypad in the look of the home page: a dark phone, plain white panels and one blue light. */
 body.console {
-  --ivory: #fbfbfa;
-  --ink: #0b1326;
-  --yellow: #ffb81f;
-  --orange: #0b1326;
-  --accent: #0b1326;
-  --muted: #545e70;
-  --paper: #fff;
-  --blue: #1d2a47;
-  --rule: #e3e6ec;
+  --ivory: light-dark(#fbfbfa, #0c0e14);
+  --ink: light-dark(#0b1326, #eff4fc);
+  --fill: #2f62ff;
+  --strong: light-dark(#0b1326, #eff4fc);
+  --accent: light-dark(#0b1326, #eff4fc);
+  --muted: light-dark(#545e70, #acb0b7);
+  --paper: light-dark(#fff, #12151a);
+  --blue: light-dark(#1d2a47, #eff4fc);
+  --rule: light-dark(#e3e6ec, #272d37);
   --shadow: none;
   --print: var(--sans);
   background: var(--ivory);
@@ -36,87 +36,253 @@ body.console {
   font-weight: 500;
 }
 .console .mast nav :is(a, button):hover {
-  background: #f0f1f4;
+  background: light-dark(#f0f1f4, #191c22);
 }
 .console #task-count {
-  background: #e8eaef;
+  background: light-dark(#e8eaef, #191c22);
 }
 
-/* Phone */
+.console .mast nav .theme-switch svg {
+  display: block;
+}
+
+/* The phone. It is the one from the home page: a navy body in a metal frame, black glass and soft raised keys. */
 .console .phone {
-  border: 0;
-  background: #0e1930;
+  position: relative;
+  padding: 26px 24px 34px;
+  border: 2px solid transparent;
+  border-radius: 62px 62px 84px 84px;
+  background:
+    radial-gradient(120% 60% at 12% 0, #32467a80, transparent 62%) padding-box,
+    linear-gradient(104deg, #1b2b52, #0f1c3a 34%, #0a142c 78%, #0d1834) padding-box,
+    linear-gradient(128deg, #f2f6ff, #7888a8 22%, #2a3856 46%, #55658a 72%, #dce5f6) border-box;
   box-shadow:
-    inset 0 1.5px 0 #6f80a3,
-    inset 0 0 0 1px #2b3a58,
-    inset 0 0 0 6px #111e38,
-    0 34px 50px -34px #0b1326b3;
+    inset 0 0 0 1px #0006,
+    inset 0 2px 1px 1px #ffffff1f,
+    inset 0 -18px 30px -18px #000c,
+    7px 3px 0 -2px #8b99b4,
+    8px 4px 0 -2px #46536d,
+    0 60px 70px -46px light-dark(#0b132694, #000),
+    0 24px 40px -30px light-dark(#0b132670, #000);
   color: #f4f5f7;
 }
+.console .speaker {
+  margin-bottom: 18px;
+}
 .console .speaker span {
-  width: 74px;
-  height: 7px;
+  width: 92px;
+  height: 9px;
+  border: 1.5px solid #a3b0c9;
+  border-radius: 9px;
   background: #04070d;
-  box-shadow: 0 0 0 1.5px #5d6b86;
+  box-shadow: 0 1px 0 #ffffff24;
 }
 .console .speaker::after {
   display: none;
 }
 .console .lcd {
-  border: 10px solid #020306;
+  position: relative;
+  min-height: 212px;
+  margin: 20px 16px 58px;
+  padding: 14px 18px 12px;
+  border: 0;
   border-radius: 20px;
-  background: #d3dfac;
-  box-shadow: inset 0 2px 0 #b4c089;
+  background: linear-gradient(162deg, #e3eec0, #cfdda5 58%, #c3d296);
+  /* Black glass around the screen, a little deeper below it. */
+  box-shadow:
+    inset 0 2px 5px #5c6b3466,
+    0 0 0 16px #020306,
+    0 32px 0 16px #020306,
+    0 32px 0 17px #3a4867;
   color: #171f0a;
 }
+/* The maker's name on the glass, and one long reflection. */
+.console .lcd::before {
+  content: "Trunk Call";
+  position: absolute;
+  right: 0;
+  bottom: -38px;
+  left: 0;
+  color: #9aa7bb;
+  font: 600 16px / 24px var(--sans);
+  letter-spacing: -0.01em;
+  text-align: center;
+}
+.console .lcd::after {
+  content: "";
+  position: absolute;
+  inset: -16px -16px -48px;
+  border-radius: 36px;
+  background: linear-gradient(107deg, #ffffff2e, #ffffff14 26%, transparent 26.3%);
+  pointer-events: none;
+}
+.console .lcd p {
+  font-size: 20px;
+  line-height: 29px;
+}
 .console .ringing .lcd {
-  background: #ffe08a;
+  background: linear-gradient(162deg, #e9f1ff, #6c9afe);
 }
 .console .phone .lcd-top,
 .console #lcd-language {
-  font-size: 14px;
+  font-size: 15px;
+}
+.console .keys {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 86px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+}
+/* The round key in the middle glows while a call is open. */
+.console .keys::before {
+  content: "";
+  box-sizing: border-box;
+  order: 1;
+  width: 86px;
+  height: 86px;
+  border: 7px solid #c9d2e2;
+  border-radius: 50%;
+  background:
+    linear-gradient(#0e1c3b, #0e1c3b) 30% 50% / 4px 12px no-repeat,
+    linear-gradient(#0e1c3b, #0e1c3b) 40% 50% / 4px 26px no-repeat,
+    linear-gradient(#0e1c3b, #0e1c3b) 50% 50% / 4px 38px no-repeat,
+    linear-gradient(#0e1c3b, #0e1c3b) 60% 50% / 4px 24px no-repeat,
+    linear-gradient(#0e1c3b, #0e1c3b) 70% 50% / 4px 13px no-repeat,
+    radial-gradient(circle at 36% 28%, #81a9fc, #2f62ff 52%, #0636c6);
+  box-shadow:
+    0 0 0 1px #5f6d88,
+    0 5px 10px #000a,
+    inset 0 -4px 7px #416ec499;
+}
+.console .phone:has(#end:enabled) .keys::before {
+  box-shadow:
+    0 0 0 1px #c6dbfe,
+    0 0 34px 6px #aac7fc8c,
+    inset 0 -4px 7px #416ec499;
+}
+.console .keys #end {
+  order: 2;
 }
 .console .key,
 .console .pad button {
   border: 0;
+  border-radius: 20px;
   box-shadow:
-    inset 0 1px 0 #4a5a7c,
-    0 3px 0 #050a15;
+    inset 0 1.5px 0 #7487b5,
+    inset 0 0 0 1px #ffffff0f,
+    inset 0 -7px 10px -5px #050b1d,
+    0 4px 0 #050a18,
+    0 9px 12px -3px #000b;
+  transition:
+    transform 0.09s var(--ease),
+    box-shadow 0.09s var(--ease),
+    filter 0.2s var(--ease);
 }
-.console .pad button:not([aria-checked="true"]):not([aria-pressed="true"]) {
-  background: #1a2947;
-  color: #eef1f6;
+.console .key {
+  min-width: 0;
+  min-height: 62px;
+  padding-inline: 6px;
+  font-size: 19px;
 }
-.console .pad button:is([aria-checked="true"], [aria-pressed="true"]) {
-  background: var(--yellow);
-  color: #1c1300;
+.console .pad {
+  gap: 13px 12px;
+  margin-top: 20px;
+}
+.console .pad button {
+  display: grid;
+  grid-auto-flow: column;
+  align-items: baseline;
+  place-content: center;
+  gap: 5px;
+  min-height: 62px;
+  padding: 4px 6px 0;
+  white-space: nowrap;
+}
+.console .pad b {
+  font-size: 27px;
+  line-height: 1;
+  font-weight: 600;
 }
 .console .pad span {
   color: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 500;
 }
-.console .key.call {
-  background: #17834a;
-  box-shadow:
-    inset 0 1px 0 #5cc18b,
-    0 3px 0 #050a15;
+.console .pad button:not([aria-checked="true"]):not([aria-pressed="true"]) {
+  background: linear-gradient(172deg, #2a3c69, #17264c 60%, #121f41);
+  color: #e6ebf5;
 }
-.console .key.end {
-  background: #b8301f;
+/* The chosen key is lit from inside. */
+.console .pad button:is([aria-checked="true"], [aria-pressed="true"]) {
+  background: linear-gradient(172deg, #6292fc, #2f62ff 60%, #1b51e1);
   box-shadow:
-    inset 0 1px 0 #ec8a7d,
-    0 3px 0 #050a15;
+    inset 0 1.5px 0 #e9f1ff,
+    inset 0 -7px 10px -5px #4a7bd8,
+    0 4px 0 #2c4a84,
+    0 0 26px 2px #a9c7ff73;
+  color: #ffffff;
+}
+.console .pad button:is([aria-checked="true"], [aria-pressed="true"]) b::after {
+  display: none;
+}
+.console .key.call:enabled {
+  background: linear-gradient(172deg, #2fb26b, #17834a 60%, #0f6a3a);
+  color: #fff;
+}
+.console .key.end:enabled {
+  background: linear-gradient(172deg, #d94954, #b12436 60%, #8f1427);
+  color: #fff;
 }
 .console .key:disabled,
 .console .key.end:disabled,
 .console .send:disabled {
-  background: #1a2947;
+  background: linear-gradient(172deg, #223159, #142145);
   color: #a9b4c8;
-  box-shadow: 0 3px 0 #050a15;
+}
+.console :is(.key, .pad button):enabled:hover {
+  filter: brightness(1.12);
+}
+.console :is(.key, .pad button):enabled:active {
+  transform: translateY(4px);
+  box-shadow:
+    inset 0 1.5px 0 #7487b5,
+    inset 0 4px 8px #0007;
 }
 .console .letter,
 .console .voice-tools button {
-  border-color: #46567a;
+  border-color: #4a5b80;
   background: none;
+}
+.console .letter {
+  min-height: 54px;
+  margin-top: 20px;
+  border-radius: 20px;
+}
+@media (max-width: 480px) {
+  .console .phone {
+    padding: 22px 16px 28px;
+    border-radius: 50px 50px 68px 68px;
+  }
+  .console .keys {
+    grid-template-columns: minmax(0, 1fr) 74px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .console .keys::before {
+    width: 74px;
+    height: 74px;
+  }
+  .console .pad {
+    gap: 12px 8px;
+  }
+  .console .pad b {
+    font-size: 23px;
+  }
+  .console .pad span {
+    font-size: 14px;
+  }
 }
 
 /* Panels */
@@ -125,13 +291,13 @@ body.console {
 .console .slip {
   border: 1px solid var(--rule);
   border-radius: 16px;
-  background: #fff;
+  background: light-dark(#fff, #12151c);
   filter: none;
   clip-path: none;
 }
 .console .bar {
   border-bottom: 1px solid var(--rule);
-  background: #fff;
+  background: light-dark(#fff, #12151a);
   color: var(--ink);
 }
 .console .bar :is(#url, #mode) {
@@ -156,7 +322,7 @@ body.console {
 .console .status[data-state="waiting"],
 .console #task-filters button[aria-pressed="true"],
 .console #followups button {
-  background: #f0f1f4;
+  background: light-dark(#f0f1f4, #191c22);
   color: var(--ink);
 }
 .console #lang-now:empty {
@@ -165,7 +331,7 @@ body.console {
 .console .tools button,
 .console.guest .tools button {
   border-color: var(--rule);
-  background: #f6f7f9;
+  background: light-dark(#f6f7f9, #0c0e14);
 }
 .console .tools button:hover,
 .console.guest .tools button:hover,
@@ -173,26 +339,26 @@ body.console {
 .console #followups button:hover,
 .console #try-sample:hover {
   border-color: var(--ink);
-  background: #fff;
+  background: light-dark(#fff, #12151a);
 }
 .console .tour-buttons .demo-link {
   border: 0;
   border-radius: 12px;
   background: var(--ink);
   box-shadow: none;
-  color: #fff;
+  color: light-dark(#fff, #0b1326);
   font-weight: 540;
 }
 .console .tour-buttons .demo-link:hover {
-  background: #1d2a47;
+  background: light-dark(#1d2a47, #ffffff);
 }
 .console .paper #test-ring {
   border-radius: 12px;
   background: var(--ink);
 }
 .console .paper #test-ring:disabled {
-  background: #e8eaef;
-  color: #5b6577;
+  background: light-dark(#e8eaef, #191c22);
+  color: light-dark(#5b6577, #acb0b7);
 }
 .console .slip {
   padding: 24px;
@@ -201,7 +367,7 @@ body.console {
   stroke: var(--ink);
 }
 .console .how span::before {
-  background: #f0f1f4;
+  background: light-dark(#f0f1f4, #191c22);
   color: var(--ink);
 }
 .console .slip-head,

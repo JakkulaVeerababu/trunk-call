@@ -144,3 +144,37 @@ test("words stay readable on every page in both modes", async (t) => {
   );
   assert.deepEqual(weak, []);
 });
+
+test("every page fits the narrowest phone, also with wide letters in place of our own", async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH || undefined });
+  t.after(() => browser.close());
+  const context = await browser.newContext({
+    viewport: { width: 320, height: 760 },
+    reducedMotion: "reduce",
+    serviceWorkers: "block",
+    bypassCSP: true,
+  });
+  await context.route("**/*", (route) => {
+    const url = new URL(route.request().url()),
+      path = fileURLToPath(new URL("." + (url.pathname === "/" ? "/index.html" : url.pathname), folder));
+    if (url.origin !== origin || path.endsWith(".woff2")) return route.abort();
+    return existsSync(path) ? route.fulfill({ path }) : route.fulfill({ status: 404, body: "" });
+  });
+  const wide: string[] = [];
+  await Promise.all(
+    [0, 1, 2].map(async (part) => {
+      const page = await context.newPage();
+      for (const name of pages.filter((_, i) => i % 3 === part)) {
+        await page.goto(origin + "/" + name);
+        await page.addStyleTag({
+          content:
+            ":root{--sans:Verdana,'DejaVu Sans'!important}body,button,input,select{font-family:Verdana,'DejaVu Sans'}",
+        });
+        await page.waitForTimeout(150);
+        const width = await page.evaluate(() => document.documentElement.scrollWidth);
+        if (width > 320) wide.push(name + " " + width);
+      }
+    }),
+  );
+  assert.deepEqual(wide, []);
+});

@@ -807,8 +807,10 @@ main > footer {
 }
 /* The smallest phones, also when our letters did not load and wider ones took their place. */
 @media (max-width: 360px) {
+  /* The mark alone, so the switch and the keypad both stay in reach. */
   body header.site-head .logo {
-    font-size: 20px;
+    gap: 0;
+    font-size: 0;
   }
   .site-head .keypad {
     margin-left: 0;

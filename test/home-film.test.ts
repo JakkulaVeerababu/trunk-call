@@ -349,10 +349,13 @@ test("the wheel turns by dragging and by keyboard, all the way round, and only t
 
 test("nothing stays half prepared, and what cannot be seen does not move", async (t) => {
   const { page, errors } = await home(t, {});
+  // The light behind the phone goes on last. From there every section passes through once and then rests.
+  await page.locator("#field.lit").waitFor();
+  await page.waitForTimeout(300);
   await page.waitForFunction(() => !document.querySelector(".warm") && !document.body.classList.contains("warming"));
-  await page.waitForTimeout(2000);
+  await page.waitForTimeout(500);
   assert.equal(await page.locator(".warm").count(), 0);
-  assert.ok(await page.evaluate(() => document.querySelector(".tools")!.classList.contains("asleep")));
+  await page.waitForFunction(() => document.querySelector(".tools")!.classList.contains("asleep"));
   await page.evaluate(() =>
     scrollTo({ top: document.querySelector<HTMLElement>(".tools")!.offsetTop, behavior: "instant" }),
   );

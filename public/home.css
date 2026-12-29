@@ -2441,6 +2441,17 @@ h1 {
     border-radius: 18px;
     font-size: 52px;
   }
+  .form .field {
+    padding: 10px 0 11px;
+    font-size: 21px;
+  }
+  .form em {
+    margin: auto 0 8px;
+    padding: 8px 18px;
+    border-width: 3px;
+    font-size: 25px;
+    line-height: 31px;
+  }
   .board {
     padding: 96px 0 104px;
   }

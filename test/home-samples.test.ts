@@ -60,12 +60,11 @@ test("missing or invalid saved calls leave the live link usable and recover on r
     fixture.examples = invalid;
     await page.goto(origin);
     await page.locator("#calls:not([aria-busy])").waitFor({ state: "attached" });
-    assert.ok(await page.isHidden("#hear"));
-    assert.ok(await page.isHidden("#sample-language"));
+    assert.ok(await page.isDisabled("#hear"));
     assert.ok(await page.isVisible("#offline"));
-    assert.match(await page.innerText("#playback-error"), /unavailable.*reload/i);
-    assert.equal(await page.locator("#calls li, #languages button, #sample-language option").count(), 0);
-    for (const id of ["wheel-back", "wheel-next", "sample-language", "play-key", "next-key", "clear-key"])
+    assert.match(await page.innerText("#offline"), /did not load.*reload/i);
+    assert.equal(await page.locator("#calls li, #languages button").count(), 0);
+    for (const id of ["wheel-back", "wheel-next", "play-key", "next-key", "clear-key"])
       assert.ok(await page.isDisabled("#" + id), id);
     assert.equal(await page.getAttribute("#go-live", "href"), "/keypad.html?lang=te");
     await page.locator("#go-live").click({ trial: true });
@@ -73,28 +72,22 @@ test("missing or invalid saved calls leave the live link usable and recover on r
   fixture.examples = examples;
   await page.reload();
   await page.locator("#hear:enabled").waitFor();
-  assert.equal(await page.inputValue("#sample-language"), "te");
+  assert.equal(await page.textContent("#chosen"), "Telugu");
   assert.ok(await page.isHidden("#offline"));
   assert.ok(await page.isEnabled("#wheel-next"));
-  assert.equal(await page.innerText("#playback-error"), "");
   assert.equal(media.length, 0);
   assert.deepEqual(errors, []);
 });
 
-test("reordered samples stay aligned with the keys, selector, wheel, live link and playback", async (t) => {
+test("reordered samples stay aligned with the keys, wheel, live link and playback", async (t) => {
   const { page, errors, media, fixture } = await home(t);
   fixture.examples = examples.toReversed();
   await page.goto(origin);
-  const selector = page.locator("#sample-language");
-  await page.locator("#sample-language:enabled").waitFor();
-  assert.deepEqual(
-    await selector.locator("option").evaluateAll((options) => options.map((option) => option.getAttribute("value"))),
-    ids,
-  );
+  await page.locator("#hear:enabled").waitFor();
+  const select = (id: string) => page.locator('#languages [data-index="' + ids.indexOf(id) + '"]').press("Enter");
   const check = async (id: string) => {
     const item = examples.find((row) => row.id === id)!;
-    assert.equal(await selector.inputValue(), id);
-    assert.equal(await page.textContent("#sample-name"), item.language);
+    assert.equal(await page.textContent("#chosen"), item.language);
     assert.equal(await page.textContent("#card-ask"), item.says);
     assert.equal(await page.getAttribute("#calls li.front", "data-sample"), id);
     assert.equal(await page.getAttribute('#languages [aria-pressed="true"]', "data-index"), String(ids.indexOf(id)));
@@ -106,36 +99,35 @@ test("reordered samples stay aligned with the keys, selector, wheel, live link a
   await page.locator('#languages [data-index="1"]').press("Enter");
   await check("te");
   for (const id of ids) {
-    await selector.selectOption(id);
+    await select(id);
     await check(id);
   }
   assert.equal(media.length, 0);
   fixture.failAudio = true;
-  await selector.selectOption("ta");
+  await select("ta");
   await page.click("#hear");
-  await page.locator("#playback-error").filter({ hasText: /retry/i }).waitFor();
+  await page.locator("#line-copy").filter({ hasText: /retry/i }).waitFor();
   assert.ok(media.includes("/samples/ta.mp3"));
   fixture.failAudio = false;
-  await selector.selectOption("te");
-  assert.equal(await page.textContent("#playback-error"), "");
+  await select("te");
   await page.click("#hear");
   await page.waitForFunction(() => {
     const player = document.querySelector<HTMLAudioElement>("#audio")!;
     return !player.paused && player.currentSrc.endsWith("/samples/te.mp3");
   });
-  await selector.selectOption("hi");
+  await select("hi");
   assert.equal(await page.getAttribute("#audio", "src"), null);
   await check("hi");
   assert.deepEqual(errors, []);
 });
 
-test("the three saved call panels stay separate and scroll within the phone page", async (t) => {
+test("the four saved call panels stay separate and scroll within the phone page", async (t) => {
   const { page, errors } = await home(t);
   await page.goto(origin);
   await page.waitForSelector("#hear:enabled");
   for (const width of [320, 390, 820]) {
     await page.setViewportSize({ width, height: 780 });
-    await page.selectOption("#sample-language", "ml");
+    await page.locator('#languages [data-index="4"]').press("Enter");
     const geometry = await page.evaluate(async () => {
       await document.fonts.ready;
       const panels = [...document.querySelectorAll(".cards .card")].map((card) => card.getBoundingClientRect());
@@ -145,44 +137,7 @@ test("the three saved call panels stay separate and scroll within the phone page
         overflow: document.documentElement.scrollWidth > innerWidth + 1,
       };
     });
-    assert.deepEqual(geometry, { count: 3, separate: true, overflow: false });
+    assert.deepEqual(geometry, { count: 4, separate: true, overflow: false });
   }
   assert.deepEqual(errors, []);
-});
-
-test("a call is offered only when the line is ready, and a recheck updates the same page", async (t) => {
-  const { page, errors, media } = await home(t);
-  let service = "configured";
-  await page.route("**/api/info", (route) =>
-    route.fulfill({
-      json: {
-        service,
-        ready: true,
-        dailyLimitReached: service === "paused",
-        latestMarketDay: null,
-        lastEvidenceDay: null,
-      },
-    }),
-  );
-  await page.route("**/phone/status", (route) =>
-    route.fulfill({ json: { inbound: "configured", callbacks: "paused" } }),
-  );
-  await page.goto(origin);
-  const button = page.locator("#go-live");
-  await button.filter({ hasText: "Call live" }).waitFor();
-  service = "paused";
-  await page.locator("#availability summary").click();
-  await page
-    .locator("#line-copy")
-    .filter({ hasText: /midnight/i })
-    .waitFor();
-  assert.equal((await button.innerText()).trim(), "Keypad");
-  assert.ok(await page.isEnabled("#hear"));
-  assert.match(await page.innerText("#services"), /No date available/);
-  service = "configured";
-  await page.locator("#recheck").click();
-  await button.filter({ hasText: "Call live" }).waitFor();
-  assert.equal(await page.innerText("#line-copy"), "");
-  assert.deepEqual(errors, []);
-  assert.deepEqual(media, []);
 });

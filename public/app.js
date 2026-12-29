@@ -544,8 +544,9 @@ async function startCall(firstQuestion, hello = {}) {
     return;
   }
   if (!info.ready) {
-    if (info.dailyLimitReached) lcd("Daily limit", "Calls paused for today. Try the free demo.");
-    else lcd("No line", "Live calls are unavailable. Try a browser reminder.");
+    if (info.dailyLimitReached)
+      lcd("Daily limit", "Live calls are paused for today. Try the free demo or a browser reminder.");
+    else lcd("No line", "Live calls are unavailable. You can still try a browser reminder.");
     return;
   }
   if (rung) {
@@ -1179,7 +1180,9 @@ async function init() {
   standBy();
   $("call").disabled = false;
   $("letter-open").disabled = !info.ready;
-  if (info.dailyLimitReached) lcd("Daily limit", "Calls paused for today. Try the free demo.");
-  else if (!info.ready && !guest) lcd("No line", "Live calls are unavailable. Try a browser reminder.");
+  if (info.dailyLimitReached)
+    lcd("Daily limit", "Live calls are paused for today. Try the free demo or a browser reminder.");
+  else if (!info.ready && !guest)
+    lcd("No line", "Live calls are unavailable. You can still test a one-minute browser reminder.");
 }
 await init();

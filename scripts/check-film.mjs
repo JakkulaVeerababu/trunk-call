@@ -9,6 +9,20 @@ const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
 page.setDefaultTimeout(11000);
 const issues = [];
 const res = [];
+// Exercise the button without scheduling a reminder or opening a paid line.
+const reminders = [];
+await page.routeWebSocket("**/*", (socket) => {
+  if (socket.url() !== base.replace("http:", "ws:") + "/line") {
+    issues.push("Unexpected call");
+    return void socket.close();
+  }
+  socket.onMessage((raw) => {
+    const message = JSON.parse(raw);
+    if (message.type === "hello") return;
+    reminders.push(message);
+    socket.send(JSON.stringify({ type: "task_status", message: "Demo request received" }));
+  });
+});
 page.on("pageerror", (e) => issues.push(e.message));
 page.on("response", (r) => {
   if (r.status() >= 400) issues.push([r.status(), r.url()]);
@@ -113,10 +127,13 @@ try {
 
   await page.waitForURL(base + "/#keypad/te/train");
   const keypad = page.frameLocator("#workspace-frame");
-  await keypad.locator("#test-ring").waitFor();
-  assert.match(await keypad.locator("#demo-detail").innerText(), /Godavari Express/);
+  await keypad.locator('#pad [data-id="te"][aria-checked="true"]').waitFor();
+  await keypad.locator("#demo-detail").filter({ hasText: "Godavari Express" }).waitFor();
   assert.match(await page.locator("#workspace-frame").getAttribute("src"), /sample=train/);
-  console.log("All chapters, 18 entries, 11 widths and play controls passed.", res);
+  await keypad.locator("#test-ring:enabled").click();
+  await keypad.locator("#task-status").filter({ hasText: "Demo request received" }).waitFor();
+  assert.deepEqual(reminders, [{ type: "demo_reminder", language: "te", sample: "train" }]);
+  console.log("All chapters, 18 entries, 11 widths, play controls and the Telugu callback request passed.", res);
   assert.deepEqual(issues, []);
 } finally {
   await browser.close();

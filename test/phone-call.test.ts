@@ -868,6 +868,60 @@ test("a waiting question survives a sentence that grows, and the line is never l
   }
 });
 
+for (const timing of ["prompt", "late", "late tool"]) {
+  test(`the growing question runs once with a ${timing} progress reply`, async () => {
+    const two = twoAtOnce("when does the school in Gaya open");
+    const progress = Promise.withResolvers<void>();
+    let checking = 0;
+    stub = {
+      judge: (_said, state): Record<string, number> =>
+        /A possible second question/.test(state)
+          ? { apart: 0.95 }
+          : /After that the operator will look this up/.test(state)
+            ? { again: 0.95 }
+            : { other: 0.95 },
+      operator: async (last) => {
+        if (!/right after this/.test(last)) return two.operator(last);
+        if (++checking === 1) return say("After the forecast.");
+        await progress.promise;
+        if (timing !== "late tool") return say("School next.");
+        // Even if the planner ignores the no-tools instruction, this was only a progress reply.
+        return lookUp("Checking the school.", "When does the school in Gaya open");
+      },
+    };
+    const line = phone();
+    try {
+      await line.turn("will it rain in Gaya tomorrow and when does the school in Gaya open");
+      await until(() => line.searches.length > 0);
+      const call = line.calls[0]!;
+      call.heard("and the school", false);
+      await until(() => line.events.some((e) => e.type === "operator" && e.text === "After the forecast."));
+      const whole = "and the school in Gaya, when does it open";
+      call.retract(whole);
+      call.heard(whole, false);
+      await until(() => checking === 2);
+      const acknowledged = () => line.events.some((e) => e.type === "operator" && e.text === "School next.");
+      if (timing === "prompt") {
+        progress.resolve();
+        await until(acknowledged);
+      }
+      line.searches.shift()!();
+      await until(() => line.events.some((e) => e.type === "task" && e.state !== "started"));
+      progress.resolve();
+      await until(() => {
+        line.searches.shift()?.();
+        return !call.working();
+      });
+      assert.equal(acknowledged(), timing === "prompt");
+      const goals = line.events.flatMap((e) => (e.type === "task" && e.state === "started" ? [e.goal] : []));
+      assert.deepEqual(goals, ["Will it rain in Gaya tomorrow", "When does the school in Gaya open"]);
+    } finally {
+      progress.resolve();
+      await line.hangUp();
+    }
+  });
+}
+
 test("after a hang-up every unheard answer follows by phone, and never the caller's own words", async () => {
   stub = {
     judge: second(/scheme/),

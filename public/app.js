@@ -32,7 +32,7 @@ const LANGUAGES = [
   { id: "en", english: "English", native: "English" },
 ];
 
-let info = { ready: false, languages: LANGUAGES, sites: [] };
+let info = { ready: false, languages: LANGUAGES, sites: [], offline: true };
 let language = "hi";
 let uploading = false;
 let typing = false;
@@ -67,7 +67,7 @@ function pickLanguage(id, explicit = false) {
       button.type = "button";
       button.lang = id === "od" ? "or" : id;
       button.textContent = question;
-      button.onclick = () => (line ? line.say(question) : startCall(question));
+      button.onclick = () => (info.offline ? draft(question) : line ? line.say(question) : startCall(question));
       const item = document.createElement("li");
       item.append(button);
       return item;
@@ -544,9 +544,8 @@ async function startCall(firstQuestion, hello = {}) {
     return;
   }
   if (!info.ready) {
-    if (info.dailyLimitReached)
-      lcd("Daily limit", "Live calls are paused for today. Try the free demo or a browser reminder.");
-    else lcd("No line", "Live calls are unavailable. You can still try a browser reminder.");
+    if (info.dailyLimitReached) lcd("Daily limit", "Calls paused for today. Try the free demo.");
+    else lcd("No line", "Live calls are unavailable. Try a browser reminder.");
     return;
   }
   if (rung) {
@@ -1078,15 +1077,24 @@ $("typing").onsubmit = (event) => {
 
 async function init() {
   try {
-    const result = await fetch("/api/info");
+    const result = await fetch("/api/info", { cache: "no-store", signal: AbortSignal.timeout(5500) });
     if (!result.ok) throw new Error("Unavailable");
-    info = await result.json();
-    if (!info.languages?.length) info.languages = LANGUAGES;
+    const state = await result.json();
+    if (
+      typeof state?.ready !== "boolean" ||
+      !Array.isArray(state.languages) ||
+      state.languages.length !== LANGUAGES.length ||
+      !LANGUAGES.every(({ id }) =>
+        state.languages.some((entry) => entry?.id === id && entry.english && entry.native),
+      ) ||
+      !Array.isArray(state.sites) ||
+      !state.sites.every((site) => typeof site?.name === "string")
+    )
+      throw new Error("Incomplete keypad settings");
+    info = state;
     if (info.dailyLimitReached) info.ready = false;
   } catch {
-    buildPad();
-    lcd("Disconnected", "Reload this page when the server is available.");
-    return;
+    // Retain the local keypad. A partial response must never enable calls or uploads.
   }
   questions(draft);
   const guest = Boolean(info.inviteRequired);
@@ -1132,6 +1140,15 @@ async function init() {
     if (info.languages.some((entry) => entry.id === lang)) pickLanguage(lang);
     tasks.sample(train);
   });
+  if (info.offline) {
+    $("mode").textContent = "Offline";
+    $("line-state").textContent = "Offline";
+    $("task-empty").textContent = "Reconnect and reload the page to use callbacks.";
+    $("typing").querySelector("button").disabled = true;
+    document.querySelector(".question-hint").textContent = "Select a question to draft it offline.";
+    lcd("Disconnected", "Reload this page when the server is available.");
+    return;
+  }
   if (location.hash === "#journey") $("journey").click();
   if (location.hash === "#harvest") {
     history.replaceState(null, "", location.pathname + location.search);
@@ -1162,9 +1179,7 @@ async function init() {
   standBy();
   $("call").disabled = false;
   $("letter-open").disabled = !info.ready;
-  if (info.dailyLimitReached)
-    lcd("Daily limit", "Live calls are paused for today. Try the free demo or a browser reminder.");
-  else if (!info.ready && !guest)
-    lcd("No line", "Live calls are unavailable. You can still test a one-minute browser reminder.");
+  if (info.dailyLimitReached) lcd("Daily limit", "Calls paused for today. Try the free demo.");
+  else if (!info.ready && !guest) lcd("No line", "Live calls are unavailable. Try a browser reminder.");
 }
 await init();

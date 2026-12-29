@@ -1,17 +1,17 @@
 /* The keypad in the look of the home page: a dark phone, plain white panels and one blue light. */
 body.console {
-  --ivory: light-dark(#fbfbfa, #0c0e14);
+  --ivory: light-dark(#f4f7fc, #090f21);
   --ink: light-dark(#0b1326, #eff4fc);
   --fill: #2f62ff;
   --strong: light-dark(#0b1326, #eff4fc);
   --accent: light-dark(#0b1326, #eff4fc);
-  --muted: light-dark(#545e70, #acb0b7);
-  --paper: light-dark(#fff, #12151a);
+  --muted: light-dark(#465671, #bcc8df);
+  --paper: light-dark(#fff, #111c32);
   --blue: light-dark(#1d2a47, #eff4fc);
-  --rule: light-dark(#e3e6ec, #272d37);
+  --rule: light-dark(#dce3ee, #2b3b5d);
   --shadow: none;
   --print: var(--sans);
-  background: var(--ivory);
+  background: radial-gradient(ellipse 60% 640px at 10% 90px, light-dark(#cde0fd, #1a3066), transparent), var(--ivory);
 }
 .console :focus-visible {
   outline: 2px solid var(--ink);
@@ -36,7 +36,7 @@ body.console {
   font-weight: 500;
 }
 .console .mast nav :is(a, button):hover {
-  background: light-dark(#f0f1f4, #191c22);
+  background: light-dark(#e1ebff, #1a2c4c);
 }
 .console #task-count {
   background: light-dark(#e8eaef, #191c22);
@@ -290,21 +290,22 @@ body.console {
 .console .paper,
 .console .slip {
   border: 1px solid var(--rule);
-  border-radius: 16px;
-  background: light-dark(#fff, #12151c);
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: 0 16px 50px -26px light-dark(#25417c38, #020514b0);
   filter: none;
   clip-path: none;
 }
 .console .bar {
   border-bottom: 1px solid var(--rule);
-  background: light-dark(#fff, #12151a);
+  background: light-dark(#f7faff, #17274a);
   color: var(--ink);
 }
 .console .bar :is(#url, #mode) {
   color: var(--muted);
 }
 .console .operator-icon {
-  color: var(--ink);
+  color: light-dark(#2c54c3, #afcdff);
 }
 .console h2,
 .console .slip-head strong,
@@ -322,7 +323,7 @@ body.console {
 .console .status[data-state="waiting"],
 .console #task-filters button[aria-pressed="true"],
 .console #followups button {
-  background: light-dark(#f0f1f4, #191c22);
+  background: light-dark(#e1ebff, #203354);
   color: var(--ink);
 }
 .console #lang-now:empty {
@@ -331,7 +332,7 @@ body.console {
 .console .tools button,
 .console.guest .tools button {
   border-color: var(--rule);
-  background: light-dark(#f6f7f9, #0c0e14);
+  background: light-dark(#f1f5fc, #142340);
 }
 .console .tools button:hover,
 .console.guest .tools button:hover,
@@ -364,10 +365,10 @@ body.console {
   padding: 24px;
 }
 .console .slip .empty svg {
-  stroke: var(--ink);
+  stroke: light-dark(#3354ae, #ffbb85);
 }
 .console .how span::before {
-  background: light-dark(#f0f1f4, #191c22);
+  background: light-dark(#e1ebff, #203354);
   color: var(--ink);
 }
 .console .slip-head,

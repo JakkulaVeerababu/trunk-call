@@ -2,15 +2,17 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { budget } from "../src/budget.ts";
 import type { Call } from "../src/call.ts";
+import { MAX_RINGS_PER_DAY } from "../src/config.ts";
+import { dailyDials } from "../src/dial-limit.ts";
 import { Exchange } from "../src/exchange.ts";
-import { acknowledged } from "../src/handset.ts";
+import { acknowledged, demoWords } from "../src/handset.ts";
 import { ourCall, PhoneDesk } from "../src/phone.ts";
 
 const owner = { kind: "phone", id: "+919000000000" } as const;
 const attempt = "test-handset-attempt";
 const received = [{ role: "user", en_text: "Received." }];
 
-async function setup(t: TestContext) {
+function line(t: TestContext) {
   let now = Date.parse("2026-12-25T06:00:00Z");
   t.mock.method(Date, "now", () => now);
   t.mock.method(budget, "reached", () => false);
@@ -58,16 +60,25 @@ async function setup(t: TestContext) {
       }) as unknown as Call,
     0,
   );
-  const turn = (words: string, interaction_id = "consent") =>
-    desk.turn({ interaction_id, caller: owner.id, language: "English", words });
+  const turn = (words: string, interaction_id = "consent", language = "English") =>
+    desk.turn({ interaction_id, caller: owner.id, language, words });
+  const elapse = (ms: number) => {
+    now += ms;
+  };
+  return { desk, exchange, turn, dial, spend, elapse, webhook: () => webhook_config };
+}
+
+async function setup(t: TestContext) {
+  const { desk, exchange, turn, dial, spend, elapse, webhook } = line(t);
   assert.equal((await turn("callback demo")).status, "listening");
   const code = (await turn("yes")).say.replace(/\D/g, "").slice(0, 8);
   const state = () => desk.trials.status(code, exchange.keeper)?.steps.at(-1)?.state;
   assert.equal(state(), "scheduled");
-  now += 60_000;
+  elapse(60_000);
   await exchange.keeper.tick();
   assert.equal(dial.mock.callCount(), 1);
   assert.equal(state(), "sent");
+  const webhook_config = webhook();
   const job = exchange.keeper.of(owner)[0]!;
   assert.deepEqual(ourCall({ webhook_config }), { to: owner.id, watch: job.id });
   const finish = (overrides: Record<string, unknown> = {}) => {
@@ -82,7 +93,7 @@ async function setup(t: TestContext) {
     return desk.ended(payload);
   };
   async function advance() {
-    now += 180_000;
+    elapse(180_000);
     await exchange.keeper.tick();
   }
   async function checkFinal(expected: string) {
@@ -93,6 +104,62 @@ async function setup(t: TestContext) {
   }
   return { desk, exchange, turn, state, finish, checkFinal, spend, advance };
 }
+
+test("an exhausted dial quota prevents a demo offer even with a funded phone line", async (t) => {
+  const { desk, turn, exchange, dial } = line(t);
+  const available = t.mock.method(dailyDials, "available", () => false);
+  const take = t.mock.method(dailyDials, "take", () => false);
+  assert.deepEqual(await turn("callback demo"), { status: "ended", say: demoWords("en")[5] });
+  assert.equal(available.mock.calls[0]!.arguments[0], MAX_RINGS_PER_DAY);
+  assert.deepEqual(await turn("కాల్ బ్యాక్ డెమో", "te", "Telugu"), { status: "ended", say: demoWords("te")[5] });
+  assert.deepEqual(await turn("कॉल बैक डेमो", "hi", "Hindi"), { status: "ended", say: demoWords("hi")[5] });
+  assert.equal((await turn("yes")).status, "ended");
+  assert.equal(desk.trials.hasDemo(owner.id), false);
+  assert.deepEqual(exchange.keeper.of(owner), []);
+  assert.equal(take.mock.callCount(), 0);
+  assert.equal(dial.mock.callCount(), 0);
+});
+
+test("a lost dial slot closes the pending offer and a delayed yes cannot revive it", async (t) => {
+  const { desk, turn, exchange, dial, elapse } = line(t);
+  let free = true;
+  t.mock.method(dailyDials, "available", () => free);
+  const take = t.mock.method(dailyDials, "take", () => true);
+  assert.equal((await turn("callback demo")).status, "listening");
+  free = false;
+  assert.deepEqual(await turn("yes"), { status: "ended", say: demoWords("en")[5] });
+  free = true;
+  assert.deepEqual(await turn("yes"), { status: "ended", say: demoWords("en")[2] });
+  assert.equal(desk.trials.hasDemo(owner.id), false);
+  assert.deepEqual(exchange.keeper.of(owner), []);
+  assert.equal((await turn("callback demo", "new-offer")).status, "listening");
+  assert.equal((await turn("okay", "new-offer")).status, "ended");
+  assert.equal(exchange.keeper.of(owner).length, 1);
+  assert.equal(take.mock.callCount(), 0, "consent must not consume an outbound dial");
+  assert.equal(dial.mock.callCount(), 0);
+  elapse(60_000);
+  await exchange.keeper.tick();
+  assert.equal(take.mock.callCount(), 1);
+  assert.equal(take.mock.calls[0]!.arguments[0], MAX_RINGS_PER_DAY);
+  assert.equal(dial.mock.callCount(), 1);
+});
+
+test("if another call uses the final slot after consent, the demo cannot bypass the dial limit or retry", async (t) => {
+  const { desk, turn, exchange, dial, elapse } = line(t);
+  t.mock.method(dailyDials, "available", () => true);
+  const take = t.mock.method(dailyDials, "take", () => false);
+  await turn("callback demo");
+  const code = (await turn("yes")).say.replace(/\D/g, "").slice(0, 8);
+  const state = () => desk.trials.status(code, exchange.keeper)?.steps.at(-1)?.state;
+  assert.equal(state(), "scheduled");
+  elapse(60_000);
+  await exchange.keeper.tick();
+  assert.equal(state(), "unavailable");
+  elapse(60_000);
+  await exchange.keeper.tick();
+  assert.equal(take.mock.callCount(), 1);
+  assert.equal(dial.mock.callCount(), 0);
+});
 
 test("an unrelated inbound call cannot confirm a handset demo that rang unanswered", async (t) => {
   const { desk, exchange, turn, state, finish, checkFinal } = await setup(t);

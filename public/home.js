@@ -96,7 +96,7 @@ lightPhone(byId("phone"), { map })
     void letterField(byId("letters"));
     requestAnimationFrame(warmUp);
   });
-if (matchMedia("(hover: hover)").matches)
+if (matchMedia("(hover: hover) and (prefers-reduced-motion: no-preference)").matches)
   hero.addEventListener(
     "pointermove",
     (event) => {
@@ -208,7 +208,7 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
   read();
 }
 
-// The four cards around the phone tell one call, one card at a time.
+// Highlight each step in the saved example, following the audio during playback.
 const cards = [...document.querySelectorAll(".card")];
 let moment = 0,
   round;
@@ -223,7 +223,7 @@ function pass() {
     if (!document.hidden && scrollY < innerHeight && !hero.classList.contains("on")) tell((moment + 1) % cards.length);
   }, 2400);
 }
-tell(2);
+tell(1);
 pass();
 
 const wheel = turnWheel(byId("wheel"), {
@@ -249,12 +249,19 @@ const facts = {
   od: ["11:55 PM", "Konark Express, platform 3"],
   en: ["6:00 PM", "Charminar Express, platform 5"],
 };
+const track = document.querySelector(".sample-track");
+const sample = byId("sample-language");
+const playbackProblem = byId("playback-error");
 const host = (item) => new URL(item.url).hostname.replace("www.", "");
 function choose(index, explicit = true, turn = true) {
   if (!calls.length) return;
   if (explicit && playing) stop();
   current = index;
   const item = calls[index];
+  sample.value = item.id;
+  byId("sample-name").textContent = item.language;
+  byId("ask-language").textContent = item.language;
+  playbackProblem.textContent = "";
   if (turn) wheel.go(order.indexOf(index), false);
   byId("wheel-now").textContent = `${item.native === item.language ? "" : item.native + " · "}${item.language}`;
   byId("card-ask").lang = htmlLang(item.id);
@@ -303,7 +310,8 @@ function follow() {
     part = audio.duration ? audio.currentTime / audio.duration : 0;
   light.voice(list[Math.min(list.length - 1, Math.floor(part * list.length))] / 100);
   for (const [i, bar] of [...wave.children].entries()) bar.classList.toggle("heard", i / wave.children.length <= part);
-  playing.row?.style.setProperty("--part", part);
+  if (playing.row) playing.row.style.setProperty("--part", part);
+  else track.style.setProperty("--progress", part);
   frame = requestAnimationFrame(follow);
 }
 function clip(name, list) {
@@ -329,7 +337,8 @@ function clip(name, list) {
 function stop() {
   playing = null;
   cancelAnimationFrame(frame);
-  audio.onended = audio.onerror = null;
+  audio.onplaying = audio.onended = audio.onerror = null;
+  track.hidden = true;
   audio.pause();
   audio.removeAttribute("src");
   audio.load();
@@ -354,6 +363,10 @@ async function play(index, row = null) {
   if (row) row.classList.add("playing", "open-call");
   else {
     hero.classList.add("on");
+    playbackProblem.textContent = "";
+    track.style.setProperty("--progress", 0);
+    track.hidden = false;
+    byId("sample-step").textContent = "Question in " + item.language;
     tell(0);
     light.calling(true);
     byId("listen-label").textContent = "Stop";
@@ -367,7 +380,9 @@ async function play(index, row = null) {
     if (playing !== mine) return;
     if (!row) {
       say("Found it", "on " + host(item));
-      tell(2);
+      byId("sample-step").textContent = item.id === "te" && item.ix === 14 ? "Operator’s reply" : "Answer on screen";
+      track.style.setProperty("--progress", 1);
+      tell(1);
       words.lang = "en";
       words.textContent = item.answer;
       english.textContent = "Checked on 25 December 2026.";
@@ -381,7 +396,7 @@ async function play(index, row = null) {
     if (playing !== mine) return;
     stop();
     if (problem) problem.hidden = false;
-    else byId("line-copy").textContent = "The sound did not play. Press again to retry.";
+    else playbackProblem.textContent = "The sound did not play. Press again to retry.";
   }
 }
 byId("hear").onclick = () => (playing ? stop() : void play(current));
@@ -439,10 +454,30 @@ function row(item, index) {
 }
 
 try {
-  const response = await fetch("/samples/index.json");
+  const response = await fetch("/samples/index.json", { signal: AbortSignal.timeout(10000) });
   if (!response.ok) throw Error();
-  calls = (await response.json()).examples;
+  const { examples } = await response.json();
+  // The key labels are part of the handset artwork. Match by language even if the file is reordered.
+  const ids = Object.keys(greetings);
+  if (!Array.isArray(examples) || examples.length !== ids.length) throw Error("Incomplete samples");
+  calls = ids.map((id) => {
+    const item = examples.find((entry) => entry?.id === id);
+    const fields = ["language", "native", "says", "want", "answer", "site", "spoken", "url"];
+    if (
+      !fields.every((key) => typeof item?.[key] === "string" && item[key].trim()) ||
+      !levels[id]?.length ||
+      new URL(item.url).protocol !== "https:"
+    )
+      throw Error("Invalid sample");
+    return item;
+  });
   for (const [index, item] of calls.entries()) {
+    const option = new Option(
+      item.native === item.language ? item.language : item.native + " · " + item.language,
+      item.id,
+    );
+    option.lang = htmlLang(item.id);
+    sample.add(option);
     const key = make("button");
     key.type = "button";
     key.dataset.index = index;
@@ -470,46 +505,56 @@ try {
   });
   const preferred = /^#keypad\/([a-z]{2})(?:\/train)?$/.exec(location.hash)?.[1] || profileForCall()?.language;
   const saved = calls.findIndex((item) => item.id === preferred);
+  sample.onchange = () => choose(sample.selectedIndex);
+  sample.disabled = false;
   choose(saved >= 0 ? saved : current, false);
   for (const id of ["hear", "play-key", "next-key", "clear-key"]) byId(id).disabled = false;
 } catch {
+  calls = [];
+  order = [];
+  wheel.fill([]);
+  byId("calls").removeAttribute("aria-busy");
+  byId("languages").replaceChildren();
   byId("offline").hidden = false;
-  byId("calls").replaceChildren();
+  sample.disabled = true;
+  sample.closest("label").hidden = true;
+  byId("hear").hidden = true;
+  byId("cards").hidden = true;
+  playbackProblem.textContent = "Saved calls are unavailable. Reload to try again.";
+  say("Offline", "Samples unavailable");
 }
 
-async function lineState() {
+// The keypad is also useful without a live line. Only promise a call when the web service is ready.
+function showLine(state) {
+  const reasons = {
+    invite: "Live calls need an invitation today.",
+    busy: "All lines are busy. Please try again shortly.",
+    paused: "Live calls are paused until midnight in India.",
+    limited: "You’ve reached the hourly call limit. Please try again later.",
+    offline: "Live calls are unavailable right now.",
+  };
+  const status = state?.dailyLimitReached ? "paused" : state?.inviteRequired ? "invite" : state?.service;
+  const ready = status === "configured" && state?.ready;
+  byId("go-live").querySelector("span").textContent = ready ? "Call live" : "Keypad";
+  byId("line-copy").textContent = ready ? "" : reasons[status] || "Couldn’t check the live line. Try the keypad.";
+}
+async function getStatus(path) {
   try {
-    const response = await fetch("/api/info", { cache: "no-store", signal: AbortSignal.timeout(5500) });
-    if (!response.ok) return;
-    const state = await response.json();
-    const reason = state.dailyLimitReached
-      ? "Live calls are paused until midnight in India. Saved calls still play."
-      : state.inviteRequired
-        ? "Live calls need an invitation today. Saved calls are open to all."
-        : { busy: "All lines are busy. Hear a saved call while you wait.", limited: "Your hourly calls are used up." }[
-            state.service
-          ];
-    byId("line-copy").textContent = reason || "";
+    const response = await fetch(path, { cache: "no-store", signal: AbortSignal.timeout(5500) });
+    return response.ok ? await response.json() : null;
   } catch {
-    // The live button explains any problem when it is used.
+    return null;
   }
 }
-void lineState();
+void getStatus("/api/info").then(showLine);
 const availability = byId("availability");
 async function checkLines() {
   const button = byId("recheck");
   if (button.disabled) return;
   button.disabled = true;
   byId("as-of").textContent = "Checking the two services…";
-  const get = async (path) => {
-    try {
-      const r = await fetch(path, { cache: "no-store", signal: AbortSignal.timeout(5000) });
-      return r.ok ? await r.json() : null;
-    } catch {
-      return null;
-    }
-  };
-  const [web, phone] = await Promise.all([get("/api/info"), get("/phone/status")]);
+  const [web, phone] = await Promise.all([getStatus("/api/info"), getStatus("/phone/status")]);
+  showLine(web);
   const states = {
     offline: "Unavailable",
     limited: "Hourly limit reached",
@@ -524,6 +569,8 @@ async function checkLines() {
     ["Web calls", states[web?.service]],
     ["Telephone", states[phone?.inbound]],
     ["Phone callbacks", states[phone?.callbacks]],
+    ["Reviewed market report", web && (web.latestMarketDay || "No date available")],
+    ["Last verified web answer since restart", web && (web.lastEvidenceDay || "None recorded")],
   ])
     list.append(make("dt", label), make("dd", value || "Status unavailable"));
   byId("as-of").textContent =

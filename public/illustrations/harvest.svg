@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 272" fill="none">
+<title>A truck taking the harvest to market</title>
+<defs>
+  <linearGradient id="sky" x2=".15" y2="1"><stop stop-color="#e97355"/><stop offset=".85" stop-color="#ffc561"/></linearGradient>
+  <linearGradient id="metal" x2=".65" y2="1"><stop stop-color="#526cb7"/><stop offset=".6" stop-color="#172e62"/><stop offset="1" stop-color="#081736"/></linearGradient>
+  <g id="wheel"><circle r="22" fill="#101c33"/><circle r="12" fill="#e6a166"/><circle r="7" fill="#723845"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h480v272H0z"/>
+<circle cx="337" cy="95" r="70" fill="#fff2b3"/>
+<path fill="#c46143" d="M0 72Q103 77 233 160Q375 80 480 95V230H0"/>
+<path fill="#834048" d="M0 143Q167 106 311 164L480 98V202H0"/>
+<path fill="#eb9e46" d="M0 149Q198 148 480 123V272H0"/>
+<g stroke="#b95731" stroke-width="10"><path d="M-10 205Q302 137 487 147M50 286Q294 164 504 178M320 290Q393 202 508 205"/></g>
+<path fill="#46233a" d="M0 218Q208 213 480 163V178Q256 230 0 258z"/>
+<g transform="translate(95 106) rotate(-7 150 50)">
+<path fill="#163749" d="M0 69h280v28H0z"/>
+<path fill="#097077" d="M4 2h180v76H4z"/>
+<path fill="#f8d078" d="M0-3h187v9H0zm2 64h180v5H2z"/>
+<path stroke="#14525c" stroke-width="5" d="M14 9v48m24-48v48M62 9v48m24-48v48m24-48v48m24-48v48m24-48v48"/>
+<path fill="#f9d081" d="M194 2h55l26 65v17h-81z"/>
+<path fill="#29456b" d="M202 10h44l18 43h-62z"/>
+<path fill="#e35b36" d="M193 59h82v19h-82zM188-3h75v9h-75z"/>
+<path stroke="#f5d18c" stroke-width="4" d="M231 8v45"/>
+<circle cx="269" cy="68" r="6" fill="#fff0bd"/>
+<use href="#wheel" x="43" y="93"/><use href="#wheel" x="92" y="93"/><use href="#wheel" x="229" y="93"/>
+</g>
+<path stroke="#59344b" stroke-width="3" d="M415 49v127m-17-119h35M43 18v160M28 28h32M-10 15Q150 73 415 53L500 40"/>
+<path fill="#572638" d="M0 253Q141 250 250 272H0zm266 19q147-53 214-51v51z"/>
+</svg>

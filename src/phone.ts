@@ -256,7 +256,7 @@ export class PhoneDesk {
     makeCall = newCall,
     ringBackAfterMs = RING_BACK_AFTER_MS,
     latency = new PhoneLatency(),
-    sponsored = new SponsoredReturns(() => canRingPhones() && dailyDials.available(MAX_RINGS_PER_DAY)),
+    sponsored = new SponsoredReturns(canOfferDial),
     messenger?: { line: ConnectLine; engine: ConnectEngine },
   ) {
     this.messenger = messenger;
@@ -463,7 +463,7 @@ export class PhoneDesk {
         number,
         trialLanguage,
         words,
-        this.passes.accepts(number) && canRingPhones() && !budget.reached() && (!!line || this.available),
+        this.passes.accepts(number) && !budget.reached() && (!!line || this.available) && canOfferDial(),
         this.exchange.keeper,
       );
       if (reply) return reply;
@@ -1235,6 +1235,11 @@ export const canRingPhones = (): boolean =>
     "PUBLIC_URL",
     "PHONE_SECRET",
   ].every((name) => process.env[name]?.trim());
+
+// Check on both the offer and the reply. Reserve a slot only when ringPhone actually dials.
+function canOfferDial(): boolean {
+  return canRingPhones() && dailyDials.available(MAX_RINGS_PER_DAY);
+}
 
 /** Places a call with Sarvam Voice Agents. Returns false when no phone line is set up, or today's limit is reached. */
 export async function ringPhone(

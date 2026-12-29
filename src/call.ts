@@ -2355,7 +2355,10 @@ export class Call {
           ),
         ]
       : [];
-    const status = this.task
+    // An acknowledgement belongs to this lookup, even if it finishes while
+    // the planner is replying. The follow-up already has its own queued turn.
+    const progressFor = this.task;
+    const status = progressFor
       ? [
           note(
             `You are still using the website for them. Latest step: ${this.lastStep}. ${other ? "They also asked for something else. Tell them briefly that you will check that right after this." : "Tell them briefly you are still on it."}`,
@@ -2430,7 +2433,7 @@ export class Call {
           ...more,
         ],
         tools,
-        toolChoice: this.task ? "none" : "auto",
+        toolChoice: progressFor ? "none" : "auto",
         temperature: 0.3,
         maxTokens: 700,
         session: this.session,
@@ -2440,6 +2443,8 @@ export class Call {
       });
     signal.throwIfAborted();
     let reply = await plan();
+    const invalidProgress = () => progressFor && (this.task !== progressFor || reply.calls.length > 0);
+    if (invalidProgress()) return;
     // Now and then the model asks for a tool that does not exist.
     if (
       !this.ended &&
@@ -2508,10 +2513,12 @@ export class Call {
           "You have not looked anything up for these words, so never say that you found nothing. Use look_up now with your best guess of the name they mean, or ask one short question.",
         ),
       ]);
-    if (!this.ended && !signal.aborted && !reply.calls[0] && reply.text && this.wrongTongue(reply.text))
+    if (!this.ended && !signal.aborted && !reply.calls[0] && reply.text && this.wrongTongue(reply.text)) {
       reply = await plan([
         note(`They speak ${this.language.english} now. Say that in ${this.language.english} and in nothing else.`),
       ]);
+      if (invalidProgress()) return;
+    }
     // Nothing is told from memory. Only what was looked up counts, and only for what it was looked up for.
     const recalled = async () =>
       !this.ended &&
@@ -2547,7 +2554,7 @@ export class Call {
       if (!reply.calls[0] && !reply.text)
         return this.respond("I have to look that up. Please say the whole question once more.");
     }
-    if (this.ended || signal.aborted) return;
+    if (this.ended || signal.aborted || invalidProgress()) return;
     // Only an active offer can consume a bare amount. Build the final watch
     // from the proven item and parsed number, never free-form tool text.
     const call = reply.calls[0];

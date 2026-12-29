@@ -548,13 +548,12 @@ export function dashboard(send, language) {
     history = false;
     render();
   };
-  const plainDemo = $("demo-detail").textContent;
   let trainDemo = false;
   function sample(train) {
     trainDemo = train;
     $("demo-detail").textContent = train
       ? "Free Telugu demo · Answer here for the saved Godavari Express time. Keep this tab open."
-      : plainDemo;
+      : "Free browser demo · No phone number or microphone needed";
   }
   sample(new URLSearchParams(location.search).get("sample") === "train");
   $("test-ring").onclick = () => {

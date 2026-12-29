@@ -51,6 +51,7 @@ const messages = {
     "Nothing scheduled.",
     "Trunk Call demo. Our December twenty-fifth sample shows the Godavari Express leaving Visakhapatnam at five twenty PM. Recheck before travelling. Say received to acknowledge.",
     "Thank you. Check the receipt after you hang up.",
+    "I cannot schedule a phone demo here. You can try the free browser reminder.",
   ],
   te: [
     "రైలు సమయం నమూనాగా చెప్పడానికి ఒక నిమిషం తర్వాత ఇదే నంబరుకు ఒక్కసారి కాల్ చేయనా? అవును లేదా కాదు అనండి.",
@@ -58,6 +59,7 @@ const messages = {
     "కాల్ ఏర్పాటు చేయలేదు.",
     "ట్రంక్ కాల్ డెమో. డిసెంబర్ ఇరవై ఐదు నాటి నమూనా ప్రకారం గోదావరి ఎక్స్‌ప్రెస్ విశాఖపట్నం నుంచి సాయంత్రం ఐదు గంటల ఇరవై నిమిషాలకు బయలుదేరుతుంది. ప్రయాణానికి ముందు సమయం మళ్లీ చూసుకోండి. అందింది అని చెప్పండి.",
     "ధన్యవాదాలు. కాల్ ముగిసిన తర్వాత రసీదు చూడండి.",
+    "ఇప్పుడు ఫోన్ డెమో ఏర్పాటు చేయలేను. బ్రౌజర్‌లో ఉచిత రిమైండర్ ప్రయత్నించండి.",
   ],
   hi: [
     "ट्रेन के समय का उदाहरण सुनाने के लिए एक मिनट बाद इसी नंबर पर एक बार कॉल करूँ? हाँ या ना कहें।",
@@ -65,6 +67,7 @@ const messages = {
     "कॉल तय नहीं हुई।",
     "ट्रंक कॉल डेमो। पच्चीस दिसंबर के उदाहरण में गोदावरी एक्सप्रेस विशाखापट्टनम से शाम पाँच बजकर बीस मिनट पर चलती है। यात्रा से पहले समय फिर जाँचें। मिल गया कहें।",
     "धन्यवाद। कॉल के बाद रसीद देखें।",
+    "अभी फ़ोन डेमो तय नहीं कर सकता। आप ब्राउज़र में मुफ़्त रिमाइंडर आज़मा सकते हैं।",
   ],
 } as const;
 export const demoWords = (lang: string) => (lang === "te" ? messages.te : lang === "hi" ? messages.hi : messages.en);
@@ -156,8 +159,12 @@ export class HandsetTrials {
     if (this.started.size >= 2000) this.started.delete(this.started.keys().next().value!);
     this.started.set(id, this.now() + 30 * minute);
     const end = (say: string): PhoneReply => ({ say, status: "ended" });
-    if (!caller || !available || (t && t.caller !== caller))
-      return end("I cannot schedule a phone demo here. You can try the free browser reminder.");
+    if (!caller || (t && t.caller !== caller)) return end(phrases[5]);
+    if (!available) {
+      // If capacity changed between the offer and consent, a retried yes must not revive the offer.
+      if (t && t.steps.at(-1)?.state === "confirm") this.mark(t, "unavailable");
+      return end(phrases[5]);
+    }
     if (!t) {
       if (
         this.trials.size >= 200 ||

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 272" fill="none">
+<title>The evening train across the valley</title>
+<defs>
+  <linearGradient id="sky" x2=".15" y2="1"><stop stop-color="#384db0"/><stop offset=".85" stop-color="#fca394"/></linearGradient>
+  <linearGradient id="metal" x2=".65" y2="1"><stop stop-color="#526cb7"/><stop offset=".6" stop-color="#172e62"/><stop offset="1" stop-color="#081736"/></linearGradient>
+</defs>
+<path fill="url(#sky)" d="M0 0h480v272H0z"/>
+<circle cx="120" cy="114" r="59" fill="#ffe2ad"/>
+<path fill="#ffdaac" opacity=".57" d="M36 82q54-5 65 0h-65m102 14q49-6 90 0h-90m-76 31q46-5 98 0H62"/>
+<path fill="#ba7188" d="M-20 119Q24 109 74 144T200 143T301 138T500 114V240H0"/>
+<path fill="#624b8f" d="M0 142L101 174L198 140L231 156L340 132L480 142V240H0"/>
+<path fill="#313471" d="M0 179Q80 141 177 182T416 142L480 152V231H0"/>
+<path fill="#152650" d="m0 210 480-59v121H0z"/>
+<g fill="#e3a498"><path d="m0 208 480-61v3L0 210zM0 225l480-40v3L0 227z"/></g>
+<g stroke="#101d41" stroke-width="2"><path d="M217 157V72m-14 11h27m-20 8h12M61 193v-64m-9 7h19M0 144Q240 85 480-1M0 154Q200 100 480 46"/></g>
+<g transform="translate(10 185) skewY(-9)" fill="#25418c">
+  <path d="M0 0h291v20H0z" fill="#101d41"/>
+  <path d="m0 0 289-42v59H0z"/>
+  <path d="m0 0 289-42v4L0 1zm0 13 289-11v5L0 15z" fill="#ef885a"/>
+  <path d="M5 5 284-28V-4L5 11Z" fill="#ffdb97"/>
+  <path stroke="#132e62" stroke-width="4" d="M14 2v11m9-11v11M35 1v11M49 0v11M65-2v13M83-5v16M100-6v16m19-20V9M141-13V9m25-25V7m23-26V6m29-27V4m32-31V3"/>
+  <path stroke="#101d41" stroke-width="6" d="M41-5v23m46-29v29m63-40v42m74-51v49"/>
+</g>
+<path fill="url(#metal)" d="m277 104 36-25h82l27 65-5 39-98 9-42-5z"/>
+<path fill="#3464cb" d="M319 87h73l18 44-94 6z"/>
+<path fill="#152443" d="M323 91h68l13 36-84 4z"/>
+<path stroke="#7296ba" stroke-width="3" d="m360 90 4 41"/>
+<path fill="#f78b55" d="M280 147h35l105-5v13l-102 6-38-4z"/>
+<path fill="#ffe3a6" d="m284 112 18-14-4 33-14 5z"/>
+<g fill="#ffebae"><circle cx="330" cy="152" r="7"/><circle cx="399" cy="149" r="7"/></g>
+<g fill="#fffbcf" opacity=".2"><circle cx="331" cy="152" r="18"/><circle cx="399" cy="149" r="18"/></g>
+<path fill="#101d41" d="m0 240 480-37v69H0z"/>
+<path stroke="#7083c0" stroke-width="2" d="m215 272 265-50m-91 50 91-26"/>
+<path stroke="#1f2b65" stroke-width="2" d="M61 52q4-3 8 2 4-6 9-4m29-15q4-3 8 1 5-5 9-3m-46 38q4-2 7 1 3-4 8-4"/>
+</svg>

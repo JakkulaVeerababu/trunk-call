@@ -103,6 +103,7 @@ export interface Task {
   /** Reads the answer from the text of the start page with plain code. Null leaves it to the model. */
   read?: (
     text: string,
+    url?: string,
   ) => { answer: string; quotes: string[] /** How the answer was chosen, for the proof check. */; why?: string } | null;
   /** Nobody watches this lookup, so pages need no pictures. */
   light?: boolean;
@@ -690,7 +691,7 @@ export async function runTask(
         ? timetableAnswer(departure, text, url)
         : task.siteId === "villageweather" && !task.goal.includes("No place is called")
           ? forecastAnswer(task.goal, text, undefined, task.village)
-          : (task.read?.(text) ?? null);
+          : (task.read?.(text, url) ?? null);
       if (task.asides?.().length) given = null;
       let wrong = "";
       for (let turn = 0; turn < 2; turn += 1) {

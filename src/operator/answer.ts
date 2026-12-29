@@ -11,7 +11,7 @@ import {
 import { BETWEEN_READING, betweenAnswer, betweenPage } from "./between.ts";
 import { findArticle } from "./encyclopedia.ts";
 import { forecastPage } from "./forecast.ts";
-import { asksForHospital, hospitalAnswer, hospitalPage, placeOnMap, townCalled } from "./hospitals.ts";
+import { asksForHospital, hospitalAnswer, hospitalPage, islandDirectory, placeOnMap, townCalled } from "./hospitals.ts";
 import { distance, englishLetters } from "./letters.ts";
 import { marketDistrict } from "./market-data.ts";
 import {
@@ -551,6 +551,10 @@ export async function prepare(task: Task, deps: AnswerDeps, signal?: AbortSignal
     }
     const page = await deps.findHospital(town ?? listed, task.goal, undefined, signal).catch(() => null);
     signal?.throwIfAborted();
+    if (!page || page.publicUnverified) {
+      const directory = islandDirectory(town ?? listed, task.goal);
+      if (directory) return { ...ready, siteId: "places", ...directory };
+    }
     // A town's name on a hospital does not identify its operator. Prefer
     // a public directory before offering a map entry with that limitation.
     if (page?.publicUnverified) {

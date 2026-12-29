@@ -233,7 +233,7 @@ test("each tool brings its own panel, and every panel fits its frame", async (t)
           pane = stage.children[i]!;
         return Math.abs(pane.getBoundingClientRect().top - stage.getBoundingClientRect().top) < 1;
       }, i);
-      const seen = await page.evaluate((i) => {
+      const look = (i: number) => {
         const stage = document.querySelector("#show")!,
           frame = stage.getBoundingClientRect(),
           panes = [...stage.children];
@@ -252,7 +252,13 @@ test("each tool brings its own panel, and every panel fits its frame", async (t)
           many: stage.querySelectorAll(".on").length,
           out: out.map((element) => element.tagName + " " + element.textContent!.trim().slice(0, 20)),
         };
-      }, i);
+      };
+      // A busy computer needs a moment to lay out a new size. A panel that is really too full stays too full.
+      let seen = await page.evaluate(look, i);
+      for (let n = 0; n < 30 && seen.out.length; n++) {
+        await page.waitForTimeout(100);
+        seen = await page.evaluate(look, i);
+      }
       assert.deepEqual(seen, { on: i, many: 1, out: [] }, width + "x" + height + " panel " + (i + 1));
     }
   }

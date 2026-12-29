@@ -1,3 +1,5 @@
+import { layer, lightSweep } from "./sweep.js";
+
 // Hindi and Marathi share Devanagari. Only use letters in our local font subsets.
 const scripts = [
   "हनदमरठअक",
@@ -26,22 +28,30 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 /** Two sound waves composed of the scripts in the language picker. The waves
  * are painted once per size, leaving the centre free for the headline. */
 export async function signalSky(canvas) {
-  const pen = canvas.getContext("2d");
-  if (!pen) return;
+  const target = canvas.getContext("2d");
+  if (!target) return;
+  const shine = lightSweep(canvas);
   await ready();
   new ResizeObserver(() => {
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
     if (!w || !h) return;
-    const scale = Math.min(2, devicePixelRatio);
+    const scale = Math.min(1.5, devicePixelRatio);
     canvas.width = Math.round(w * scale);
     canvas.height = Math.round(h * scale);
-    pen.scale(scale, scale);
-    pen.textAlign = "center";
-    pen.textBaseline = "middle";
-    const side = Math.min(w * 0.36, Math.max(w * 0.15, (w - 460) / 2));
-    const height = Math.min(h * 0.2, side * 0.23);
-    pen.font = '500 12px "Anek Names", "DM Sans", sans-serif';
+    const view = layer(canvas.width, canvas.height),
+      lit = layer(canvas.width, canvas.height),
+      pen = view.getContext("2d"),
+      light = lit.getContext("2d");
+    const side = Math.min(w * 0.36, Math.max(w * 0.21, (w - 420) / 2));
+    const height = Math.min(h * 0.2, side * 0.35);
+    const step = w < 700 ? 11 : 15;
+    for (const brush of [pen, light]) {
+      brush.scale(scale, scale);
+      brush.textAlign = "center";
+      brush.textBaseline = "middle";
+      brush.font = `500 ${step * 0.78}px "Anek Names", "DM Sans", sans-serif`;
+    }
     for (const direction of [-1, 1]) {
       const wave = (u) => h * 0.6 + height * (0.61 * Math.sin(6.5 * u + direction) - 0.3 * Math.sin(10 * u));
       const x = (u) => (direction === 1 ? u * side : w - u * side);
@@ -51,28 +61,46 @@ export async function signalSky(canvas) {
       fade.addColorStop(1, "#b6e3ff00");
       pen.strokeStyle = fade;
       pen.lineWidth = 0.8;
+      const filament = light.createLinearGradient(x(0), 0, x(1), 0);
+      filament.addColorStop(0, "#55daffb0");
+      filament.addColorStop(0.35, "#edffff");
+      filament.addColorStop(0.84, "#429fff40");
+      filament.addColorStop(1, "#438aff00");
+      light.strokeStyle = filament;
+      light.shadowColor = "#2fceff";
       for (let i = -4; i <= 4; i++) {
-        pen.beginPath();
+        const path = new Path2D();
         pen.globalAlpha = 0.86 - Math.abs(i) * 0.14;
         for (let p = 0; p <= 160; p++) {
           const u = p / 160;
-          pen.lineTo(x(u), wave(u) + height * 0.15 * i * Math.cos(5 * u + direction));
+          path.lineTo(x(u), wave(u) + height * 0.15 * i * Math.cos(5 * u + direction));
         }
-        pen.stroke();
+        pen.stroke(path);
+        light.globalAlpha = i === 0 ? 1 : 0.68 - Math.abs(i) * 0.11;
+        light.lineWidth = i === 0 ? 1.6 : 0.85;
+        light.shadowBlur = (i === 0 ? 12 : 5) * scale;
+        light.stroke(path);
       }
+      light.shadowBlur = 0;
       pen.fillStyle = "#b4dfff";
-      for (let c = 0; c < side / 18; c++) {
-        const u = (c * 18 + 8) / side;
+      for (let c = 0; (c + 0.5) * step < side; c++) {
+        const u = ((c + 0.5) * step) / side;
         for (let r = -11; r <= 11; r++) {
-          const y = h * 0.6 + 18 * r;
+          const y = h * 0.6 + step * r;
           const gap = Math.abs(y - wave(u)) / height;
           const ink = Math.exp(-gap * gap * 1.4) * 0.44 + 0.085;
-          pen.globalAlpha = ink * (1 - u * u) ** 2 * Math.max(0, 1 - (r / 11) ** 2);
+          const opacity = (1 - u * u) ** 2 * Math.max(0, 1 - (r / 11) ** 2);
+          pen.globalAlpha = ink * opacity;
           const index = ((r + 11) * 13 + c * 3 + c * c + 19 * direction + 25) % ALPHABET.length;
           pen.fillText(ALPHABET[index], x(u), y);
+          light.fillStyle = index % 3 ? "#88eaff" : "#ffffff";
+          light.globalAlpha = opacity * (0.36 + 0.64 * Math.exp(-gap * gap * 0.45));
+          light.fillText(ALPHABET[index], x(u), y);
         }
       }
     }
+    target.drawImage(view, 0, 0);
+    shine({ view, lit, count: w < 700 ? 4 : 3 }, target);
   }).observe(canvas);
 }
 

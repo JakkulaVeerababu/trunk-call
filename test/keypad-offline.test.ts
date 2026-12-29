@@ -84,6 +84,47 @@ test("the phone keeps its eleven keys when the server is away or sends no langua
   }
 });
 
+test("a static preview can play a dated example in all eleven languages without a live call", async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH || undefined });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ serviceWorkers: "block", viewport: { width: 320, height: 700 } });
+  page.setDefaultTimeout(6000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.routeWebSocket("**/*", (socket) => {
+    errors.push("Unexpected connection");
+    void socket.close();
+  });
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (route.request().method() !== "GET" || url.origin !== origin) {
+      errors.push("Unexpected request to " + url.pathname);
+      return route.abort();
+    }
+    const path = fileURLToPath(new URL("../public" + url.pathname, import.meta.url));
+    return existsSync(path) ? route.fulfill({ path }) : route.fulfill({ status: 404 });
+  });
+  await page.goto(origin + "/keypad.html#draft=Test");
+  await page.locator("#sample-open").waitFor();
+  assert.match(await page.innerText("#lcd-text"), /Live service unavailable/);
+  for (const { id, english } of LANGUAGES) {
+    await page.locator('#pad [data-id="' + id + '"]').click();
+    assert.ok((await page.innerText("#sample-open")).includes(english));
+    await page.click("#sample-open");
+    await page.locator("#sample-source:not(:empty)").waitFor();
+    assert.match(await page.innerText("#sample-date"), /For practice only/);
+    assert.equal(await page.getAttribute("#sample-question", "lang"), id === "od" ? "or" : id);
+    assert.ok(await page.innerText("#sample-answer"));
+    assert.equal(await page.getAttribute("#sample-player", "src"), "/samples/" + id + ".mp3");
+    await page.waitForFunction(() => (document.querySelector("audio")?.currentTime ?? 0) > 0);
+    await page.keyboard.press("Escape");
+    await page.locator("#sample-player[src]").waitFor({ state: "detached" });
+    assert.ok(await page.isDisabled("#call"));
+    assert.equal(await page.inputValue("#say"), "Test");
+  }
+  assert.deepEqual(errors, []);
+});
+
 test("retrying keypad settings keeps the draft, opens one standby line and never places a call", async (t) => {
   const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH || undefined });
   t.after(() => browser.close());
@@ -152,6 +193,7 @@ test("retrying keypad settings keeps the draft, opens one standby line and never
     assert.equal(await page.textContent("#lcd-language"), "Tamil");
     assert.equal(await page.inputValue("#say"), "My unsent draft");
     assert.ok(await page.isHidden("#retry-info"));
+    assert.equal(await page.isVisible("#sample-open"), paused);
     assert.equal(await page.isDisabled("#letter-open"), guest || paused);
     assert.equal(await page.isDisabled("#typing button"), guest || paused);
     assert.match((await page.textContent("#sites")) ?? "", /Example/);

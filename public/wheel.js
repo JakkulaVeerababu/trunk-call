@@ -1,42 +1,106 @@
-// Eleven calls on a wheel. Turn it by dragging, with the two keys, or with the arrows on a keyboard.
+// There is one recording and one interactive card per language, even across the seam.
 export function turnWheel(wheel, { back, next, turned, caption, preview }) {
   const list = wheel.querySelector("ul");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let cards = [],
     front = 0,
-    angle = 0,
+    phase = 0,
+    position = 0,
+    settle = null,
     drag = null,
     visible = false,
     playing = false,
     paused = false,
     pointerFocus = null,
-    progress,
-    timer = 0;
+    last = 0,
+    frame = 0,
+    narrow = false;
   back.disabled = next.disabled = true;
   const mod = (i) => ((i % cards.length) + cards.length) % cards.length;
-  function cancel() {
-    clearTimeout(timer);
-    progress?.cancel();
+
+  function show(index) {
+    if (index !== front && cards[front]?.classList.contains("open-call")) {
+      cards[front].classList.remove("open-call");
+      cards[front].querySelector(".ask")?.setAttribute("aria-expanded", "false");
+    }
+    front = index;
+    for (const [i, card] of cards.entries()) {
+      const away = Math.min(mod(i - front), mod(front - i));
+      card.classList.toggle("front", away === 0);
+      card.classList.toggle("gone", away > 3);
+      card.inert = away !== 0;
+    }
   }
-  // Leave keyboard focus in place. A mouse click can also leave a button focused,
-  // but it shouldn't freeze the whole gallery after a recording finishes.
-  function canAdvance() {
-    const focused = document.activeElement;
-    if (wheel.contains(focused) && (focused !== pointerFocus || focused.matches(":focus-visible"))) return false;
-    return !paused && !reduced.matches && visible && !document.hidden && !drag && !playing && cards.length > 1;
+
+  function draw(value) {
+    position = value;
+    list.style.setProperty("--angle", (-position * 360) / cards.length + "deg");
   }
+
+  function lay() {
+    if (!cards.length) return;
+    const step = 360 / cards.length,
+      wide = cards[0].offsetWidth,
+      gap = wide > 580 ? 28 : 14,
+      far = cards.length > 2 ? (wide + gap) / (2 * Math.tan(((step / 2) * Math.PI) / 180)) : 0;
+    narrow = wheel.clientWidth < wide * 1.65;
+    list.style.setProperty("--far", far.toFixed(1) + "px");
+    for (const [i, card] of cards.entries()) card.style.setProperty("--turn", i * step + "deg");
+  }
+
+  // A shared angle moves the entire ring. Changing the active recording only updates
+  // the label and focus targets. It never changes the language chosen for a call.
+  function advance() {
+    const now = performance.now();
+    const elapsed = Math.max(0, now - last);
+    last = now;
+    if (settle) {
+      const part = Math.min(1, (now - settle.start) / 480);
+      draw(phase + (settle.from - phase) * (1 - part) ** 3);
+      if (part >= 1) {
+        settle = null;
+        schedule();
+        return;
+      }
+    } else {
+      const reading = cards[front].classList.contains("open-call");
+      phase += elapsed / (reading ? 18500 : 8000);
+      // On small screens slow down around the centre for readability. The slope
+      // stays positive, so there are no parked cards or jumps at either end.
+      const bend = reading || narrow ? 0.89 : 0.42;
+      const tau = 2 * Math.PI;
+      draw(phase - (bend * Math.sin(tau * phase)) / tau);
+      const nearest = mod(Math.round(position));
+      if (nearest !== front) {
+        show(nearest);
+        preview(front);
+      }
+    }
+    frame = requestAnimationFrame(advance);
+  }
+
   function schedule() {
-    cancel();
-    if (!preview || !canAdvance()) return;
-    const duration = cards[front].classList.contains("open-call") ? 11000 : 4600;
-    progress = caption.animate({ backgroundSize: ["0% 2px", "100% 2px"] }, duration);
-    timer = setTimeout(() => {
-      if (!canAdvance()) return;
-      // Advance right to left, including the final wrap. A preview never changes the caller's language.
-      go(front + 1, false);
-      preview(front);
-    }, duration);
+    cancelAnimationFrame(frame);
+    if (!cards.length || drag) return;
+    if (reduced.matches || !visible || document.hidden) {
+      if (settle) draw(phase);
+      settle = null;
+      return;
+    }
+    const focus = document.activeElement;
+    const keyboard = wheel.contains(focus) && (focus !== pointerFocus || focus.matches(":focus-visible"));
+    if (!settle && (keyboard || paused || playing || !preview || cards.length < 2)) return;
+    last = performance.now();
+    frame = requestAnimationFrame(advance);
   }
+
+  function center(index) {
+    // Keep the angle unwrapped, taking the closest copy of the requested card.
+    phase = index + cards.length * Math.round((position - index) / cards.length);
+    settle = position === phase ? null : { from: position, start: performance.now() };
+    schedule();
+  }
+
   function sync() {
     if (!caption) return;
     caption.hidden = !cards.length;
@@ -45,149 +109,114 @@ export function turnWheel(wheel, { back, next, turned, caption, preview }) {
     caption.dataset.running = String(running);
     caption.title = caption.disabled ? "" : running ? "Pause rotation" : "Start rotation";
     caption.setAttribute("aria-live", running ? "off" : "polite");
-    schedule();
+    if (!running && cards.length) center(front);
+    else schedule();
   }
   if (caption && preview) {
-    // The language label doubles as the motion control. No extra play symbol beside the audio player.
     caption.onclick = () => {
       paused = !paused;
       sync();
     };
     reduced.addEventListener("change", sync);
     document.addEventListener("visibilitychange", schedule);
-    wheel.addEventListener("focusin", schedule);
+    wheel.addEventListener("focusin", (event) => {
+      if (event.target !== pointerFocus && cards.length) center(front);
+    });
     wheel.addEventListener("focusout", (event) => {
       if (event.target === pointerFocus) pointerFocus = null;
       queueMicrotask(schedule);
     });
-    wheel.addEventListener("keydown", () => {
-      pointerFocus = null;
-      cancel();
-    });
-    wheel.addEventListener("scroll", schedule, true);
     new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       schedule();
     }).observe(wheel);
   }
-  function lay() {
-    if (!cards.length) return;
-    // Place the ring before allowing a transition. Otherwise all 11 cards
-    // briefly fly out from the same point at first paint or on resize.
-    list.classList.add("placing");
-    const step = 360 / cards.length,
-      wide = cards[0].offsetWidth,
-      gap = wide > 580 ? 22 : 12,
-      far = cards.length > 2 ? (wide + gap) / (2 * Math.tan(((step / 2) * Math.PI) / 180)) : 0;
-    list.style.setProperty("--far", far.toFixed(1) + "px");
-    for (const [i, card] of cards.entries()) card.style.setProperty("--turn", (i * step).toFixed(3) + "deg");
-    show();
-    list.getBoundingClientRect();
-    list.classList.remove("placing");
-  }
-  function show() {
-    list.style.setProperty("--angle", (-angle).toFixed(3) + "deg");
-    for (const [i, card] of cards.entries()) {
-      const away = Math.min(mod(i - front), mod(front - i));
-      card.classList.toggle("front", away === 0);
-      card.classList.toggle("near", away === 1);
-      card.classList.toggle("gone", away > 2);
-      card.inert = away !== 0;
-    }
-  }
+
   function go(index, tell = true) {
     if (!cards.length || !Number.isInteger(index)) return;
-    // Always the short way round, so the last card is the neighbour of the first.
-    let move = mod(index) - front;
-    if (move > cards.length / 2) move -= cards.length;
-    if (move < -cards.length / 2) move += cards.length;
-    if (move && cards[front].classList.contains("open-call")) {
-      cards[front].classList.remove("open-call");
-      cards[front].querySelector(".ask")?.setAttribute("aria-expanded", "false");
-    }
-    front = mod(index);
-    angle = Math.round(angle / (360 / cards.length) + move) * (360 / cards.length);
-    show();
+    show(mod(index));
+    center(front);
     if (tell) turned(front);
-    schedule();
   }
   back.onclick = () => go(front - 1);
   next.onclick = () => go(front + 1);
   wheel.addEventListener("keydown", (event) => {
+    pointerFocus = null;
     const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (!move || cards.length < 2) return;
+    if (!move || cards.length < 2) return schedule();
     event.preventDefault();
     go(front + move);
     cards[front].querySelector("button")?.focus({ preventScroll: true });
   });
+
   wheel.addEventListener("pointerdown", (event) => {
     if (event.button || drag || cards.length < 2) return;
     const width = cards[0].offsetWidth;
     if (width) {
-      cancel();
+      cancelAnimationFrame(frame);
       pointerFocus = event.target.closest("button, a, .reply");
-      drag = { x: event.clientX, moved: 0, id: event.pointerId, width };
+      drag = { x: event.clientX, start: position, id: event.pointerId, width };
     }
   });
   wheel.addEventListener("pointermove", (event) => {
     if (drag?.id !== event.pointerId) return;
-    drag.moved = event.clientX - drag.x;
-    if (Math.abs(drag.moved) < 8) return;
+    const moved = event.clientX - drag.x;
     if (!drag.on) {
+      if (Math.abs(moved) < 8) return;
       drag.on = true;
       wheel.setPointerCapture(drag.id);
       wheel.classList.add("held");
     }
-    const step = 360 / cards.length;
-    list.style.setProperty("--angle", (-angle + (drag.moved / drag.width) * step).toFixed(3) + "deg");
+    draw(drag.start - moved / drag.width);
   });
   const drop = (event) => {
     if (drag?.id !== event.pointerId) return;
-    const { moved, on, width } = drag;
+    const { x, on, width } = drag;
     drag = null;
-    schedule();
-    if (!on) return;
+    if (!on) return schedule();
     wheel.classList.remove("held");
-    if (event.type !== "pointerup") return show();
+    if (event.type !== "pointerup") return center(front);
+    const moved = event.clientX - x;
     const steps = Math.round(-moved / width + (Math.abs(moved) > 60 ? -Math.sign(moved) * 0.4 : 0));
     go(front + steps);
-    // The press that ends a drag must not play a call.
+    // A release after a drag must not play a sample.
     const quiet = (event) => event.stopPropagation();
-    addEventListener("click", quiet, { capture: true });
-    setTimeout(() => removeEventListener("click", quiet, { capture: true }), 60);
+    wheel.addEventListener("click", quiet, { capture: true });
+    setTimeout(() => wheel.removeEventListener("click", quiet, { capture: true }), 60);
   };
   wheel.addEventListener("pointerup", drop);
   wheel.addEventListener("pointercancel", drop);
   wheel.addEventListener("lostpointercapture", drop);
-  // A press can leave the wheel before crossing the drag threshold.
   wheel.addEventListener("pointerleave", (event) => {
     if (!drag?.on) drop(event);
   });
-  // A neighbour can be pressed to bring it to the front.
   wheel.addEventListener("click", (event) => {
     if (cards.length < 2 || event.target.closest("li.front")) return;
-    const box = wheel.getBoundingClientRect(),
-      side = event.clientX - box.left - box.width / 2;
-    if (Math.abs(side) > cards[0].offsetWidth / 2) go(front + Math.sign(side));
+    const box = cards[front].getBoundingClientRect();
+    if (event.clientX < box.left) go(front - 1);
+    if (event.clientX > box.right) go(front + 1);
   });
   new ResizeObserver(lay).observe(wheel);
   return {
     fill(rows, first = 0) {
-      // A new sample list can arrive in the middle of a gesture.
       if (drag && wheel.hasPointerCapture(drag.id)) wheel.releasePointerCapture(drag.id);
-      drag = null;
+      drag = settle = null;
       wheel.classList.remove("held");
       back.disabled = next.disabled = rows.length < 2;
       cards = rows;
-      front = Number.isInteger(first) && rows[first] ? first : 0;
-      angle = rows.length ? (front * 360) / rows.length : 0;
       list.replaceChildren(...rows);
-      lay();
+      show(Number.isInteger(first) && rows[first] ? first : 0);
+      if (rows.length) {
+        phase = front;
+        draw(phase);
+        lay();
+      }
       sync();
     },
     playback(active) {
       playing = active;
-      schedule();
+      if (active && cards.length) center(front);
+      else schedule();
     },
     go,
   };

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
+import { after, before, type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { type Browser, chromium } from "playwright";
+import { type Browser, chromium, type Page } from "playwright";
 import { LANGUAGES } from "../src/config.ts";
 
 const origin = "http://localhost:8883";
@@ -173,6 +173,75 @@ test("the name, the last banner and the departure board look out on the same val
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test("the opening waves and bridge light up while the middle of the headline stays clear", async (t) => {
+  const { page, errors } = await home();
+  // Read the bridge itself so the separate moving train cannot satisfy the motion check.
+  const sample = () =>
+    page.evaluate(() => {
+      const sky = document.querySelector<HTMLCanvasElement>("#signal-sky")!;
+      const bridge = document.querySelector<HTMLCanvasElement>("#scene .view.dark .bridge")!;
+      const middle = sky.getContext("2d")!.getImageData(sky.width * 0.45, 0, sky.width * 0.1, sky.height).data;
+      for (let i = 3; i < middle.length; i += 4) if (middle[i]) throw Error("Light behind the headline");
+      return [sky, bridge].map((canvas) => {
+        const { width, height } = canvas;
+        const pixels = canvas.getContext("2d")!.getImageData(0, height * 0.55, width, height * 0.17).data;
+        let sum = 0;
+        for (let i = 0; i < pixels.length; i += 4) sum += pixels[i + 1]! * pixels[i + 3]! * (i + 1);
+        return sum;
+      });
+    });
+  await checkLightMotion(t, page, sample);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("the light travels through both letter fields and their reflections, and respects reduced motion", async (t) => {
+  const { page, errors } = await home({ width: 1440 });
+  await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
+  for (const id of ["glyphs", "wordmark"]) await page.locator("#" + id + ".lit").waitFor();
+  // Read thin slices well above and below the moving train. A train alone
+  // must not pass the check for light in the sky or the water.
+  const sample = () =>
+    page.evaluate(() =>
+      ["glyphs", "wordmark"].flatMap((id) => {
+        const c = document.getElementById(id) as HTMLCanvasElement;
+        return [0.27, 0.86].map((part) => {
+          const pixels = c.getContext("2d")!.getImageData(0, c.height * part, c.width, 8).data;
+          let sum = 0;
+          for (let i = 0; i < pixels.length; i += 4) sum += pixels[i + 1]! * (i + 1);
+          return sum;
+        });
+      }),
+    );
+  await checkLightMotion(t, page, sample);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+async function checkLightMotion(t: TestContext, page: Page, sample: () => Promise<number[]>) {
+  const before = await t.waitFor(async () => {
+    const values = await sample();
+    assert.ok(values.every((light) => light > 0));
+    return values;
+  });
+  await t.waitFor(
+    async () => {
+      const after = await sample();
+      assert.ok(
+        before.every((light, i) => after[i] !== light),
+        JSON.stringify({ before, after }),
+      );
+    },
+    { timeout: 5000 },
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const still = await sample();
+  assert.ok(still.every((light) => light > 0));
+  await page.waitForTimeout(220);
+  assert.deepEqual(await sample(), still);
+}
 
 test("nothing is cut off between a very small window and a wide screen", async () => {
   const { page, errors } = await home({ calm: true });

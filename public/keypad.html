@@ -42,16 +42,38 @@
 
 <main class="desk">
   <section class="phone" aria-label="Phone" id="phone">
-    <div class="speaker" aria-hidden="true"><span></span></div>
     <div class="lcd">
       <div class="lcd-top"><span id="lcd-state" role="status">Connecting</span><span id="lcd-language"></span><span id="lcd-time">00:00</span></div>
       <p id="lcd-text" aria-live="polite" tabindex="0">Choose your language while we connect.</p>
       <button id="retry-info" type="button" hidden>Retry now</button>
+      <svg class="air" viewBox="0 0 360 60" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <path id="airline" d="M-10 32C55 0 64 54 121 32S196 9 239 31S328 51 370 8"/>
+          <linearGradient id="glint">
+            <stop stop-color="#75a5ff" stop-opacity="0"/>
+            <stop offset=".55" stop-color="#baf7ff"/>
+            <stop offset="1" stop-color="#77acff" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <g stroke="#bbf9ff" stroke-width=".75" fill="none" opacity=".44">
+          <use href="#airline" y="-5"/><use href="#airline" y="6"/>
+          <use href="#airline" y="11"/><use href="#airline" y="16"/>
+          <use href="#airline" y="21"/><use href="#airline" y="26"/>
+          <use href="#airline" transform="translate(360 60) rotate(180)"/>
+          <use href="#airline" transform="translate(360 65) rotate(180)"/>
+        </g>
+        <use href="#airline" fill="none" stroke="url(#glint)" stroke-width="1.6"/>
+        <use class="spark" href="#airline" fill="none" stroke="#f7fdff" stroke-linecap="round" stroke-width="2.5" stroke-dasharray="6 434"/>
+      </svg>
       <canvas id="level" width="260" height="26" aria-hidden="true"></canvas>
     </div>
     <div class="keys">
       <button id="call" class="key call" type="button" disabled>Call</button>
       <button id="end" class="key end" type="button" disabled>End</button>
+      <button type="button" id="sample-open" aria-haspopup="dialog" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v4m4-8v12m4-15v18m4-15v12m4-10v8m4-6v4"/></svg>
+        <span id="sample-label">Hear a saved question</span>
+      </button>
     </div>
     <div class="voice-tools" hidden id="voice-tools">
       <button id="mute" type="button">Use mic</button>
@@ -72,6 +94,7 @@
       <button type="button" id="allow-later">Call me back</button>
       <button type="button" id="deny-later">No callback</button>
     </div>
+    <div class="pad-title"><span>Choose a language</span><span># to type</span></div>
     <div class="pad names" id="pad" role="radiogroup" aria-label="Language"></div>
     <form id="typing" class="typing" hidden>
       <label for="say">Type a question or correction</label>
@@ -112,6 +135,7 @@
           <div id="picker">
             <div class="idle-title"><h2>Try asking</h2><span id="lang-now"></span></div>
             <p class="question-hint">Select a question to start a live call.</p>
+            <p class="draft-hint">Choose a question to edit a draft. Nothing is sent.</p>
             <ul id="asks"></ul>
           </div>
           <div class="tools">
@@ -272,11 +296,11 @@
     <ol id="log" role="log" aria-label="Conversation and checks" tabindex="0">
       <li class="empty">
         <svg viewBox="0 0 128 46" preserveAspectRatio="xMinYMid meet" aria-hidden="true"><path d="M1 23h20m5-5v10m7-17v24m7-30v36m7-22v8m7-16v24m7-19v14m7-27v40m7-31v22m7-12v2m7-14v26m7-20v14m7-10v6m6-3h18"/></svg>
-        <strong>One call, 11 languages</strong>
+        <strong id="guide-title">How to call</strong>
         <div class="how">
-          <span>Choose your language on the keypad.</span>
-          <span>Press Call to speak or # to type.</span>
-          <span>Read the answer and check its source.</span>
+          <span>Choose a language.</span>
+          <span id="guide-action">When connected, press Call to speak or # to type.</span>
+          <span id="guide-result">Follow the conversation and check the source.</span>
         </div>
       </li>
     </ol>
@@ -317,6 +341,15 @@
   </form>
 </dialog>
 
+<dialog id="sample-box" aria-labelledby="sample-title">
+  <div class="row"><h2 id="sample-title">Saved example</h2><button type="button" data-close>Close</button></div>
+  <p id="sample-date"></p>
+  <strong id="sample-question"></strong>
+  <audio id="sample-player" preload="none" controls aria-label="Saved question"></audio>
+  <p id="sample-error" role="status"></p>
+  <p id="sample-answer"></p>
+  <small id="sample-source"></small>
+</dialog>
 <dialog id="letter-box" aria-labelledby="letter-title">
   <div class="row"><h2 id="letter-title">Read my letter</h2><button type="button" data-close>Close</button></div>
   <p>Upload a JPG, PNG or PDF up to 10 MB. Sarvam Document AI extracts the text. The app keeps the processed letter in memory for 15 minutes.</p>

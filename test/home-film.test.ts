@@ -84,6 +84,7 @@ test("swiping the voice cards does not start a call or play a recording", async 
   await page.mouse.move(72, rect.y + rect.height / 2, { steps: 8 });
   await page.mouse.up();
   assert.equal(await page.getAttribute(".voice-card[tabindex='0']:visible", "data-language"), "ta");
+  assert.equal(await page.locator(".voice-card[tabindex='0']").count(), 1);
   assert.equal(await page.getAttribute("#audio", "src"), null);
   assert.equal(await page.inputValue("#languages"), "te");
   assert.deepEqual(errors, []);
@@ -91,6 +92,7 @@ test("swiping the voice cards does not start a call or play a recording", async 
 
 test("the full language picker works without canvas and on a data saving connection", async (t) => {
   const { page, errors } = await home(t, { width: 320, light: true, webgl: false, saveData: true });
+  assert.equal(await page.innerText("#go-live"), "Try keypad");
   await page.selectOption("#languages", "ml");
   assert.equal(await page.getAttribute("#go-live", "href"), "/keypad.html?lang=ml");
   assert.equal(await page.locator("#languages option").count(), 11);
@@ -158,21 +160,29 @@ test("the sentence lights up as it is read and goes dark on the way back", async
   assert.deepEqual(errors, []);
 });
 
-test("a question lights its own line and names exactly the pages that can answer it", async (t) => {
+test("each topic pairs a question with its source names and domains", async (t) => {
   const { page, errors } = await home(t, { calm: true });
-  for (const [question, sites] of [
-    [/train/, ["etrain.info", "Indian Railways"]],
-    [/medicine/, ["Jan Aushadhi"]],
-    [/onion/, ["Mandi Bhav India", "Kerala market prices", "Consumer Affairs"]],
+  for (const [topic, question, sites] of [
+    ["Trains", /train/, ["etrain.info", "Indian Railways"]],
+    ["Medicines", /medicine/, ["Jan Aushadhi"]],
+    ["Crop prices", /onion/, ["Mandi Bhav India", "Kerala market prices", "Consumer Affairs"]],
+    ["Hospitals", /hospital/, ["OpenStreetMap"]],
+    ["Weather", /rain/, ["India Meteorological Department", "Yr weather"]],
+    ["PIN codes", /PIN code/, ["Postal PIN Code"]],
   ] as const) {
-    const button = page.locator(".routes button", { hasText: question });
+    const button = page.getByRole("button", { name: topic, exact: true });
     await button.click();
+    assert.match(await page.locator(".routes .now h3").innerText(), question);
     assert.equal(await button.getAttribute("aria-pressed"), "true");
     assert.equal(await page.locator(".routes .now").count(), 1);
     assert.deepEqual(await page.locator(".routes .now a").allInnerTexts(), sites);
   }
   assert.equal(await page.locator(".routes a").count(), 10);
-  for (const link of await page.locator(".routes a").all()) assert.match((await link.getAttribute("href"))!, /^https:/);
+  for (const link of await page.locator(".routes a").all()) {
+    const href = new URL((await link.getAttribute("href"))!);
+    assert.equal(href.protocol, "https:");
+    assert.equal(await link.getAttribute("data-domain"), href.hostname.replace(/^www\./, ""));
+  }
   assert.deepEqual(errors, []);
 });
 
@@ -288,7 +298,7 @@ test("automatic saved calls always travel left, including the wrap, with an acce
   const front = () => page.locator("#calls > .front").getAttribute("data-sample");
   const angle = () => page.locator("#calls").evaluate((list) => parseFloat(list.style.getPropertyValue("--angle")));
   await page.clock.install();
-  const tick = () => page.clock.fastForward(4800);
+  const tick = () => page.clock.fastForward(8000);
   await tick();
   assert.equal(await front(), "te", "offscreen gallery waits");
   await page.evaluate(() => document.querySelector("#wheel")!.scrollIntoView({ behavior: "instant", block: "center" }));
@@ -297,6 +307,17 @@ test("automatic saved calls always travel left, including the wrap, with an acce
   await tick();
   assert.equal(await front(), "te");
   await caption.click();
+  const sample = page.locator('[data-sample="te"]');
+  const rect = (await sample.boundingBox())!;
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  let x = rect.x;
+  // A sliding transition once every few seconds isn't continuous motion.
+  for (let i = 0; i < 8; i++) {
+    await page.clock.fastForward(250);
+    const left = (await sample.boundingBox())!.x;
+    assert.ok(left < x, "the visible card must keep moving to the left under a resting pointer");
+    x = left;
+  }
   const seen = new Set();
   for (let i = 0; i < 11; i++) {
     seen.add(await front());
@@ -324,14 +345,19 @@ test("automatic saved calls always travel left, including the wrap, with an acce
 
 test("the gallery resumes after a mouse listener stops the sample and reads the transcript", async (t) => {
   const { page, errors } = await home(t, {});
+  await page.clock.install();
   await page.evaluate(() => document.querySelector("#wheel")!.scrollIntoView({ behavior: "instant", block: "center" }));
   const sample = page.locator("#calls .front .ask");
-  await sample.click();
+  const box = (await sample.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.locator("#calls li.playing").waitFor();
-  await page.clock.install();
+  await page.clock.fastForward(600);
   await sample.click();
   await page.clock.fastForward(5000);
   assert.equal(await page.locator("#calls .front").getAttribute("data-sample"), "te");
+  const left = (await sample.boundingBox())!.x;
+  await page.clock.fastForward(400);
+  assert.ok((await sample.boundingBox())!.x < left, "the transcript should glide with the wheel");
   await page.clock.fastForward(6600);
   assert.equal(await page.locator("#calls .front").getAttribute("data-sample"), "ta");
   assert.deepEqual(errors, []);

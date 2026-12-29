@@ -137,6 +137,8 @@ test("every voice card shows the native question and context, including on a nar
         (c) =>
           c.scrollHeight <= c.clientHeight + 1 &&
           c.scrollWidth <= c.clientWidth + 1 &&
+          document.querySelector("#hear")!.getBoundingClientRect().left >= 0 &&
+          document.querySelector("#go-live")!.getBoundingClientRect().right <= innerWidth &&
           document.documentElement.scrollWidth <= innerWidth + 1,
       );
       assert.ok(fits, language + " at " + width);

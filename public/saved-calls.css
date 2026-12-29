@@ -1,22 +1,49 @@
 /* Saved calls. Only the front recording is interactive. */
 .asks {
-  padding: clamp(68px, 8vw, 112px) 0;
+  isolation: isolate;
+  position: relative;
+  padding: clamp(64px, 7vw, 104px) 0 clamp(68px, 6vw, 96px);
   overflow: clip;
-  background: radial-gradient(ellipse 64% 40% at 50% 64%, light-dark(#a8c6ff99, #173a9180), transparent);
+  background:
+    radial-gradient(
+      ellipse 62% 38% at 50% 82%,
+      light-dark(#a2c6ff, #457dfd),
+      light-dark(#c8daff, #0a31df) 56%,
+      transparent
+    ),
+    radial-gradient(
+      ellipse 74% 69% at 50% 67%,
+      light-dark(#5d8aff7a, #0029af) 13%,
+      light-dark(#90b2ff6e, #051057) 60%,
+      transparent
+    ),
+    var(--ground);
+}
+.asks::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(circle, light-dark(#16398a44, #a1c5ff47) 0.7px, transparent 1px) center / 14px 14px;
+  mask-image: radial-gradient(ellipse 58% 45% at 50% 47%, #000, transparent);
 }
 .asks-head {
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  text-align: center;
+  align-items: end;
+  gap: 36px;
+}
+.asks-head h2 {
+  font-size: clamp(42px, 4.3vw, 64px);
+  line-height: 1.07;
+  font-weight: 450;
 }
 .asks-head p {
-  max-width: 38em;
+  max-width: 24em;
   text-wrap: balance;
+  color: light-dark(#3e4962, #c1cbe3);
 }
 .wheel {
-  height: 360px;
-  margin-top: clamp(32px, 4vw, 50px);
+  height: 386px;
+  margin-top: clamp(44px, 5vw, 78px);
   touch-action: pan-y pinch-zoom;
   cursor: grab;
   user-select: none;
@@ -27,38 +54,28 @@
 #calls {
   position: relative;
   height: 100%;
-  perspective: 2500px;
+  perspective: 2450px;
 }
 #calls > li {
-  --card-width: min(860px, 100vw - 88px);
+  --card-width: min(clamp(642px, 43vw, 714px), 100vw - 68px);
   position: absolute;
   inset: 0 auto 0 50%;
   width: var(--card-width);
   margin-left: calc(var(--card-width) / -2);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 39%;
+  grid-template-columns: minmax(0, 1fr) 41%;
   grid-template-rows: auto minmax(0, 1fr);
-  column-gap: 30px;
-  padding: 12px 12px 12px 32px;
-  border: 1px solid light-dark(#19284d1c, #ffffff24);
-  border-radius: 26px;
-  background: var(--panel);
-  box-shadow: 0 20px 52px -30px light-dark(#18336766, #000d);
+  column-gap: 22px;
+  padding: 12px 12px 12px 26px;
+  border: 1px solid light-dark(#fff, #799bea54);
+  border-radius: 20px;
+  background: linear-gradient(160deg, light-dark(#fff, #0b1220), light-dark(#f7faff, #030509) 70%);
+  box-shadow:
+    0 22px 36px -25px light-dark(#18336759, #020921d9),
+    inset 0 1px light-dark(#fff, #fff2);
   backface-visibility: hidden;
   transform: translateZ(calc(-1 * var(--far))) rotateY(calc(var(--angle, 0deg) + var(--turn))) translateZ(var(--far));
-  transition:
-    transform 1.24s cubic-bezier(0.38, 0, 0.13, 1),
-    opacity 0.8s var(--ease);
-}
-#calls.placing > li,
-.held #calls > li {
-  transition: none;
-}
-#calls > .near {
-  opacity: 0.56;
-}
-#calls > li:not(.front, .near) {
-  opacity: 0.18;
+  will-change: transform;
 }
 #calls > .gone {
   visibility: hidden;
@@ -90,7 +107,7 @@ button.ask {
 }
 .ask b {
   align-self: center;
-  font-size: clamp(22px, 2.12vw, 28px);
+  font-size: clamp(22px, 1.7vw, 26px);
   line-height: 1.45;
   font-weight: 470;
   overflow-wrap: anywhere;
@@ -137,35 +154,35 @@ button.ask {
   flex-direction: column;
   justify-content: end;
   min-height: 0;
-  padding: 22px;
+  padding: 18px;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: 12px;
   background:
-    radial-gradient(ellipse 100% 80% at 98% -20%, #aad6ff, #417bff87 48%, transparent),
-    linear-gradient(165deg, #1d52e8, #0e2c96 64%, #091849);
+    radial-gradient(ellipse 120% 69% at 85% -8%, #8ac7ff, #3467fc 44%, transparent),
+    linear-gradient(145deg, #1333c3, #0c2284 52%, #071132 87%);
   color: #fff;
 }
 .fact::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: repeating-radial-gradient(ellipse 130% 100% at 5% 118%, transparent 0 11px, #f1f8ff33 11.5px 12px);
-  mask-image: linear-gradient(210deg, #000 4%, transparent 51%);
+  background: repeating-radial-gradient(ellipse 105% 55% at 0 64%, transparent 0 8px, #deefff4a 8.5px 9px);
+  mask-image: linear-gradient(208deg, #000 5%, transparent 46%);
 }
 .fact i {
   position: absolute;
   top: 14px;
-  left: 22px;
-  font-size: clamp(34px, 3.2vw, 43px);
+  left: 18px;
+  font-size: clamp(26px, 2.1vw, 32px);
   line-height: 1.45;
   font-style: normal;
   font-weight: 550;
-  opacity: 0.55;
+  opacity: 0.85;
 }
 .fact strong {
   position: relative;
-  font-size: clamp(38px, 4.2vw, 49px);
-  line-height: 1.15;
+  font-size: clamp(36px, 3.35vw, 43px);
+  line-height: 1.3;
   font-weight: 490;
   letter-spacing: -0.045em;
   white-space: nowrap;
@@ -263,7 +280,8 @@ button.ask {
   align-items: center;
   justify-content: center;
   gap: 24px;
-  margin-top: 32px;
+  margin-top: clamp(36px, 4.2vw, 66px);
+  color: light-dark(#0c214d, white);
 }
 .wheel-keys button {
   display: grid;
@@ -274,9 +292,9 @@ button.ask {
 }
 .wheel-keys button:not(#wheel-now) {
   width: 44px;
-  border: 1px solid light-dark(#0b132633, #ffffff45);
+  border: 1px solid light-dark(#0b132640, #ffffff75);
   border-radius: 50%;
-  background: light-dark(#ffffffb3, #07080b80);
+  background: light-dark(#ffffff80, #030b3552);
   transition: background-color 0.2s var(--ease);
 }
 .wheel-keys button:not(#wheel-now):hover {
@@ -294,22 +312,15 @@ button.ask {
   position: relative;
   width: 164px;
   line-height: 21px;
-  background: linear-gradient(90deg, var(--strong), #78adff) right bottom / 0 2px no-repeat;
-}
-#wheel-now:not(:disabled)::before {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: 2px;
-  background-color: currentColor;
-  opacity: 0.12;
+  font-weight: 600;
+  text-shadow: 0 1px 5px light-dark(transparent, #001061);
 }
 #wheel-now:enabled:is(:hover, :focus-visible, [data-running="false"])::after {
   content: attr(title);
   position: absolute;
   top: calc(100% + 4px);
   font-size: 13px;
-  color: var(--soft);
+  color: inherit;
 }
 #offline {
   margin-top: 24px;
@@ -319,7 +330,24 @@ button.ask {
   display: none;
 }
 
-@media (max-width: 820px) {
+@media (max-width: 1050px) {
+  .asks-head {
+    align-items: center;
+    flex-direction: column;
+    gap: 14px;
+    text-align: center;
+  }
+  .asks-head p {
+    max-width: 36em;
+  }
+}
+@media (max-width: 740px) {
+  .asks-head h2 {
+    font-size: clamp(32px, 7.6vw, 40px);
+  }
+  .asks-head p {
+    font-size: 16px;
+  }
   .wheel {
     height: 518px;
   }
@@ -327,7 +355,7 @@ button.ask {
     perspective: 1400px;
   }
   #calls > li {
-    --card-width: min(520px, 100vw - 48px);
+    --card-width: min(460px, 100vw - 48px);
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) 222px;
     padding: 12px;
@@ -403,5 +431,10 @@ button.ask {
   }
   .ask em svg {
     width: 78px;
+  }
+}
+@media (max-width: 306px) {
+  .wheel {
+    height: 568px;
   }
 }

@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="/type.css">
   <link rel="stylesheet" href="/home.css">
   <link rel="stylesheet" href="/languages.css">
+  <link rel="stylesheet" href="/sources.css">
   <link rel="stylesheet" href="/saved-calls.css">
   <link rel="stylesheet" href="/workspace.css">
   <script src="/workspace.js" type="module"></script>
@@ -59,11 +60,10 @@
   <button id="workspace-home" type="button" hidden><svg aria-hidden="true"><use href="#arrow"/></svg> Home</button>
   <strong id="workspace-title" hidden></strong>
   <nav id="menu" aria-label="Main">
+   <a href="#how">How it works</a>
    <a href="#tools">Tools</a>
-   <a href="/tour.html">Prices</a>
-   <a href="/connect.html">Family</a>
-   <a href="/harvest.html">Harvest</a>
-   <a href="/schemes.html">Schemes</a>
+   <a href="#sources">Sources</a>
+   <a href="#examples">Saved calls</a>
   </nav>
   <label class="locale">
    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
@@ -106,7 +106,7 @@
    <p>Ask from any phone in one of 11 languages. Confirm a callback and we’ll ring you with the answer.</p>
    <div class="actions">
     <button class="btn btn-light" id="hear" type="button" disabled><svg aria-hidden="true"><use href="#voice"/></svg><svg aria-hidden="true"><use href="#stop"/></svg><span id="listen-label">Hear a call</span></button>
-    <a class="btn btn-ghost" id="go-live" href="/keypad.html?lang=te"><svg aria-hidden="true"><use href="#handset"/></svg>Call live</a>
+    <a class="btn btn-ghost" id="go-live" href="/keypad.html?lang=te"><svg aria-hidden="true"><use href="#handset"/></svg><span id="call-label">Try keypad</span></a>
    </div>
    <p id="line-copy" role="status"></p>
   </div>
@@ -135,13 +135,13 @@
  <section class="try" aria-labelledby="try-title">
   <div class="try-in">
    <canvas id="try-letters" aria-hidden="true"></canvas>
-   <h2 id="try-title">Try it yourself.<br>Ask it anything.</h2>
+   <h2 id="try-title">What would you like to ask?</h2>
    <form id="try" action="/keypad.html">
     <label class="sr" for="try-say">Your question, in any of the 11 languages</label>
     <div><input id="try-say" name="q" maxlength="600" autocomplete="off" placeholder="Ask in your language" required><button type="submit" aria-label="Take this question to the keypad"><svg aria-hidden="true"><use href="#arrow"/></svg></button></div>
     <ul id="try-asks" aria-label="Questions to start with"></ul>
    </form>
-   <p>Your question opens on the keypad. Nothing is sent until you press the key there.</p>
+   <p>Review your question on the keypad before you send it.</p>
   </div>
  </section>
 
@@ -193,52 +193,64 @@
   </div>
  </section>
 
- <section class="board" aria-labelledby="board-title">
+ <section class="board" id="sources" aria-labelledby="board-title">
   <div class="wrap">
    <div class="board-head">
-    <h2 id="board-title">Where answers come from</h2>
-    <p>Pick a question to see the sources Trunk Call checks.</p>
+    <h2 id="board-title">Behind <span class="tint">the answer.</span></h2>
+    <p>Pick a topic, then open the sites Trunk Call uses to find an answer.</p>
    </div>
    <div class="exchange" id="exchange">
     <ol class="routes">
      <li data-topic="price">
-      <button type="button" aria-pressed="true" aria-controls="refs-price"><svg aria-hidden="true"><use href="#i-price"/></svg>How much are onions selling for?<svg aria-hidden="true"><use href="#arrow"/></svg></button>
-      <svg class="wire" viewBox="0 0 200 384" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M0 32 C94 32 80 192 200 192"/></svg>
-      <div class="refs" id="refs-price"><h3>Crop prices</h3><p><a href="https://mandibhavindia.in/en" target="_blank" rel="noreferrer">Mandi Bhav India<svg aria-hidden="true"><use href="#out"/></svg></a><a href="https://vfpck.org/market_price.asp" target="_blank" rel="noreferrer">Kerala market prices<svg aria-hidden="true"><use href="#out"/></svg></a><a href="https://fcainfoweb.nic.in/" target="_blank" rel="noreferrer">Consumer Affairs<svg aria-hidden="true"><use href="#out"/></svg></a></p></div>
+      <button type="button" aria-describedby="question-price" aria-pressed="true" aria-controls="refs-price"><svg aria-hidden="true"><use href="#i-price"/></svg>Crop prices</button>
+      <div class="refs" id="refs-price">
+       <div class="inquiry"><h3 id="question-price">How much are onions selling for?</h3><p>Compare the same crop, market date and unit before deciding where to sell.</p></div>
+       <div class="sources"><h4>Sources</h4><p><a href="https://mandibhavindia.in/en" target="_blank" rel="noreferrer">Mandi Bhav India<svg aria-hidden="true"><use href="#out"/></svg></a><a href="https://vfpck.org/market_price.asp" target="_blank" rel="noreferrer">Kerala market prices<svg aria-hidden="true"><use href="#out"/></svg></a><a href="https://fcainfoweb.nic.in/" target="_blank" rel="noreferrer">Consumer Affairs<svg aria-hidden="true"><use href="#out"/></svg></a></p></div>
+      </div>
      </li>
      <li data-topic="train">
-      <button type="button" aria-pressed="false" aria-controls="refs-train"><svg aria-hidden="true"><use href="#i-train"/></svg>When does my train leave?<svg aria-hidden="true"><use href="#arrow"/></svg></button>
-      <svg class="wire" viewBox="0 0 200 384" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M0 96 C94 96 80 192 200 192"/></svg>
-      <div class="refs" id="refs-train"><h3>Train times</h3><p><a href="https://etrain.info/in" target="_blank" rel="noreferrer">etrain.info<svg aria-hidden="true"><use href="#out"/></svg></a><a href="https://enquiry.indianrail.gov.in/mntes/" target="_blank" rel="noreferrer">Indian Railways<svg aria-hidden="true"><use href="#out"/></svg></a></p></div>
+      <button type="button" aria-describedby="question-train" aria-pressed="false" aria-controls="refs-train"><svg aria-hidden="true"><use href="#i-train"/></svg>Trains</button>
+      <div class="refs" id="refs-train">
+       <div class="inquiry"><h3 id="question-train">When does my train leave?</h3><p>Say the train name, departure station and date. Check the platform again at the station.</p></div>
+       <div class="sources"><h4>Sources</h4><p><a href="https://etrain.info/in" target="_blank" rel="noreferrer">etrain.info<svg aria-hidden="true"><use href="#out"/></svg></a><a href="https://enquiry.indianrail.gov.in/mntes/" target="_blank" rel="noreferrer">Indian Railways<svg aria-hidden="true"><use href="#out"/></svg></a></p></div>
+      </div>
      </li>
      <li data-topic="rain">
-      <button type="button" aria-pressed="false" aria-controls="refs-rain"><svg aria-hidden="true"><use href="#i-rain"/></svg>Will it rain tomorrow?<svg aria-hidden="true"><use href="#arrow"/></svg></button>
-      <svg class="wire" viewBox="0 0 200 384" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M0 160 C94 160 80 192 200 192"/></svg>
-      <div class="refs" id="refs-rain"><h3>Weather</h3><p><a href="https://mausam.imd.gov.in/index_en.php" target="_blank" rel="noreferrer">India Meteorological Department<svg aria-hidden="true"><use href="#out"/></svg></a><a href="https://www.yr.no/en" target="_blank" rel="noreferrer">Yr weather<svg aria-hidden="true"><use href="#out"/></svg></a></p></div>
+      <button type="button" aria-describedby="question-rain" aria-pressed="false" aria-controls="refs-rain"><svg aria-hidden="true"><use href="#i-rain"/></svg>Weather</button>
+      <div class="refs" id="refs-rain">
+       <div class="inquiry"><h3 id="question-rain">Will it rain tomorrow?</h3><p>Give your town and district so the forecast covers the right place.</p></div>
+       <div class="sources"><h4>Sources</h4><p><a href="https://mausam.imd.gov.in/index_en.php" target="_blank" rel="noreferrer">India Meteorological Department<svg aria-hidden="true"><use href="#out"/></svg></a><a href="https://www.yr.no/en" target="_blank" rel="noreferrer">Yr weather<svg aria-hidden="true"><use href="#out"/></svg></a></p></div>
+      </div>
      </li>
      <li data-topic="pill">
-      <button type="button" aria-pressed="false" aria-controls="refs-pill"><svg aria-hidden="true"><use href="#i-pill"/></svg>What does this medicine cost?<svg aria-hidden="true"><use href="#arrow"/></svg></button>
-      <svg class="wire" viewBox="0 0 200 384" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M0 224 C94 224 80 192 200 192"/></svg>
-      <div class="refs" id="refs-pill"><h3>Medicine prices</h3><p><a href="https://janaushadhi.gov.in/" target="_blank" rel="noreferrer">Jan Aushadhi<svg aria-hidden="true"><use href="#out"/></svg></a></p></div>
+      <button type="button" aria-describedby="question-pill" aria-pressed="false" aria-controls="refs-pill"><svg aria-hidden="true"><use href="#i-pill"/></svg>Medicines</button>
+      <div class="refs" id="refs-pill">
+       <div class="inquiry"><h3 id="question-pill">What does this medicine cost?</h3><p>Use the exact medicine name, strength and pack size to look up a price.</p></div>
+       <div class="sources"><h4>Sources</h4><p><a href="https://janaushadhi.gov.in/" target="_blank" rel="noreferrer">Jan Aushadhi<svg aria-hidden="true"><use href="#out"/></svg></a></p></div>
+      </div>
      </li>
      <li data-topic="place">
-      <button type="button" aria-pressed="false" aria-controls="refs-place"><svg aria-hidden="true"><use href="#i-place"/></svg>Where is the nearest hospital?<svg aria-hidden="true"><use href="#arrow"/></svg></button>
-      <svg class="wire" viewBox="0 0 200 384" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M0 288 C94 288 80 192 200 192"/></svg>
-      <div class="refs" id="refs-place"><h3>Nearby hospitals</h3><p><a href="https://www.openstreetmap.org/" target="_blank" rel="noreferrer">OpenStreetMap<svg aria-hidden="true"><use href="#out"/></svg></a></p></div>
+      <button type="button" aria-describedby="question-place" aria-pressed="false" aria-controls="refs-place"><svg aria-hidden="true"><use href="#i-place"/></svg>Hospitals</button>
+      <div class="refs" id="refs-place">
+       <div class="inquiry"><h3 id="question-place">Where is the nearest hospital?</h3><p>Give a town and a nearby landmark. Call ahead to check opening hours.</p></div>
+       <div class="sources"><h4>Sources</h4><p><a href="https://www.openstreetmap.org/" target="_blank" rel="noreferrer">OpenStreetMap<svg aria-hidden="true"><use href="#out"/></svg></a></p></div>
+      </div>
      </li>
      <li data-topic="post">
-      <button type="button" aria-pressed="false" aria-controls="refs-post"><svg aria-hidden="true"><use href="#i-post"/></svg>What is my village’s PIN code?<svg aria-hidden="true"><use href="#arrow"/></svg></button>
-      <svg class="wire" viewBox="0 0 200 384" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M0 352 C94 352 80 192 200 192"/></svg>
-      <div class="refs" id="refs-post"><h3>Postal codes</h3><p><a href="https://www.postalpincode.in/" target="_blank" rel="noreferrer">Postal PIN Code<svg aria-hidden="true"><use href="#out"/></svg></a></p></div>
+      <button type="button" aria-describedby="question-post" aria-pressed="false" aria-controls="refs-post"><svg aria-hidden="true"><use href="#i-post"/></svg>PIN codes</button>
+      <div class="refs" id="refs-post">
+       <div class="inquiry"><h3 id="question-post">What is my village’s PIN code?</h3><p>Include your village, district and state to distinguish places with the same name.</p></div>
+       <div class="sources"><h4>Sources</h4><p><a href="https://www.postalpincode.in/" target="_blank" rel="noreferrer">Postal PIN Code<svg aria-hidden="true"><use href="#out"/></svg></a></p></div>
+      </div>
      </li>
     </ol>
-    <div class="beam" aria-hidden="true"><svg viewBox="0 0 36 36"><path d="M3 16v4m5-9v14m5-19v24m5-17v10m5-15v20m5-16v12m5-8v4"/></svg></div>
+    <div class="beam" aria-hidden="true"></div>
    </div>
   </div>
  </section>
 
  <section class="asks" id="examples" aria-labelledby="asks-title">
-  <div class="wrap asks-head"><h2 id="asks-title">Hear it in <span class="tint">your language.</span></h2><p>Play a saved question and read the answer. Telugu, Hindi and English have been tested the most.</p></div>
+  <div class="wrap asks-head"><h2 id="asks-title">Hear it in <span class="tint">your language.</span></h2><p>Select a question to hear it. The saved answer includes its source and the date we checked it.</p></div>
   <div class="wheel" id="wheel"><ul id="calls" aria-busy="true"></ul></div>
   <div class="wheel-keys"><button type="button" id="wheel-back" aria-label="Previous call"><svg aria-hidden="true"><use href="#arrow"/></svg></button><button id="wheel-now" type="button" aria-live="polite"></button><button type="button" id="wheel-next" aria-label="Next call"><svg aria-hidden="true"><use href="#arrow"/></svg></button></div>
   <p id="offline" class="wrap" role="status" hidden>The saved calls did not load. Check your connection and reload the page.</p>
@@ -249,7 +261,7 @@
  <div class="wrap">
   <div class="last">
    <canvas id="glyphs" aria-hidden="true"></canvas>
-   <h2>One call.<br>One less task.</h2>
+   <h2>one call.<br>one less task.</h2>
    <a class="btn" href="/keypad.html">Open keypad <svg aria-hidden="true"><use href="#arrow"/></svg></a>
   </div>
   <div class="end">

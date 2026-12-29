@@ -46,6 +46,7 @@ function pickLanguage(id, explicit = false) {
   const name = info.languages.find((lang) => lang.id === id)?.english ?? "";
   $("lang-now").textContent = name;
   $("lcd-language").textContent = name;
+  $("sample-label").textContent = "Hear a saved " + name + " question";
   if (info.inviteRequired && !bell && !pendingDemo) lcd("Preview", ASKS[id][0]);
   $("lcd-text").lang = id === "od" ? "or" : id;
   for (const key of $("pad").querySelectorAll("[role=radio]")) {
@@ -119,6 +120,70 @@ function showTyping(show, still = false) {
 const lcd = (state, text) => {
   if (state) $("lcd-state").textContent = state;
   if (text !== undefined) $("lcd-text").textContent = text;
+};
+
+// The saved question is independent of live calls, credentials and microphone access.
+const sampleBox = $("sample-box");
+const samplePlayer = $("sample-player");
+let sampleRequest;
+function showCallOptions() {
+  const practice = !info.ready && !info.inviteRequired;
+  $("sample-open").hidden = !practice;
+  $("guide-title").textContent = practice ? "How to practise" : info.inviteRequired ? "Free preview" : "How to call";
+  $("guide-action").textContent = practice
+    ? "Listen to the saved question or press # to draft your own."
+    : info.inviteRequired
+      ? "Press # to draft a question or try the free demo."
+      : "Press Call to speak or # to type.";
+  $("guide-result").textContent = practice
+    ? "Check the example answer, its date and its source."
+    : info.inviteRequired
+      ? "Enter an invitation to make a live call."
+      : "Follow the conversation and check the source.";
+}
+function stopSample() {
+  sampleRequest?.abort();
+  sampleRequest = null;
+  samplePlayer.pause();
+  samplePlayer.removeAttribute("src");
+  samplePlayer.load();
+}
+sampleBox.addEventListener("close", () => {
+  if (!sampleBox.open) stopSample();
+});
+samplePlayer.addEventListener("playing", () => {
+  $("sample-error").textContent = "";
+});
+$("sample-open").onclick = async () => {
+  if (bell || line || info.ready || info.inviteRequired || sampleBox.open) return;
+  if (sampleRequest) stopSample();
+  const id = language;
+  const request = new AbortController();
+  sampleRequest = request;
+  const name = $("lcd-language").textContent;
+  $("sample-title").textContent = "Saved " + name + " example";
+  $("sample-date").textContent = "Loading the saved transcript…";
+  for (const field of ["sample-question", "sample-answer", "sample-source", "sample-error"]) $(field).textContent = "";
+  sampleBox.showModal();
+  samplePlayer.src = "/samples/" + id + ".mp3";
+  samplePlayer.play().catch(() => {
+    if (!request.signal.aborted) $("sample-error").textContent = "Audio unavailable. Try playing it again.";
+  });
+  try {
+    const response = await fetch("/samples/index.json", { signal: request.signal });
+    if (!response.ok) throw Error();
+    const manifest = await response.json();
+    const item = manifest.examples.find((entry) => entry.id === id);
+    if (!item?.says || !item.spoken || !item.site || !manifest.date) throw Error();
+    if (request.signal.aborted) return;
+    $("sample-date").textContent = "Recorded " + manifest.date + " · For practice only";
+    $("sample-question").lang = $("sample-answer").lang = id === "od" ? "or" : id;
+    $("sample-question").textContent = item.says;
+    $("sample-answer").textContent = item.spoken;
+    $("sample-source").textContent = "Source at the time · " + item.site;
+  } catch {
+    if (!request.signal.aborted) $("sample-date").textContent = "The saved transcript is unavailable. Try again later.";
+  }
 };
 
 /* ---------- Call record ---------- */
@@ -286,7 +351,7 @@ async function openMic(active, onChunk, onLost) {
       analyser.getByteFrequencyData(bins);
       const pen = canvas.getContext("2d");
       pen.clearRect(0, 0, canvas.width, canvas.height);
-      pen.fillStyle = "#1c2a10";
+      pen.fillStyle = "#d4f4ff";
       for (let i = 0; i < 32; i += 1) {
         const height = Math.max(2, (bins[i * 2] / 255) * canvas.height);
         pen.fillRect(i * 8.1, canvas.height - height, 5, height);
@@ -369,6 +434,7 @@ function chime() {
 
 function ringing(event) {
   if (line || uploading || bell) return;
+  sampleBox.close();
   bell = { id: event.id, demo: !!event.demo, language: event.language, timer: setTimeout(stopRinging, 25_000) };
   document.querySelector(".phone").classList.add("ringing");
   document.querySelector(".phone").toggleAttribute("data-free-ring", bell.demo);
@@ -399,7 +465,16 @@ function stopRinging() {
   $("letter-open").disabled = !!line || !info.ready;
   $("end").textContent = "End";
   $("end").disabled = !line;
-  if (!line) lcd("Ready", "Check My tasks for the latest callback status.");
+  if (!line) {
+    const status = info.ready
+      ? "Ready"
+      : info.inviteRequired
+        ? "Preview"
+        : info.dailyLimitReached
+          ? "Daily limit"
+          : "Practice";
+    lcd(status, "Check My tasks for the latest callback status.");
+  }
   return rung;
 }
 
@@ -1090,9 +1165,11 @@ async function connectKeypad() {
   retry.textContent = "Checking…";
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5500);
+  let missingService = false;
   try {
     const result = await fetch("/api/info", { cache: "no-store", signal: controller.signal });
-    if (!result.ok) throw new Error("Unavailable");
+    missingService = result.status === 404 || (result.ok && result.headers.get("content-type")?.includes("text/html"));
+    if (missingService || !result.ok) throw new Error("Unavailable");
     const state = await result.json();
     if (
       typeof state?.ready !== "boolean" ||
@@ -1112,7 +1189,13 @@ async function connectKeypad() {
     $("line-state").textContent = "Offline";
     $("task-empty").textContent = "Callbacks will reconnect automatically. Keep this tab open.";
     $("sites").textContent = "The list of sources will appear when we reconnect.";
-    lcd("Disconnected", "Reconnecting automatically. You can still type a draft.");
+    lcd(
+      "Disconnected",
+      missingService
+        ? "Live service unavailable here. Press # to draft a question."
+        : "Retrying automatically. Press # to draft a question.",
+    );
+    showCallOptions();
     retry.hidden = false;
     retry.disabled = false;
     retry.textContent = "Retry now";
@@ -1124,6 +1207,7 @@ async function connectKeypad() {
     checking = false;
   }
   retry.hidden = true;
+  showCallOptions();
   $("line-state").textContent = "Connecting…";
   $("task-empty").textContent = "Connecting to the callback service…";
   const guest = Boolean(info.inviteRequired);
@@ -1149,7 +1233,7 @@ async function connectKeypad() {
   } else if (info.dailyLimitReached) {
     lcd("Daily limit", "Live calls are paused for today. Try the free demo or a browser reminder.");
   } else if (!info.ready) {
-    lcd("No line", "Live calls are unavailable. You can still test a one-minute browser reminder.");
+    lcd("Practice", "Live calls are unavailable. Listen to a saved question or press # to type.");
   } else if (["Connecting", "Disconnected"].includes($("lcd-state").textContent)) {
     lcd("Ready", $("say").value ? "Your draft is ready. Press Say it to send." : "Press Call to speak or # to type.");
   }
@@ -1179,6 +1263,7 @@ function init() {
   else if (preferred) language = preferred;
   buildPad();
   document.addEventListener("keypadhide", () => {
+    sampleBox.close();
     if (!line) lastVoice?.stop();
     // A slow answer must not start audio after the visitor returns to a different tool.
     pendingDemo = false;

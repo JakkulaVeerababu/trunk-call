@@ -471,8 +471,9 @@ async function lineState() {
             state.service
           ];
     byId("line-copy").textContent = reason || "";
+    if (state.ready && !reason) byId("call-label").textContent = "Call live";
   } catch {
-    // The live button explains any problem when it is used.
+    // The keypad still supports saved questions and drafts.
   }
 }
 void lineState();

@@ -44,7 +44,17 @@ export function tools(list, stage) {
 
 export function routes(area) {
   const rows = [...area.querySelectorAll(".routes li")];
-  // Keep the sources in the same list item as their question for small screens and keyboard navigation.
+  const beam = area.querySelector(".beam");
+  // A pulse of light follows a question from left to right. Only the light moves.
+  for (let i = -30; i <= 30; i++) {
+    const bar = document.createElement("i");
+    const amplitude = Math.cos((i / 30) * Math.PI * 0.5) ** 3;
+    const shape = Math.abs(Math.sin(i * 0.54 + 1) * 0.75 + Math.sin(i * 1.37) * 0.3);
+    bar.style.height = 3 + 95 * amplitude * (0.14 + shape) + "%";
+    beam.append(bar);
+  }
+  for (const link of area.querySelectorAll(".sources a")) link.dataset.domain = link.hostname.replace(/^www\./, "");
+
   function select(current) {
     for (const row of rows) {
       row.classList.toggle("now", row === current);
@@ -55,7 +65,7 @@ export function routes(area) {
     const button = row.querySelector("button");
     button.addEventListener("click", () => select(row));
     button.addEventListener("keydown", (event) => {
-      const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+      const step = { ArrowDown: 1, ArrowUp: -1, ArrowRight: 1, ArrowLeft: -1 }[event.key];
       if (!step) return;
       event.preventDefault();
       const next = rows[(rows.indexOf(row) + step + rows.length) % rows.length];

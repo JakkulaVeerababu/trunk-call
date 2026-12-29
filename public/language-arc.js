@@ -15,26 +15,29 @@ export function languageArc(rail, cards) {
   function draw() {
     if (!width) return;
     const closest = wrap(Math.round(position));
+    // Lay the panels along a single circular arc. The shared vanishing
+    // point keeps the edges parallel as two adjacent cards pass centre.
+    const step = Math.min(0.35, (1.35 * width) / railWidth);
+    const radius = (width + 20) / (2 * Math.tan(step / 2));
     for (const [index, card] of cards.entries()) {
       const distance = wrap(index - position + count / 2) - count / 2;
       // Recycle a card on the far side only after it has passed the edge.
-      const x = distance * (width + 16);
-      const hidden = Math.abs(x) > (railWidth + width * 1.25) / 2;
+      const angle = distance * step;
+      const x = Math.sin(angle) * radius;
+      const hidden = Math.abs(x) > (railWidth + width * Math.cos(angle)) / 2;
       if (card.hidden !== hidden) card.hidden = hidden;
-      if (hidden) continue;
       if (card.tabIndex !== (index === closest ? 0 : -1)) card.tabIndex = index === closest ? 0 : -1;
-      const bend = Math.min(2, Math.abs(distance));
-      const angle = -Math.sign(distance) * bend * 13;
-      const rise = bend * bend * 5;
-      card.style.transform = `translate3d(${x}px,${-rise}px,0) perspective(940px) rotateY(${angle}deg) scale(${1 + bend * bend * 0.014})`;
+      if (hidden) continue;
+      const z = (1 - Math.cos(angle)) * radius;
+      card.style.transform = `translate3d(${x}px,0,${z}px) rotateY(${-angle}rad)`;
     }
   }
   function advance(now) {
     if (last && now > holdUntil) {
       // On a narrow screen linger near the centre, then cross the gap quickly.
       // Velocity stays positive on both sides of the wrap.
-      const speed = railWidth < width * 1.8 ? 0.2 + 4.8 * Math.sin(Math.PI * position) ** 2 : 1;
-      position = wrap(position + (speed * Math.min(64, now - last)) / 6500);
+      const speed = railWidth < width * 1.8 ? 0.36 + 2.42 * Math.sin(Math.PI * position) ** 2 : 1;
+      position = wrap(position + (speed * Math.min(100, now - last)) / 6800);
     }
     last = now;
     draw();
@@ -96,7 +99,7 @@ export function languageArc(rail, cards) {
       drag.moved = true;
       if (rail.contains(document.activeElement)) document.activeElement.blur();
     }
-    position = wrap(drag.start - dx / (width + 16));
+    position = wrap(drag.start - dx / (width + 20));
     draw();
   });
   function end(event) {

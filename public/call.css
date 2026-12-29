@@ -1,20 +1,23 @@
-/* The keypad in the look of the home page: a dark phone, plain white panels and one blue light. */
+/* The operator console. A blue call display stays legible in either theme. */
 body.console {
-  --ivory: light-dark(#fbfbfa, #0c0e14);
-  --ink: light-dark(#0b1326, #eff4fc);
+  --ivory: light-dark(#f3f6fc, #080b13);
+  --ink: light-dark(#10192e, #f3f6ff);
   --fill: #2f62ff;
-  --strong: light-dark(#0b1326, #eff4fc);
-  --accent: light-dark(#0b1326, #eff4fc);
-  --muted: light-dark(#545e70, #acb0b7);
-  --paper: light-dark(#fff, #12151a);
-  --blue: light-dark(#1d2a47, #eff4fc);
-  --rule: light-dark(#e3e6ec, #272d37);
-  --shadow: none;
+  --strong: light-dark(#1a51de, #8ab3ff);
+  --accent: var(--strong);
+  --muted: light-dark(#52627a, #a5b2cc);
+  --paper: light-dark(#fff, #101521);
+  --blue: var(--ink);
+  --rule: light-dark(#dbe2f0, #252e42);
+  --soft: light-dark(#f5f8fe, #151d2e);
+  --shadow: 0 10px 30px -20px light-dark(#17285322, #000b);
   --print: var(--sans);
-  background: var(--ivory);
+  background: radial-gradient(ellipse 72% 56% at 24% 0%, light-dark(#cbdcff70, #16357c3d), transparent), var(--ivory);
+  accent-color: var(--strong);
+  font-size: 16px;
 }
 .console :focus-visible {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--strong);
 }
 .console .mast p,
 .console .slip::before,
@@ -24,366 +27,326 @@ body.console {
   display: none;
 }
 .console .mast h1 {
-  font: 580 22px / 1 var(--sans);
-  letter-spacing: -0.02em;
+  font: 600 22px / 1 var(--sans);
+  letter-spacing: -0.03em;
 }
 .console .mast h1 img {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
 }
 .console .mast nav :is(a, button) {
-  font-size: 17px;
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 530;
 }
-.console .mast nav :is(a, button):hover {
-  background: light-dark(#f0f1f4, #191c22);
-}
+.console .mast nav :is(a, button):hover,
 .console #task-count {
-  background: light-dark(#e8eaef, #191c22);
+  background: var(--soft);
 }
-
 .console .mast nav .theme-switch svg {
   display: block;
 }
-
-/* The working keypad. */
+.console .desk {
+  gap: clamp(16px, 1.5vw, 22px);
+}
+@media (min-width: 1041px) {
+  .console .desk {
+    grid-template-columns: minmax(280px, 25.6%) minmax(0, 1fr) minmax(252px, 23%);
+  }
+}
+.console .workspace {
+  gap: 16px;
+}
 .console .phone {
   container-type: inline-size;
   position: relative;
-  padding: 26px 24px 34px;
-  border: 2px solid transparent;
-  border-radius: 62px 62px 84px 84px;
-  background:
-    radial-gradient(120% 60% at 12% 0, #32467a80, transparent 62%) padding-box,
-    linear-gradient(104deg, #1b2b52, #0f1c3a 34%, #0a142c 78%, #0d1834) padding-box,
-    linear-gradient(128deg, #f2f6ff, #7888a8 22%, #2a3856 46%, #55658a 72%, #dce5f6) border-box;
+  padding: 15px;
+  color: #f5f8ff;
+  border: 1px solid #344263;
+  border-radius: 24px;
+  background: linear-gradient(160deg, #233b74aa, transparent 44%), #0e172c;
   box-shadow:
-    inset 0 0 0 1px #0006,
-    inset 0 2px 1px 1px #ffffff1f,
-    inset 0 -18px 30px -18px #000c,
-    7px 3px 0 -2px #8b99b4,
-    8px 4px 0 -2px #46536d,
-    0 60px 70px -46px light-dark(#0b132694, #000),
-    0 24px 40px -30px light-dark(#0b132670, #000);
-  color: #f4f5f7;
+    inset 0 1px 0 #ffffff12,
+    0 14px 42px -28px #13255299;
 }
-.console .speaker {
-  margin-bottom: 18px;
+.console .phone :focus-visible {
+  outline-color: #fff;
 }
-.console .speaker span {
-  width: 92px;
-  height: 9px;
-  border: 1.5px solid #a3b0c9;
-  border-radius: 9px;
-  background: #04070d;
-  box-shadow: 0 1px 0 #ffffff24;
-}
-.console .speaker::after {
-  display: none;
-}
-.console .lcd {
+.console .phone .lcd {
   position: relative;
-  min-height: 212px;
-  margin: 20px 16px 58px;
-  padding: 14px 18px 12px;
-  border: 0;
-  border-radius: 20px;
-  background: linear-gradient(162deg, #e3eec0, #cfdda5 58%, #c3d296);
-  /* Black glass around the screen, a little deeper below it. */
-  box-shadow:
-    inset 0 2px 5px #5c6b3466,
-    0 0 0 16px #020306,
-    0 32px 0 16px #020306,
-    0 32px 0 17px #3a4867;
-  color: #171f0a;
-}
-/* The maker's name on the glass, and one long reflection. */
-.console .lcd::before {
-  content: "Trunk Call";
-  position: absolute;
-  right: 0;
-  bottom: -38px;
-  left: 0;
-  color: #9aa7bb;
-  font: 600 16px / 24px var(--sans);
-  letter-spacing: -0.01em;
-  text-align: center;
-}
-.console .lcd::after {
-  content: "";
-  position: absolute;
-  inset: -16px -16px -48px;
-  border-radius: 36px;
-  background: linear-gradient(107deg, #ffffff2e, #ffffff14 26%, transparent 26.3%);
-  pointer-events: none;
-}
-.console .lcd p {
-  font-size: 20px;
-  line-height: 29px;
-}
-.console #retry-info {
-  border: 1px solid currentColor;
-  border-radius: 8px;
-  font: 650 15px / 1.2 var(--sans);
-  min-height: 40px;
-  padding: 8px 16px;
-  background: transparent;
-}
-.console #retry-info:enabled:hover {
-  background: #171f0a10;
-}
-.console #retry-info:focus-visible {
-  outline-color: currentColor;
-}
-.console #retry-info:not([hidden]) + #level {
-  display: none;
-}
-.console .lcd:has(#retry-info:not([hidden])) p {
-  height: auto;
-  margin-bottom: 12px;
-}
-.console .ringing .lcd {
-  background: linear-gradient(162deg, #e9f1ff, #6c9afe);
-}
-.console .phone .lcd-top,
-.console #lcd-language {
-  font-size: 15px;
+  overflow: hidden;
+  padding: 17px 17px 48px;
+  min-height: 180px;
+  background:
+    radial-gradient(90% 67% at 65% 112%, #59c7ff 0%, #194fffbb 65%, transparent),
+    linear-gradient(148deg, #113680, #10286e 44%, #102057);
+  border: 1px solid #91b5ff47;
+  border-radius: 16px;
+  color: #fff;
+  box-shadow: inset 0 1px 0 #ffffff10;
 }
 .console .phone .lcd-top {
+  font-size: 13px;
+  font-weight: 560;
+  align-items: center;
   flex-wrap: wrap;
+  gap: 4px 8px;
+  padding-bottom: 12px;
+  border-color: #d1dcff36;
 }
 .console .lcd-top span {
   flex: none;
 }
-.console .keys {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 86px minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  margin-top: 20px;
+.console #lcd-language {
+  color: #c8dbff;
+  font-size: 13px;
+  line-height: 1.35;
 }
-/* The round key in the middle glows while a call is open. */
-.console .keys::before {
+.console #lcd-state::before {
   content: "";
-  box-sizing: border-box;
-  order: 1;
-  width: 86px;
-  height: 86px;
-  border: 7px solid #c9d2e2;
+  display: inline-block;
+  vertical-align: 0.08em;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background:
-    linear-gradient(#0e1c3b, #0e1c3b) 30% 50% / 4px 12px no-repeat,
-    linear-gradient(#0e1c3b, #0e1c3b) 40% 50% / 4px 26px no-repeat,
-    linear-gradient(#0e1c3b, #0e1c3b) 50% 50% / 4px 38px no-repeat,
-    linear-gradient(#0e1c3b, #0e1c3b) 60% 50% / 4px 24px no-repeat,
-    linear-gradient(#0e1c3b, #0e1c3b) 70% 50% / 4px 13px no-repeat,
-    radial-gradient(circle at 36% 28%, #81a9fc, #2f62ff 52%, #0636c6);
-  box-shadow:
-    0 0 0 1px #5f6d88,
-    0 5px 10px #000a,
-    inset 0 -4px 7px #416ec499;
+  margin-right: 7px;
+  background: #a5c4ff;
+  box-shadow: 0 0 0 4px #ffffff0d;
 }
-.console .phone:has(#end:enabled) .keys::before {
-  box-shadow:
-    0 0 0 1px #c6dbfe,
-    0 0 34px 6px #aac7fc8c,
-    inset 0 -4px 7px #416ec499;
+.console .phone:has(#sample-open[hidden]):is(:has(#call:enabled), :has(#end:enabled)) #lcd-state::before {
+  background: #69ffd5;
 }
-.console .keys #end {
-  order: 2;
+.console .phone:has(#retry-info:not([hidden])) #lcd-state::before {
+  background: #ffd09e;
 }
-.console .key,
-.console .pad button {
-  border: 0;
-  border-radius: 20px;
-  box-shadow:
-    inset 0 1.5px 0 #7487b5,
-    inset 0 0 0 1px #ffffff0f,
-    inset 0 -7px 10px -5px #050b1d,
-    0 4px 0 #050a18,
-    0 9px 12px -3px #000b;
-  transition:
-    transform 0.09s var(--ease),
-    box-shadow 0.09s var(--ease),
-    filter 0.2s var(--ease);
+.console #lcd-time {
+  font-variant-numeric: tabular-nums;
+  color: #d5e6ff;
 }
-.console .key {
-  min-width: 0;
-  min-height: 62px;
-  padding-inline: 6px;
-  font-size: 19px;
+.console .lcd p {
+  margin: 14px 0 0;
+  height: auto;
+  max-height: 5lh;
+  scrollbar-color: #9ac5ff #001b6300;
+  font-size: clamp(16px, 5.8cqw, 20px);
+  font-weight: 490;
+  line-height: 1.43;
 }
-.console .pad {
-  gap: 13px 12px;
-  margin-top: 20px;
+.console .air,
+.console #level {
+  position: absolute;
+  width: 100%;
+  bottom: 0;
+  left: 0;
+  height: 47px;
+  pointer-events: none;
 }
-.console .pad button {
-  display: grid;
-  grid-auto-flow: column;
-  align-items: baseline;
-  place-content: center;
-  gap: 5px;
-  min-height: 62px;
-  padding: 4px 6px 0;
-  white-space: nowrap;
+.console #level {
+  padding: 0 15px 10px;
 }
-.console .pad b {
-  font-size: 27px;
-  line-height: 1;
-  font-weight: 600;
+.console .phone:has(#end:enabled) .air {
+  opacity: 0.25;
 }
-.console .pad span {
-  color: inherit;
-  font-size: 15px;
-  line-height: 1.5;
-  font-weight: 500;
+.console #retry-info {
+  margin-top: 12px;
+  min-height: 40px;
+  padding: 8px 15px;
+  border: 1px solid #ffffff70;
+  border-radius: 10px;
+  background: #ffffff12;
+  font: 600 14px / 1.3 var(--sans);
 }
-.console .pad button:not([aria-checked="true"]):not([aria-pressed="true"]) {
-  background: linear-gradient(172deg, #2a3c69, #17264c 60%, #121f41);
-  color: #e6ebf5;
+.console #retry-info:enabled:hover {
+  background: #ffffff2e;
 }
-/* The chosen key is lit from inside. */
-.console .pad button:is([aria-checked="true"], [aria-pressed="true"]) {
-  background: linear-gradient(172deg, #6292fc, #2f62ff 60%, #1b51e1);
-  box-shadow:
-    inset 0 1.5px 0 #e9f1ff,
-    inset 0 -7px 10px -5px #4a7bd8,
-    0 4px 0 #2c4a84,
-    0 0 26px 2px #a9c7ff73;
-  color: #ffffff;
+@media (prefers-reduced-motion: no-preference) {
+  .air .spark {
+    animation: cable 4s linear infinite;
+    filter: drop-shadow(0 0 3px #8fdaff);
+  }
+  @keyframes cable {
+    to {
+      stroke-dashoffset: -440;
+    }
+  }
 }
-.console .pad button:is([aria-checked="true"], [aria-pressed="true"]) b::after {
-  display: none;
+.console .keys {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  margin: 13px 0;
+}
+.console .keys .key,
+.console .pad button,
+.console #sample-open {
+  min-height: 47px;
+  border: 1px solid #ffffff1f;
+  border-radius: 12px;
+  box-shadow: none;
+  font: 570 16px / 1.25 var(--sans);
 }
 .console .key.call:enabled {
-  background: linear-gradient(172deg, #2fb26b, #17834a 60%, #0f6a3a);
+  background: #1e805d;
   color: #fff;
 }
 .console .key.end:enabled {
-  background: linear-gradient(172deg, #d94954, #b12436 60%, #8f1427);
+  background: #b62943;
   color: #fff;
 }
 .console .key:disabled,
 .console .key.end:disabled,
 .console .send:disabled {
-  background: linear-gradient(172deg, #223159, #142145);
-  color: #a9b4c8;
+  background: #18243e;
+  color: #adbbd6;
+  box-shadow: none;
 }
-.console :is(.key, .pad button):enabled:hover {
-  filter: brightness(1.12);
+.console .phone:not(.ringing):has(#sample-open:not([hidden])) :is(.key, .letter),
+.console .ringing #sample-open {
+  display: none;
 }
-.console :is(.key, .pad button):enabled:active {
-  transform: translateY(4px);
+.console #sample-open {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: #ecf3ff;
+  color: #12377f;
+  font-size: 15px;
+}
+.console #sample-open svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 1.9;
+}
+.console .pad-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 19px 2px 9px;
+  color: #c6d6f5;
+  font: 510 14px / 1.4 var(--sans);
+}
+.console .pad-title span:last-child {
+  font-variant-numeric: tabular-nums;
+  color: #9fb2d6;
+}
+.console .pad {
+  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.console .pad button {
+  gap: 4px;
+  min-height: 66px;
+  padding: 8px 2px 5px;
+  border-color: #ffffff15;
+}
+.console .pad b {
+  font: 540 22px / 1 var(--sans);
+}
+.console .pad span {
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 480;
+}
+.console .pad button:not([aria-checked="true"]):not([aria-pressed="true"]) {
+  background: #1c2943;
+  color: #d7e4fd;
+}
+.console .pad button:is([aria-checked="true"], [aria-pressed="true"]) {
+  background: linear-gradient(135deg, #386dff, #1746d7);
+  border-color: #739fff;
+  color: #fff;
   box-shadow:
-    inset 0 1.5px 0 #7487b5,
-    inset 0 4px 8px #0007;
+    inset 0 1px 0 #ffffff25,
+    0 5px 18px -7px #2d60ff80;
+}
+.console .pad button b::after {
+  display: none;
+}
+.console :is(.key, .pad button, #sample-open):enabled:hover {
+  filter: brightness(1.16);
+  border-color: #a1caff99;
+}
+.console :is(.key, .pad button, #sample-open):enabled:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 4px #0004;
 }
 .console .letter,
 .console .voice-tools button {
-  border-color: #4a5b80;
-  background: none;
+  border: 1px solid #ffffff36;
+  background: transparent;
 }
 .console .letter {
-  min-height: 54px;
-  margin-top: 20px;
-  border-radius: 20px;
+  min-height: 45px;
+  margin-top: 14px;
+  border-radius: 12px;
+  font-weight: 530;
 }
-@media (max-width: 480px) {
-  .console .phone {
-    padding: 22px 16px 28px;
-    border-radius: 50px 50px 68px 68px;
-  }
-  .console .keys {
-    grid-template-columns: minmax(0, 1fr) 74px minmax(0, 1fr);
-    gap: 8px;
-  }
-  .console .keys::before {
-    width: 74px;
-    height: 74px;
-  }
-  .console .pad {
-    gap: 12px 8px;
-  }
-  .console .pad b {
-    font-size: 23px;
-  }
-  .console .pad span {
-    font-size: 14px;
-  }
+.console .voice-tools button:enabled:hover,
+.console .letter:enabled:hover {
+  background: #ffffff14;
 }
-
-/* The side-by-side desk often gives the keypad less space than a mobile screen. */
-@container (width < 312px) {
+.console .typing input {
+  background: #fff;
+  color: #0f1933;
+}
+@container (width < 251px) {
   .console .phone .lcd-top {
     display: grid;
     grid-template-columns: 1fr auto;
-    gap: 0 6px;
   }
   .console #lcd-language {
     grid-row: 2;
     grid-column: 1 / -1;
-    font-size: 14px;
   }
-  .console .pad button {
-    grid-auto-flow: row;
-    justify-items: center;
-    gap: 2px;
-    padding: 4px 1px;
-  }
-  .console .pad b {
-    font-size: 23px;
+  .console .phone .lcd {
+    padding-inline: 12px;
   }
   .console .pad span {
-    font-size: 14px;
-  }
-  .console .keys {
-    grid-template-columns: 1fr 66px 1fr;
-    gap: 8px;
-  }
-  .console .keys::before {
-    width: 66px;
-    height: 66px;
-  }
-  .console .key {
-    font-size: 16px;
-    padding-inline: 2px;
-  }
-  .console .lcd p {
-    height: 4lh;
-    font-size: 17px;
-    line-height: 1.42;
+    font-size: 13px;
   }
 }
-
-/* Panels */
 .console .window,
 .console .paper,
 .console .slip {
   border: 1px solid var(--rule);
-  border-radius: 16px;
-  background: light-dark(#fff, #12151c);
+  border-radius: 21px;
+  background: var(--paper);
   filter: none;
   clip-path: none;
+  box-shadow: var(--shadow);
 }
 .console .bar {
+  min-height: 53px;
   border-bottom: 1px solid var(--rule);
-  background: light-dark(#fff, #12151a);
+  background: var(--paper);
   color: var(--ink);
 }
-.console .bar :is(#url, #mode) {
+.console .bar :is(#url, #mode),
+.console #reset-view {
   color: var(--muted);
 }
-.console .operator-icon {
-  color: var(--ink);
+.console #site {
+  font-size: 16px;
+  font-weight: 580;
+}
+.console .operator-icon,
+.console #tasks-title svg {
+  color: var(--strong);
 }
 .console h2,
 .console .slip-head strong,
 .console .illustrated h2,
 .console .slip .empty strong {
   font-family: var(--sans);
-  font-weight: 560;
-  letter-spacing: -0.02em;
+  font-weight: 540;
+  letter-spacing: -0.03em;
+}
+.console .idle-title h2 {
+  font-size: clamp(25px, 2vw, 32px);
 }
 .console .illustrated h2 em {
   color: inherit;
@@ -393,65 +356,98 @@ body.console {
 .console .status[data-state="waiting"],
 .console #task-filters button[aria-pressed="true"],
 .console #followups button {
-  background: light-dark(#f0f1f4, #191c22);
+  background: light-dark(#eaf0ff, #1c2e53);
+  color: var(--strong);
+}
+.console #lang-now:empty,
+.console .draft-hint,
+.console .ringing ~ .workspace .draft-hint {
+  display: none;
+}
+.console .phone:not(.ringing):has(#sample-open:not([hidden])) ~ .workspace .draft-hint {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+  margin: -4px 0 14px;
+}
+.console .tools button,
+.console.guest .tools button,
+.console .idle li button {
+  border-color: var(--rule);
+  border-radius: 12px;
+  background: var(--soft);
   color: var(--ink);
 }
-.console #lang-now:empty {
-  display: none;
+.console .idle li button {
+  font-weight: 500;
+  padding: 13px 16px;
 }
 .console .tools button,
 .console.guest .tools button {
-  border-color: var(--rule);
-  background: light-dark(#f6f7f9, #0c0e14);
+  background: transparent;
+  font-weight: 550;
+}
+.console .tools button svg {
+  color: var(--strong);
 }
 .console .tools button:hover,
 .console.guest .tools button:hover,
 .console .idle li button:hover,
 .console #followups button:hover,
 .console #try-sample:hover {
-  border-color: var(--ink);
-  background: light-dark(#fff, #12151a);
+  border-color: var(--strong);
+  background: light-dark(#eff4ff, #172647);
 }
-.console .tour-buttons .demo-link {
+.console .tour-buttons .demo-link,
+.console .paper #test-ring {
   border: 0;
   border-radius: 12px;
   background: var(--ink);
   box-shadow: none;
-  color: light-dark(#fff, #0b1326);
-  font-weight: 540;
+  color: var(--ivory);
+  font-weight: 550;
+}
+.console #test-ring svg {
+  color: inherit;
 }
 .console .tour-buttons .demo-link:hover {
-  background: light-dark(#1d2a47, #ffffff);
-}
-.console .paper #test-ring {
-  border-radius: 12px;
-  background: var(--ink);
+  background: light-dark(#1d2a47, #fff);
 }
 .console .paper #test-ring:disabled {
-  background: light-dark(#e8eaef, #191c22);
-  color: light-dark(#5b6577, #acb0b7);
+  background: var(--soft);
+  color: var(--muted);
+}
+.console .more-actions a,
+.console #site-list summary,
+.console .paper #watch-price {
+  font-weight: 520;
+  font-size: 14px;
 }
 .console .slip {
-  padding: 24px;
+  padding: clamp(16px, 1.6vw, 24px);
 }
 .console .slip .empty svg {
-  stroke: var(--ink);
+  stroke: var(--strong);
+}
+.console .slip-head strong,
+.console .paper h2 {
+  font-size: 22px;
+  font-weight: 560;
+}
+.console .slip .empty strong {
+  max-width: none;
+  font-size: 24px;
 }
 .console .how span::before {
-  background: light-dark(#f0f1f4, #191c22);
-  color: var(--ink);
+  background: var(--soft);
+  color: var(--strong);
+  font-weight: 540;
 }
 .console .slip-head,
 .console .slip-total {
   border-style: solid;
   border-color: var(--rule);
-}
-.console dialog button.primary {
-  border-radius: 12px;
-}
-.console dialog::backdrop {
-  background: #07080bb8;
-  backdrop-filter: none;
 }
 .console .slip-head {
   border-width: 0 0 1px;
@@ -459,6 +455,67 @@ body.console {
 .console .slip-total {
   border-width: 1px 0 0;
 }
-.console #tasks-title svg {
+.console #try-sample {
+  border-color: var(--rule);
+  font-weight: 560;
+}
+.console dialog button.primary {
+  border-radius: 12px;
+}
+.console dialog::backdrop {
+  background: #07080bbe;
+}
+.console #sample-box {
   color: var(--ink);
+  border-radius: 21px;
+}
+.console #sample-question {
+  font-size: 20px;
+  font-weight: 540;
+  overflow-wrap: anywhere;
+}
+.console #sample-player {
+  display: block;
+  width: 100%;
+  margin-block: 16px;
+}
+.console #sample-answer {
+  color: var(--ink);
+}
+.console #sample-source {
+  color: var(--muted);
+}
+.console #sample-error:empty {
+  display: none;
+}
+@media (max-width: 760px) {
+  .console .phone {
+    max-width: none;
+    padding: 13px;
+  }
+  .console .pad button {
+    min-height: 59px;
+    padding-block: 6px 4px;
+  }
+  .console .mast nav :is(a, button) {
+    padding-inline: 6px;
+    font-size: 14px;
+  }
+  .console .bar {
+    padding-inline: 15px;
+  }
+}
+@media (max-width: 460px) {
+  .console .mast nav :is(a, button) {
+    font-size: 13px;
+    padding-inline: 4px;
+  }
+  .console .tools button {
+    font-size: 14px;
+  }
+}
+@media (max-width: 359px) {
+  .console .tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

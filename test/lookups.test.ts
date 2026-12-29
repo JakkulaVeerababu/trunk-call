@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LANGUAGES, languageById } from "../src/config.ts";
 import { answerDeps, answerTask, prepare } from "../src/operator/answer.ts";
-import { hospitalAnswer, hospitalPage, isPublic, placeOnMap, townCalled } from "../src/operator/hospitals.ts";
+import {
+  hospitalAnswer,
+  hospitalPage,
+  islandDirectory,
+  isPublic,
+  placeOnMap,
+  townCalled,
+} from "../src/operator/hospitals.ts";
 import { closestPlace, placesNamed, withoutSilentA } from "../src/operator/placenames.ts";
 import { Routes } from "../src/operator/routes.ts";
 import { asksWhereNow, isStation, timetablePage } from "../src/operator/trains.ts";
@@ -153,6 +160,43 @@ test("hospital addresses are bound to the selected map object, town, state and d
   );
   assert.equal(read(page, "What is the phone number of the nearest hospital to Samana?"), null);
   assert.equal(read(page, undefined, url.replace("openstreetmap.org", "example.org")), null);
+});
+
+test("an island health directory entry requires the right section and one complete row", async () => {
+  const place = { name: "Diglipur", district: "North And Middle Andaman", state: "Andaman and Nicobar" };
+  const goal = "Where is the government hospital near Diglipur?";
+  const url = "https://dhs.andamannicobar.gov.in/HealthInstitute";
+  const ready = await prepare(
+    { siteId: "places", goal, search: place.name },
+    answerDeps({
+      findPlaces: async () => [place],
+      findTown: async () => null,
+      findHospital: async () => null,
+      findPages: async () => assert.fail("Should open the directory directly"),
+    }),
+  );
+  assert.equal(ready.start, url);
+  const line = "Diglipur\n\n\t\n\nCHC\n\n\t\n\nDiglipur\n\n\t\n\nHWC Khudirampur";
+  const header = ["Tehsil", "Institute Type", "Institute Name", "Sub-Center"].join("\n\n\t\n\n");
+  const section = "District: N&M Andaman\n\n" + header + "\n\n\n\n\n" + line;
+  const read = (text: string, source = url) => ready.read!(text, source);
+  const hit = read(section)!;
+  assert.match(hit.answer, /Community Health Centre in Diglipur/);
+  assert.ok(hit.quotes.includes("Diglipur CHC Diglipur"));
+  assert.equal(read(section, "https://example.org/HealthInstitute"), null);
+  for (const bad of [
+    section.replace("N&M", "South"),
+    section.replace("Type", "Phone"),
+    section.replace("CHC", "PHC"),
+    section.replace("Diglipur", "Other"),
+    section.replace("CHC", "CHC\n\n\n"),
+    section + "\n\n\n" + line,
+    section + "\n\n\n" + section,
+  ])
+    assert.equal(read(bad), null);
+  for (const request of ["nearest", "phone number", "emergency", "opening hours", "street address"])
+    assert.equal(islandDirectory(place, goal + " " + request), null);
+  assert.equal(islandDirectory({ ...place, state: "Odisha" }, goal), null);
 });
 
 test("only hospitals that are clearly public count as government hospitals", () => {

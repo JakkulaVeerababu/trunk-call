@@ -207,6 +207,60 @@ export const isPublic = (place: Pick<Found, "name" | "extratags">): boolean => {
 export const asksForHospital = (goal: string): boolean =>
   /\b(hospitals?|health cent(re|er)|phc|chc|dispensary)\b/i.test(goal);
 
+const instituteList = "https://dhs.andamannicobar.gov.in/HealthInstitute";
+const needsMoreThanLocation = (goal: string) =>
+  /\b(?:emergency|phone|number|contact|hours|open|ambulance|specialist|directions|distance|private|availability|treatment|cost|fees?|timings?|beds?|services?|doctor|surgery|covid|icu|cancer|maternity|children)\b/i.test(
+    goal,
+  );
+
+/** The islands' directory groups multiple sub-centres under each main facility.
+ * Only a complete row can establish that the tehsil and the facility share a name. */
+export function islandDirectory(place: Place, goal: string) {
+  if (
+    !sameIndianState(place.state, "Andaman and Nicobar") ||
+    !/\b(?:government|public|govt)\s+(?:hospital|health cent(?:re|er))\b/i.test(goal) ||
+    !/\b(?:where|find|location|near|in)\b/i.test(goal) ||
+    needsMoreThanLocation(goal) ||
+    /\b(?:nearest|closest|street|road|address)\b/i.test(goal)
+  )
+    return null;
+  const district = place.district
+    .replace(/ district$/i, "")
+    .replace(/^(?:north and middle|north & middle) andaman$/i, "N&M Andaman");
+  if (!/^(?:South Andaman|N&M Andaman|Nicobar)$/i.test(district)) return null;
+  const name = place.name.toLowerCase();
+  return {
+    start: instituteList,
+    hint: "The fourth column names a sub-centre. Give only the facility type and locality listed in the first three columns.",
+    reading:
+      "The Institute Type column uses CHC for Community Health Centre. The district heading N&M Andaman means North and Middle Andaman.",
+    read(text: string, url?: string) {
+      if (url !== instituteList) return null;
+      const sections = text
+        .split(/(?=^District:\s*)/m)
+        .filter((section) => section.split("\n")[0]?.trim().toLowerCase() === "district: " + district.toLowerCase());
+      if (sections.length !== 1) return null;
+      // A tab separates cells even when the site inserts newlines within each cell.
+      const [label, ...body] = sections[0]!.split("\n");
+      const [header, ...rows] = body
+        .join("\n")
+        .trim()
+        .split(/\n{3,}/)
+        .map((row) => row.split("\t").map((cell) => cell.trim()));
+      if (header?.join("|") !== "Tehsil|Institute Type|Institute Name|Sub-Center") return null;
+      const matches = rows.filter(
+        (cells) => cells.length === 4 && cells[0]!.toLowerCase() === name && cells[2]!.toLowerCase() === name,
+      );
+      if (matches.length !== 1 || matches[0]![1] !== "CHC") return null;
+      const town = matches[0]![2]!;
+      return {
+        answer: "The Andaman and Nicobar health directory lists a Community Health Centre in " + town + ".",
+        quotes: [label!.trim(), header.join(" "), matches[0]!.slice(0, 3).join(" ")],
+      };
+    },
+  };
+}
+
 /** Read an address only for a named public hospital in the requested town.
  * Nominatim also lists nearby villages, other districts and OSM object IDs.
  * Use the facility's own tagged address and leave all uncertain cases to review. */
@@ -214,9 +268,7 @@ export function hospitalAnswer(text: string, place: Place, goal: string, url: st
   if (
     !asksForHospital(goal) ||
     !/\b(?:near|nearby|nearest|closest|where|location|address|located|in)\b/i.test(goal) ||
-    /\b(?:emergency|phone|number|contact|hours|open|ambulance|specialist|directions|distance|private|availability|treatment|cost|fees?|timings?|beds?|services?|doctor|surgery|covid|icu|cancer|maternity|children)\b/i.test(
-      goal,
-    )
+    needsMoreThanLocation(goal)
   )
     return null;
   const match = /^https:\/\/nominatim\.openstreetmap\.org\/ui\/details\.html\?osmtype=([NWR])&osmid=([1-9]\d*)$/.exec(

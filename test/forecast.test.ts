@@ -66,6 +66,13 @@ test("only the matching PIN may disambiguate a village after a district split", 
   assert.equal(await weatherCentre({ ...place, state: "Bihar", pincode: "502270" }, map), null);
 });
 
+test("an extra vowel in a spoken Mulbagal request keeps the same place and forecast day", () => {
+  const request = quickTask("ಮುಳುಬಾಗಿಲಿನಲ್ಲಿ ನಾಳೆ ಮಳೆ ಬರುತ್ತಾ?");
+  assert.equal(request?.search, "Mulbagal");
+  assert.deepEqual(request, quickTask("ಮುಳಬಾಗಿಲಿನಲ್ಲಿ ನಾಳೆ ಮಳೆ ಬರುತ್ತಾ?"));
+  assert.equal(quickTask("ಮುಳುಬಾಗಿಲಿನಲ್ಲಿ ನಾಳೆ ಮಳೆ ಬರುತ್ತಾ ಅಥವಾ ನಾಡಿದ್ದು?"), null);
+});
+
 test("local weather phrases preserve the date and reject compound requests", () => {
   assert.equal(quickTask("ಮೂಳಬಾಗಿಲಿನಲ್ಲಿ ನಾಳೆ ಮಳೆ ಬರುತ್ತಾ?")?.search, "Mulbagal");
   assert.equal(quickTask("ಮುಳಬಾಗಿಲಿನಲ್ಲಿ ನಾಳೆ ಮಳೆ ಬರುತ್ತಾ?")?.search, "Mulbagal");
